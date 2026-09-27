@@ -6,13 +6,13 @@ HireTrack is an AI-assisted, cloud-native Applicant Tracking System (ATS) engine
 ## 2. Stakeholders & Roles
 - **Product Owner:** [Team Contact / Product Owner Name]
 - **Software Engineering Team:**
-  - **[Member 1 Name] (Team Contact & PM):** Workflow & State Machine Engineer — Responsible for applicant state machine engine (State Pattern), event-driven email notification service (Observer Pattern), and GitHub Projects management.
-  - **[Member 2 Name]:** Backend & Data Architect — Responsible for RESTful API architecture, MongoDB NoSQL data schema, aggregation pipelines, and Authentication/Authorization (JWT/RBAC).
-  - **[Member 3 Name]:** Frontend Engineer — Responsible for applicant application portal, HR Kanban board, interviewer evaluation forms, and client-side state management.
-  - **[Member 4 Name]:** AI Pipeline Engineer — Responsible for PDF resume parsing, LLM matching and scoring agents, asynchronous processing queue, and AI error/hallucination logging mechanisms.
-  - **[Member 5 Name]:** QA & Test Automation Engineer — Responsible for TDD unit testing, BDD/Cucumber functional test suites, code coverage enforcement, and mock service harnesses.
-  - **[Member 6 Name]:** DevOps & Cloud/Security Engineer — Responsible for CI/CD GitHub Actions pipelines, Cloud Object Storage (S3/R2), SonarQube static code quality analysis, and k6 performance testing.
-- **GH Repo/Project URL:** {_Do not fill this field in yet; to be filled after charter approval_}
+  - **Oğuzhan Yıldırtan** Workflow & State Machine Engineer — Responsible for applicant state machine engine (State Pattern), event-driven email notification service (Observer Pattern), and GitHub Projects management.
+  - **Efe Emin Uzundemir:** Backend & Data Architect — Responsible for RESTful API architecture, MongoDB NoSQL data schema, aggregation pipelines, and Authentication/Authorization (JWT/RBAC).
+  - **Barkın Yılmaz:** Frontend Engineer — Responsible for applicant application portal, HR Kanban board, interviewer evaluation forms, and client-side state management.
+  - **Kaan Efe Taş:** AI Pipeline Engineer — Responsible for PDF resume parsing, LLM matching and scoring agents, asynchronous processing queue, and AI error/hallucination logging mechanisms.
+  - **Umut Ergin Kaya:** QA & Test Automation Engineer — Responsible for TDD unit testing, BDD/Cucumber functional test suites, code coverage enforcement, and mock service harnesses.
+  - **Emirhan Sandal:** DevOps & Cloud/Security Engineer — Responsible for CI/CD GitHub Actions pipelines, Cloud Object Storage (S3/R2), SonarQube static code quality analysis, and k6 performance testing.
+- **GH Repo/Project URL:** https://github.com/bufubro-1/HireTrack
 
 ## 3. Project Scope
 ### Project domain
