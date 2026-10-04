@@ -8,9 +8,9 @@ rejection, or offer decisions.
 
 ## Technology
 
-- Backend: Node.js, TypeScript, Express, MongoDB, JWT, and bcrypt.
+- Backend: Python, FastAPI, Pydantic, MongoDB, JWT, and bcrypt.
 - Frontend: React, TypeScript, Vite, Tailwind CSS, Zustand, and Axios.
-- Quality and delivery: Jest, Cucumber.js, SonarCloud, k6, and GitHub Actions.
+- Quality and delivery: Pytest, Behave, SonarCloud, k6, and GitHub Actions.
 
 ## Working Agreements
 
