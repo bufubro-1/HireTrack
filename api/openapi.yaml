@@ -9,6 +9,8 @@ info:
 servers:
   - url: https://api.example.invalid/v1
 tags:
+  - name: System
+    description: Public API diagnostics without sensitive configuration values.
   - name: Auth
     description: Internal human authentication.
   - name: Users and roles
@@ -22,6 +24,15 @@ tags:
   - name: Assessments and audit
     description: Advisory AI output and auditable records.
 paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Report API and MongoDB Atlas connectivity
+      description: Public diagnostic endpoint. It never returns a connection URI, credential, or database error detail.
+      operationId: health
+      security: []
+      responses:
+        '200': { description: API process is reachable; database status may be degraded while local configuration is incomplete., content: { application/json: { schema: { $ref: '#/components/schemas/HealthResponse' } } } }
   /auth/login:
     post:
       tags: [Auth]
@@ -337,6 +348,15 @@ components:
       description: Pydantic request validation failed, or a domain rule such as an invalid pipeline transition was violated.
       content: { application/json: { schema: { $ref: '#/components/schemas/ValidationErrorResponse' } } }
   schemas:
+    HealthResponse:
+      type: object
+      required: [status, database]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        database:
+          type: object
+          required: [status]
+          properties: { status: { type: string, enum: [connected, not_configured, unavailable] } }
     EntityId: { type: string, pattern: '^[a-fA-F0-9]{24}$', description: MongoDB ObjectId encoded as 24 hexadecimal characters. }
     RoleName: { type: string, enum: [recruiter, hiring_manager, interviewer, administrator] }
     PipelineState: { type: string, enum: [Applied, Screened, Technical Interview, Offer, Rejected] }
