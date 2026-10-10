@@ -1,70 +1,74 @@
-# HireTrack — Gereksinim Mühendisliği Planı
+# HireTrack — Requirements Engineering Plan
 
-**Sürüm:** 1.0  
-**Tarih:** 06 Ekim 2026  
-**Kapsam temeli:** [Proje Sözleşmesi](../CHARTER.md) ve [gereksinim tabanı](../REQUIREMENTS.md)
+**Version:** 1.1
+**Date:** 10 October 2026
+**Scope baseline:** [Project Charter](../CHARTER.md) and [Requirements Definition Report](../REQUIREMENTS.md)
 
-## Amaç
+## Purpose
 
-Bu plan, HireTrack MVP'sinin gereksinimlerinin nasıl tanımlanacağını,
-doğrulanacağını, izleneceğini ve değiştirileceğini açıklar. AI değerlendirmesi
-yalnız karar desteğidir; hiçbir gereksinim AI'ın aday reddi, teklif veya işe alma
-kararını tek başına vermesine izin vermez.
+This plan defines how HireTrack MVP requirements are elicited, specified,
+validated, traced, and changed. AI assessments are decision support only; no
+requirement permits an AI service to reject an applicant, make an offer, or make
+a hiring decision independently.
 
-## Teslimat yaklaşımı
+## Deliverable approach
 
-| Çıktı | Konum | Sorumlu rol | Doğrulama |
+| Deliverable | Location | Accountable role | Validation |
 |---|---|---|---|
-| Proje kapsamı ve üst seviye FR/NFR'ler | `docs/REQUIREMENTS.md` | Product Owner / Backend | Charter kapsamı kontrolü |
-| Ayrıntılı use case'ler | `docs/requirements/USE_CASES.md` | Backend, Workflow, QA | Ön koşul, akış ve kabul ölçütü incelemesi |
-| Kabul testleri | `backend/tests/requirements/` | QA | Her UC için en az bir otomatik test |
-| Gereksinim spesifikasyonu | `docs/reports/REQUIREMENTS_SPECIFICATION.md` | Product Owner / QA | İzlenebilirlik matrisi ve bağlantı kontrolü |
+| Scope and high-level functional/non-functional requirements | `docs/REQUIREMENTS.md` | Product Owner / Backend | Charter scope review |
+| Work breakdown structure | `docs/planning/WBS.md` | Project Manager | Work-package and ownership review |
+| Detailed use cases and diagram | `docs/requirements/` | Backend, Workflow, QA | Actor, flows, acceptance criteria, and diagram review |
+| Functional and non-functional acceptance tests | `backend/tests/requirements/` | QA | At least one automated test per use case and testable NFR |
+| Requirements specification | `docs/reports/REQUIREMENTS_SPECIFICATION.md` | Product Owner / QA | Traceability and link review |
 
-## Çalışma adımları ve kilometre taşları
+## Work plan and milestones
 
-| Adım | Hedef tarih | Çıktı | Tamamlanma ölçütü |
+| Step | Target date | Output | Completion criterion |
 |---|---:|---|---|
-| Kapsam ve paydaş teyidi | 06 Ekim | Charter ve temel gereksinimler | Kapsam dışı maddeler görünürdür |
-| Use case ayrıntılandırma | 07–08 Ekim | UC-01…UC-06 | Her kayıtta aktör, ön koşul, ana/alternatif akış ve kabul ölçütü vardır |
-| Kabul testi tasarımı | 08–09 Ekim | Beklenen-başarısız testler | Her UC en az bir testle eşlenmiştir |
-| Spesifikasyon ve gözden geçirme | 10–11 Ekim | Markdown raporu | FR/UC/test bağlantıları ve açık kararlar kayıtlıdır |
+| Confirm scope and stakeholders | 06 October | Charter and baseline requirements | In-scope and out-of-scope items are explicit |
+| Define WBS and use cases | 07–08 October | WBS, UC-01…UC-08, diagrams | Every use case has an actor, preconditions, flows, and acceptance criteria |
+| Design acceptance tests | 08–09 October | Failing functional and NFR tests | Each use case and testable NFR is traceable to at least one test |
+| Review specification | 10–11 October | Markdown specification | FR/NFR, use case, test, and open-decision links are recorded |
 
-Daha geniş geliştirme takvimi, bağımlılıklar ve kritik yol için
-[PERT/Gantt planı](../PERT_GANTT_PLAN.md); ekip bazlı haftalık sahiplik için
-[personel planı](../PERSONEL_PLAN.md) kullanılır.
+See the [PERT/Gantt plan](../PERT_GANTT_PLAN.md) for the broader schedule,
+dependencies, and critical path, and the [staffing plan](../PERSONEL_PLAN.md)
+for weekly ownership.
 
-## Roller ve gözden geçirme
+## Roles and review
 
-| Rol | Sorumluluk |
+| Role | Responsibility |
 |---|---|
-| Product Owner | İş değeri, kapsam ve öncelik onayı |
-| Backend/Data | API sözleşmesi, veri doğrulama ve RBAC uygulanabilirliği |
-| Workflow Engineer | Pipeline geçişleri ve insan karar kontrolü |
-| AI Pipeline | Advisory çıktı, belirsizlik ve audit sınırları |
-| QA | Kabul ölçütleri, negatif senaryolar ve test izlenebilirliği |
-| DevOps/Security | Gizli veri, erişim ve dağıtım NFR'leri |
+| Product Owner | Approves business value, scope, and priority |
+| Backend/Data | Confirms API contracts, validation, data handling, and RBAC feasibility |
+| Workflow Engineer | Confirms pipeline rules and human-decision controls |
+| AI Pipeline Engineer | Confirms advisory output, uncertainty, and audit boundaries |
+| QA Engineer | Defines acceptance criteria, negative cases, and test traceability |
+| DevOps/Security Engineer | Confirms secrets, access, deployment, and quality NFRs |
 
-Bir gereksinim, Product Owner ve en az bir teknik/QA gözden geçiricisi tarafından
-onaylanmadan `Baseline` kabul edilmez.
+A requirement becomes a baseline only after Product Owner review and review by
+at least one technical or QA representative.
 
-## Değişiklik ve izlenebilirlik kontrolü
+## Change and traceability control
 
-1. Değişiklik isteği; gerekçe, etkilenen FR/UC/test, sahip ve öncelik ile kayda alınır.
-2. Charter kapsamına etkisi ve AI'ın insan denetimi kuralına uyumu değerlendirilir.
-3. Kabul edilen değişiklik; use case, test ve spesifikasyon raporunda aynı dalda güncellenir.
-4. Pull request, ilgili test sonucunu ve açık karar/riski içerir.
+1. A change request records its rationale, affected FR/NFR/use cases/tests,
+   owner, and priority.
+2. The team assesses Charter scope impact and compliance with the human-control
+   rule for AI.
+3. An accepted change updates its use case, test, and specification in the same
+   pull request.
+4. The pull request contains test evidence and any unresolved decision or risk.
 
-## Riskler ve kalite kapıları
+## Risks and quality gates
 
-| Risk | Önlem | Kalite kapısı |
+| Risk | Mitigation | Quality gate |
 |---|---|---|
-| AI çıktısının karar gibi algılanması | Her akışta advisory etiketi ve insan aktör zorunluluğu | Offer/Rejected testleri AI kimliğiyle geçemez |
-| Aday verisinin gereğinden fazla kaydı | Sentetik test verisi ve veri minimizasyonu | Resume, token ve gerçek aday verisi commit edilmez |
-| Yetkisiz erişim | JWT/RBAC kabul senaryoları | 401/403 davranışı test edilir |
-| Belirsiz iş akışı | Durum geçiş tablosu ve alternatif akışlar | Geçersiz geçiş 422 ile reddedilir |
+| AI output is interpreted as a decision | Advisory labelling and mandatory human actor | An AI identity cannot transition an application to Offer/Rejected |
+| Excessive candidate-data retention | Synthetic test data and data minimisation | No resume, token, or real candidate data is committed |
+| Unauthorised access | JWT/RBAC acceptance tests | Missing credentials return 401 and insufficient permissions return 403 |
+| Ambiguous workflow | Explicit transition table and alternate flows | Invalid transition returns 422 |
 
-## Başarı ölçütü
+## Success criterion
 
-Teslim paketi, tüm use case'ler için testlenebilir kabul ölçütü ve en az bir
-eşlenmiş test içerdiğinde; testlerin mevcut iskelette başarısız olması ise
-uygulanacak davranışın henüz geliştirilmediğini görünür kıldığında tamamlanır.
+The package is complete when every use case has testable acceptance criteria and
+at least one mapped test, every testable NFR has a mapped test, and the initial
+tests visibly fail until the corresponding behaviour is implemented.

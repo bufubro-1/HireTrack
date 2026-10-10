@@ -1,107 +1,84 @@
-# HireTrack — Gereksinim Spesifikasyonu
+# HireTrack — Requirements Specification
 
-**Sürüm:** 1.0  
-**Tarih:** 06 Ekim 2026  
-**Durum:** Baseline — uygulama öncesi kabul spesifikasyonu
+**Version:** 1.1
+**Date:** 10 October 2026
+**Status:** Baseline — implementation-ready acceptance specification
 
-## 1. Amaç ve ürün sınırı
+## 1. Purpose and product boundary
 
-HireTrack; iş ilanlarını, aday başvurularını, görüşme değerlendirmelerini ve
-kontrollü işe alım pipeline'ını yöneten AI destekli bir Applicant Tracking
-System'dir. Sistem AI ile özgeçmişten yapılandırılmış bilgi ve iş uyumu
-değerlendirmesi üretebilir; bu değerlendirme yalnızca recruiter/hiring manager
-için karar desteğidir. AI hiçbir koşulda aday reddedemez, teklif veremez veya
-işe alma kararı oluşturamaz.
+HireTrack is an AI-assisted applicant tracking system for job requisitions, candidate applications, interview feedback, and a controlled recruitment pipeline. AI may produce structured resume information and job-fit assessments, but these are advisory only. An AI service must never autonomously reject an applicant, issue an offer, or make a hiring decision.
 
-Kapsam, [Project Charter](../CHARTER.md) ile sınırlıdır. Canlı video görüşmesi,
-payroll/onboarding, SaaS faturalama ve otonom işe alma kararı kapsam dışıdır.
+The scope is constrained by the [Project Charter](../CHARTER.md). Live-video interviews, payroll/onboarding, SaaS billing, and autonomous hiring decisions are out of scope.
 
-## 2. Paydaşlar
+## 2. Stakeholders
 
-| Paydaş | Başlıca ihtiyaç |
+| Stakeholder | Primary need |
 |---|---|
-| Candidate | Yayımlanmış ilana güvenli başvuru ve anlaşılır durum bilgisi |
-| Recruiter | İlan, aday, pipeline ve AI-assisted değerlendirme yönetimi |
-| Hiring Manager | Yetki kapsamındaki aday/scorecard kanıtlarını inceleme |
-| Interviewer | Yalnız atandığı adaylar için yapılandırılmış değerlendirme |
-| Administrator | Kullanıcı/rol yönetimi ve auditli operasyonel erişim |
-| QA ve geliştirme ekibi | Testlenebilir, izlenebilir kabul ölçütleri |
+| Candidate | Secure application to a published job and understandable status information |
+| Recruiter | Job, candidate, pipeline, and AI-assisted assessment management |
+| Hiring Manager | Review authorised candidate and scorecard evidence |
+| Interviewer | Submit structured feedback only for assigned candidates |
+| Administrator | Manage users/roles with auditable operational access |
+| QA and engineering | Testable, traceable acceptance criteria |
 
-## 3. Fonksiyonel gereksinim özeti
+## 3. Functional requirements summary
 
-| Alan | Gereksinimler | Davranış özeti |
+| Area | Requirements | Required behaviour |
 |---|---|---|
-| İlan yönetimi | FR-01, FR-02 | Recruiter ilanı oluşturur, günceller, yayımlar ve kapatır; nitelikler korunur. |
-| Başvuru/resume | FR-03–FR-05 | Candidate yayımlanmış ilana başvurur; yalnız doğrulanmış PDF kabul edilir; işlem hatası başvuruyu silmez. |
-| AI değerlendirme | FR-06–FR-08 | Yapılandırılmış profil, job-fit, gap ve belirsizlik üretilir; sonuç advisory olarak etiketlenir. |
-| Pipeline | FR-09–FR-11 | İnsan aktör izinli durum geçişi başlatır; listeleme yetki ve filtre kapsamına uyar. |
-| Görüşme | FR-12–FR-14 | Atanmış interviewer scorecard gönderir; yetkililer inceler. |
-| Bildirim/audit | FR-15, FR-18 | Geçiş bildirim olayı ve insan/AI işlem izleri kaydedilir. |
-| Kimlik ve yetki | FR-16, FR-17 | JWT ve RBAC, korunan işlemleri 401/403 ile sınırlar. |
+| Requisitions | FR-01, FR-02 | Recruiters create, update, publish, and close jobs while preserving qualifications. |
+| Applications/resumes | FR-03–FR-05 | Candidates apply to published jobs; only validated PDFs are accepted; processing failure preserves the application. |
+| AI assessment | FR-06–FR-08 | The system produces structured profiles, fit/gaps, and uncertainty; results are clearly advisory. |
+| Pipeline | FR-09–FR-11 | A human actor initiates permitted state transitions; listing respects filters and authorisation. |
+| Interviewing | FR-12–FR-14 | Assigned interviewers submit scorecards that authorised reviewers can inspect. |
+| Notifications/audit | FR-15, FR-18 | State changes create candidate-safe notification events and human/AI action traces. |
+| Authentication/roles | FR-16, FR-17 | JWT/RBAC protects operations and administrators manage role assignments. |
 
-Gereksinimlerin ayrıntılı ve numaralı baseline'ı
-[Requirements Definition Report](../REQUIREMENTS.md) içindedir.
+The complete numbered baseline is [Requirements Definition Report](../REQUIREMENTS.md).
 
-## 4. İş kuralları ve kalite nitelikleri
+## 4. Business rules and non-functional requirements
 
-1. Başvuru başarıyla oluşturulduğunda başlangıç durumu `Applied` olur.
-2. Geçersiz pipeline geçişi `422` ile reddedilir; `Offer` ve `Rejected` için
-   yetkili insan kimliği gerekir.
-3. PDF/AI işleme hatası, başvuruyu veya önceki insan değerlendirmesini silmez;
-   hata/belirsizlik görünür ve audit edilebilir kalır.
-4. Aday verisi, resume, parola, JWT, sağlayıcı anahtarı veya ham AI promptu
-   kaynak depoya konmaz. Test verisi sentetiktir.
-5. Korunan API girdileri doğrulanır; kimliksizlik `401`, yetki eksikliği `403`
-   ile sonuçlanır.
-6. AI çıktısı advisory etiketi ve belirsizlik/anomali bilgisi taşır.
+1. A successful application begins in `Applied`.
+2. An invalid pipeline transition returns `422`; `Offer` and `Rejected` require an authorised human identity.
+3. Resume/AI processing failure does not delete an application or prior human evaluation; it remains visible and auditable.
+4. Candidate data, resumes, passwords, JWTs, provider keys, and raw AI prompts are not committed. Tests use synthetic data.
+5. Protected inputs are schema-validated; unauthenticated requests return `401` and insufficient permission returns `403`.
+6. AI output has advisory labelling and uncertainty/anomaly information.
 
-Bu kurallar NFR-02–NFR-07 ile birlikte veri doğrulama, RBAC, veri minimizasyonu,
-hata gözlemlenebilirliği ve otomatik test hedeflerini karşılar.
+These rules operationalise NFR-02 through NFR-07 for validation, RBAC, privacy, recoverability, and automated quality evidence.
 
-## 5. Ayrıntılı use case artefaktı
+## 5. Use-case and WBS artefacts
 
-[Use Case Tanımları](../requirements/USE_CASES.md), bu raporun davranış
-spesifikasyonudur. Her UC; aktör, ön koşul, tetikleyici, ana akış, alternatif
-akış ve kabul ölçütü içerir.
+The [use case definitions](../requirements/USE_CASES.md) specify actors, preconditions, main/alternate flows, and acceptance criteria. The [PlantUML use-case diagram](../requirements/USE_CASE_DIAGRAM.puml) gives an actor-to-capability overview. The [WBS diagram](../planning/WBS.md) connects requirements work with design, implementation, QA, and release work packages.
 
-| UC | Başlık | Öncelikli değer |
-|---|---|---|
-| UC-01 | İş ilanı oluşturma ve yayınlama | Doğru ve yayımlanabilir iş ihtiyacı kaydı |
-| UC-02 | Aday başvurusu ve PDF resume kabulü | Güvenli aday giriş noktası |
-| UC-03 | AI-assisted değerlendirme görüntüleme | Açıklanabilir karar desteği |
-| UC-04 | İnsan kontrollü pipeline geçişi | İnsan kontrolünün korunması |
-| UC-05 | Görüşmeci atama ve scorecard gönderme | Yapılandırılmış görüşme kanıtı |
-| UC-06 | Yetkili başvuru filtreleme | Rol kapsamına uygun aday görünürlüğü |
+## 6. Requirements-to-test traceability
 
-## 6. Gereksinim–test izlenebilirliği
-
-| UC | FR/NFR | Otomatik kabul testi | Mevcut beklenen sonuç |
+| Type | Requirement/use case | Automated test | Initial status |
 |---|---|---|---|
-| UC-01 | FR-01, FR-02, FR-16, FR-18 | [`test_uc01_requisitions.py`](../../backend/tests/requirements/test_uc01_requisitions.py) | Başarısız — requisition endpointi henüz yok |
-| UC-02 | FR-03–FR-05, FR-18 | [`test_uc02_applications.py`](../../backend/tests/requirements/test_uc02_applications.py) | Başarısız — application/upload endpointi henüz yok |
-| UC-03 | FR-06–FR-08, FR-18, NFR-06 | [`test_uc03_assessments.py`](../../backend/tests/requirements/test_uc03_assessments.py) | Başarısız — assessment endpointi henüz yok |
-| UC-04 | FR-09, FR-10, FR-15, FR-18 | [`test_uc04_pipeline.py`](../../backend/tests/requirements/test_uc04_pipeline.py) | Başarısız — workflow/RBAC henüz yok |
-| UC-05 | FR-12–FR-14, FR-16 | [`test_uc05_scorecards.py`](../../backend/tests/requirements/test_uc05_scorecards.py) | Başarısız — assignment/scorecard endpointi henüz yok |
-| UC-06 | FR-11, FR-16, NFR-02 | [`test_uc06_application_filters.py`](../../backend/tests/requirements/test_uc06_application_filters.py) | Başarısız — application list/RBAC henüz yok |
+| Functional | UC-01 / FR-01, FR-02 | [test_uc01_requisitions.py](../../backend/tests/requirements/test_uc01_requisitions.py) | Failing: requisition API/RBAC not implemented |
+| Functional | UC-02 / FR-03–FR-05 | [test_uc02_applications.py](../../backend/tests/requirements/test_uc02_applications.py) | Failing: application/upload API not implemented |
+| Functional | UC-03 / FR-06–FR-08 | [test_uc03_assessments.py](../../backend/tests/requirements/test_uc03_assessments.py) | Failing: assessment API not implemented |
+| Functional | UC-04 / FR-09, FR-10 | [test_uc04_pipeline.py](../../backend/tests/requirements/test_uc04_pipeline.py) | Failing: workflow/RBAC not implemented |
+| Functional | UC-05 / FR-12–FR-14 | [test_uc05_scorecards.py](../../backend/tests/requirements/test_uc05_scorecards.py) | Failing: assignment/scorecard API not implemented |
+| Functional | UC-06 / FR-11, FR-16 | [test_uc06_application_filters.py](../../backend/tests/requirements/test_uc06_application_filters.py) | Failing: application listing/RBAC not implemented |
+| Functional | UC-07 / FR-17, FR-18 | [test_uc07_administration.py](../../backend/tests/requirements/test_uc07_administration.py) | Failing: administration/audit API not implemented |
+| Functional | UC-08 / FR-15, FR-18 | [test_uc08_notifications.py](../../backend/tests/requirements/test_uc08_notifications.py) | Failing: notification event API not implemented |
+| NFR | NFR-02 validation | [test_nfr02_input_validation.py](../../backend/tests/requirements/test_nfr02_input_validation.py) | Failing: validation endpoint not implemented |
+| NFR | NFR-03 authentication/RBAC | [test_nfr03_authentication.py](../../backend/tests/requirements/test_nfr03_authentication.py) | Failing: authentication endpoint not implemented |
+| NFR | NFR-06 recoverable processing failure | [test_nfr06_processing_resilience.py](../../backend/tests/requirements/test_nfr06_processing_resilience.py) | Failing: processing/audit API not implemented |
 
-Bu testlerin ilk durumda başarısız olması bilinçlidir: henüz geliştirilmemiş
-davranış için yürütülebilir kabul ölçütü (test-first) görevi görür. Mevcut health
-endpoint testleri regresyon güvenliği için ayrı tutulur.
+The initial failures are intentional: each test is executable acceptance criteria for behaviour not yet implemented. Existing health tests remain independent regression checks.
 
-## 7. Açık kararlar ve kabul varsayımları
+## 7. Open decisions
 
-| Konu | Karar durumu | Sahip |
+| Topic | Decision status | Owner |
 |---|---|---|
-| PDF boyut limiti ve saklama süresi | Tasarım aşamasında belirlenecek | Backend/AI/DevOps |
-| AI sağlayıcısı/modeli ve sayısal fit skoru | Adapter ile değiştirilebilir olacak | AI Pipeline |
-| Bildirim sağlayıcısı ve teslim tekrar politikası | Workflow tasarımında belirlenecek | Workflow/DevOps |
-| Sayısal performans eşiği | k6 kalite kapısından önce belirlenecek | QA/DevOps |
+| PDF limit and retention period | To be defined during design | Backend/AI/DevOps |
+| AI provider/model and numeric fit score | Adapter-based decision | AI Pipeline |
+| Notification provider and retry policy | To be defined during workflow design | Workflow/DevOps |
+| Numeric performance threshold | To be defined before k6 quality gate | QA/DevOps |
 
-Bu açık kararlar, insan kontrolü, RBAC, auditability ve veri minimizasyonu
-kurallarını zayıflatmayacak şekilde sonuçlandırılmalıdır.
+No open decision may weaken human control, RBAC, auditability, or data minimisation.
 
-## 8. Onay kriteri
+## 8. Approval criterion
 
-Bu spesifikasyon, (a) her use case için yürütülebilir bir test bulunduğunda,
-(b) testlerin gereksinimlere bağlandığında ve (c) uygulama değiştikçe aynı pull
-request'te use case, test ve bu rapor güncellendiğinde kabul edilmiş sayılır.
+This specification is accepted when every use case and testable NFR has an executable, traceable test and future implementation changes update the use case, test, and report in the same pull request.

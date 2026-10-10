@@ -1,148 +1,141 @@
-# HireTrack — Use Case Tanımları
+# HireTrack — Use Case Definitions
 
-**Sürüm:** 1.0  
-**Durum:** Gereksinim tabanı  
-**Üst seviye kaynak:** [Requirements Definition Report](../REQUIREMENTS.md)
+**Version:** 1.1
+**Status:** Requirements baseline
+**Source:** [Requirements Definition Report](../REQUIREMENTS.md)
+**Diagram:** [Use-case diagram](USE_CASE_DIAGRAM.puml)
 
-Bu use case'lerde AI çıktısı yalnızca danışmanlık niteliğindedir. Adayı işe alma,
-reddetme veya teklif verme kararı yetkili bir insanın açık eylemi olmadan
-oluşamaz.
+AI output is advisory only. No use case allows an AI service to reject an applicant, issue an offer, or make a hiring decision without an authorised human actor.
 
-## UC-01 — İş ilanı oluşturma ve yayınlama
+## UC-01 — Create and publish a job requisition
 
-| Alan | Tanım |
+| Field | Definition |
 |---|---|
-| Birincil aktör | Recruiter |
-| Amaç | Doğrulanmış nitelikleri olan bir iş ilanı oluşturup yayımlamak |
-| İlgili gereksinimler | FR-01, FR-02, FR-16, FR-18 |
-| Ön koşullar | Aktör oturum açmıştır ve `recruiter` rolüne sahiptir. |
-| Tetikleyici | Recruiter yeni ilan açmayı seçer. |
+| Primary actor | Recruiter |
+| Goal | Create and publish a job with validated qualifications |
+| Requirements | FR-01, FR-02, FR-16, FR-18 |
+| Preconditions | The actor is authenticated and has the `recruiter` role. |
 
-**Ana akış:** (1) Recruiter başlık, açıklama, konum, istihdam bilgisi ve
-gerekli/tercih edilen nitelikleri gönderir. (2) Sistem alanları doğrular ve
-ilanı taslak olarak kaydeder. (3) Recruiter ilanı yayımlar. (4) Sistem ilanı
-public listede görünür kılar ve audit kaydı oluşturur.
+**Main flow:** The recruiter submits the title, description, location, employment details, and required/preferred qualifications. The system validates and saves a draft. The recruiter publishes it; the system makes it public and creates audit records.
 
-**Alternatif akışlar:** Zorunlu alan eksik/geçersizse sistem `422` döner. Kimliği
-doğrulanmamış istek `401`, rolü yetersiz kullanıcı `403` alır.
+**Alternates:** Missing/invalid fields return `422`; an unauthenticated request returns `401`; insufficient role returns `403`.
 
-**Kabul ölçütleri:** Yayımlanmış ilan `GET /v1/requisitions?status=published`
-sonucunda döner; nitelikler korunur ve oluşturma/yayınlama eylemleri audit edilir.
+**Acceptance criteria:** A published job is returned by the published-jobs API; its qualifications are retained and creation/publication are auditable.
 
-## UC-02 — Aday başvurusu ve PDF özgeçmiş kabulü
+## UC-02 — Submit an application and PDF resume
 
-| Alan | Tanım |
+| Field | Definition |
 |---|---|
-| Birincil aktör | Candidate |
-| Amaç | Yayımlanmış bir ilana başvurmak ve geçerli PDF özgeçmiş yüklemek |
-| İlgili gereksinimler | FR-03, FR-04, FR-05, FR-18 |
-| Ön koşullar | Hedef ilan yayımlanmıştır. |
-| Tetikleyici | Candidate başvuru formunu gönderir. |
+| Primary actor | Candidate |
+| Goal | Apply to a published job with a valid PDF resume |
+| Requirements | FR-03, FR-04, FR-05, FR-18 |
+| Preconditions | The target job is published. |
 
-**Ana akış:** (1) Candidate iletişim bilgilerini ve ilan kimliğini gönderir.
-(2) Sistem başvuruyu `Applied` durumunda oluşturur. (3) Candidate PDF yükler.
-(4) Sistem MIME türünü ve boyutu doğrular, dosyayı güvenli depoya bağlar ve
-işleme kaydı/audit olayı oluşturur.
+**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied`. The candidate uploads a PDF; the system validates MIME type and size, stores a secure file reference, and records processing/audit events.
 
-**Alternatif akışlar:** Yayımlanmamış ilan için başvuru `422`; PDF olmayan veya
-limit üstü dosya `422` ile açık mesaj döner. Metin çıkarımı başarısız olsa da
-başvuru korunur ve görünür bir anomali kaydedilir.
+**Alternates:** An unpublished job, non-PDF, or oversized file returns `422`. Text-extraction failure preserves the application and records a visible anomaly.
 
-**Kabul ölçütleri:** Başvuru `Applied` başlar; yalnız kabul edilmiş PDF dosyası
-ilişkilendirilir; işlem hatası aday başvurusunu silmez.
+**Acceptance criteria:** Only a valid PDF is linked, the initial state is `Applied`, and processing failure never deletes the application.
 
-## UC-03 — AI destekli değerlendirmeyi görüntüleme
+## UC-03 — View an AI-assisted assessment
 
-| Alan | Tanım |
+| Field | Definition |
 |---|---|
-| Birincil aktör | Recruiter |
-| Amaç | Adayın iş nitelikleriyle karşılaştırılmış advisory değerlendirmesini ve belirsizliklerini incelemek |
-| İlgili gereksinimler | FR-06, FR-07, FR-08, FR-18, NFR-06 |
-| Ön koşullar | Başvuru ve resume işleme kaydı vardır; aktör recruiter'dır. |
-| Tetikleyici | Recruiter aday detayında değerlendirmeyi açar. |
+| Primary actor | Recruiter |
+| Goal | Review an advisory qualification assessment and uncertainty |
+| Requirements | FR-06, FR-07, FR-08, FR-18, NFR-06 |
+| Preconditions | The application has a resume-processing record. |
 
-**Ana akış:** (1) Sistem yapılandırılmış profil, nitelik uyumu, boşluklar,
-model/işleme metadatası ve belirsizlik/anonmali bilgisini döner. (2) Arayüz/API
-sonucu `AI-assisted — advisory only` olarak işaretler. (3) Sistem değerlendirme
-görüntülemesini audit eder.
+**Main flow:** The system returns the structured profile, fit assessment, qualification gaps, processing metadata, and uncertainty/anomaly information. It labels the result `AI-assisted — advisory only` and audits the access.
 
-**Alternatif akışlar:** İşleme tamamlanmadıysa `pending`, hata varsa `failed`
-durumu ve anomali gösterilir. AI yanıtı hiçbir pipeline geçişi başlatmaz.
+**Alternates:** Incomplete processing returns `pending`; failed processing returns `failed` with an anomaly. An AI response cannot start a pipeline change.
 
-**Kabul ölçütleri:** Sonuçta advisory etiketi, uygulama ve ilan bağlantısı,
-nitelik boşlukları ve belirsizlik bilgisi bulunur; ham prompt/token saklanmaz.
+**Acceptance criteria:** The result includes advisory labelling, application/job links, gaps, and uncertainty without retaining raw prompts or credentials.
 
-## UC-04 — İnsan kontrollü pipeline geçişi
+## UC-04 — Perform a human-controlled pipeline transition
 
-| Alan | Tanım |
+| Field | Definition |
 |---|---|
-| Birincil aktör | Recruiter veya Hiring Manager |
-| Amaç | Başvuruyu izin verilen bir sonraki duruma taşımak |
-| İlgili gereksinimler | FR-09, FR-10, FR-11, FR-15, FR-18 |
-| Ön koşullar | Aktör kimliği doğrulanmıştır; başvuru mevcuttur. |
-| Tetikleyici | Aktör pipeline durumunu değiştirmeyi seçer. |
+| Primary actor | Recruiter or Hiring Manager |
+| Goal | Move an application through an allowed pipeline transition |
+| Requirements | FR-09, FR-10, FR-11, FR-15, FR-18 |
+| Preconditions | The actor is authenticated and the application exists. |
 
-**Ana akış:** (1) Yetkili insan aktör hedef durumu ve isteğe bağlı gerekçeyi
-gönderir. (2) Sistem geçişi workflow tablosuna ve role göre doğrular. (3)
-Sistem durum, aktör, zaman ve gerekçeyi audit eder. (4) Uygun olduğunda aday
-bildirim olayı oluşturur.
+**Main flow:** An authorised human submits a target state and optional reason. The system validates the transition and role, records actor/time/reason in the audit trail, and creates an appropriate notification event.
 
-**Alternatif akışlar:** Kural dışı durum geçişi `422`; rolü yetersiz aktör
-`403`; AI servis kimliği `Offer` veya `Rejected` geçişi başlatmaya çalışırsa
-`403` alır.
+**Alternates:** An invalid transition returns `422`; insufficient permission or an AI identity attempting `Offer`/`Rejected` returns `403`.
 
-**Kabul ölçütleri:** `Offer` ve `Rejected` yalnız yetkili insan tarafından
-yapılır; her geçiş izlenebilir; bildirim AI iç gerekçelerini içermez.
+**Acceptance criteria:** Only an authorised human can offer/reject; every transition is auditable; notifications expose no confidential AI rationale.
 
-## UC-05 — Görüşmeci atama ve scorecard gönderme
+## UC-05 — Assign an interviewer and submit a scorecard
 
-| Alan | Tanım |
+| Field | Definition |
 |---|---|
-| Birincil aktör | Recruiter (atama), Interviewer (scorecard) |
-| Amaç | Teknik görüşme için görüşmeci atamak ve yapılandırılmış geribildirim toplamak |
-| İlgili gereksinimler | FR-12, FR-13, FR-14, FR-16, FR-18 |
-| Ön koşullar | Başvuru `Technical Interview` durumundadır. |
-| Tetikleyici | Recruiter görüşmeci atar veya atanmış görüşmeci scorecard açar. |
+| Primary actors | Recruiter (assignment), Interviewer (scorecard) |
+| Goal | Collect structured technical-interview evidence |
+| Requirements | FR-12, FR-13, FR-14, FR-16, FR-18 |
+| Preconditions | The application is in `Technical Interview`. |
 
-**Ana akış:** (1) Recruiter bir veya daha fazla görüşmeci atar. (2) Atanmış
-interviewer puanları ve yazılı geribildirimi gönderir. (3) Sistem alanları
-doğrular, gönderimi görüşmeci ve başvuruyla bağlar, audit eder. (4) Recruiter
-veya hiring manager scorecard'ı inceler.
+**Main flow:** The recruiter assigns one or more interviewers. An assigned interviewer submits ratings and written feedback. The system validates and links the scorecard to the application/interviewer, audits it, and makes it available to authorised recruiters and hiring managers.
 
-**Alternatif akışlar:** Atanmamış görüşmeciye erişim/gönderim `403`; puan veya
-zorunlu geribildirim eksikse `422` döner.
+**Alternates:** An unassigned interviewer receives `403`; missing ratings or feedback returns `422`.
 
-**Kabul ölçütleri:** Yalnız atanmış interviewer scorecard oluşturur; inceleme
-ekranı görüşmeci, zaman, puan ve geribildirimi gösterir.
+**Acceptance criteria:** Only an assigned interviewer can submit; reviewers see the interviewer, time, ratings, and feedback.
 
-## UC-06 — Yetkili kullanıcının başvuruları filtrelemesi
+## UC-06 — Filter applications within an authorised scope
 
-| Alan | Tanım |
+| Field | Definition |
 |---|---|
-| Birincil aktör | Recruiter veya Hiring Manager |
-| Amaç | Yetki kapsamındaki başvuruları ilan ve pipeline durumuna göre bulmak |
-| İlgili gereksinimler | FR-11, FR-16, NFR-02, NFR-04 |
-| Ön koşullar | Aktör geçerli JWT ile oturum açmıştır. |
-| Tetikleyici | Aktör aday panosunda filtre uygular. |
+| Primary actor | Recruiter or Hiring Manager |
+| Goal | Find authorised applications by job and/or pipeline state |
+| Requirements | FR-11, FR-16, NFR-02, NFR-04 |
+| Preconditions | The actor has a valid JWT. |
 
-**Ana akış:** (1) Aktör ilan kimliği ve/veya durum filtresi gönderir. (2)
-Sistem yetki kapsamını uygular. (3) Sistem filtrelerle uyumlu başvuruları ve
-uygulanan filtre bilgisini döner.
+**Main flow:** The actor submits job/state filters. The system applies the actor's authorisation scope and returns matching applications with the applied filters.
 
-**Alternatif akışlar:** Kimlik bilgisi yok/geçersizse `401`; erişim kapsamı
-dışındaki veri isteği `403` veya boş yetkili sonuç döner; geçersiz filtre
-değeri `422` döner.
+**Alternates:** Missing/invalid credentials return `401`; invalid filter values return `422`; inaccessible data is denied or omitted.
 
-**Kabul ölçütleri:** Recruiter kendi yetkili kapsamındaki filtrelenmiş sonucu
-alır; adayın özel verisi yetkisiz kullanıcıya sızmaz.
+**Acceptance criteria:** Results respect role scope and do not expose candidate data to unauthorised users.
 
-## İzlenebilirlik özeti
+## UC-07 — Administer users and role assignments
 
-| Use case | Kabul testi |
+| Field | Definition |
 |---|---|
-| UC-01 | `backend/tests/requirements/test_uc01_requisitions.py` |
-| UC-02 | `backend/tests/requirements/test_uc02_applications.py` |
-| UC-03 | `backend/tests/requirements/test_uc03_assessments.py` |
-| UC-04 | `backend/tests/requirements/test_uc04_pipeline.py` |
-| UC-05 | `backend/tests/requirements/test_uc05_scorecards.py` |
-| UC-06 | `backend/tests/requirements/test_uc06_application_filters.py` |
+| Primary actor | Administrator |
+| Goal | Create/manage internal users and assign roles |
+| Requirements | FR-16, FR-17, FR-18 |
+| Preconditions | The actor has the `administrator` role. |
+
+**Main flow:** The administrator selects an internal user and role assignment. The system validates the request, persists the change, and creates an audit record containing actor, action, affected user, and timestamp.
+
+**Alternates:** A non-administrator receives `403`; a missing user/role returns `404`; invalid input returns `422`.
+
+**Acceptance criteria:** Only administrators can change roles, and every role change is auditable.
+
+## UC-08 — Send a status-change notification
+
+| Field | Definition |
+|---|---|
+| Primary actor | System, initiated by an authorised human transition |
+| Goal | Notify a candidate of a relevant application-state change |
+| Requirements | FR-15, FR-18 |
+| Preconditions | An auditable human pipeline transition has succeeded. |
+
+**Main flow:** The system creates a notification event with recipient, transition, delivery status, and timestamp, then dispatches the candidate-safe message through the configured provider.
+
+**Alternates:** Provider failure retains a failed/retryable delivery status and does not reverse the completed transition.
+
+**Acceptance criteria:** The event is traceable and never includes prompts, raw AI output, or internal scoring rationale.
+
+## Traceability summary
+
+| Use case | Acceptance test |
+|---|---|
+| UC-01 | `test_uc01_requisitions.py` |
+| UC-02 | `test_uc02_applications.py` |
+| UC-03 | `test_uc03_assessments.py` |
+| UC-04 | `test_uc04_pipeline.py` |
+| UC-05 | `test_uc05_scorecards.py` |
+| UC-06 | `test_uc06_application_filters.py` |
+| UC-07 | `test_uc07_administration.py` |
+| UC-08 | `test_uc08_notifications.py` |
