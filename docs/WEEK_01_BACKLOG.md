@@ -15,7 +15,7 @@ blokaj `BLK-01` olarak kayda alınır.
 - **Görünümler:** Status'a göre Kanban; `Week = 1` filtreli tablo; yalnız
   kritik-yol paketlerini gösteren görünüm (`A`, `B`, `C`, `D`, `F`, `H`, `I`).
 - **Başlangıç blokajı:** `BLK-01 — GitHub Project yönetici erişimi / CLI
-  project kapsamı doğrulaması bekleniyor.` Sahip: Efe. Kanıt: proje URL'si ve
+  project kapsamı doğrulaması bekleniyor.` Sahip: Emirhan (11 Ekim'de Efe'den devraldı). Kanıt: proje URL'si ve
   Project ayarları ekranı. Durum: `Blocked` yalnızca Project kurulumu işi için.
 
 ## Epic'ler (PERT A–H)
@@ -39,7 +39,7 @@ blokaj `BLK-01` olarak kayda alınır.
 | ID / Başlık | Epic | Sahip | Bağımlılık | Kabul kriteri | Kanıt alanı | İlk durum |
 |---|---|---|---|---|---|---|
 | W1-01 — Baseline gereksinim ve kapsam teyidi | A | Efe | — | `REQUIREMENTS.md` v1.0 baz kabul edilir; Charter dışı kapsam eklenmez; insan karar kuralı görünürdür. | Baseline bağlantısı, inceleme notu/PR | Done |
-| W1-02 — Project backlog yapılandırması | A | Efe | W1-01 | Project adı, yedi alan ve üç görünüm tanımlanır; A–H epic'leri ve alt issue'lar bağlanır. | Project URL'si, ekran görüntüsü veya bu dosya; `BLK-01` | Blocked |
+| W1-02 — Project backlog yapılandırması | A | Emirhan (Efe'den devraldı) | W1-01 | Project adı, yedi alan ve üç görünüm tanımlanır; A–H epic'leri ve alt issue'lar bağlanır. | Project URL'si, ekran görüntüsü veya bu dosya; `BLK-01` | Blocked |
 | W1-03 — Veri varlıkları ve minimizasyon analizi | B | Efe / Kaan | W1-01 | Dokuz çekirdek varlık, ilişkiler, GCS/Mongo ayrımı, saklanmayacak veri ve audit ilkeleri belgelenir. | `ANALYSIS.md` bölüm 1–3, PR | Done |
 | W1-04 — RBAC ve pipeline insan kontrolü | B | Efe / Oğuzhan | W1-01 | Beş rolün izin matrisi, atama kısıtları ve Offer/Rejected için yetkili insan kuralı belgelenir. | `ANALYSIS.md` bölüm 4–5, PR | Done |
 | W1-05 — OpenAPI sözleşmesi taslağı | C | Efe | W1-03, W1-04 | OpenAPI 3.x belgesi JWT, 401/403/422, şemalar ve belirtilen endpointleri içerir; AI karar endpointi yoktur. | `api/openapi.yaml`, validator çıktısı/PR | Done |

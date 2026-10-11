@@ -23,12 +23,14 @@ GitHub Project kayıtları ve belge onayları bu çalışma kopyasından doğrul
 
 ## 2. haftaya aktarılan işler
 
-- **Efe:** `BLK-01` için Project erişimini çözmek, W1-02 backlog'unu Project'e aktarmak ve gereksinim baz onayını belgelemek.
+- **Efe:** Gereksinim baz onayını belgelemek.
 - **Oğuzhan:** Mevcut aday durumları ve insan kontrolü kurallarını temel alarak workflow kapsamını ve olay envanterini tamamlamak; katkı veya inceleme kanıtını kaydetmek.
 - **Barkın:** Aday, recruiter ve interviewer kullanıcı akışları ile ekran envanterini açıkça listelemek.
 - **Kaan:** AI/PDF, veri minimizasyonu ve audit önerilerine ilişkin Efe kararını almak ve taslağı güncellemek.
 - **Umut:** Kabul kriterlerinden BDD senaryo taslağı üretmek; [QA gözlemlerini](../qa/WeekOneReport.md) sahiplerine bağlamak.
-- **Emirhan:** GCP proje erişim kanıtını, kalite kontrol yaklaşımını ve CI planını kaydetmek.
+- **Emirhan:** Efe'den devraldığı W1-02 GitHub Project kurulumunu ve `BLK-01` erişim blokajını çözmek, backlog'u Project'e aktarmak; GCP proje erişim kanıtını, kalite kontrol yaklaşımını ve CI planını kaydetmek.
+
+**Kapanış sonrası sahiplik kararı (11 Ekim 2026):** Yukarıdaki kişi bazındaki 1. hafta değerlendirmesi özgün plana göredir. Açık GitHub Project işi W1-02 ve erişim blokajı `BLK-01` artık Emirhan'ın sorumluluğundadır; Efe gereksinim içeriği ve baz onayından sorumludur.
 
 ## Açık doğrulama ve riskler
 

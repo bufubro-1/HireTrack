@@ -10,12 +10,12 @@ AI will assist recruiters by extracting candidate qualifications and generating 
 
 * **Product Owner:** Efe Emin Uzundemir
 * **Software Engineering Team:**
-    * **Oğuzhan Yıldırtan:** Project Manager & Workflow Engineer — Responsible for project coordination, GitHub Projects management, applicant workflow and state transitions, and event-driven notification mechanisms.
+    * **Oğuzhan Yıldırtan:** Project Manager & Workflow Engineer — Responsible for project coordination, applicant workflow and state transitions, and event-driven notification mechanisms.
     * **Efe Emin Uzundemir:** Backend & Data Architect — Responsible for RESTful API architecture, MongoDB data modeling, aggregation pipelines, authentication, authorization, and Role-Based Access Control (RBAC).
     * **Barkın Yılmaz:** Frontend Engineer — Responsible for the candidate application portal, HR recruitment board, interviewer evaluation interfaces, and client-side state management.
     * **Kaan Efe Taş:** AI Pipeline Engineer — Responsible for PDF resume processing, LLM-assisted candidate analysis, job-matching and scoring mechanisms, asynchronous AI processing, and AI output audit logging.
     * **Umut Ergin Kaya:** QA & Test Automation Engineer — Responsible for automated unit and integration testing, BDD functional test suites, test coverage monitoring, and mock service infrastructure.
-    * **Emirhan Sandal:** DevOps & Cloud/Security Engineer — Responsible for CI/CD pipelines, cloud deployment, object storage infrastructure, static code quality analysis, security configuration, and performance testing.
+    * **Emirhan Sandal:** DevOps & Cloud/Security Engineer — Responsible for GitHub Projects management, CI/CD pipelines, cloud deployment, object storage infrastructure, static code quality analysis, security configuration, and performance testing.
 * **GH Repo/Project URL:** https://github.com/bufubro-1/HireTrack
 
 All team members will be added to the repository as contributors using their individual GitHub accounts. Where possible, GitHub usernames will clearly correspond to real names. If a username does not clearly identify a contributor, the mapping between the GitHub username and the team member's real name will be documented in the repository README.
