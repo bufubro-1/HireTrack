@@ -4,7 +4,7 @@
 **Zaman birimi:** İş günü; hafta sonları çalışma paketi süresine dahil değildir.  
 **Haftalık kontrol:** Her pazar, o haftanın kabul kanıtları, riskleri ve blokajları gözden geçirilir.
 
-PlantUML kaynakları: [PERT ağı](pert_chart.plantuml) ve [Gantt çizelgesi](gantt_chart.plantuml). Kritik yol faaliyetleri her iki şemada da kırmızıyla işaretlenmiştir.
+PlantUML kaynakları: [PERT ağı](CMPE331/pert_chart.plantuml) ve [Gantt çizelgesi](CMPE331/gantt_chart.plantuml). Kritik yol faaliyetleri her iki şemada da kırmızıyla işaretlenmiştir.
 
 ## PERT faaliyet tablosu
 

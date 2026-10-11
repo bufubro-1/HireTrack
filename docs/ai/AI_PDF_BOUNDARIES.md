@@ -7,7 +7,7 @@ minimizasyonunu ve audit gereksinimlerini tanımlar.
 **İlgili iş:** W1-03 — Veri varlıkları ve minimizasyon analizi (Efe / Kaan)
 **Durum:** Hafta 1 çıktısı, taslak — "öneri" etiketli değerler Efe'nin onayını bekler.
 
-Bu belge yeni ürün kapsamı eklemez. [Charter](../CHARTER.md) ve
+Bu belge yeni ürün kapsamı eklemez. [Charter](../CMPE331/CHARTER.md) ve
 [Requirements](../REQUIREMENTS.md) kapsamındaki AI/PDF akışının uygulanabilir
 sınırlarını tanımlar; [ANALYSIS.md](../ANALYSIS.md) ve
 [openapi.yaml](../../api/openapi.yaml) ile birlikte okunur.

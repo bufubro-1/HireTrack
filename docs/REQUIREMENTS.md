@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Date:** 01 October 2026  
 **Status:** Baseline  
-**Source:** [Project Charter](CHARTER.md)
+**Source:** [Project Charter](CMPE331/CHARTER.md)
 
 ## 1. Purpose
 

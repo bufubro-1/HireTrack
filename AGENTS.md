@@ -29,7 +29,7 @@ rejection, or offer decisions.
 
 ## Before Merging
 
-- Confirm the change matches the scope in `CHARTER.md`.
+- Confirm the change matches the scope in `docs/CMPE331/CHARTER.md`.
 - Ensure documentation and tests reflect the change.
 - Use a clear commit message and summarize behavior, validation, and any
   migration or deployment impact in the pull request.

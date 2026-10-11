@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Date:** 10 October 2026
-**Scope baseline:** [Project Charter](../CHARTER.md) and [Requirements Definition Report](../REQUIREMENTS.md)
+**Scope baseline:** [Project Charter](../CMPE331/CHARTER.md) and [Requirements Definition Report](../REQUIREMENTS.md)
 
 ## Purpose
 

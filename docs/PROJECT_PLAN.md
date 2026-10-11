@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Planning window:** 06 October 2026–30 November 2026  
 **Release target:** Demo-ready MVP  
-**Source:** [Project Charter](CHARTER.md) and [Requirements Definition Report](REQUIREMENTS.md)
+**Source:** [Project Charter](CMPE331/CHARTER.md) and [Requirements Definition Report](REQUIREMENTS.md)
 
 ## 1. Planning assumptions
 

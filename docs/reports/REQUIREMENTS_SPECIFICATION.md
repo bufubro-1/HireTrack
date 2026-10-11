@@ -8,7 +8,7 @@
 
 HireTrack is an AI-assisted applicant tracking system for job requisitions, candidate applications, interview feedback, and a controlled recruitment pipeline. AI may produce structured resume information and job-fit assessments, but these are advisory only. An AI service must never autonomously reject an applicant, issue an offer, or make a hiring decision.
 
-The scope is constrained by the [Project Charter](../CHARTER.md). Live-video interviews, payroll/onboarding, SaaS billing, and autonomous hiring decisions are out of scope.
+The scope is constrained by the [Project Charter](../CMPE331/CHARTER.md). Live-video interviews, payroll/onboarding, SaaS billing, and autonomous hiring decisions are out of scope.
 
 ## 2. Stakeholders
 
