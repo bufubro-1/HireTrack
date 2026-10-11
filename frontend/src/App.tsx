@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, MapPin, Search } from 'lucide-react';
-import { listJobs, mockMode, type Job } from './jobs';
+import { listJobs, mockMode, useDemoJobs, type Job } from './jobs';
 import { messages, useLanguage } from './i18n';
 import Application from './Application';
 import { applicationCopy } from './application-copy';
@@ -13,7 +13,9 @@ export default function App() {
   const { language, setLanguage } = useLanguage();
   const t = messages[language];
   const session = useAuth(state => state.session);
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [loadedJobs, setJobs] = useState<Job[]>([]);
+  const demoRequisitions = useDemoJobs(state => state.jobs);
+  const jobs = mockMode ? demoRequisitions.filter(job => job.status === 'published') : loadedJobs;
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
