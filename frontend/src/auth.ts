@@ -1,18 +1,19 @@
 import axios from 'axios';
 import { create } from 'zustand';
-import { mockMode } from './jobs';
+import { mockMode, resetDemoJobs } from './jobs';
 
 export type Role = 'recruiter' | 'hiring_manager' | 'interviewer' | 'administrator';
 export type InternalUser = { id: string; email: string; display_name?: string; roles: Role[]; active: boolean };
 type Session = { user: InternalUser; token: string | null; expiresAt: number; demo: boolean };
 export const useAuth = create<{ session: Session | null; logout: () => void }>(set => ({
   session: null,
-  logout: () => set({ session: null }),
+  logout: () => { resetDemoJobs(); set({ session: null }); },
 }));
 const authApi = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1', timeout: 10000 });
 
 export function startDemoSession() {
   if (!mockMode) throw new Error('Demo sessions are disabled in live mode');
+  resetDemoJobs();
   useAuth.setState({ session: {
     user: { id: 'demo-recruiter', email: 'recruiter@example.com', display_name: 'Demo Recruiter', roles: ['recruiter'], active: true },
     token: null, expiresAt: Date.now() + 60 * 60 * 1000, demo: true,

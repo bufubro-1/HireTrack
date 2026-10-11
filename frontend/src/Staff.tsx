@@ -4,8 +4,9 @@ import axios from 'axios';
 import { BriefcaseBusiness, ClipboardList, Users, LogOut } from 'lucide-react';
 import { canViewRecruitment, login, startDemoSession, useAuth } from './auth';
 import { useLanguage } from './i18n';
-import { demoJobs, mockMode } from './jobs';
+import { mockMode, useDemoJobs } from './jobs';
 import { staffCopy } from './staff-copy';
+import { JobEditor, JobManagement } from './JobManagement';
 
 export function StaffLogin() {
   const t = staffCopy[useLanguage(state => state.language)];
@@ -54,7 +55,7 @@ export function StaffWorkspace() {
   if (!canViewRecruitment(session.user)) return <div className="state"><h1>{t.forbidden}</h1><button onClick={logout}>{t.logout}</button></div>;
   return <div className="workspace">
     <aside className="staff-sidebar"><p className="eyebrow">HireTrack</p><h2>{t.panel}</h2><nav aria-label={t.panel}><NavLink end to="/staff"><ClipboardList size={18}/>{t.overview}</NavLink><NavLink to="/staff/jobs"><BriefcaseBusiness size={18}/>{t.jobs}</NavLink><NavLink to="/staff/applications"><Users size={18}/>{t.applications}</NavLink></nav><div className="staff-user"><p>{session.user.display_name || session.user.email}</p><button className="secondary-button" onClick={logout}><LogOut size={15}/>{t.logout}</button></div></aside>
-    <section className="staff-content">{session.demo ? <><p className="notice">{t.synthetic}</p><Routes><Route index element={<RecruitmentOverview/>}/><Route path="applications" element={<ApplicationsTable/>}/><Route path="jobs" element={<StaffJobs/>}/><Route path="*" element={<Navigate to="/staff" replace/>}/></Routes></> : <><h1>{t.panel}</h1><p className="notice">{t.pending}</p></>}<p className="advisory-note">{t.advisory}</p></section>
+    <section className="staff-content">{session.demo ? <><p className="notice">{t.synthetic}</p><Routes><Route index element={<RecruitmentOverview/>}/><Route path="applications" element={<ApplicationsTable/>}/><Route path="jobs" element={<JobManagement/>}/><Route path="jobs/new" element={<JobEditor/>}/><Route path="jobs/:id/edit" element={<JobEditor/>}/><Route path="*" element={<Navigate to="/staff" replace/>}/></Routes></> : <><h1>{t.panel}</h1><p className="notice">{t.pending}</p></>}<p className="advisory-note">{t.advisory}</p></section>
   </div>;
 }
 
@@ -67,10 +68,12 @@ const applications: { id: string; name: string; jobId: string; stage: Stage; rec
 ];
 function RecruitmentOverview() {
   const t = staffCopy[useLanguage(state => state.language)];
-  const metrics = [{ label: t.open, count: demoJobs.length }, { label: t.total, count: applications.length }, { label: t.review, count: applications.filter(item => item.stage === 'Applied').length }, { label: t.interview, count: applications.filter(item => item.stage === 'Technical Interview').length }];
+  const jobs = useDemoJobs(state => state.jobs);
+  const metrics = [{ label: t.open, count: jobs.filter(job => job.status === 'published').length }, { label: t.total, count: applications.length }, { label: t.review, count: applications.filter(item => item.stage === 'Applied').length }, { label: t.interview, count: applications.filter(item => item.stage === 'Technical Interview').length }];
   return <><h1>{t.heading}</h1><p className="muted">{t.subtitle}</p><div className="metrics">{metrics.map(metric => <article key={metric.label}><p>{metric.label}</p><strong>{metric.count}</strong></article>)}</div><ApplicationsTable recent/></>;
 }
 function ApplicationsTable({ recent = false }: { recent?: boolean }) {
+  const demoJobs = useDemoJobs(state => state.jobs);
   const language = useLanguage(state => state.language);
   const t = staffCopy[language];
   const [jobId, setJobId] = useState('');
@@ -79,8 +82,4 @@ function ApplicationsTable({ recent = false }: { recent?: boolean }) {
   return <><h2>{recent ? t.recent : t.applications}</h2><div className="staff-filters"><label>{t.role}<select value={jobId} onChange={event => setJobId(event.target.value)}><option value="">{t.allRoles}</option>{demoJobs.map(job => <option key={job.id} value={job.id}>{job.title}</option>)}</select></label><label>{t.stage}<select value={stage} onChange={event => setStage(event.target.value)}><option value="">{t.allStages}</option>{Object.keys(t.states).map(value => <option key={value} value={value}>{t.states[value as Stage]}</option>)}</select></label></div>
     <div className="table-scroll"><table><caption className="sr-only">{t.applications}</caption><thead><tr><th scope="col">{t.candidate}</th><th scope="col">{t.role}</th><th scope="col">{t.stage}</th><th scope="col">{t.received}</th></tr></thead><tbody>{filtered.map(item => <tr key={item.id}><td>{item.name}</td><td>{demoJobs.find(job => job.id === item.jobId)?.title}</td><td><span className="stage-badge">{t.states[item.stage]}</span></td><td>{new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${item.received}T00:00:00Z`))}</td></tr>)}</tbody></table></div>{!filtered.length && <p role="status" className="state">{t.empty}</p>}
   </>;
-}
-function StaffJobs() {
-  const t = staffCopy[useLanguage(state => state.language)];
-  return <><h1>{t.jobs}</h1><p className="muted">{t.jobNote}</p><div className="jobs">{demoJobs.map(job => <article className="job" key={job.id}><div><span className="tag">{t.published}</span><h2>{job.title}</h2><p className="meta">{job.location}</p></div></article>)}</div></>;
 }
