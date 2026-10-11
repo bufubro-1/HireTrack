@@ -1,0 +1,47 @@
+@startgantt
+title HireTrack — Gantt Çizelgesi
+Project starts the 2026-10-05
+printscale weekly
+saturday are closed
+sunday are closed
+
+-- Analiz ve Tasarım --
+[Gereksinimler ve backlog] starts at 2026-10-05
+[Gereksinimler ve backlog] lasts 5 days
+[Gereksinim raporu] happens at 2026-10-11
+[Analiz ve workflow kuralları] starts at 2026-10-12
+[Analiz ve workflow kuralları] lasts 5 days
+[Analiz raporu] happens at 2026-10-18
+[Mimari, API/UI ve CI temeli] starts at 2026-10-19
+[Mimari, API/UI ve CI temeli] lasts 5 days
+
+-- Geliştirme --
+[Core ATS] starts at 2026-10-26
+[Core ATS] lasts 10 days
+[PDF, AI, embedding ve audit] starts at 2026-11-02
+[PDF, AI, embedding ve audit] lasts 10 days
+[Tasarım raporu] happens at 2026-11-15
+[Workflow, scorecard ve bildirim] starts at 2026-11-09
+[Workflow, scorecard ve bildirim] lasts 10 days
+
+-- Kalite ve Teslim --
+[Entegrasyon, BDD, güvenlik ve k6] starts at 2026-11-16
+[Entegrasyon, BDD, güvenlik ve k6] lasts 5 days
+[Test raporu] happens at 2026-11-22
+[Stabilizasyon, demo ve code freeze] starts at 2026-11-23
+[Stabilizasyon, demo ve code freeze] lasts 5 days
+[Kod tabanı teslimi] happens at 2026-11-30
+
+[Gereksinimler ve backlog] is colored in #FECACA
+[Analiz ve workflow kuralları] is colored in #FECACA
+[Mimari, API/UI ve CI temeli] is colored in #FECACA
+[Core ATS] is colored in #FECACA
+[Workflow, scorecard ve bildirim] is colored in #FECACA
+[Stabilizasyon, demo ve code freeze] is colored in #FECACA
+[Kod tabanı teslimi] is colored in #FECACA
+
+legend right
+  |= Renk |= Anlam |
+  |<#FECACA>| Kritik yol faaliyeti |
+endlegend
+@endgantt

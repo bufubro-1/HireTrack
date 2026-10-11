@@ -1,0 +1,39 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+actor Candidate
+actor Recruiter
+actor "Hiring Manager" as Manager
+actor Interviewer
+actor Administrator
+actor "AI Processing Service" as AI
+
+rectangle HireTrack {
+  usecase "UC-01\nCreate and publish\njob requisition" as UC01
+  usecase "UC-02\nSubmit application\nand PDF resume" as UC02
+  usecase "UC-03\nView AI-assisted\nassessment" as UC03
+  usecase "UC-04\nPerform human-controlled\npipeline transition" as UC04
+  usecase "UC-05\nAssign interviewer\nand submit scorecard" as UC05
+  usecase "UC-06\nFilter authorised\napplications" as UC06
+  usecase "UC-07\nAdminister users\nand roles" as UC07
+  usecase "UC-08\nSend status-change\nnotification" as UC08
+}
+
+Recruiter --> UC01
+Candidate --> UC02
+Recruiter --> UC03
+Recruiter --> UC04
+Manager --> UC04
+Recruiter --> UC05
+Interviewer --> UC05
+Recruiter --> UC06
+Manager --> UC06
+Administrator --> UC07
+UC04 .> UC08 : <<include>>
+AI --> UC03
+
+note bottom of UC04
+  AI cannot initiate Offer or Rejected.
+  An authorised human is required.
+end note
+@enduml
