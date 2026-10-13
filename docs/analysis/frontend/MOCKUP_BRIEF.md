@@ -5,9 +5,9 @@
 **Week:** 2, 12–18 October 2026  
 **Status:** Design proposal; human/team review pending
 
-## Course request and scope
+## Scope
 
-The instructor's email supplied by the owner asks the team to prepare domain/data and behavioral models, maintain consistency with requirements, and begin frontend mockup design using a tool of choice and an optional content reference. The analysis PR is due **14 October 2026**, with **Yeşim** requested as reviewer. PDF submission follows approval, due **18 October 2026**. Mockups do **not** have to accompany the analysis report; they should begin now and evolve throughout development. The owner/team handles PDF conversion and external submission.
+
 
 This deliverable covers Barkın's frontend work and the carried-over screen inventory. It does not claim completion of other owners' domain/E-R models or the complete team analysis report. Sources: [course syllabus](../../CMPE331/syllabus.md), [Charter](../../CMPE331/CHARTER.md), [personnel plan](../../PERSONEL_PLAN.md), [requirements](../../REQUIREMENTS.md), [use cases](../../requirements/USE_CASES.md), [analysis](../../ANALYSIS.md), and [OpenAPI](../../../api/openapi.yaml).
 
