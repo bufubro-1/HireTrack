@@ -31,3 +31,7 @@ Live mode exposes the internal login form and uses `POST /auth/login` followed b
 In the demo workspace, recruiters and administrators can create/edit drafts, publish, and close openings. Hiring managers have read-only access. Fields follow the requisition schema; qualifications use one item per line. Published changes appear immediately in the public demo portal. Drafts and closed jobs do not appear there. All changes reset on sign out, reload, or a new demo session; no job information is transmitted or saved to browser storage. Week 1 flows and screen inventory are recorded in [FRONTEND_USER_FLOWS.md](../docs/FRONTEND_USER_FLOWS.md).
 
 The API client follows `../api/openapi.yaml`. No database credentials or server secrets belong in Vite environment variables. Language state is held in Zustand; it resets to English on reload. Hosting must rewrite client routes to `index.html`.
+
+## Week 2 design mockup
+
+Open `/mockups/index.html` on the Vite development server for the separate English design prototype, covering candidate, recruiter, AI/pipeline review, and interviewer/scorecard layouts. Its inputs and actions never send or save data. Proposed scorecard criteria and workflow details require team review. See [MOCKUP_BRIEF.md](../docs/analysis/frontend/MOCKUP_BRIEF.md) for the instructor request, screen/requirement mapping, open decisions, and validation evidence.

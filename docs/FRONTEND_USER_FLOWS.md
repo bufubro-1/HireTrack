@@ -56,3 +56,5 @@ All candidate records are fictional. Application form data is never sent or pers
 Implementation and setup: [frontend/README.md](../frontend/README.md). Automated evidence: [portal tests](../frontend/src/App.test.tsx), [application tests](../frontend/src/Application.test.tsx), [staff tests](../frontend/src/Staff.test.tsx), [authentication tests](../frontend/src/auth.test.ts), and [job management tests](../frontend/src/JobManagement.test.tsx). Run `pnpm test`, `pnpm lint`, and `pnpm build` in `frontend`.
 
 This document records frontend work, not Product Owner approval or completion of backend/AI/cloud work. Week 2 UI designs and later production integrations remain separate deliverables.
+
+**Week 2 follow-up (13 October 2026):** English candidate, recruiter, and interviewer mockup layouts and frontend navigation model are available in [MOCKUP_BRIEF.md](analysis/frontend/MOCKUP_BRIEF.md). These are design proposals, not live endpoints or approved workflow contracts. Team review and Project acceptance evidence remain pending.

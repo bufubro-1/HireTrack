@@ -1,0 +1,88 @@
+# HireTrack — Frontend Mockup and Design Reference
+
+**Owner:** Barkın Yılmaz, Frontend Engineer  
+**Date:** 13 October 2026  
+**Week:** 2, 12–18 October 2026  
+**Status:** Design proposal; human/team review pending
+
+## Course request and scope
+
+The instructor's email supplied by the owner asks the team to prepare domain/data and behavioral models, maintain consistency with requirements, and begin frontend mockup design using a tool of choice and an optional content reference. The analysis PR is due **14 October 2026**, with **Yeşim** requested as reviewer. PDF submission follows approval, due **18 October 2026**. Mockups do **not** have to accompany the analysis report; they should begin now and evolve throughout development. The owner/team handles PDF conversion and external submission.
+
+This deliverable covers Barkın's frontend work and the carried-over screen inventory. It does not claim completion of other owners' domain/E-R models or the complete team analysis report. Sources: [course syllabus](../../CMPE331/syllabus.md), [Charter](../../CMPE331/CHARTER.md), [personnel plan](../../PERSONEL_PLAN.md), [requirements](../../REQUIREMENTS.md), [use cases](../../requirements/USE_CASES.md), [analysis](../../ANALYSIS.md), and [OpenAPI](../../../api/openapi.yaml).
+
+## Open the artifact
+
+Run the existing frontend with `pnpm dev`, then open **http://127.0.0.1:5173/mockups/index.html**. The mockup can also be opened as a local [HTML file](../../../frontend/public/mockups/index.html); CSS and JavaScript are bundled alongside it. It loads no remote fonts, images, libraries, or services. Use the left navigation to inspect all screens, and state selectors to inspect success/error/uncertainty layouts. Browser printing exports the currently selected screen, not the entire screen collection.
+
+This is a separate HTML/CSS/JavaScript design prototype. It does not change production routes or implement authentication, uploads, assessments, scorecard submission, or transitions. All identities, dates, scores, and records are synthetic. Inputs are not saved, transmitted, or shared between screens. Screen navigation represents possible journeys; it does not grant permissions or authenticate users. English is used throughout this review artifact; the product's English/Turkish support remains intact.
+
+## Content reference for design
+
+| Experience | Required content and actions | Boundaries |
+|---|---|---|
+| Candidate | Published role title, description, location, employment, required/preferred qualifications; name, email, optional phone, PDF selection; review and confirmation | No speculative profile fields or mandatory candidate membership. PDF size limit/ownership/upload completion remain open backend decisions. |
+| Recruiter | Openings and applications; requisition fields; role/stage filtering; candidate profile; AI fit explanation/gaps/uncertainty; pipeline and scorecard evidence | No automatic offer/rejection, no automatic ranking assumption. Hiring manager sees relevant applications and cannot mutate openings. |
+| Interviewer | Only assigned candidates; role criteria; structured ratings, evidence-based written feedback; review result | Assignment enforced by backend. The 1–5 rubric, criteria, required ratings, and Not assessed policy shown here are proposals, not an approved scorecard contract. |
+| Shared | Loading, empty, validation, permission denial, service failure/retry, processing failure, uncertainty | Errors retain user context. Parsing/AI failures preserve applications. Sensitive raw prompts, tokens, and provider errors are never displayed. |
+
+## Screen coverage and traceability
+
+| Mockup screen | Fragment | FR / use case | Interaction or state coverage |
+|---|---|---|---|
+| Open roles | `#careers` | FR-03 / UC-02 | Role search; results, loading, empty, service failure |
+| Role detail | `#job` | FR-02–FR-03 / UC-02 | Required/preferred qualifications, application entry |
+| Application | `#application` | FR-03–FR-05 / UC-02 | Contact/PDF layout; validation and upload failure |
+| Review and confirmation | `#submitted` | FR-03–FR-05 / UC-02 | Review/edit layout and illustrative Applied result |
+| Staff sign in | `#login` | FR-16 / NFR-03 | Internal account entry, no public registration |
+| Recruiter overview | `#overview` | FR-11 / UC-06 | Role and application/stage counts; synthetic recent records |
+| Job management | `#requisitions` | FR-01–FR-02 / UC-01 | Requisition draft and publication form |
+| Applications | `#candidates` | FR-11 / UC-06 | Role and stage filters; visible AI processing states |
+| Candidate and AI review | `#assessment` | FR-06–FR-08, FR-18 / UC-03 | Completed/pending/processing/failed/uncertain layouts; profile, gaps, explanation, audit metadata |
+| Pipeline | `#pipeline` | FR-09–FR-11, FR-15 / UC-04 | Five stages; human transition-review layout; no live state changes |
+| Assigned interviews | `#interviews` | FR-12 / UC-05 | Assigned, no assignments, access denied |
+| Interview scorecard | `#scorecard` | FR-13 / UC-05 | Proposed rubric/feedback; validation, submitted, submission error |
+| Recruiter scorecard review | `#review` | FR-14 / UC-05 | Interviewer identity/time, ratings, feedback, unassessed criteria |
+
+Application review and confirmation are deliberately displayed side by side on one review canvas. Multiple candidate-row links show the same sample candidate layout rather than pretending to load separate records. The illustrative 82/100 AI rating demonstrates hierarchy and explanation, not model output. Failed/uncertain results have no numeric fit rating. Candidate ranking and scorecard aggregation require explicit team agreement before implementation.
+
+## Frontend navigation model
+
+The diagram maps visible screens and human interactions; it supplements rather than replaces the team's backend behavior models.
+
+```mermaid
+flowchart TD
+  C[Candidate: published roles] --> D[Role detail]
+  D --> A[Contact and PDF form]
+  A --> V{Valid input and upload?}
+  V -->|No| E[Show field or upload error; retain context]
+  E --> A
+  V -->|Yes| R[Review details]
+  R -->|Edit| A
+  R -->|Explicit submission| S[Applied confirmation]
+  L[Internal sign in] --> P{Role and assignment scope}
+  P -->|Recruiter / authorized manager| O[Recruitment overview]
+  O --> F[Filtered applications]
+  F --> AI[Candidate and advisory AI review]
+  AI --> H[Human-controlled transition review]
+  O --> J[Recruiter/admin: opening management]
+  P -->|Assigned interviewer| I[Assigned interviews]
+  I --> SC[Scorecard and written evidence]
+  SC -->|Explicit submission| SR[Authorized recruiter/manager review]
+  P -->|No permission| X[Access denied]
+```
+
+## Carried-over work and next decisions
+
+- The historical [Week 1 closure](../../reports/WEEK_01_CLOSURE_REPORT.md) predates the new [flow inventory](../../FRONTEND_USER_FLOWS.md). Preserve that historical assessment. The inventory now exists in main (`41feb16`); this Week 2 artifact adds the previously missing interviewer screen designs. Team approval and Project acceptance evidence are still pending.
+- Efe/Oğuzhan: agree interviewer assignments, scorecard fields/rating scale, and transition authorization/allowed edges. Do not implement them from visual examples alone.
+- Efe/Kaan/Emirhan: settle candidate ownership, PDF limit, signed-upload completion/recovery, and assessment response availability.
+- Barkın: refine these layouts after human review; retain English-first copy, Turkish product support, responsive behavior, and uncertainty visibility.
+- Emirhan owns GitHub Project access and the carried-over BLK-01. Project updates and reviewer assignment are not claimed without successful access.
+- This artifact is prepared for review, not accepted or final. No email is sent and no external course submission is performed.
+
+## Validation
+
+Prototype tests live in [mockup.test.ts](../../../frontend/src/mockup.test.ts). They verify all screen fragments, processing-state visibility, interviewer failure states, filters, and the absence of transmission/storage side effects. Product regression checks remain `pnpm test`, `pnpm lint`, and `pnpm build` in `frontend`. Visual browser inspection covers the sample review layouts. Record actual command results in the PR handoff; unrendered diagrams or unavailable review access must not be described as verified.
+
+**Validation evidence — 13 October 2026:** `pnpm test`: 29 passed (including 5 prototype tests); `pnpm lint`: passed; `pnpm build`: passed. Candidate/AI review and interviewer scorecard layouts were visually inspected in the in-app browser. Relative links in this brief were checked. The Mermaid navigation model is provided as source and has not been independently rendered. GitHub Project/reviewer acceptance is not verified.
