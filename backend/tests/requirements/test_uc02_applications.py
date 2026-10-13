@@ -6,17 +6,23 @@ from app.config import Settings
 from app.main import create_app
 
 
-def test_uc02_candidate_can_apply_to_a_published_job_with_a_pdf_resume() -> None:
+def test_uc02_candidate_can_apply_and_initiate_pdf_upload() -> None:
     app = create_app(Settings(mongodb_uri=None))
-    form = {"job_id": "published-job-1", "name": "Test Candidate", "email": "candidate@example.test"}
+    application = {
+        "job_id": "published-job-1",
+        "candidate": {"full_name": "Test Candidate", "email": "candidate@example.test"},
+    }
 
     with TestClient(app) as client:
-        response = client.post(
-            "/v1/applications",
-            data=form,
-            files={"resume": ("resume.pdf", b"%PDF-1.4 synthetic resume", "application/pdf")},
+        response = client.post("/v1/applications", json=application)
+        assert response.status_code == 201
+        assert response.json()["state"] == "Applied"
+
+        upload = client.post(
+            f"/v1/applications/{response.json()['id']}/resume-upload-initiation",
+            json={"filename": "resume.pdf", "content_type": "application/pdf", "size_bytes": 25},
         )
 
-    assert response.status_code == 201
-    assert response.json()["state"] == "Applied"
-    assert response.json()["resume"]["mime_type"] == "application/pdf"
+    assert upload.status_code == 201
+    assert upload.json()["object_key"]
+    assert upload.json()["upload_url"]

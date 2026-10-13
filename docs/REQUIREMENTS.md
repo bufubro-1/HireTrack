@@ -72,7 +72,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 
 1. AI assessments are decision support, never an autonomous decision maker.
 2. A candidate application starts in `Applied` after successful submission.
-3. State transitions are explicitly initiated by an authorized human; `Offer` and `Rejected` require recruiter or hiring-manager authority.
+3. State transitions are explicitly initiated by an authorized human recruiter or hiring manager. `Offer` and `Rejected` require the same human authority; administrators and AI services cannot initiate pipeline transitions.
 4. A failed PDF parse or AI operation does not delete the application, resume, or existing human evaluation.
 5. An interviewer may access and submit feedback only for applications assigned to that interviewer.
 6. Every state change, scorecard submission, administrative authorization change, and AI processing result is auditable.
@@ -85,7 +85,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 | Browse published jobs / submit application | Yes | — | — | — | — |
 | Manage job requisitions | — | Yes | Review | — | Yes |
 | View candidate applications and AI assessments | Own only | Yes | Shortlisted/relevant | Assigned only | Administrative access |
-| Change pipeline state | — | Yes | Authorized decision states | — | Yes |
+| Change pipeline state | — | Yes | Authorized decision states | — | — |
 | Assign and review scorecards | — | Yes | Yes | Own submission only | Yes |
 | Manage users and roles | — | — | — | — | Yes |
 

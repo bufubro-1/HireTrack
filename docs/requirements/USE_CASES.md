@@ -31,11 +31,11 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-03, FR-04, FR-05, FR-18 |
 | Preconditions | The target job is published. |
 
-**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied`. The candidate uploads a PDF; the system validates MIME type and size, stores a secure file reference, and records processing/audit events.
+**Main flow:** The candidate submits contact details and a job ID to create an application in `Applied`. In a separate request, the candidate initiates a PDF upload for that application; the system validates the declared type and size and returns a short-lived object-storage upload target. The candidate uploads the PDF to that target. The system validates the received file before linking its secure reference and records processing/audit events.
 
-**Alternates:** An unpublished job, non-PDF, or oversized file returns `422`. Text-extraction failure preserves the application and records a visible anomaly.
+**Alternates:** An unpublished job or invalid upload metadata returns `422` at the applicable API step. A file that fails post-upload validation is not linked for processing. Text-extraction failure preserves the application and records a visible anomaly.
 
-**Acceptance criteria:** Only a valid PDF is linked, the initial state is `Applied`, and processing failure never deletes the application.
+**Acceptance criteria:** The application starts in `Applied`; upload initiation is separate from application creation; only a validated PDF is linked; processing failure never deletes the application.
 
 ## UC-03 — View an AI-assisted assessment
 
@@ -61,9 +61,9 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-09, FR-10, FR-11, FR-15, FR-18 |
 | Preconditions | The actor is authenticated and the application exists. |
 
-**Main flow:** An authorised human submits a target state and optional reason. The system validates the transition and role, records actor/time/reason in the audit trail, and creates an appropriate notification event.
+**Main flow:** An authorised recruiter or hiring manager submits a target state and optional reason. The system validates the transition and role, records actor/time/reason in the audit trail, and creates an appropriate notification event.
 
-**Alternates:** An invalid transition returns `422`; insufficient permission or an AI identity attempting `Offer`/`Rejected` returns `403`.
+**Alternates:** An invalid transition returns `422`; an authenticated administrator or service identity attempting any transition receives `403`. Missing or invalid credentials return `401`.
 
 **Acceptance criteria:** Only an authorised human can offer/reject; every transition is auditable; notifications expose no confidential AI rationale.
 

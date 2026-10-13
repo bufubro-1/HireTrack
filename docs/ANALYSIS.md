@@ -89,7 +89,7 @@ gereksiz görüntülemek yetki değildir.
 | İlan oluştur, düzenle, yayınla, kapat | — | Evet | İncele | — | Evet |
 | Başvuru/AI assessment oku | Own | Evet | Relevant | Assigned | Auditli operasyonel |
 | Başvuruları ilan/durumla listele | — | Evet | Relevant | Assigned | Auditli operasyonel |
-| Pipeline geçişi başlat | — | Evet | Yetkili karar durumları | — | Evet |
+| Pipeline geçişi başlat | — | Evet | Yetkili karar durumları | — | — |
 | Interviewer ata; scorecard incele | — | Evet | Evet | Kendi gönderimi | Evet |
 | Scorecard gönder | — | — | — | Assigned | — |
 | Kullanıcı, rol ve atama yönet | — | — | — | — | Evet |
@@ -98,8 +98,8 @@ gereksiz görüntülemek yetki değildir.
 
 Durumlar: `Applied`, `Screened`, `Technical Interview`, `Offer`, `Rejected`.
 Geçiş isteği kimliği doğrulanmış bir insanın JWT'siyle gelir; servis hesabı/AI
-işlemi kabul edilmez. `Offer` ve `Rejected` yalnız `recruiter`, `hiring_manager`
-veya `administrator` rolündeki yetkili insan tarafından başlatılabilir;
+işlemi kabul edilmez. Tüm geçişler, `Offer` ve `Rejected` dahil, yalnız
+`recruiter` veya `hiring_manager` rolündeki yetkili insan tarafından başlatılabilir;
 yetkisiz istek `403`, kural dışı geçiş `422` döner. Transition; actor, önceki/
 sonraki durum, neden (sağlandığında) ve zamanla audit edilir. Bu kural
 [api/openapi.yaml](../api/openapi.yaml)'daki `POST /applications/{application_id}/transitions`

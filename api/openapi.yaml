@@ -306,10 +306,10 @@ paths:
       tags: [Applications]
       summary: Request a human-initiated pipeline transition
       description: |
-        Required human role: recruiter, hiring_manager, or administrator. AI services
-        cannot call this operation. `Offer` and `Rejected` require an authorized
-        human in one of those roles. Invalid transitions return 422; every accepted
-        transition is audit logged and may create a notification event.
+        Required human role: recruiter or hiring_manager. Administrators and AI
+        services cannot call this operation. `Offer` and `Rejected` require an
+        authorized human in one of those roles. Invalid transitions return 422;
+        every accepted transition is audit logged and may create a notification event.
       operationId: transitionApplication
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
