@@ -6,7 +6,7 @@
 
 **Kaynak:** [personel planı](PERSONEL_PLAN.md), [1. hafta kapanışı](reports/WEEK_01_CLOSURE_REPORT.md), [gereksinimler](REQUIREMENTS.md)
 
-**Durum (13 Ekim):** Veri, indeks, RBAC ve risk taslağı incelemeye hazır; gereksinim baz onayı ve aşağıdaki sahip kararları bekliyor.
+**Durum (13 Ekim):** Veri, indeks, RBAC ve risk taslağı incelemeye hazır; gereksinim bazına Efe onayı alındı. Aşağıdaki ayrı tasarım kararları açık.
 
 Bu kayıt Efe'nin haftalık işlerini izler. Dersin analiz raporunu veya başka
 ekip üyelerinin haftalık teslimlerini üstlenmez. Kod veya Atlas değişikliği
@@ -19,7 +19,7 @@ iddia etmez.
 | W2-E01 — Risk kaydı | R-01–R-06 ve devreden gözlemler için etki, olasılık, sahip, azaltım, hedef ve kanıt görünür; kararlar ile riskler ayrılır. | Bu dosyadaki risk tablosu ve karar kaydı | İnceleme bekliyor |
 | W2-E02 — MongoDB koleksiyon ve indeks tasarımı | Varlıkların saklama sınırı ve asgari alanları açık; dört mevcut indeks ile yalnız önerilen indeksler ayrıdır. | [ANALYSIS.md §3.1–3.3](ANALYSIS.md) | Taslak hazır |
 | W2-E03 — İzin matrisi | Rol, API işlemi, kayıt kapsamı ve 401/403/404/422 ayrımı görünür; kaynak çelişkileri saklanmaz. | [ANALYSIS.md §4–4.1](ANALYSIS.md) | Taslak hazır; W2-D01/D02 bekliyor |
-| W2-E04 — Gereksinim baz onayı (1. haftadan) | İncelenen sürüm, tarih, yetkili Efe kararı ve kanıt bağlantısı kaydedilir. | [Baz inceleme kaydı](#gereksinim-baz-incelemesi) | Onay bekliyor |
+| W2-E04 — Gereksinim baz onayı (1. haftadan) | İncelenen sürüm, tarih, yetkili Efe kararı ve kanıt bağlantısı kaydedilir. | [Baz inceleme kaydı](#gereksinim-baz-incelemesi) | Efe onayladı; kalıcı kanıt bağlantısı bekliyor |
 
 GitHub Project yönetimi ve `BLK-01` artık [personel planına](PERSONEL_PLAN.md)
 göre Emirhan'ın sorumluluğudur. Bu satırın Efe'ye geri devri yapılmaz; erişim
@@ -51,8 +51,9 @@ anlamına gelir.
 ## Karar ve onay kaydı
 
 Bu maddelerde farklı kaynaklar farklı kural söylüyor veya sözleşme eksik.
-Sahip kararı gelmeden yalnız mevcut taslak korunur; kabul edilmemiş seçenek
-OpenAPI'de uygulanmış davranış olarak gösterilmez.
+Gereksinim bazının onayı bu ayrı tasarım seçimlerini otomatik olarak
+onaylamaz. Sahip kararı gelmeden yalnız mevcut taslak korunur; kabul edilmemiş
+seçenek OpenAPI'de uygulanmış davranış olarak gösterilmez.
 
 | ID | Karar gerektiren konu ve kaynaklar | Karar sahibi / gerekli kayıt | Durum |
 |---|---|---|---|
@@ -64,20 +65,21 @@ OpenAPI'de uygulanmış davranış olarak gösterilmez.
 
 ## Gereksinim baz incelemesi
 
-İncelenecek baz [REQUIREMENTS.md v1.0, 1 Ekim 2026](REQUIREMENTS.md);
+Onaylanan baz [REQUIREMENTS.md v1.0, 1 Ekim 2026](REQUIREMENTS.md);
 [requirements specification v1.1](reports/REQUIREMENTS_SPECIFICATION.md) kabul
 senaryolarını ve bilinçli başarısız testleri izler. Charter kapsamı ve AI'nın
 karar vermeme kuralı bazda görünür. FR-01–FR-18 ve NFR-01–NFR-09 numaraları
 bulunur; ancak W2-D01/D02/D03 kaynak çelişkileri ve açık teknik parametreler
-onay notunda belirtilmelidir. Bu inceleme, yetkili insan onayının yerine geçmez.
+onay notunda belirtilmelidir. v1.1 için ayrı sahip onayı bu kayıtta iddia
+edilmez.
 
 | Alan | Kayıt |
 |---|---|
 | İncelenen sürüm | `REQUIREMENTS.md` v1.0 (01.10.2026), `REQUIREMENTS_SPECIFICATION.md` v1.1 (10.10.2026) |
 | İnceleme tarihi | 13.10.2026 — kaynak ve çelişki kontrolü |
-| Yetkili karar | **Bekliyor:** Efe Emin Uzundemir'in açık onayı veya düzeltme kararı kaydedilecek. |
-| Onay kanıtı | **Bekliyor:** Efe'nin tarihli PR incelemesi/yorumu veya eşdeğer bağlantılı karar. |
-| Onay sonrası | Kabul edilen sürümü ve varsa istisnaları buraya yaz; W1-02 Project işinin sahibi Emirhan olarak kalır. |
+| Yetkili karar | **Onaylandı:** Efe Emin Uzundemir, 13.10.2026 tarihli bu görev konuşmasında kendisinin Efe olduğunu ve gereksinim bazına onayı bulunduğunu açıkça bildirdi. Onay `REQUIREMENTS.md` v1.0 içindir; W2-D01/D02/D03 ayrı açık kararlardır. |
+| Onay kanıtı | Bu görev konuşmasındaki Efe beyanı. İncelenebilir kalıcı sohbet/PR bağlantısı sağlandığında buraya eklenir; henüz dış bağlantı yoktur. |
+| Sonraki kayıt | Açık tasarım kararları sahipleriyle sonuçlandırılır; W1-02 Project işinin sahibi Emirhan olarak kalır. |
 
 ## Kontrol kaydı
 
