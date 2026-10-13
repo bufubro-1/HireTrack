@@ -48,6 +48,9 @@
 
 ## Kontrol ve teslim kuralları
 
+Efe'nin 2. hafta görevleri, riskleri, karar bekleyen konuları ve kabul kanıtı
+[2. hafta çalışma kaydında](WEEK_02_EFE.md) izlenir.
+
 - Her pazartesi PM haftanın iş paketlerini belirler; Emirhan bunları GitHub Project'te `Ready` durumuna taşır. Her pazar ilgili PR, test sonucu, kabul kanıtı ve blokaj kaydı kontrol edilir.
 
 **Sahiplik değişikliği (11 Ekim 2026):** GitHub Project kurulumu ve yönetimi Efe'den Emirhan'a devredildi. Yukarıdaki 1. hafta satırı kapanışta değerlendirilen özgün hedefi gösterir; açık W1-02 işi ve `BLK-01` blokajının güncel sahibi Emirhan'dır.
