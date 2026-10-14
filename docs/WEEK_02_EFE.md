@@ -6,7 +6,7 @@
 
 **Kaynak:** [personel planı](PERSONEL_PLAN.md), [1. hafta kapanışı](reports/WEEK_01_CLOSURE_REPORT.md), [gereksinimler](REQUIREMENTS.md)
 
-**Durum (14 Ekim):** Veri, indeks, RBAC ve risk tasarımı güncellendi; gereksinim bazına Efe onayı alındı. W2-D01–D03 için Efe kararı kaydedildi; ilgili ekip incelemeleri ve kalıcı kabul kanıtı açık. Kaan'ın W2-D04/D05 kararları bekleniyor.
+**Durum (14 Ekim):** Efe, risk kaydı, veri/indeks tasarımı ve izin matrisini kabul etti; gereksinim bazına önceki onayı kayıtlı. W2-D01–D03 için Efe kararı yazıldı. Efe'nin ilk iki hafta işlerinde açık kabul kararı kalmadı. Oğuzhan/Emirhan incelemeleri ile Kaan'ın W2-D04/D05 kararları kendi sahipliklerinde açık.
 
 Bu kayıt Efe'nin haftalık işlerini izler. Dersin analiz raporunu veya başka
 ekip üyelerinin haftalık teslimlerini üstlenmez. Kod veya Atlas değişikliği
@@ -16,10 +16,20 @@ iddia etmez.
 
 | İş | Kabul ölçütü | Bu daldaki kanıt | Durum |
 |---|---|---|---|
-| W2-E01 — Risk kaydı | R-01–R-06 ve devreden gözlemler için etki, olasılık, sahip, azaltım, hedef ve kanıt görünür; kararlar ile riskler ayrılır. | Bu dosyadaki risk tablosu ve karar kaydı | Tasarım güncel; Efe risk incelemesi ve ortak risk sahiplerinin geri bildirimi bekliyor |
-| W2-E02 — MongoDB koleksiyon ve indeks tasarımı | Varlıkların saklama sınırı ve asgari alanları açık; dört mevcut indeks ile yalnız önerilen indeksler ayrıdır. | [ANALYSIS.md §3.1–3.3](ANALYSIS.md) | Tasarım güncel; Efe kabul kaydı bekliyor |
-| W2-E03 — İzin matrisi | Rol, API işlemi, kayıt kapsamı ve 401/403/404/422 ayrımı görünür; kaynak çelişkileri saklanmaz. | [ANALYSIS.md §4–4.1](ANALYSIS.md), [OpenAPI](../api/openapi.yaml) | Tasarım güncel; Oğuzhan kaynak kapsamı ve Emirhan aday erişimi incelemesi bekliyor |
-| W2-E04 — Gereksinim baz onayı (1. haftadan) | İncelenen sürüm, tarih, yetkili Efe kararı ve kanıt bağlantısı kaydedilir. | [Baz inceleme kaydı](#gereksinim-baz-incelemesi) | Efe onayladı; kalıcı kanıt bağlantısı bekliyor |
+| W2-E01 — Risk kaydı | R-01–R-06 ve devreden gözlemler için etki, olasılık, sahip, azaltım, hedef ve kanıt görünür; kararlar ile riskler ayrılır. | Bu dosyadaki risk tablosu ve karar kaydı; [Efe kabulü](#efe-haftalık-kabulü) | Efe kabul etti; ortak risk sahiplerinin geri bildirimi açık |
+| W2-E02 — MongoDB koleksiyon ve indeks tasarımı | Varlıkların saklama sınırı ve asgari alanları açık; dört mevcut indeks ile yalnız önerilen indeksler ayrıdır. | [ANALYSIS.md §3.1–3.3](ANALYSIS.md); [Efe kabulü](#efe-haftalık-kabulü) | Efe kabul etti; uygulama/Atlas değişikliği yapılmadı |
+| W2-E03 — İzin matrisi | Rol, API işlemi, kayıt kapsamı ve 401/403/404/422 ayrımı görünür; kaynak çelişkileri saklanmaz. | [ANALYSIS.md §4–4.1](ANALYSIS.md), [OpenAPI](../api/openapi.yaml); [Efe kabulü](#efe-haftalık-kabulü) | Efe kabul etti; Oğuzhan kaynak kapsamı ve Emirhan aday erişimi incelemesi açık |
+| W2-E04 — Gereksinim baz onayı (1. haftadan) | İncelenen sürüm, tarih, yetkili Efe kararı ve kanıt bağlantısı kaydedilir. | [Baz inceleme kaydı](#gereksinim-baz-incelemesi), [tarihli depo kaydı](https://github.com/bufubro-1/HireTrack/commit/4cf17a79b5b52062e5cdf71678e48f503f506417) | Efe onayladı; depo kaydı mevcut |
+
+## Efe haftalık kabulü
+
+**14 Ekim 2026:** Efe Emin Uzundemir, bu görev konuşmasında W2-E01 risk
+kaydını, W2-E02 MongoDB koleksiyon/indeks tasarımını ve W2-E03 izin matrisini
+birlikte hazırladığımızı belirterek açıkça kabul etti. İncelenen dal sürümü
+`efe_feat` commit `72c48e3` idi. Bu beyan Efe'nin kendi haftalık çıktı
+kabulüdür; Oğuzhan'ın workflow/kapsam, Emirhan'ın erişim/GCS güvenliği veya
+Kaan'ın AI/PDF kararları için onay sayılmaz. Ayrı bir sohbet kalıcı bağlantısı
+henüz sağlanmadı; bu kayıt beyanı ve incelenen sürümü izlenebilir tutar.
 
 GitHub Project yönetimi ve `BLK-01` artık [personel planına](PERSONEL_PLAN.md)
 göre Emirhan'ın sorumluluğudur. Bu satırın Efe'ye geri devri yapılmaz; erişim
@@ -79,7 +89,7 @@ edilmez.
 | İncelenen sürüm | `REQUIREMENTS.md` v1.0 (`3ca0ed0`, 01.10.2026), `REQUIREMENTS_SPECIFICATION.md` v1.1 (10.10.2026); v1.0.1, 14 Ekim tasarım açıklamasıdır |
 | İnceleme tarihi | 13.10.2026 — kaynak ve çelişki kontrolü |
 | Yetkili karar | **Onaylandı:** Efe Emin Uzundemir, 13.10.2026 tarihli görev konuşmasında kendisinin Efe olduğunu ve gereksinim bazına onayı bulunduğunu açıkça bildirdi. Onay `REQUIREMENTS.md` v1.0 (`3ca0ed0`) içindir; 14 Ekim W2-D01/D02/D03 tasarım kararları v1.0.1'de ayrı kaydedildi ve ortak incelemeleri açıktır. |
-| Onay kanıtı | Bu görev konuşmasındaki Efe beyanı. İncelenebilir kalıcı sohbet/PR bağlantısı sağlandığında buraya eklenir; henüz dış bağlantı yoktur. |
+| Onay kanıtı | Bu görev konuşmasındaki Efe beyanı ve [13 Ekim tarihli depo kaydı](https://github.com/bufubro-1/HireTrack/commit/4cf17a79b5b52062e5cdf71678e48f503f506417). Depo kaydı beyanın yazılı takibidir; doğrudan sohbet permalink'i mevcut değildir. |
 | Sonraki kayıt | Açık tasarım kararları sahipleriyle sonuçlandırılır; W1-02 Project işinin sahibi Emirhan olarak kalır. |
 
 ## Kontrol kaydı
@@ -105,3 +115,9 @@ tanımlı. Bu doğrulamalar çalışma zamanı API'sinin, Atlas'ın veya GCS'nin
 W2-E01–E03 kabul kaydı henüz yoktur; bu nedenle `main` birleşme kapısı açık
 değildir. GitHub Project erişim/iş bağlantısı bu oturumda doğrulanamadı;
 Emirhan'ın W1-02/`BLK-01` takibine bağlanmalıdır.
+
+**14 Ekim 2026, sonraki kullanıcı beyanı:** Efe, W2-E01–E03 çıktılarının
+kabulünü açıkça bildirdi; kabulün kapsamı ve incelenen commit yukarıdaki
+[haftalık kabul kaydına](#efe-haftalık-kabulü) işlendi. Oğuzhan/Emirhan
+inceleme kanıtı hâlâ mevcut değildir; `main` birleşme kapısı bu nedenle açık
+değildir.
