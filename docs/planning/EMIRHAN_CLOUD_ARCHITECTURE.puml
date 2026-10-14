@@ -1,0 +1,35 @@
+@startuml
+title HireTrack - Proposed GCP architecture (review pending)
+left to right direction
+skinparam componentStyle rectangle
+actor "Candidate / Staff" as User
+cloud "Firebase Hosting" as Hosting {
+  component "React / Vite SPA" as Web
+}
+cloud "GCP - staging (proposed)" {
+  component "Cloud Run\nFastAPI /v1\nJWT + RBAC (planned)" as API
+  storage "GCS\nPrivate resume objects" as GCS
+  component "Secret Manager" as Secrets
+  component "Cloud Logging\nRedacted operational events" as Logs
+  component "Artifact Registry" as Images
+}
+database "MongoDB Atlas\nProfiles, applications, job status, audit" as DB
+component "AI / Email provider\nBackend access only" as Providers
+component "GitHub Actions\nDeployment identity via WIF (proposed)" as CI
+User --> Web : HTTPS
+Web --> API : HTTPS /v1
+Web --> GCS : HTTPS scoped signed upload
+API --> GCS : Authorize, sign, verify, read
+API --> DB : TLS / minimal records
+API --> Secrets : Runtime identity / selected secrets
+API --> Providers : TLS / minimized payload
+API --> Logs : No CV text or credentials
+CI --> Images : Build and publish
+Images --> API : Image digest
+CI --> Hosting : Static build deployment
+note bottom of API
+  Human-controlled Offer / Rejected.
+  Durable processing recovery is an open decision.
+  No deployed resources are asserted by this diagram.
+end note
+@enduml
