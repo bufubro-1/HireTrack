@@ -121,3 +121,13 @@ kabulünü açıkça bildirdi; kabulün kapsamı ve incelenen commit yukarıdaki
 [haftalık kabul kaydına](#efe-haftalık-kabulü) işlendi. Oğuzhan/Emirhan
 inceleme kanıtı hâlâ mevcut değildir; `main` birleşme kapısı bu nedenle açık
 değildir.
+
+**14 Ekim 2026, birleşme talimatı:** Efe, Oğuzhan ve Emirhan'ın güncel kodu
+`main` dalından çekerek kendi görevlerine devam etmesi için `efe_feat` dalının
+inceleme kayıtları beklenmeden doğrudan `main` ile birleştirilmesini açıkça
+istedi. Bu talimat, açık incelemeleri yapılmış veya tasarım kararları ortak
+onaylanmış saymaz. Oğuzhan W2-D01'in workflow ve kaynak kapsamını; Emirhan
+W2-D02/D03'ün aday erişimi, GCS bölgesi ve erişim sınırlarını kendi çalışmasında
+gözden geçirip karar/kanıt bağlantılarını eklemelidir. Kaan'ın W2-D04/D05
+kararları da açık kalır. PR açılmayacak; öğretim üyesinin ders teslimi ve
+inceleme adımları ayrı izlenir.
