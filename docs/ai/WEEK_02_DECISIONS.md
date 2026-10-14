@@ -18,7 +18,42 @@ işlenmemiştir; gereken değişiklikler "Etkilenen belgeler" bölümünde liste
 | W2-D04a | Aday AI görünürlüğü | **Aday AI assessment sonucunu görmez.** Aday yalnız kendi başvuru durumunu görür; skor, gap, belirsizlik, anomali ve profil adaya açılmaz. |
 | W2-D04b | R-01 PDF sayısal sınırları | **En fazla 5 MB, 10 sayfa, LLM'e giden en fazla ~30.000 karakter.** MIME `application/pdf` ve `%PDF-` imzası zorunlu. Değerler Hafta 3 PyMuPDF prototipinde sentetik PDF'lerle doğrulanır; veriye göre değiştirilirse bu kayda tarihli düzeltme eklenir. |
 | W2-D04c | Embedding | **MVP'de kullanılır; ham resume metninden değil, çıkarılmış yapılandırılmış profilden üretilir.** Saklama Atlas Vector Search ile yapılır. Saklama süresi R-02 kapsamında belirlenene kadar embedding, başvuru silindiğinde birlikte silinir. |
+| W2-D04d | Anomali kodları | **Onaylı 11 kod ve eşleme** (bölüm 1.1). Kodlar makinece filtrelenebilir `anomaly_code` olarak tutulur; serbest metin `anomaly` açıklaması kişisel veri içermez. G-09'u kapatır. |
+| W2-D04e | AI audit olayları | **Yalnız sonuç olayları yazılır** (`.started` olayı yazılmaz). Devam eden iş `ai_processing.status` ile izlenir. `ai.assessment.viewed` olayı **yazılır** (UC-03 erişim audit'i). Olay listesi bölüm 1.2. |
 | W2-D05 | AI audit alanları | **`service_name`** (değer: `ai-pipeline`) ile **ayrı sürüm alanları:** `model_version`, `prompt_version`, `schema_version`; embedding üretildiyse `embedding_model_version`. Ham içerik, prompt, ham sağlayıcı yanıtı ve sır audit'e yazılmaz; girdi/çıktı yalnız referansla tutulur. |
+
+### 1.1 Anomali kodları (W2-D04d)
+
+Aşamalar (`stage`): `text_extraction`, `profile_extraction`, `assessment`,
+`embedding`. `failed`: sonuç üretilemedi; `uncertain`: sonuç üretildi ama
+güvenilirliği düşük. Her durumda başvuru ve PDF korunur.
+
+| Kod | Aşama | Durum | Koşul |
+|---|---|---|---|
+| `PDF_NO_TEXT` | text_extraction | `failed` | Metin < 50 karakter (taranmış görüntü); OCR MVP dışı |
+| `PDF_ENCRYPTED` | text_extraction | `failed` | Parola korumalı PDF |
+| `PDF_CORRUPT` | text_extraction | `failed` | PDF açılamıyor |
+| `PDF_LOW_TEXT_QUALITY` | text_extraction | `uncertain` | 50–199 karakter veya bozuk düzen |
+| `PDF_TEXT_TRUNCATED` | text_extraction | `uncertain` | 10 sayfa / ~30.000 karakter sınırı aşıldı |
+| `LANGUAGE_UNSUPPORTED` | profile_extraction | `uncertain` | Türkçe/İngilizce dışı |
+| `SCHEMA_MISMATCH` | profile_extraction, assessment | `failed` | Bir yeniden denemeden sonra da Pydantic şemasına uymadı |
+| `LOW_CONFIDENCE` | assessment | `uncertain` | Model düşük güven bildirdi |
+| `PROVIDER_TIMEOUT` | herhangi | `failed` | Sağlayıcı zaman aşımı |
+| `PROVIDER_ERROR` | herhangi | `failed` | Sağlayıcı hatası |
+| `EMBEDDING_FAILED` | embedding | `failed` | Embedding üretilemedi; assessment yine üretilir, başvuru ve temel sonuç korunur |
+
+### 1.2 Audit olayları (W2-D04e)
+
+| Olay (`action`) | `actor_type` |
+|---|---|
+| `ai.text_extraction.completed` / `ai.text_extraction.failed` | `service` |
+| `ai.profile.generated` / `ai.profile.failed` | `service` |
+| `ai.assessment.generated` / `ai.assessment.failed` | `service` |
+| `ai.embedding.generated` / `ai.embedding.failed` | `service` |
+| `ai.assessment.viewed` (recruiter, ilgili hiring manager, atanmış interviewer veya auditli yönetici okuması) | `human_user` |
+
+Her kayıt `service_name` ve ilgili sürüm alanlarını (W2-D05), varsa
+`anomaly_code` ve kişisel veri içermeyen kısa açıklamayı taşır.
 
 ### Gerekçeler
 
@@ -39,8 +74,8 @@ işlenmemiştir; gereken değişiklikler "Etkilenen belgeler" bölümünde liste
 [AI_PDF_BOUNDARIES.md](AI_PDF_BOUNDARIES.md)'deki aşağıdaki öneriler hâlâ
 **öneridir**, onaylanmış karar değildir:
 
-- Sayfa sayısı sınırının uygulama biçimi ve 50/200 karakter eşikleri (2.2–2.3)
-- Anomali kodları ve audit olay adları (4.1, 4.4)
+- Sayfa sayısı sınırının uygulama biçimi (2.2). 50/200 karakter eşikleri
+  W2-D04d ile kullanılıyor; Hafta 3 prototipinde sentetik PDF'lerle sınanır.
 - LLM'e giden veriden kişisel tanımlayıcıları maskeleme yöntemi (3)
 - R-03: AI sağlayıcısı (OpenAI veya Gemini), sağlayıcı veri kullanımı ve maliyet
 - G-06 (aşama bazlı durum ve retry), G-07 (assessment sürümleme), G-08
@@ -57,5 +92,5 @@ Kaan'ın değil; ilgili sahiple birlikte, ayrı PR ile yapılmalıdır.
 | `docs/REQUIREMENTS.md` (rol-izin tablosu) | Aday için "AI assessment: kendi başvurusu" izni kaldırılır; "Kaan kararı bekliyor" notları temizlenir. | Efe |
 | `docs/ANALYSIS.md` (§4, §4.1) | `assessment` satırında aday erişimi yok; `candidate-view` AI içermez ibaresi kesinleşir. | Efe |
 | `docs/requirements/USE_CASES.md` (UC-02, UC-03) | "visibility decision is open" ifadeleri kesin karara çevrilir. | Efe / Umut |
-| `api/openapi.yaml` | `Assessment`: `service_name`, `model_version`, `prompt_version`, `schema_version`; `AuditRecord`: `service_name` ve sürüm alanları; aday rollerine assessment erişimi kapalı. | Efe |
+| `api/openapi.yaml` | `Assessment`: `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (11 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları ve `anomaly_code`; aday rollerine assessment erişimi kapalı. | Efe |
 | `docs/qa` / BDD senaryoları | Aday AI sonucunu göremez senaryosu; limit aşımı `422`. | Umut |
