@@ -79,6 +79,21 @@ The initial failures are intentional: each test is executable acceptance criteri
 
 No open decision may weaken human control, RBAC, auditability, or data minimisation.
 
+**14 October design addendum:** Efe selected recruiter or relevant hiring manager
+as the only pipeline transition actors; administrator and AI service identities
+cannot transition. Initial upload requires an application-scoped secret; later
+own-status read requires an emailed one-time code and a scoped candidate token.
+GCS is the object store. These are design-contract decisions recorded in the
+[week-two decision log](../WEEK_02_EFE.md); Oğuzhan and Emirhan reviews remain
+open. PDF numeric limits, AI data/audit details, embedding, and candidate AI
+assessment visibility require Kaan's decision. The original v1.1 test status
+table above remains historical and does not evidence implementation.
+
+The 14 October FR-04 v1.0.2 draft clarification distinguishes metadata
+validation before a GCS upload target is issued from received-byte validation
+before the file is linked or processed. The post-upload verification interface
+is not yet defined; this clarification is not implementation or owner approval.
+
 ## 8. Approval criterion
 
 This specification is accepted when every use case and testable NFR has an executable, traceable test and future implementation changes update the use case, test, and report in the same pull request.

@@ -1,9 +1,17 @@
 # HireTrack — Requirements Definition Report
 
-**Version:** 1.0  
-**Date:** 01 October 2026  
-**Status:** Baseline  
+**Version:** 1.0.2 (14 October 2026 draft clarification of the 1.0 baseline)
+
+**Date:** 14 October 2026
+
+**Status:** Efe's W2-D01–D03 decisions recorded; FR-04 wording and workflow/security reviews pending owner review
+
 **Source:** [Project Charter](CMPE331/CHARTER.md)
+
+The approved 1.0 baseline is preserved at commit `3ca0ed0`. This clarification
+records application ownership and transition authority. FR-04 clarifies two-stage
+validation for direct GCS upload; its owner review remains open. Candidate AI
+assessment visibility awaits Kaan's decision.
 
 ## 1. Purpose
 
@@ -52,7 +60,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 | FR-01 | An authorized recruiter shall create, edit, publish, and close job requisitions. | Required job fields are validated; unauthorized requests are denied; only published jobs are publicly visible. |
 | FR-02 | A job requisition shall store title, description, location, employment information, and configurable required/preferred qualifications. | A saved requisition can be retrieved with its qualification criteria intact. |
 | FR-03 | A candidate shall browse published jobs and submit an application for one job requisition. | The application requires defined personal/contact fields and a selected published job. |
-| FR-04 | The system shall accept a PDF resume as part of an application and validate the upload before storage. | Invalid type or size is rejected with a clear validation message; a valid file is linked to the application. |
+| FR-04 | The system shall validate declared PDF upload metadata before issuing a GCS target and validate received bytes before accepting, linking, or processing the file. | Invalid type or size is rejected with a clear validation message; only a validated PDF is linked to the application. |
 | FR-05 | The system shall extract text from an accepted PDF resume and create a processing result. | Successful extraction is associated with the application; failure preserves the application and creates a visible processing anomaly. |
 | FR-06 | The AI pipeline shall derive a structured candidate profile from extracted resume text. | The result records extracted skills, experience, and education where available, plus processing metadata. |
 | FR-07 | The AI pipeline shall compare the structured candidate profile with the requisition qualifications. | It returns an advisory job-fit assessment, qualification gaps, and an explainable score or rating. |
@@ -72,7 +80,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 
 1. AI assessments are decision support, never an autonomous decision maker.
 2. A candidate application starts in `Applied` after successful submission.
-3. State transitions are explicitly initiated by an authorized human recruiter or hiring manager. `Offer` and `Rejected` require the same human authority; administrators and AI services cannot initiate pipeline transitions.
+3. State transitions are explicitly initiated by an authorized recruiter or a hiring manager for a relevant application; `Offer` and `Rejected` require the same human authority. Administrators and AI services cannot initiate pipeline transitions.
 4. A failed PDF parse or AI operation does not delete the application, resume, or existing human evaluation.
 5. An interviewer may access and submit feedback only for applications assigned to that interviewer.
 6. Every state change, scorecard submission, administrative authorization change, and AI processing result is auditable.
@@ -84,8 +92,9 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 |---|:---:|:---:|:---:|:---:|:---:|
 | Browse published jobs / submit application | Yes | — | — | — | — |
 | Manage job requisitions | — | Yes | Review | — | Yes |
-| View candidate applications and AI assessments | Own only | Yes | Shortlisted/relevant | Assigned only | Administrative access |
-| Change pipeline state | — | Yes | Authorized decision states | — | — |
+| View candidate applications | Own only, after email verification | Yes | Shortlisted/relevant | Assigned only | Administrative access |
+| View AI assessments | Pending Kaan's visibility decision | Yes | Shortlisted/relevant | Assigned only | Administrative access |
+| Change pipeline state | — | Yes | Relevant applications | — | — |
 | Assign and review scorecards | — | Yes | Yes | Own submission only | Yes |
 | Manage users and roles | — | — | — | — | Yes |
 

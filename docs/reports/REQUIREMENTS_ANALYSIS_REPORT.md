@@ -1,12 +1,12 @@
 # HireTrack — Requirement Analysis Report
 
-**Date:** 13 October 2026
+**Date:** 14 October 2026
 
-**Status:** Draft for owner and human review
+**Status:** Updated draft for owner and human review
 
 **Course deliverable:** Requirements Analysis Artifacts, due 18 October 2026, 23:59
 
-**Baseline:** [Requirements Definition Report](../REQUIREMENTS.md), [use-case definitions](../requirements/USE_CASES.md), and [requirements specification](REQUIREMENTS_SPECIFICATION.md)
+**Baseline:** [Requirements Definition Report](../REQUIREMENTS.md) v1.0.2 draft, [use-case definitions](../requirements/USE_CASES.md), [requirements specification](REQUIREMENTS_SPECIFICATION.md), and [week-two decisions](../WEEK_02_EFE.md)
 
 ## 1. Purpose and scope
 
@@ -22,17 +22,17 @@ The report follows the [CMPE331 syllabus](../CMPE331/syllabus.md) requirement fo
 | Draft E-R model | Make identifiers, logical relationships, cardinalities, and storage boundaries reviewable even with MongoDB | [E-R model](../analysis/data/ER_MODEL.md) |
 | Business-process models | Trace actor actions, system checks, alternatives, and observable results for every defined use case | [UC-01](../analysis/behavior/UC-01.md), [UC-02](../analysis/behavior/UC-02.md), [UC-03](../analysis/behavior/UC-03.md), [UC-04](../analysis/behavior/UC-04.md), [UC-05](../analysis/behavior/UC-05.md), [UC-06](../analysis/behavior/UC-06.md), [UC-07](../analysis/behavior/UC-07.md), [UC-08](../analysis/behavior/UC-08.md) |
 
-The E-R diagram is a logical design exercise, not an assertion that every box becomes a MongoDB collection. Candidate contact and qualifications are embedded in the current OpenAPI shapes. PDF bytes belong in external object storage; the database keeps only metadata and a secure object reference. AI processing and audit retain minimal structured outputs, versions, references, timestamps, and anomalies—not raw resumes, prompts, provider responses, tokens, or passwords.
+The E-R diagram is a logical design exercise, not an assertion that every box becomes a MongoDB collection. Candidate contact and qualifications are embedded in the current OpenAPI shapes. PDF bytes belong in GCS; MongoDB keeps secure metadata and an object reference. Application-scoped upload and own-read grants retain only hashes and expiry/use metadata, never raw secrets. AI processing and audit retain minimal structured outputs, versions, references, timestamps, and anomalies—not raw resumes, prompts, provider responses, tokens, or passwords.
 
 ## 3. Functional traceability
 
 | Requirement | Behavioral model | Data concept or control |
 |---|---|---|
 | FR-01–FR-02 | UC-01 | Requisition, qualifications, publication state, audit |
-| FR-03–FR-04 | UC-02 | Candidate contact, application, validated resume metadata |
+| FR-03–FR-04 | UC-02 | Candidate contact, application-scoped access, two-stage PDF validation, resume metadata |
 | FR-05 | UC-02, UC-03 | Processing result and recoverable extraction anomaly |
 | FR-06–FR-08 | UC-03 | Structured profile/assessment, uncertainty, advisory-only control |
-| FR-09–FR-10 | UC-04 | Human transition actor, state, time, permission check |
+| FR-09–FR-10 | UC-04 | Human transition actor, relevant-application scope, state, time |
 | FR-11 | UC-06 | Authorized application scope and job/state filtering |
 | FR-12–FR-14 | UC-05 | Interview assignment and submitted scorecard |
 | FR-15 | UC-04, UC-08 | Candidate-safe notification event and delivery state |
@@ -46,16 +46,18 @@ NFR-02 and NFR-04 appear in validation and scoped-access branches; NFR-03 inform
 
 | Topic | Analysis treatment | Source and owner / next decision |
 |---|---|---|
-| Pipeline authority | Only a human recruiter or hiring manager may request any state transition, including `Offer` and `Rejected`. AI services, interviewers, candidates, and administrators may not. | Aligns FR-10 and UC-04. The older administrator permission in `ANALYSIS.md` and OpenAPI is corrected in this package; Efe and Oğuzhan must review the rule. |
-| Application and PDF flow | Application creation and upload initiation are separate requests. The application survives invalid upload or failed extraction. | Aligns the week-one OpenAPI contract with UC-02 and its acceptance-test request shape. Efe and Kaan must define post-upload completion/verification: the API currently stops at returning an upload target. |
-| Candidate upload authorization | An application identifier alone is not treated as proof that the caller owns the application. | The public upload-initiation route describes only “submitting application context”; Efe must define a safe ownership/capability check before implementation. Candidate own-application read access is also not represented in the current API. |
+| Pipeline authority | Efe's W2-D01 decision limits transitions to a recruiter or a hiring manager relevant to the application, including `Offer` and `Rejected`. AI services and administrators cannot transition. | [W2-D01](../WEEK_02_EFE.md); Oğuzhan's workflow and scope review remains open. |
+| Application and PDF flow | Application creation returns a one-time upload secret; a separate secret-protected request validates declared metadata before issuing a GCS target. Received bytes are verified before the file is linked or processed. Failed upload or extraction preserves the application. | [W2-D02](../WEEK_02_EFE.md), FR-04, UC-02, and OpenAPI now agree on two-stage validation. Efe and Kaan still need to define the post-upload verification interface; the current API ends at upload initiation. |
+| Candidate access | Application ID alone grants neither upload nor own-read access. A later own-status read requires an emailed one-time code and short-lived application-scoped token; raw secrets and codes are not stored or logged. | [W2-D02](../WEEK_02_EFE.md); Emirhan must review expiry, retry, and abuse controls. Candidate AI assessment visibility is Kaan's decision. |
 | Pipeline adjacency | The five named states are retained, but this analysis does not invent allowed state pairs or a notification trigger table. | Oğuzhan's week-two workflow rules remain required before implementation. |
 | AI detail | Assessment stays advisory, linked to its application, with gaps, uncertainty, and anomalies. The exact structured profile schema, explanatory criterion breakdown, and retry/version rules are not asserted as approved. | Kaan/Efe: [AI/PDF boundaries](../ai/AI_PDF_BOUNDARIES.md), G-01–G-03, G-06, G-10, G-12. |
 | Interview/notification contract | The diagrams model FR-12–FR-15 behavior but do not claim the missing scorecard/notification endpoints are implemented. | Efe/Oğuzhan to extend the OpenAPI contract. |
-| Object-storage provider | Models use the provider-neutral term “object storage.” | The charter lists S3/R2, while the personnel plan, analysis baseline, and current OpenAPI specify GCS. Efe and Emirhan must record the approved provider; this report does not silently resolve the conflict. |
+| Object-storage provider | Efe selected GCS under W2-D03; the charter, analysis, OpenAPI, and models now agree. | [W2-D03](../WEEK_02_EFE.md); Emirhan's region, access-policy, and signed-target review remains open. |
 | PDF limits, retention, and delivery retry | No numeric limit, retention period, or retry count is promoted from a proposal to a requirement. | Efe/Kaan/Emirhan and Oğuzhan: open R-01, R-02, R-04 and AI/PDF draft proposals. |
 
-The role and upload-flow decisions are proposed analysis alignment for review, not evidence of signed-off requirement baselines. Existing historical week reports are left unchanged.
+W2-D01–D03 are Efe's recorded design decisions, not evidence that Oğuzhan, Emirhan, or Kaan approved their separate work. Existing historical week reports are left unchanged.
+
+The FR-04 two-stage validation wording is a 14 October analysis clarification for direct GCS upload, not a claim that Efe's previously approved v1.0 baseline or the new v1.0.2 draft has received a separate owner sign-off.
 
 ## 5. Review and delivery evidence
 
@@ -63,7 +65,9 @@ Review the models against all eight [use cases](../requirements/USE_CASES.md), t
 
 **Checks performed on 13 October 2026:** `git diff --check` passed. A local script checked all 12 new analysis/report Markdown files for balanced code fences, one Mermaid block per model, and valid relative links; it also parsed `api/openapi.yaml` with PyYAML—all passed. The 10 dedicated diagrams each passed `mermaid.parse` using Mermaid 11 with a temporary jsdom environment outside the repository; their report snapshots match the dedicated sources. The updated UC-02 acceptance test compiled, but `timeout 15s .venv/bin/python -m pytest tests/requirements/test_uc02_applications.py -vv -s` timed out while running the test. The backend currently exposes no application route, so no passing feature behavior is claimed. Parser success does not prove visual layout; a final rendered-diagram review remains for the human reviewer.
 
-The branch and commit provide source-control evidence only. They do not prove GitHub Project linkage, human approval, model rendering, or passing feature tests. The current personnel plan assigns data/API decisions to Efe, workflow rules to Oğuzhan, AI/PDF decisions to Kaan, QA evidence to Umut, and GitHub Project management to Emirhan. Reviewers should link the acceptance evidence to the Project item when access is available; if access remains blocked, record that blocker and notify Emirhan. The human owner handles PDF conversion and external course submission unless separately assigned and authorized.
+**Checks performed on 14 October 2026:** The current `origin/main` decisions were merged into the separate analysis branch without modifying frontend files. All 10 dedicated Mermaid diagrams passed `mermaid.parse` using a temporary Mermaid 11/jsdom 26 installation outside the repository. Their report snapshots, local Markdown links, code fences, and the merged OpenAPI YAML passed static checks; the updated UC-02 test compiled. `timeout 12s .venv/bin/python -m pytest tests/requirements/test_uc02_applications.py -q` timed out (`124`), so no passing application/upload behavior is claimed. The API still lacks post-upload verification and application routes; the diagrams describe requirements, not implemented endpoints. Visual layout and the human-owned PDF conversion remain to be reviewed.
+
+The branch and commit provide source-control evidence only. They do not prove GitHub Project linkage, all-owner review, model rendering, or passing feature tests. The current personnel plan assigns data/API decisions to Efe, workflow rules to Oğuzhan, AI/PDF decisions to Kaan, QA evidence to Umut, and GitHub Project management to Emirhan. Reviewers should link the acceptance evidence to the Project item when access is available; if access remains blocked, record that blocker and notify Emirhan. The human owner handles PDF conversion and external course submission.
 
 
 ## Appendix — Submission Diagrams
@@ -99,6 +103,12 @@ classDiagram
         state
         createdAt
     }
+    class CandidateAccess {
+        purpose
+        tokenHash
+        expiresAt
+        usedAt
+    }
     class ResumeMetadata {
         objectKey
         contentType
@@ -120,6 +130,7 @@ classDiagram
         id
         fitRating
         qualificationGaps
+        explanation
         uncertainty
         advisoryOnly
     }
@@ -153,6 +164,7 @@ classDiagram
     InternalUser "*" -- "*" Role : assigned
     JobRequisition "1" -- "*" Application : receives
     Candidate "1" -- "*" Application : submits
+    Application "1" -- "*" CandidateAccess : scopes
     Application "1" -- "0..1" ResumeMetadata : has validated resume
     Application "1" -- "*" AIProcessing : triggers
     AIProcessing "1" -- "0..1" CandidateProfile : derives
@@ -211,6 +223,14 @@ erDiagram
         string state
         datetime created_at
     }
+    CANDIDATE_ACCESS {
+        string id PK
+        string application_id FK
+        string purpose
+        string token_hash
+        datetime expires_at
+        datetime used_at
+    }
     RESUME_METADATA {
         string id PK
         string application_id FK
@@ -240,6 +260,7 @@ erDiagram
         string profile_id FK
         string profile_summary
         string qualification_gaps
+        string explanation
         number fit_rating
         string uncertainty
         boolean advisory_only
@@ -288,6 +309,7 @@ erDiagram
     JOB_REQUISITION ||--o{ QUALIFICATION : specifies
     JOB_REQUISITION ||--o{ APPLICATION : receives
     CANDIDATE ||--o{ APPLICATION : submits
+    APPLICATION ||--o{ CANDIDATE_ACCESS : scopes
     APPLICATION ||--o| RESUME_METADATA : links
     APPLICATION ||--o{ AI_PROCESSING : triggers
     AI_PROCESSING ||--o| CANDIDATE_PROFILE : derives
@@ -327,19 +349,29 @@ flowchart TD
 flowchart TD
     A["Candidate selects a published job and submits contact details"] --> B{"Job published and fields valid?"}
     B -- No --> C["Return 404 or 422; create no application"]
-    B -- Yes --> D["Create application in Applied and audit submission"]
-    D --> E["Candidate separately requests PDF upload initiation"]
-    E --> F{"Declared PDF type and size valid?"}
-    F -- No --> G["Return 422; retain application"]
-    F -- Yes --> H["Return short-lived object-storage upload target"]
-    H --> I["Candidate uploads PDF to object storage"]
-    I --> J{"Received file passes validation?"}
-    J -- No --> K["Do not link invalid file; show upload failure; retain application"]
-    J -- Yes --> L["Link secure resume metadata and audit acceptance"]
-    L --> M["Start asynchronous text extraction"]
-    M --> N{"Extraction succeeds?"}
-    N -- No --> O["Record failed processing and visible anomaly; retain application"]
-    N -- Yes --> P["Record processing result for advisory AI pipeline"]
+    B -- Yes --> D["Create application in Applied; return one-time upload secret; audit without secret"]
+    D --> E["Candidate separately requests upload target with application-scoped secret"]
+    E --> F{"Secret valid for this application?"}
+    F -- Missing or expired --> G["Return 401; retain application"]
+    F -- Wrong application --> H["Return 404; retain application"]
+    F -- Yes --> I{"Declared PDF type and size valid?"}
+    I -- No --> J["Return 422; retain application"]
+    I -- Yes --> K["Return short-lived GCS upload target"]
+    K --> L["Candidate uploads PDF to GCS"]
+    L --> M{"Received PDF bytes pass validation?"}
+    M -- No --> N["Do not link or process invalid file; retain application"]
+    M -- Yes --> O["Link secure resume metadata; audit acceptance"]
+    O --> P["Start asynchronous text extraction"]
+    P --> Q{"Extraction succeeds?"}
+    Q -- No --> R["Record failed processing and visible anomaly; retain application"]
+    Q -- Yes --> S["Record result for advisory AI pipeline"]
+    D --> T["Later: candidate requests own-status access"]
+    T --> U["Return uniform 202; email one-time code only if application and email match"]
+    U --> V["Candidate exchanges code for application-scoped read token"]
+    V --> W{"Code valid for this application?"}
+    W -- No --> X["Return 401; disclose no application details"]
+    W -- Yes --> Y["Return short-lived own-read token"]
+    Y --> Z["Candidate reads minimal own status; no AI assessment while visibility is undecided"]
 ```
 
 ### UC-03 — View an AI-Assisted Assessment
@@ -371,7 +403,7 @@ flowchart TD
     A["Actor requests target state and optional reason"] --> B{"Authenticated human recruiter or hiring manager?"}
     B -- "No credentials" --> C["Return 401"]
     B -- "Administrator, interviewer, candidate, or service" --> D["Return 403; no transition"]
-    B -- Yes --> E{"Application exists and actor is in scope?"}
+    B -- Yes --> E{"Application exists and hiring manager is relevant?"}
     E -- No --> F["Return 403 or 404; no transition"]
     E -- Yes --> G{"Transition permitted by workflow rules?"}
     G -- No --> H["Return 422; state unchanged"]

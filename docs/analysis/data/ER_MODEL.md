@@ -44,6 +44,14 @@ erDiagram
         string state
         datetime created_at
     }
+    CANDIDATE_ACCESS {
+        string id PK
+        string application_id FK
+        string purpose
+        string token_hash
+        datetime expires_at
+        datetime used_at
+    }
     RESUME_METADATA {
         string id PK
         string application_id FK
@@ -73,6 +81,7 @@ erDiagram
         string profile_id FK
         string profile_summary
         string qualification_gaps
+        string explanation
         number fit_rating
         string uncertainty
         boolean advisory_only
@@ -121,6 +130,7 @@ erDiagram
     JOB_REQUISITION ||--o{ QUALIFICATION : specifies
     JOB_REQUISITION ||--o{ APPLICATION : receives
     CANDIDATE ||--o{ APPLICATION : submits
+    APPLICATION ||--o{ CANDIDATE_ACCESS : scopes
     APPLICATION ||--o| RESUME_METADATA : links
     APPLICATION ||--o{ AI_PROCESSING : triggers
     AI_PROCESSING ||--o| CANDIDATE_PROFILE : derives
@@ -142,6 +152,7 @@ erDiagram
 - Each application belongs to one published requisition at submission and starts in `Applied`. Its later state changes are recorded separately with an authorized human actor and timestamp. The precise allowed transition graph remains a workflow-owner decision.
 - A scorecard belongs to an interviewer assignment, not merely to an application; this makes the assignment-based authorization rule explicit. One assignment has at most one submitted scorecard in this draft; revision/version policy remains open.
 - `USER_ROLE`, `QUALIFICATION`, and `CANDIDATE` may be embedded or referenced in MongoDB. In particular, the present API embeds candidate contact and qualification arrays. These logical entities show relationships, not a physical collection mandate.
-- `CANDIDATE_PROFILE` contains only the skills, experience, and education needed by FR-06. `AI_ASSESSMENT` contains qualification gaps, uncertainty, and advisory status. Only minimal structured outputs and version/reference metadata should persist; the detailed profile schema is still an AI-owner decision.
+- `CANDIDATE_ACCESS` is the logical projection of the week-two `candidate_access` design: upload and email-verified own-read are distinct purposes for one application. Store only token/code hashes and expiry/use metadata, not raw secrets or tokens. Exact lifetimes and retry limits await Emirhan's security review.
+- `CANDIDATE_PROFILE` contains only the skills, experience, and education needed by FR-06. `AI_ASSESSMENT` includes an explanation, qualification gaps, uncertainty, and advisory status; its detailed schema is still Kaan's decision. Only minimal structured outputs and version/reference metadata should persist.
 - `AUDIT_RECORD` uses polymorphic `entity_type`/`entity_id` references and may also include safe input/output references and service identity. It is append-only by requirement; the diagram does not imply a foreign key to every audited entity.
-- PDF bytes are **not** an E-R entity stored in MongoDB. `RESUME_METADATA.object_key` refers to external object storage. The charter and current implementation plan name different storage providers; that choice needs owner confirmation before deployment design.
+- PDF bytes are **not** an E-R entity stored in MongoDB. `RESUME_METADATA.object_key` refers to GCS, the selected provider. GCS region, access policy, and signed-target details still need Emirhan's review. Received bytes are verified before the application links or processes the file.
