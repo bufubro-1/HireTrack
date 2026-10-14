@@ -1,7 +1,8 @@
 # HireTrack — Analiz ve Sözleşme Tabanı
 
-**Baz:** [REQUIREMENTS.md](REQUIREMENTS.md) v1.0 (01 Ekim 2026). Bu analiz yeni
-ürün kapsamı eklemez; uygulanacak tasarım kararlarını, sınırları ve açık
+**Baz:** [REQUIREMENTS.md](REQUIREMENTS.md) v1.0.1 (14 Ekim 2026); Efe'nin
+onayladığı v1.0 baz commit'i `3ca0ed0` (01 Ekim 2026). Bu analiz yeni ürün
+kapsamı eklemez; uygulanacak tasarım kararlarını, sınırları ve açık
 parametreleri kaydeder.
 
 ## 1. Varlıklar ve ilişkiler
@@ -88,12 +89,17 @@ içinde saklanır. Böylece gereksiz aday kopyaları ve rol belgeleri üretilmez
 | `internal_users` | `_id`, normalize `email`, `display_name`, `password_hash`, `roles[]`, `active`, oluşturma/güncelleme zamanı | Yalnız iç kullanıcı; parola özeti API veya audit yanıtına çıkmaz. |
 | `job_requisitions` | `_id`, başlık, açıklama, konum, istihdam türü, gerekli/tercih edilen nitelikler, `status`, zamanlar | Kamu sorgusu yalnız `published` kayıtları döndürür. |
 | `applications` | `_id`, `job_id`, gömülü asgari `candidate` iletişimi, `state`, zamanlar; görüşmeci atama referansı | `job_id` ilanı gösterir. Aday iletişimi tüm listeleme/okuma yollarında kaynak kapsamında korunur. Atama biçimi Oğuzhan'ın workflow kararıyla kesinleşir. |
-| `resume_metadata` | `_id`, `application_id`, nesne anahtarı, MIME, boyut, SHA-256 checksum, doğrulama/işlem durumu, zamanlar | PDF baytları yalnız nesne deposundadır; nesne anahtarı yetkisiz kullanıcıya verilmez. Depo sağlayıcısı [açık karar](WEEK_02_EFE.md) konusudur. |
+| `resume_metadata` | `_id`, `application_id`, GCS nesne anahtarı, MIME, boyut, SHA-256 checksum, doğrulama/işlem durumu, zamanlar | PDF baytları yalnız GCS'dedir; nesne anahtarı yetkisiz kullanıcıya verilmez. Bölge/erişim ayarları Emirhan incelemesini bekler. |
+| `candidate_access` | `_id`, `application_id`, amaç, belirteç özeti, son geçerlilik ve kullanım zamanı | İlk upload sırrı ve doğrulanmış e-posta erişim belirteci ayrı amaç/kapsam taşır; ham belirteç saklanmaz, audit/log'a yazılmaz. Süre/yenileme ayarları güvenlik incelemesini bekler. |
 | `ai_processing` | `_id`, `application_id`, aşama/durum, sürüm ve zaman bilgisi, anomali kodu/referansı | Hata başvuruyu silmez. Ham metin, prompt ve sağlayıcı yanıtını kalıcı saklamama önerisi W2-D04 onayına bağlıdır; audit'e yazılmaları zaten yasaktır. |
 | `ai_assessments` | `_id`, `application_id`, yapılandırılmış profil/uyum özeti, gap, belirsizlik, anomali, model sürümü, zaman | Yalnız karar desteği; `Offer`/`Rejected` üretmez. Profilin kesin şeması Kaan ile açık karardır. |
 | `scorecards` | `_id`, `application_id`, `interviewer_id`, yapılandırılmış puan ve geri bildirim, gönderim zamanı | Yalnız atanmış görüşmeci gönderir; yetkili recruiter/manager inceler. |
 | `notification_events` | `_id`, `application_id`, alıcı referansı, tetikleyen geçiş, teslim durumu, zaman | Adaya güvenli içerik; ham AI çıktı ve iç gerekçe içermez. |
 | `audit_records` | `_id`, `entity_type`, `entity_id`, insan/servis aktör referansı, `action`, zaman, girdi/çıktı referansı, anomali | Eklemeli kayıt; aday iletişimi, sırlar ve ham içerik tutulmaz. Servis aktörünün adı G-10 kararıyla netleşir. |
+
+`candidate_access` için belirteç özeti araması ve süre sonu temizliği ancak
+uygulama sorgusu ve Emirhan'ın saklama kararıyla indeks olarak değerlendirilir;
+oluşturulmuş indeks değildir.
 
 `application_id` ve `job_id` ilişkileri uygulama doğrulamasıyla korunur;
 MongoDB bunlara otomatik foreign key uygulamaz. Silme ve saklama süresi R-02
@@ -129,18 +135,19 @@ gereksiz görüntülemek yetki değildir.
 | Yetenek | Candidate | Recruiter | Hiring Manager | Interviewer | Administrator |
 |---|---:|---:|---:|---:|---:|
 | Yayındaki ilanları listele/detay gör | Evet | Evet | Evet | Evet | Evet |
-| Başvuru oluştur / kendi başvurusunu oku | Evet / Own | — | — | — | — |
+| Başvuru oluştur / kendi başvurusunu oku | Evet / doğrulanmış e-posta ile Own | — | — | — | — |
 | İlan oluştur, düzenle, yayınla, kapat | — | Evet | İncele | — | Evet |
-| Başvuru/AI assessment oku | Own | Evet | Relevant | Assigned | Auditli operasyonel |
+| Başvuru oku | Own | Evet | Relevant | Assigned | Auditli operasyonel |
+| AI assessment oku | Kaan kararı bekliyor | Evet | Relevant | Assigned | Auditli operasyonel |
 | Başvuruları ilan/durumla listele | — | Evet | Relevant | Assigned | Auditli operasyonel |
-| Pipeline geçişi başlat | — | Evet | Yetkili karar durumları | — | Evet |
+| Pipeline geçişi başlat | — | Evet | Relevant başvurular | — | — |
 | Interviewer ata; scorecard incele | — | Evet | Evet | Kendi gönderimi | Evet |
 | Scorecard gönder | — | — | — | Assigned | — |
 | Kullanıcı, rol ve atama yönet | — | — | — | — | Evet |
 
 ### 4.1 API işlemi ve kaynak kapsamı
 
-Bu tablo mevcut [OpenAPI taslağını](../api/openapi.yaml) işlemlere açar;
+Bu tablo [OpenAPI taslağını](../api/openapi.yaml) işlemlere açar;
 henüz uygulanmış yetkilendirme kanıtı değildir. `R` recruiter, `M` hiring
 manager, `I` interviewer, `A` administrator; `Relevant` ve `Assigned` yukarıdaki
 kapsamlardır. Aday için dahili JWT/rol tanımlanmamıştır.
@@ -150,29 +157,34 @@ kapsamlardır. Aday için dahili JWT/rol tanımlanmamıştır.
 | `GET /health`, `POST /auth/login` | Kamuya açık | Sağlık yanıtı sır içermez; login yalnız iç kullanıcıya JWT verir. |
 | `GET /auth/me` | Kimliği doğrulanmış iç kullanıcı | Yalnız JWT sahibinin kullanıcı kaydı döner; parola özeti yanıtlanmaz. |
 | `GET /jobs`, `GET /jobs/{job_id}` | Kamuya açık | Yalnız yayımlanmış ilan; kapalı/taslak ilan dışarı çıkmaz. |
-| `POST /applications` | Kamuya açık | Yayımlanmış ilana başvuru; durum `Applied`. |
-| `POST /applications/{id}/resume-upload-initiation` | Kamuya açık taslak | Başvuru ID'si tek başına sahiplik kanıtı değildir. Aday yetki kanıtı tanımlanmadan uygulanmaz; W2-D02. |
-| `GET /applications`, `GET /applications/{id}` | R; M `Relevant`; I `Assigned`; A auditli operasyonel | Filtrelerden önce kaynak kapsamı uygulanır. Adayın `Own` okuması gereksinimde var, API'de yok; W2-D02. |
-| `GET /applications/{id}/assessment` | R; M `Relevant`; I `Assigned`; A auditli operasyonel | Belirsizlik/anomali ve advisory etiketi korunur. Adayın `Own` görünürlüğü sözleşmede açık değil. |
+| `POST /applications` | Kamuya açık | Yayımlanmış ilana başvuru; durum `Applied`. Yanıt yalnız bir kez başvuruya bağlı, kısa ömürlü upload sırrını verir; sır veritabanında yalnız özet olarak tutulur. |
+| `POST /applications/{id}/resume-upload-initiation` | Başvuruya bağlı upload sırrı | Başvuru ID'si tek başına yetmez. Sır bu başvuru ve yalnız upload başlatma işlemi için doğrulanır; geçersiz/süresi dolmuş sırla hedef verilmez. |
+| `POST /candidate-access-requests`, `POST /candidate-access-sessions` | Kamuya açık; e-posta kanıtı akışı | Başvuru ID + e-posta isteğine yanıt geneldir; e-postaya tek kullanımlık kod gönderilir. Kod doğrulanınca yalnız ilgili başvuruya kapsamlı, kısa ömürlü okuma belirteci verilir. Kod/belirteç URL, log ve audit'e yazılmaz. |
+| `GET /applications/{id}/candidate-view` | Doğrulanmış aday erişim belirteci | Yalnız kendi başvuru durumu ve asgari alanlar; AI assessment ve iç değerlendirme yoktur. Aday AI görünürlüğü Kaan kararı bekler. |
+| `GET /applications`, `GET /applications/{id}` | R; M `Relevant`; I `Assigned`; A auditli operasyonel | Filtrelerden önce kaynak kapsamı uygulanır; adayın ayrı own-view işlemi vardır. |
+| `GET /applications/{id}/assessment` | R; M `Relevant`; I `Assigned`; A auditli operasyonel | Belirsizlik/anomali ve advisory etiketi korunur. Adayın assessment görünürlüğü Kaan kararı bekler. |
 | `GET /applications/{id}/audit-records` | R; M `Relevant`; A | Yanıt ham PDF, prompt, token veya parola içermez; A erişimi auditlidir. |
-| `POST /applications/{id}/transitions` | R; M; A (mevcut taslak) | Kimliği doğrulanmış insan; geçersiz durum `422`. A yetkisi kaynaklar arasında çelişkili; W2-D01 kararı bekler. AI/servis hesabına izin yoktur. |
+| `POST /applications/{id}/transitions` | R; M `Relevant` | Kimliği doğrulanmış insan; geçersiz durum `422`. Administrator ve AI/servis hesabına izin yoktur. Oğuzhan'ın kaynak kapsamı incelemesi bekler. |
 | `GET/POST /requisitions`, `PATCH /requisitions/{id}`, `POST .../publish`, `POST .../close` | R; A | Yazma işlemleri audit edilir. M için yalnız inceleme hakkı yazılı, ayrı yönetim endpointi yoktur. |
 | `GET/POST /users`, `GET /roles`, `PUT /users/{id}/roles` | A | İç kullanıcı/rol yönetimi; yazma işlemleri audit edilir. |
 | Scorecard ve interviewer ataması | R/M inceleme ve atama; I `Assigned` gönderim | FR-12–FR-14 için endpoint ve atama sözleşmesi henüz yok; Oğuzhan/Efe tasarımı bekler. |
 
-JWT gerektiren işlemlerde kimlik yok/geçersizse `401`, rol veya kaynak yetkisi
-yoksa `403`, geçerli aktörün kapsamı dışındaki kaydın varlığını gizlemek için
-`404` kullanılabilir. Şema ve iş kuralı hatası `422`'dir. Kamuya açık upload
-akışındaki sahiplik kanıtı kararlaştırılmadan bu `401/403` politikası oraya
-uygulanmış sayılmaz. Atama ve `Relevant` kapsamının kanıtı kaynak düzeyinde
+JWT veya aday erişim belirteci gerektiren işlemlerde kimlik yok/geçersizse
+`401`, rol veya kaynak yetkisi yoksa `403`, geçerli aktörün kapsamı dışındaki
+kaydın varlığını gizlemek için `404` kullanılabilir. Şema ve iş kuralı hatası
+`422`'dir. Upload sırrı yok/geçersizse `401`; geçerli sır yanlış başvuruya
+uygulanırsa `404` döner. E-posta erişim isteği kayıt varlığını açığa çıkarmaz.
+Atama ve `Relevant` kapsamının kanıtı kaynak düzeyinde
 denetlenmelidir; yalnız JWT rol adı yeterli değildir.
 
 ## 5. Workflow ve insan karar kontrolü
 
 Durumlar: `Applied`, `Screened`, `Technical Interview`, `Offer`, `Rejected`.
 Geçiş isteği kimliği doğrulanmış bir insanın JWT'siyle gelir; servis hesabı/AI
-işlemi kabul edilmez. `Offer` ve `Rejected` yalnız `recruiter`, `hiring_manager`
-veya `administrator` rolündeki yetkili insan tarafından başlatılabilir;
+işlemi kabul edilmez. Tüm geçişler ve özellikle `Offer` ile `Rejected` yalnız
+`recruiter` veya `hiring_manager` rolündeki yetkili insan tarafından
+başlatılabilir; hiring manager için ilgili başvuru kapsamı zorunludur.
+Administrator geçiş başlatamaz;
 yetkisiz istek `403`, kural dışı geçiş `422` döner. Transition; actor, önceki/
 sonraki durum, neden (sağlandığında) ve zamanla audit edilir. Bu kural
 [api/openapi.yaml](../api/openapi.yaml)'daki `POST /applications/{application_id}/transitions`
@@ -198,13 +210,13 @@ sözleşmesinin ayrılmaz parçasıdır.
 
 | ID | Parametre / risk | Sahip | Karar zamanı | Azaltım / kabul ölçütü |
 |---|---|---|---|---|
-| R-01 | PDF üst boyutu ve MIME/doğrulama ayrıntısı açık | Efe / Kaan | Mimari haftası | Uygulama öncesi limit belirlenir; sadece `application/pdf`, boyut limiti ve checksum test edilir. |
+| R-01 | PDF üst boyutu ve MIME/doğrulama ayrıntısı açık | Kaan; Efe API incelemesi | Upload uygulaması öncesi | Kaan sayısal sınırları ve doğrulamayı kararlaştırır; MIME, boyut ve checksum sentetik dosyayla test edilir. |
 | R-02 | Resume/audit saklama süresi ve silme politikası açık | Efe / Emirhan | Dağıtım tasarımı | Veri sahibi/onay gereksinimiyle süre belirlenir; GCS ve Mongo için doğrulanabilir silme akışı yazılır. |
-| R-03 | AI sağlayıcı/model, prompt saklama ve maliyet açık | Kaan / Efe | AI tasarımı | Adapter, sürüm kaydı, sentetik mock ve ham prompt/yanıtı saklamama uygulanır. |
+| R-03 | AI sağlayıcı/model, işleme verisinin saklanması ve maliyet açık | Kaan; Efe veri incelemesi | AI tasarımı | Kaan sağlayıcı, sürüm ve veri minimizasyonu kararını kaydeder; sentetik mock ile doğrular. Audit'e ham prompt/yanıt yazılmaz. |
 | R-04 | Notification sağlayıcısı/teslim politikası açık | Oğuzhan / Emirhan | Workflow tasarımı | Event outbox, teslim durumu ve AI içeriği sızdırmayan şablon kabul edilir. |
 | R-05 | Sayısal performans hedefleri açık | Umut / Emirhan | Kalite kapısı | Kritik akışlar için k6 eşiği ve ölçüm ortamı belgelenir. |
 | R-06 | GCS erişim/bölge ve imzalı yükleme URL'si ayrıntısı açık | Emirhan | Mimari haftası | En az ayrıcalık, kısa ömürlü URL, TLS ve erişim audit'i tasarlanır. |
 
 Hafta 2'de bu risklerin durumu, etkisi, kanıtı ve çelişkili kararlar
-[Efe'nin çalışma kaydında](WEEK_02_EFE.md) izlenir. Bu tablo tarihsel R-01–R-06
-tanımlarını korur; açık parametreler onaylanmış değer gibi kullanılmaz.
+[Efe'nin çalışma kaydında](WEEK_02_EFE.md) izlenir. Açık parametreler
+onaylanmış değer gibi kullanılmaz.

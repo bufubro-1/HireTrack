@@ -63,7 +63,7 @@ Key users of the system include:
 * **Web Framework:** FastAPI
 * **Database:** MongoDB Atlas
 * **Authentication & Authorization:** JWT, Passlib/Bcrypt, Role-Based Access Control (RBAC)
-* **Object Storage:** AWS S3 / Cloudflare R2
+* **Object Storage:** Google Cloud Storage (GCS)
 * **API Hosting:** Render / AWS App Runner
 * **Email Service:** Resend / SendGrid
 * **Testing:** Pytest and Behave
