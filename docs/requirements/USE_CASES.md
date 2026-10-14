@@ -1,0 +1,141 @@
+# HireTrack — Use Case Definitions
+
+**Version:** 1.1
+**Status:** Requirements baseline
+**Source:** [Requirements Definition Report](../REQUIREMENTS.md)
+**Diagram:** [Use-case diagram](USE_CASE_DIAGRAM.puml)
+
+AI output is advisory only. No use case allows an AI service to reject an applicant, issue an offer, or make a hiring decision without an authorised human actor.
+
+## UC-01 — Create and publish a job requisition
+
+| Field | Definition |
+|---|---|
+| Primary actor | Recruiter |
+| Goal | Create and publish a job with validated qualifications |
+| Requirements | FR-01, FR-02, FR-16, FR-18 |
+| Preconditions | The actor is authenticated and has the `recruiter` role. |
+
+**Main flow:** The recruiter submits the title, description, location, employment details, and required/preferred qualifications. The system validates and saves a draft. The recruiter publishes it; the system makes it public and creates audit records.
+
+**Alternates:** Missing/invalid fields return `422`; an unauthenticated request returns `401`; insufficient role returns `403`.
+
+**Acceptance criteria:** A published job is returned by the published-jobs API; its qualifications are retained and creation/publication are auditable.
+
+## UC-02 — Submit an application and PDF resume
+
+| Field | Definition |
+|---|---|
+| Primary actor | Candidate |
+| Goal | Apply to a published job with a valid PDF resume |
+| Requirements | FR-03, FR-04, FR-05, FR-18 |
+| Preconditions | The target job is published. |
+
+**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns a one-time, application-scoped upload secret. The candidate uses that secret to request a GCS upload target; the system validates MIME type and size, stores a secure file reference, and records processing/audit events. The upload secret is never returned again or stored in plaintext.
+
+**Alternates:** An unpublished job returns `404`; a non-PDF or oversized file returns `422` after Kaan defines the numeric limit. Missing/expired upload secret returns `401`, and a valid secret for another application returns `404`. Text-extraction failure preserves the application and records a visible anomaly.
+
+**Acceptance criteria:** Application ID alone cannot initiate upload; only a valid PDF is linked, the initial state is `Applied`, and processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; it does not expose an AI assessment while Kaan's visibility decision is open.
+
+## UC-03 — View an AI-assisted assessment
+
+| Field | Definition |
+|---|---|
+| Primary actor | Recruiter |
+| Goal | Review an advisory qualification assessment and uncertainty |
+| Requirements | FR-06, FR-07, FR-08, FR-18, NFR-06 |
+| Preconditions | The application has a resume-processing record. |
+
+**Main flow:** The system returns the structured profile, fit assessment, qualification gaps, processing metadata, and uncertainty/anomaly information. It labels the result `AI-assisted — advisory only` and audits the access.
+
+**Alternates:** Incomplete processing returns `pending`; failed processing returns `failed` with an anomaly. An AI response cannot start a pipeline change.
+
+**Acceptance criteria:** The result includes advisory labelling, application/job links, gaps, and uncertainty without retaining raw prompts or credentials.
+
+## UC-04 — Perform a human-controlled pipeline transition
+
+| Field | Definition |
+|---|---|
+| Primary actor | Recruiter or Hiring Manager |
+| Goal | Move an application through an allowed pipeline transition |
+| Requirements | FR-09, FR-10, FR-11, FR-15, FR-18 |
+| Preconditions | The actor is authenticated and the application exists. |
+
+**Main flow:** A recruiter or hiring manager assigned to the relevant application submits a target state and optional reason. The system validates the transition, role and application scope, records actor/time/reason in the audit trail, and creates an appropriate notification event.
+
+**Alternates:** An invalid transition returns `422`; an administrator, unrelated hiring manager, or AI identity attempting any pipeline transition receives `403` (or `404` to hide an out-of-scope application).
+
+**Acceptance criteria:** Only a recruiter or relevant hiring manager can transition an application, including offer/reject; every transition is auditable; notifications expose no confidential AI rationale. Oğuzhan's review of the relevant-application rule remains open.
+
+## UC-05 — Assign an interviewer and submit a scorecard
+
+| Field | Definition |
+|---|---|
+| Primary actors | Recruiter (assignment), Interviewer (scorecard) |
+| Goal | Collect structured technical-interview evidence |
+| Requirements | FR-12, FR-13, FR-14, FR-16, FR-18 |
+| Preconditions | The application is in `Technical Interview`. |
+
+**Main flow:** The recruiter assigns one or more interviewers. An assigned interviewer submits ratings and written feedback. The system validates and links the scorecard to the application/interviewer, audits it, and makes it available to authorised recruiters and hiring managers.
+
+**Alternates:** An unassigned interviewer receives `403`; missing ratings or feedback returns `422`.
+
+**Acceptance criteria:** Only an assigned interviewer can submit; reviewers see the interviewer, time, ratings, and feedback.
+
+## UC-06 — Filter applications within an authorised scope
+
+| Field | Definition |
+|---|---|
+| Primary actor | Recruiter or Hiring Manager |
+| Goal | Find authorised applications by job and/or pipeline state |
+| Requirements | FR-11, FR-16, NFR-02, NFR-04 |
+| Preconditions | The actor has a valid JWT. |
+
+**Main flow:** The actor submits job/state filters. The system applies the actor's authorisation scope and returns matching applications with the applied filters.
+
+**Alternates:** Missing/invalid credentials return `401`; invalid filter values return `422`; inaccessible data is denied or omitted.
+
+**Acceptance criteria:** Results respect role scope and do not expose candidate data to unauthorised users.
+
+## UC-07 — Administer users and role assignments
+
+| Field | Definition |
+|---|---|
+| Primary actor | Administrator |
+| Goal | Create/manage internal users and assign roles |
+| Requirements | FR-16, FR-17, FR-18 |
+| Preconditions | The actor has the `administrator` role. |
+
+**Main flow:** The administrator selects an internal user and role assignment. The system validates the request, persists the change, and creates an audit record containing actor, action, affected user, and timestamp.
+
+**Alternates:** A non-administrator receives `403`; a missing user/role returns `404`; invalid input returns `422`.
+
+**Acceptance criteria:** Only administrators can change roles, and every role change is auditable.
+
+## UC-08 — Send a status-change notification
+
+| Field | Definition |
+|---|---|
+| Primary actor | System, initiated by an authorised human transition |
+| Goal | Notify a candidate of a relevant application-state change |
+| Requirements | FR-15, FR-18 |
+| Preconditions | An auditable human pipeline transition has succeeded. |
+
+**Main flow:** The system creates a notification event with recipient, transition, delivery status, and timestamp, then dispatches the candidate-safe message through the configured provider.
+
+**Alternates:** Provider failure retains a failed/retryable delivery status and does not reverse the completed transition.
+
+**Acceptance criteria:** The event is traceable and never includes prompts, raw AI output, or internal scoring rationale.
+
+## Traceability summary
+
+| Use case | Acceptance test |
+|---|---|
+| UC-01 | `test_uc01_requisitions.py` |
+| UC-02 | `test_uc02_applications.py` |
+| UC-03 | `test_uc03_assessments.py` |
+| UC-04 | `test_uc04_pipeline.py` |
+| UC-05 | `test_uc05_scorecards.py` |
+| UC-06 | `test_uc06_application_filters.py` |
+| UC-07 | `test_uc07_administration.py` |
+| UC-08 | `test_uc08_notifications.py` |

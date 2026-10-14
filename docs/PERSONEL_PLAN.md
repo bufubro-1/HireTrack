@@ -1,0 +1,75 @@
+# HireTrack — Personel Bazlı Haftalık Hedef Planı
+
+**Plan dönemi:** 5 Ekim 2026 – 30 Kasım 2026  
+**Haftalık çalışma kapasitesi:** Her ekip üyesi için 15–20 saat  
+**Çalışma ritmi:** İşler pazartesi başlar; hedef, kanıt ve blokajlar pazar günü kontrol edilir.
+
+## Ekip ve sorumluluklar
+
+| Ekip üyesi         | Rol                       | Ana sorumluluk                                                                          |
+| --------------------| ---------------------------| -----------------------------------------------------------------------------------------|
+| Efe Emin Uzundemir | PM ve Backend/Data        | Proje koordinasyonu, FastAPI API'leri, MongoDB veri modeli ve RBAC      |
+| Oğuzhan Yıldırtan  | Workflow Engineer         | Aday iş akışı, pipeline durum geçişleri, scorecard atama kuralları ve bildirim olayları |
+| Barkın Yılmaz      | Frontend                  | Aday başvuru portalı, işe alım panosu, değerlendirme arayüzleri ve istemci durumu       |
+| Kaan Efe Taş       | AI Pipeline               | PDF işleme, AI destekli değerlendirme, embedding eşleştirme ve audit kayıtları          |
+| Umut Ergin Kaya    | QA ve Test Otomasyonu     | Unit/integration/BDD testleri, test kanıtları ve mock altyapısı                         |
+| Emirhan Sandal     | DevOps, Cloud ve Security | GitHub Project yönetimi, GCP dağıtımı, CI/CD, depolama, güvenlik yapılandırması, SonarCloud ve k6                |
+
+> Workflow sahibinin adı henüz paylaşılmadığı için geçici olarak **Atanacak ekip üyesi** olarak gösterilmiştir.
+
+## Teknoloji tabanı
+
+| Alan | Seçim |
+|---|---|
+| Backend | Python, FastAPI, Pydantic |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, Zustand, Axios, Lucide Icons, `@hello-pangea/dnd` |
+| NoSQL veritabanı | MongoDB Atlas; Cloud Run'a yakın GCP bölgesinde M0 ile başlangıç |
+| Dosya depolama | Google Cloud Storage; PDF özgeçmişlerin kendisi burada, metadata'sı MongoDB'de |
+| Barındırma | FastAPI için Google Cloud Run; frontend için Firebase Hosting |
+| Gizli bilgiler | GCP Secret Manager |
+| PDF ve asenkron işlem | PyMuPDF ve FastAPI `BackgroundTasks`; işlem durumu, hata ve audit kaydı MongoDB'de |
+| AI ve embedding | Sağlayıcı adapter katmanı, ilk geçerli sağlayıcı olarak OpenAI veya Gemini; MongoDB Atlas Vector Search ile semantik eşleştirme |
+| Bildirim | SendGrid |
+| Kalite ve teslimat | Pytest, Behave, SonarCloud, k6 ve GitHub Actions |
+
+## Haftalık hedefler
+
+| Hafta | PM + Backend/Data - Efe | Workflow Engineer — Oğuzhan | Frontend — Barkın | AI Pipeline — Kaan | QA — Umut | DevOps & Security — Emirhan |
+|---|---|---|---|---|---|---|
+| **1 — 5–11 Ekim** | Backlog/GitHub Project'i kurar; gereksinim onayı, veri varlıkları, RBAC ve API taslaklarını tamamlar. | Workflow kapsamını, aday durumlarını ve olay envanterini çıkarır. | Kullanıcı akışları ve ekran envanterini çıkarır. | AI/PDF sınırlarını, veri minimizasyonunu ve audit gereksinimlerini tanımlar. | Kabul kriterleri ve BDD senaryo taslağını hazırlar. | GCP proje erişimi, kalite kontrolleri ve CI planını hazırlar. |
+| **2 — 12–18 Ekim** | Risk kaydı, MongoDB koleksiyon/indeks tasarımı ve izin matrisini tamamlar. **1. haftadan:** Gereksinim baz onayı için izlenebilir kanıt kaydeder. | Pipeline durum/geçiş kuralları, scorecard atama kuralları ve bildirim olaylarını netleştirir. **1. haftadan:** Belgelenmiş aday durumları ve insan kontrolünü temel alıp workflow kapsamını ve olay envanterini tamamlar; katkı veya inceleme kanıtını kaydeder. | Aday, recruiter ve interviewer ekran akışlarını tasarıma dönüştürür. **1. haftadan:** Kullanıcı akışları ile aday/recruiter/interviewer ekran envanterini açık bir çıktıda tamamlar. | Profile/assessment şeması ve embedding yaklaşımını belirler. **1. haftadan:** AI/PDF sınırları, veri minimizasyonu ve audit önerilerini Efe'nin onayına sunar; kararları belgeye işler. | Kritik yolculuklar için BDD senaryolarını yazar. **1. haftadan:** Kabul kriterlerine bağlı BDD senaryo taslağını çıkarır; 1. hafta QA raporundaki gözlemlerin sahiplerini kaydeder. | Cloud Run, Firebase, GCS ve Secret Manager mimarisini tasarlar. **1. haftadan:** GitHub Project'i kurup W1-02 backlog'unu aktarır, `BLK-01` erişim blokajını çözer; GCP proje erişimini doğrular, kalite kontrol ve CI planını kanıt bağlantılarıyla belgeler. |
+| **3 — 19–25 Ekim** | Sprint kontrolünü yürütür; FastAPI iskeleti, MongoDB bağlantısı ve OpenAPI sözleşmesini oluşturur. | Transition sözleşmesini ve geçiş kabul kriterlerini hazırlar. | Vite iskeleti, ortak bileşenler ve yönlendirmeyi kurar. | Sağlayıcı adapter arayüzü ve PyMuPDF prototipini oluşturur. | Pytest/Behave altyapısı ve sentetik mock veriyi kurar. | GitHub Actions, staging ortamı ve secret yönetimini kurar. |
+| **4 — 26 Ekim–1 Kasım** | JWT, parola hashleme, rol yetkileri, kullanıcı ve ilan API'lerini tamamlar. | Workflow kurallarını auth/RBAC ve ilan akışlarıyla uyum açısından doğrular. | Giriş, yetki bazlı ekranlar ve ilan oluşturma/yayınlama akışlarını geliştirir. | AI iş kaydı modeli ve hata durumlarını uygular. | Auth/RBAC ve ilan yönetimi testlerini ekler. | Cloud Run API ve Firebase Hosting staging dağıtımını gerçekleştirir. |
+| **5 — 2–8 Kasım** | Başvuru, GCS metadata'sı ve upload doğrulama API'lerini geliştirir. | Başvuru başlangıç durumu ve hata akışlarını doğrular. | İlan listesi, başvuru formu ve PDF yükleme ekranlarını geliştirir. | PyMuPDF metin çıkarımı ile `BackgroundTasks` durum/hata kaydını uygular. | Başvuru/upload başarı-hata testlerini ekler. | GCS erişim politikaları, loglama ve CI kalite kapılarını uygular. |
+| **6 — 9–15 Kasım** | Tasarım raporu teslimini koordine eder; assessment/audit API'leri ve filtrelemeyi geliştirir. | İnsan kontrollü pipeline kurallarını ve AI sonucunun görünürlüğünü doğrular. | Recruiter aday detayı ve AI değerlendirme ekranlarını geliştirir. | Embedding eşleştirmesi, yapılandırılmış assessment ve anomali kaydını uygular. | AI/PDF başarısızlık ve audit testlerini ekler. | İzleme, yapılandırma ve staging güvenlik incelemesini tamamlar. |
+| **7 — 16–22 Kasım** | Pipeline, scorecard ve bildirim API'lerini tamamlar. | Pipeline geçişleri, scorecard atama ve bildirim olaylarını uçtan uca kabul eder. | Kanban pipeline, interviewer scorecard ve recruiter inceleme ekranlarını geliştirir. | AI çıktılarındaki belirsizlik/açıklama kurallarını doğrular. | Uçtan uca BDD, entegrasyon, yetki/regresyon testlerini tamamlar; test raporunu hazırlar. | SonarCloud, gizli bilgi taraması ve k6 ölçümünü tamamlar. |
+| **8 — 23–29 Kasım** | Demo, hata önceliklendirme, kritik düzeltmeler ve code-freeze'i yürütür. | Workflow uçtan uca kontrolü ve demo senaryosunu tamamlar. | Kullanılabilirlik düzeltmeleri ve demo hazırlığını tamamlar. | AI hata/fallback doğrulaması ve sentetik demo verisini tamamlar. | Tam regresyon, kabul testi ve test kanıtlarını tamamlar. | Demo dağıtımı, geri dönüş yönergesi ve performans kanıtını tamamlar. |
+| **9 — 30 Kasım** | Kod teslimi, sürüm etiketi ve kapanış kaydını tamamlar. | Workflow/audit kanıtlarını teslim eder. | Son frontend sürümünü doğrular. | AI/audit doğrulama kaydını teslim eder. | Son test özetini teslim eder. | Dağıtım ve erişim doğrulamasını tamamlar. |
+
+## Kontrol ve teslim kuralları
+
+Efe'nin 2. hafta görevleri, riskleri, karar bekleyen konuları ve kabul kanıtı
+[2. hafta çalışma kaydında](WEEK_02_EFE.md) izlenir.
+
+- Her pazartesi PM haftanın iş paketlerini belirler; Emirhan bunları GitHub Project'te `Ready` durumuna taşır. Her pazar ilgili PR, test sonucu, kabul kanıtı ve blokaj kaydı kontrol edilir.
+
+**Sahiplik değişikliği (11 Ekim 2026):** GitHub Project kurulumu ve yönetimi Efe'den Emirhan'a devredildi. Yukarıdaki 1. hafta satırı kapanışta değerlendirilen özgün hedefi gösterir; açık W1-02 işi ve `BLK-01` blokajının güncel sahibi Emirhan'dır.
+
+**AI/PDF karar sahipliği (14 Ekim 2026):** Yukarıdaki 2. hafta satırındaki “Efe'nin onayına sunar” ifadesi ilk planın kaydıdır. PDF sayısal sınırları, AI veri minimizasyonunun uygulama ayrıntıları, AI audit alan/olayları ve embedding kararı Kaan'a aittir; henüz onaylanmış sayılmaz. Efe API/veri entegrasyonu, Emirhan güvenlik ve saklama sınırları açısından inceleme yapar. Açık kararlar [Efe 2. hafta kaydında](WEEK_02_EFE.md) izlenir.
+- Her geliştirme işi feature branch üzerinde yürütülür. Kod, inceleme ve ilgili otomatik testler olmadan `main` dalına alınmaz.
+- Resmî teslim tarihleri: Gereksinim Tanımı **11 Ekim**, Analiz Raporu **18 Ekim**, Tasarım Raporu **15 Kasım**, Test Raporu **22 Kasım**, kod tabanı **30 Kasım**.
+- AI değerlendirmeleri yalnızca karar desteğidir. `Offer` ve `Rejected` geçişleri sadece yetkili insan kullanıcı tarafından yapılabilir.
+- Gerçek aday verisi, özgeçmiş, erişim anahtarı, token veya `.env` dosyası kaynak depoya eklenmez. Demo ve testlerde sentetik veri kullanılır.
+
+## Haftalık tamamlanma ölçütü
+
+Bir hedef ancak aşağıdaki koşullar sağlandığında tamamlanmış kabul edilir:
+
+1. İlgili GitHub Project işi ve kabul kriteri güncellenmiştir.
+2. Gerekli kod PR üzerinden incelenmiş ve `main` dalına alınmıştır veya doküman çıktısı onaylanmıştır.
+3. İlgili otomatik testler başarılıdır; test uygulanamayan tasarım işlerinde karar/kanıt dokümante edilmiştir.
+4. Bilinen risk, bağımlılık veya blokaj proje kaydında görünür durumdadır.
+
+## PERT ve Gantt bağlantısı
+
+Bu dosyadaki haftalık iş paketlerinin süre tahminleri, bağımlılıkları, kritik yolu ve Gantt takvimi [PERT_GANTT_PLAN.md](PERT_GANTT_PLAN.md) içinde kesinleştirilmiştir.

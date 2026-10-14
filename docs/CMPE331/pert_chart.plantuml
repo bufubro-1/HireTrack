@@ -1,0 +1,45 @@
+@startuml
+title HireTrack — PERT Ağı ve Kritik Yol
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam rectangle {
+  RoundCorner 12
+  BorderColor #475569
+  BackgroundColor #F8FAFC
+}
+
+rectangle "A — Gereksinim tanımı, backlog\nve kabul kriterleri\n5,0 iş günü | 5–9 Ekim" as A #FEE2E2
+rectangle "B — Veri modeli, RBAC, workflow\nve BDD analizi\n5,0 iş günü | 12–16 Ekim" as B #FEE2E2
+rectangle "C — Mimari tasarım ve\ngeliştirme/CI temeli\n5,0 iş günü | 19–23 Ekim" as C #FEE2E2
+rectangle "D — Core ATS: auth, RBAC,\nilan ve başvuru temeli\n10,0 iş günü | 26 Ekim–6 Kasım" as D #FEE2E2
+rectangle "E — PDF, AI değerlendirme,\nembedding ve audit\n9,2 iş günü | 2–13 Kasım" as E
+rectangle "F — Workflow, pipeline, scorecard\nve bildirim\n10,0 iş günü | 9–20 Kasım" as F #FEE2E2
+rectangle "G — Entegrasyon, BDD, güvenlik\nve performans kalite kapısı\n5,0 iş günü | 16–20 Kasım" as G
+rectangle "H — Stabilizasyon, demo dağıtımı\nve code freeze\n5,0 iş günü | 23–27 Kasım" as H #FEE2E2
+rectangle "I — Kod tabanı teslimi ve kapanış\n1,0 iş günü | 30 Kasım" as I #FEE2E2
+
+A --> B
+B --> C
+C --> D
+C --> E
+D --> E : başvuru sözleşmesi
+D --> F
+E --> G
+F ..> G : F başladıktan\n5 iş günü sonra
+F --> H
+G --> H
+H --> I
+
+legend right
+  |= Renk |= Anlam |
+  |<#FEE2E2>| Kritik yol faaliyeti |
+  |<#F8FAFC>| Kritik olmayan faaliyet |
+endlegend
+
+note bottom
+  Kritik yol: A → B → C → D → F → H → I (41 iş günü).
+  G, E tamamlandıktan ve F başladıktan beş iş günü sonra başlar.
+end note
+@enduml

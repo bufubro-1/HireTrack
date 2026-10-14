@@ -1,0 +1,1 @@
+"""HireTrack FastAPI application package."""
