@@ -18,11 +18,14 @@ işlenmemiştir; gereken değişiklikler "Etkilenen belgeler" bölümünde liste
 | W2-D04a | Aday AI görünürlüğü | **Aday AI assessment sonucunu görmez.** Aday yalnız kendi başvuru durumunu görür; skor, gap, belirsizlik, anomali ve profil adaya açılmaz. |
 | W2-D04b | R-01 PDF sayısal sınırları | **En fazla 5 MB, 10 sayfa, LLM'e giden en fazla ~30.000 karakter.** MIME `application/pdf` ve `%PDF-` imzası zorunlu. Değerler Hafta 3 PyMuPDF prototipinde sentetik PDF'lerle doğrulanır; veriye göre değiştirilirse bu kayda tarihli düzeltme eklenir. |
 | W2-D04c | Embedding | **MVP'de kullanılır; ham resume metninden değil, çıkarılmış yapılandırılmış profilden üretilir.** Saklama Atlas Vector Search ile yapılır. Saklama süresi R-02 kapsamında belirlenene kadar embedding, başvuru silindiğinde birlikte silinir. |
-| W2-D04d | Anomali kodları | **Onaylı 11 kod ve eşleme** (bölüm 1.1). Kodlar makinece filtrelenebilir `anomaly_code` olarak tutulur; serbest metin `anomaly` açıklaması kişisel veri içermez. G-09'u kapatır. |
+| W2-D04d | Anomali kodları | **Onaylı 12 kod ve eşleme** (bölüm 1.1; 15 Ekim'de `PROCESSING_INTERRUPTED` eklendi). Kodlar makinece filtrelenebilir `anomaly_code` olarak tutulur; serbest metin `anomaly` açıklaması kişisel veri içermez. G-09'u kapatır. |
 | W2-D04e | AI audit olayları | **Yalnız sonuç olayları yazılır** (`.started` olayı yazılmaz). Devam eden iş `ai_processing.status` ile izlenir. `ai.assessment.viewed` olayı **yazılır** (UC-03 erişim audit'i). Olay listesi bölüm 1.2. |
 | W2-D06a | İşlem kaydı modeli (G-06) | **Her aşama denemesi ayrı `ai_processing` kaydıdır:** `application_id`, `run_id`, `stage`, `attempt`, `status`, sürüm alanları, `anomaly_code`, zaman. Terminal durumdaki kayıt değişmez; yeniden deneme yeni kayıt açar. |
 | W2-D06b | Retry politikası | Geçici hatalarda (`PROVIDER_TIMEOUT`, `PROVIDER_ERROR`, `EMBEDDING_FAILED`) **en fazla 2 yeniden deneme** (toplam 3 deneme), üstel bekleme (ör. 2 sn, 8 sn). `SCHEMA_MISMATCH` için **1 yeniden deneme**. `PDF_*` kodları ve `LANGUAGE_UNSUPPORTED` deterministik olduğundan **yeniden denenmez**. |
-| W2-D06c | Takılı işler (G-08) | Uygulama açılışında **10 dakikadan eski `processing` kayıtları taranır**, `failed` işaretlenir ve retry kurallarına göre yeni `attempt` açılır. Bu, `BackgroundTasks` süreç kayıplarını ek altyapı olmadan kapatır. |
+| W2-D06c | Takılı işler (G-08) | Uygulama açılışında **10 dakikadan eski `processing` kayıtları taranır**, `failed` işaretlenir ve retry kurallarına göre yeni `attempt` açılır; anomali kodu `PROCESSING_INTERRUPTED`. Bu, `BackgroundTasks` süreç kayıplarını ek altyapı olmadan kapatır. |
+| W2-D07a | Profilde tarih bilgisi | **Deneyim için yıl aralıkları (`start_year`, `end_year`) saklanır.** Mezuniyet yılı, işveren ve kurum adı saklanmaz (dar yorum; farklıysa güncellenir). Yıl bilgisi yaş çıkarımı için kullanılmaz; kalan risk [şema belgesi §2.2](PROFILE_ASSESSMENT_SCHEMA.md)'de. |
+| W2-D07b | `fit_rating` hesabı | **Kriter sonuçlarından kodla deterministik hesaplanır** (`score_v1`, zorunlu 0,7 / tercih 0,3; `unknown` hesaba katılmaz). LLM doğrudan skor vermez. |
+| W2-D07c | Belirsizlik eşiği | **Zorunlu kriterlerin ≥ %50'si `unknown`** ise sonuç `uncertain` ve `LOW_CONFIDENCE`. |
 | W2-D05 | AI audit alanları | **`service_name`** (değer: `ai-pipeline`) ile **ayrı sürüm alanları:** `model_version`, `prompt_version`, `schema_version`; embedding üretildiyse `embedding_model_version`. Ham içerik, prompt, ham sağlayıcı yanıtı ve sır audit'e yazılmaz; girdi/çıktı yalnız referansla tutulur. |
 
 ### 1.1 Anomali kodları (W2-D04d)
@@ -40,10 +43,11 @@ güvenilirliği düşük. Her durumda başvuru ve PDF korunur.
 | `PDF_TEXT_TRUNCATED` | text_extraction | `uncertain` | 10 sayfa / ~30.000 karakter sınırı aşıldı |
 | `LANGUAGE_UNSUPPORTED` | profile_extraction | `uncertain` | Türkçe/İngilizce dışı |
 | `SCHEMA_MISMATCH` | profile_extraction, assessment | `failed` | Bir yeniden denemeden sonra da Pydantic şemasına uymadı |
-| `LOW_CONFIDENCE` | assessment | `uncertain` | Model düşük güven bildirdi |
+| `LOW_CONFIDENCE` | assessment | `uncertain` | Model düşük güven bildirdi veya zorunlu kriterlerin ≥ %50'si `unknown` (W2-D07c) |
 | `PROVIDER_TIMEOUT` | herhangi | `failed` | Sağlayıcı zaman aşımı |
 | `PROVIDER_ERROR` | herhangi | `failed` | Sağlayıcı hatası |
 | `EMBEDDING_FAILED` | embedding | `failed` | Embedding üretilemedi; assessment yine üretilir, başvuru ve temel sonuç korunur |
+| `PROCESSING_INTERRUPTED` | herhangi | `failed` | Süreç yeniden başlayınca 10 dakikadan uzun `processing`'de kalmış kayıt bulundu (W2-D06c); retry kurallarına göre yeni deneme açılır |
 
 ### 1.2 Audit olayları (W2-D04e)
 
@@ -107,9 +111,6 @@ denemesinden** türetilir:
 - LLM'e giden veriden kişisel tanımlayıcıları maskeleme yöntemi (3)
 - R-03: AI sağlayıcısı (OpenAI veya Gemini), sağlayıcı veri kullanımı ve maliyet
 - G-07 (assessment sürümleme: yeniden analizde hangi kaydın döneceği)
-- Açılışta takılı bulunup `failed` işaretlenen kayıt için anomali kodu:
-  onaylı 11 kod içinde uygun olan yok. `PROCESSING_INTERRUPTED` adlı 12. bir
-  kod önerilir; onay bekler.
 - Upload sonrası bayt doğrulaması ve çıkarımı tetikleme arayüzü (Efe ile)
 
 ## 3. Etkilenen belgeler (başka sahiplerin dosyaları)
@@ -122,5 +123,5 @@ Kaan'ın değil; ilgili sahiple birlikte, ayrı PR ile yapılmalıdır.
 | `docs/REQUIREMENTS.md` (rol-izin tablosu) | Aday için "AI assessment: kendi başvurusu" izni kaldırılır; "Kaan kararı bekliyor" notları temizlenir. | Efe |
 | `docs/ANALYSIS.md` (§4, §4.1) | `assessment` satırında aday erişimi yok; `candidate-view` AI içermez ibaresi kesinleşir. | Efe |
 | `docs/requirements/USE_CASES.md` (UC-02, UC-03) | "visibility decision is open" ifadeleri kesin karara çevrilir. | Efe / Umut |
-| `api/openapi.yaml` | `Assessment`: aşama özeti için `stages` dizisi (`stage`, `status`, `attempt`, `anomaly_code`) ve toplu `processing_status` kuralı (§1.3); ayrıca `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (11 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları ve `anomaly_code`; aday rollerine assessment erişimi kapalı. | Efe |
+| `api/openapi.yaml` | `Assessment`: aşama özeti için `stages` dizisi (`stage`, `status`, `attempt`, `anomaly_code`) ve toplu `processing_status` kuralı (§1.3); ayrıca `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (12 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları ve `anomaly_code`; aday rollerine assessment erişimi kapalı. | Efe |
 | `docs/qa` / BDD senaryoları | Aday AI sonucunu göremez senaryosu; limit aşımı `422`. | Umut |
