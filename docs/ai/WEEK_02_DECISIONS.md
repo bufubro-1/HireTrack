@@ -20,6 +20,9 @@ işlenmemiştir; gereken değişiklikler "Etkilenen belgeler" bölümünde liste
 | W2-D04c | Embedding | **MVP'de kullanılır; ham resume metninden değil, çıkarılmış yapılandırılmış profilden üretilir.** Saklama Atlas Vector Search ile yapılır. Saklama süresi R-02 kapsamında belirlenene kadar embedding, başvuru silindiğinde birlikte silinir. |
 | W2-D04d | Anomali kodları | **Onaylı 11 kod ve eşleme** (bölüm 1.1). Kodlar makinece filtrelenebilir `anomaly_code` olarak tutulur; serbest metin `anomaly` açıklaması kişisel veri içermez. G-09'u kapatır. |
 | W2-D04e | AI audit olayları | **Yalnız sonuç olayları yazılır** (`.started` olayı yazılmaz). Devam eden iş `ai_processing.status` ile izlenir. `ai.assessment.viewed` olayı **yazılır** (UC-03 erişim audit'i). Olay listesi bölüm 1.2. |
+| W2-D06a | İşlem kaydı modeli (G-06) | **Her aşama denemesi ayrı `ai_processing` kaydıdır:** `application_id`, `run_id`, `stage`, `attempt`, `status`, sürüm alanları, `anomaly_code`, zaman. Terminal durumdaki kayıt değişmez; yeniden deneme yeni kayıt açar. |
+| W2-D06b | Retry politikası | Geçici hatalarda (`PROVIDER_TIMEOUT`, `PROVIDER_ERROR`, `EMBEDDING_FAILED`) **en fazla 2 yeniden deneme** (toplam 3 deneme), üstel bekleme (ör. 2 sn, 8 sn). `SCHEMA_MISMATCH` için **1 yeniden deneme**. `PDF_*` kodları ve `LANGUAGE_UNSUPPORTED` deterministik olduğundan **yeniden denenmez**. |
+| W2-D06c | Takılı işler (G-08) | Uygulama açılışında **10 dakikadan eski `processing` kayıtları taranır**, `failed` işaretlenir ve retry kurallarına göre yeni `attempt` açılır. Bu, `BackgroundTasks` süreç kayıplarını ek altyapı olmadan kapatır. |
 | W2-D05 | AI audit alanları | **`service_name`** (değer: `ai-pipeline`) ile **ayrı sürüm alanları:** `model_version`, `prompt_version`, `schema_version`; embedding üretildiyse `embedding_model_version`. Ham içerik, prompt, ham sağlayıcı yanıtı ve sır audit'e yazılmaz; girdi/çıktı yalnız referansla tutulur. |
 
 ### 1.1 Anomali kodları (W2-D04d)
@@ -55,6 +58,25 @@ güvenilirliği düşük. Her durumda başvuru ve PDF korunur.
 Her kayıt `service_name` ve ilgili sürüm alanlarını (W2-D05), varsa
 `anomaly_code` ve kişisel veri içermeyen kısa açıklamayı taşır.
 
+### 1.3 İşlem durumu modeli (W2-D06)
+
+Kayıt başına durum: `pending → processing → completed | uncertain | failed`.
+Geri dönüş yoktur. Yeniden deneme aynı `run_id` ve `stage` için `attempt + 1`
+olan yeni bir kayıttır.
+
+API'deki toplu `processing_status`, bir çalıştırmanın **her aşamasının son
+denemesinden** türetilir:
+
+1. Herhangi bir ana aşama (`text_extraction`, `profile_extraction`,
+   `assessment`) `failed` ise → `failed`.
+2. Aksi halde biri `pending`/`processing` ise → `processing`; hiç aşama
+   başlamadıysa → `pending`.
+3. Aksi halde biri `uncertain` ise → `uncertain`.
+4. Aksi halde → `completed`.
+
+`embedding` aşaması başarısız olsa bile toplu durum değişmez
+(`EMBEDDING_FAILED`, W2-D04d).
+
 ### Gerekçeler
 
 - **Aday görünürlüğü:** İş kuralı 7 aday bildirimlerinde AI içsel gerekçesinin
@@ -66,6 +88,12 @@ Her kayıt `service_name` ve ilgili sürüm alanlarını (W2-D05), varsa
 - **Embedding:** PERSONEL_PLAN/PERT Hafta 6'da embedding eşleştirmeyi içerir.
   Yapılandırılmış profilden üretmek, ham metin ve tanımlayıcı veri taşıma
   yüzeyini küçültür.
+- **İşlem kaydı ve retry:** Aşama denemesi başına kayıt mevcut ER modeliyle
+  (`Application → AI_PROCESSING`, `stage`, `status`) uyumludur, değişmezliği
+  korur ve audit referansını basitleştirir. Retry yalnız geçici hatalarda
+  yapılır; deterministik PDF sorunları tekrar denemekle düzelmez.
+- **Takılı işler:** `BackgroundTasks` süreç yeniden başlarsa işi kaybeder;
+  açılış taraması ek kuyruk altyapısı gerektirmeden bunu telafi eder.
 - **Audit alanları:** Sürümlerin ayrı alan olması yeniden üretilebilirliği ve
   filtrelemeyi kolaylaştırır; G-01 ve G-10'u kapatır.
 
@@ -78,8 +106,10 @@ Her kayıt `service_name` ve ilgili sürüm alanlarını (W2-D05), varsa
   W2-D04d ile kullanılıyor; Hafta 3 prototipinde sentetik PDF'lerle sınanır.
 - LLM'e giden veriden kişisel tanımlayıcıları maskeleme yöntemi (3)
 - R-03: AI sağlayıcısı (OpenAI veya Gemini), sağlayıcı veri kullanımı ve maliyet
-- G-06 (aşama bazlı durum ve retry), G-07 (assessment sürümleme), G-08
-  (`BackgroundTasks` dayanıklılığı)
+- G-07 (assessment sürümleme: yeniden analizde hangi kaydın döneceği)
+- Açılışta takılı bulunup `failed` işaretlenen kayıt için anomali kodu:
+  onaylı 11 kod içinde uygun olan yok. `PROCESSING_INTERRUPTED` adlı 12. bir
+  kod önerilir; onay bekler.
 - Upload sonrası bayt doğrulaması ve çıkarımı tetikleme arayüzü (Efe ile)
 
 ## 3. Etkilenen belgeler (başka sahiplerin dosyaları)
@@ -92,5 +122,5 @@ Kaan'ın değil; ilgili sahiple birlikte, ayrı PR ile yapılmalıdır.
 | `docs/REQUIREMENTS.md` (rol-izin tablosu) | Aday için "AI assessment: kendi başvurusu" izni kaldırılır; "Kaan kararı bekliyor" notları temizlenir. | Efe |
 | `docs/ANALYSIS.md` (§4, §4.1) | `assessment` satırında aday erişimi yok; `candidate-view` AI içermez ibaresi kesinleşir. | Efe |
 | `docs/requirements/USE_CASES.md` (UC-02, UC-03) | "visibility decision is open" ifadeleri kesin karara çevrilir. | Efe / Umut |
-| `api/openapi.yaml` | `Assessment`: `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (11 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları ve `anomaly_code`; aday rollerine assessment erişimi kapalı. | Efe |
+| `api/openapi.yaml` | `Assessment`: aşama özeti için `stages` dizisi (`stage`, `status`, `attempt`, `anomaly_code`) ve toplu `processing_status` kuralı (§1.3); ayrıca `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (11 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları ve `anomaly_code`; aday rollerine assessment erişimi kapalı. | Efe |
 | `docs/qa` / BDD senaryoları | Aday AI sonucunu göremez senaryosu; limit aşımı `422`. | Umut |
