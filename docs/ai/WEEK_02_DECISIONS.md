@@ -26,6 +26,8 @@ işlenmemiştir; gereken değişiklikler "Etkilenen belgeler" bölümünde liste
 | W2-D07a | Profilde tarih bilgisi | **Deneyim için yıl aralıkları (`start_year`, `end_year`) saklanır.** Mezuniyet yılı, işveren ve kurum adı saklanmaz (dar yorum; farklıysa güncellenir). Yıl bilgisi yaş çıkarımı için kullanılmaz; kalan risk [şema belgesi §2.2](PROFILE_ASSESSMENT_SCHEMA.md)'de. |
 | W2-D07b | `fit_rating` hesabı | **Kriter sonuçlarından kodla deterministik hesaplanır** (`score_v1`, zorunlu 0,7 / tercih 0,3; `unknown` hesaba katılmaz). LLM doğrudan skor vermez. |
 | W2-D07c | Belirsizlik eşiği | **Zorunlu kriterlerin ≥ %50'si `unknown`** ise sonuç `uncertain` ve `LOW_CONFIDENCE`. |
+| W2-D08a | R-03 AI sağlayıcısı | **MVP için Gemini API, ücretsiz kota (AI Studio anahtarı).** Model adı Hafta 3 prototipinde sentetik TR/EN CV'lerle seçilir ve kaydedilir. Sağlayıcı adapter arkasındadır; Vertex AI veya OpenAI'a geçiş yapılandırma ve adapter değişikliğidir. |
+| W2-D08b | Veri kapsamı | **MVP yalnız sentetik veriyle çalışır; gerçek aday verisi sağlayıcıya gönderilmez.** Ücretsiz kotada girdi/çıktı Google ürün geliştirmede kullanılabilir ve insan inceleyiciler okuyabilir (bkz. gerekçe). Sağlayıcı yapılandırmasında `allows_real_data=false` bulunur; gerçek veriye geçiş için §1.4 kontrol listesi tamamlanır. |
 | W2-D05 | AI audit alanları | **`service_name`** (değer: `ai-pipeline`) ile **ayrı sürüm alanları:** `model_version`, `prompt_version`, `schema_version`; embedding üretildiyse `embedding_model_version`. Ham içerik, prompt, ham sağlayıcı yanıtı ve sır audit'e yazılmaz; girdi/çıktı yalnız referansla tutulur. |
 
 ### 1.1 Anomali kodları (W2-D04d)
@@ -81,6 +83,23 @@ denemesinden** türetilir:
 `embedding` aşaması başarısız olsa bile toplu durum değişmez
 (`EMBEDDING_FAILED`, W2-D04d).
 
+### 1.4 Gerçek veriye geçiş kontrol listesi (W2-D08b)
+
+Gerçek aday verisi sağlayıcıya gönderilmeden önce aşağıdakilerin tamamı
+kanıtlanmalıdır. Bu liste kapı olarak kullanılır; MVP doğrulaması yalnız
+sentetik veriyle yapılmıştır ve gerçek veri kalitesi hakkında iddia taşımaz.
+
+| # | Koşul | Sahip (öneri) |
+|---|---|---|
+| 1 | Sağlayıcı, eğitimde kullanmama ve insan incelemesi olmama garantisi veren **ücretli kapsama** (faturalandırma açık Gemini/Vertex AI veya OpenAI) geçirilmiş; `allows_real_data=true` ayarlanmış. | Kaan / Emirhan |
+| 2 | Üretimde `allows_real_data=false` sağlayıcıyla başlatma **reddedilir** (güvenli kapanma); bu davranış otomatik testle kanıtlanmış. | Kaan / Umut |
+| 3 | Maskeleme yöntemi gerçek CV'ler için yeterli bulunmuş (gerekirse NER); kalan risk kaydedilmiş. | Kaan |
+| 4 | Eşikler (50/200 karakter, 30.000 karakter, 10 sayfa, %70/%30 ağırlık, %50 belirsizlik) gerçek benzeri veriyle yeniden sınanmış. | Kaan / Umut |
+| 5 | R-02 saklama ve silme süreleri belirlenmiş; PDF, profil, embedding ve audit referanslarının silinmesi uygulanmış ve test edilmiş. | Efe / Emirhan |
+| 6 | GCS erişimi, imzalı URL ömrü, TLS ve loglarda kişisel veri bulunmaması güvenlik incelemesinden geçmiş. | Emirhan |
+| 7 | Skorun korunan niteliklerle ilişkisi gerçek dağılımda gözden geçirilmiş. | Kaan |
+| 8 | KVKK aydınlatma/açık rıza, sağlayıcıyla veri işleme sözleşmesi ve yurt dışı aktarım için hukuki görüş alınmış. | Ekip / sorumlu kişi |
+
 ### Gerekçeler
 
 - **Aday görünürlüğü:** İş kuralı 7 aday bildirimlerinde AI içsel gerekçesinin
@@ -92,6 +111,12 @@ denemesinden** türetilir:
 - **Embedding:** PERSONEL_PLAN/PERT Hafta 6'da embedding eşleştirmeyi içerir.
   Yapılandırılmış profilden üretmek, ham metin ve tanımlayıcı veri taşıma
   yüzeyini küçültür.
+- **Sağlayıcı ve veri kapsamı:** Ücretsiz kota ek maliyet getirmez; MVP yalnız
+  sentetik veri kullandığı için ücretsiz kotanın veri kullanımı kabul edilebilir
+  ([Gemini API şartları](https://ai.google.dev/gemini-api/terms_preview)). Hız
+  limitleri (özellikle embedding) Hafta 3'te AI Studio'dan doğrulanmalı;
+  `429` yanıtı W2-D06b retry kuralına girer. Testler ve CI mock sağlayıcı
+  kullanır.
 - **İşlem kaydı ve retry:** Aşama denemesi başına kayıt mevcut ER modeliyle
   (`Application → AI_PROCESSING`, `stage`, `status`) uyumludur, değişmezliği
   korur ve audit referansını basitleştirir. Retry yalnız geçici hatalarda
@@ -109,7 +134,7 @@ denemesinden** türetilir:
 - Sayfa sayısı sınırının uygulama biçimi (2.2). 50/200 karakter eşikleri
   W2-D04d ile kullanılıyor; Hafta 3 prototipinde sentetik PDF'lerle sınanır.
 - LLM'e giden veriden kişisel tanımlayıcıları maskeleme yöntemi (3)
-- R-03: AI sağlayıcısı (OpenAI veya Gemini), sağlayıcı veri kullanımı ve maliyet
+- Gemini model adı ve embedding modeli (Hafta 3 prototipinde seçilir)
 - G-07 (assessment sürümleme: yeniden analizde hangi kaydın döneceği)
 - Upload sonrası bayt doğrulaması ve çıkarımı tetikleme arayüzü (Efe ile)
 
@@ -124,4 +149,5 @@ Kaan'ın değil; ilgili sahiple birlikte, ayrı PR ile yapılmalıdır.
 | `docs/ANALYSIS.md` (§4, §4.1) | `assessment` satırında aday erişimi yok; `candidate-view` AI içermez ibaresi kesinleşir. | Efe |
 | `docs/requirements/USE_CASES.md` (UC-02, UC-03) | "visibility decision is open" ifadeleri kesin karara çevrilir. | Efe / Umut |
 | `api/openapi.yaml` | `Assessment`: aşama özeti için `stages` dizisi (`stage`, `status`, `attempt`, `anomaly_code`) ve toplu `processing_status` kuralı (§1.3); ayrıca `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (12 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları ve `anomaly_code`; aday rollerine assessment erişimi kapalı. | Efe |
+| `docs/WEEK_02_EFE.md` (R-03 satırı) | Durum "Açık" yerine "Karar verildi: Gemini API ücretsiz kota, yalnız sentetik veri (W2-D08); gerçek veri için kapı listesi açık" olarak güncellenir. | Efe |
 | `docs/qa` / BDD senaryoları | Aday AI sonucunu göremez senaryosu; limit aşımı `422`. | Umut |
