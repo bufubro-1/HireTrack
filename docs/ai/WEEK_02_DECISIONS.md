@@ -28,6 +28,8 @@ işlenmemiştir; gereken değişiklikler "Etkilenen belgeler" bölümünde liste
 | W2-D07c | Belirsizlik eşiği | **Zorunlu kriterlerin ≥ %50'si `unknown`** ise sonuç `uncertain` ve `LOW_CONFIDENCE`. |
 | W2-D08a | R-03 AI sağlayıcısı | **MVP için Gemini API, ücretsiz kota (AI Studio anahtarı).** Model adı Hafta 3 prototipinde sentetik TR/EN CV'lerle seçilir ve kaydedilir. Sağlayıcı adapter arkasındadır; Vertex AI veya OpenAI'a geçiş yapılandırma ve adapter değişikliğidir. |
 | W2-D08b | Veri kapsamı | **MVP yalnız sentetik veriyle çalışır; gerçek aday verisi sağlayıcıya gönderilmez.** Ücretsiz kotada girdi/çıktı Google ürün geliştirmede kullanılabilir ve insan inceleyiciler okuyabilir (bkz. gerekçe). Sağlayıcı yapılandırmasında `allows_real_data=false` bulunur; gerçek veriye geçiş için §1.4 kontrol listesi tamamlanır. |
+| W2-D09a | Kişisel tanımlayıcı maskeleme | **MVP'de kural tabanlı maskeleme:** e-posta, telefon (+90/05xx biçimleri), URL, T.C. kimlik no (11 hane, algoritma doğrulamasıyla) ve IBAN, LLM'e gitmeden önce `[E-POSTA]`, `[TELEFON]` vb. yer tutucularla değiştirilir. Ad ve adres yakalanmaz; bu **kalan risk** olarak kayıtlıdır ve sentetik veri kapsamı ile sağlayıcı ayarı (W2-D08) bunu tamamlar. NER, gerçek veriye geçişte §1.4 madde 3 kapsamında değerlendirilir. Maskelenmiş metin de kalıcı saklanmaz. |
+| W2-D09b | Maskeleme audit'i | **Maskelenen öğelerin yalnız türe göre sayısı** audit'e yazılır (ör. `masked_counts: {email: 1, phone: 2}`); değerler yazılmaz. |
 | W2-D05 | AI audit alanları | **`service_name`** (değer: `ai-pipeline`) ile **ayrı sürüm alanları:** `model_version`, `prompt_version`, `schema_version`; embedding üretildiyse `embedding_model_version`. Ham içerik, prompt, ham sağlayıcı yanıtı ve sır audit'e yazılmaz; girdi/çıktı yalnız referansla tutulur. |
 
 ### 1.1 Anomali kodları (W2-D04d)
@@ -133,7 +135,6 @@ sentetik veriyle yapılmıştır ve gerçek veri kalitesi hakkında iddia taşı
 
 - Sayfa sayısı sınırının uygulama biçimi (2.2). 50/200 karakter eşikleri
   W2-D04d ile kullanılıyor; Hafta 3 prototipinde sentetik PDF'lerle sınanır.
-- LLM'e giden veriden kişisel tanımlayıcıları maskeleme yöntemi (3)
 - Gemini model adı ve embedding modeli (Hafta 3 prototipinde seçilir)
 - G-07 (assessment sürümleme: yeniden analizde hangi kaydın döneceği)
 - Upload sonrası bayt doğrulaması ve çıkarımı tetikleme arayüzü (Efe ile)
@@ -148,6 +149,6 @@ Kaan'ın değil; ilgili sahiple birlikte, ayrı PR ile yapılmalıdır.
 | `docs/REQUIREMENTS.md` (rol-izin tablosu) | Aday için "AI assessment: kendi başvurusu" izni kaldırılır; "Kaan kararı bekliyor" notları temizlenir. | Efe |
 | `docs/ANALYSIS.md` (§4, §4.1) | `assessment` satırında aday erişimi yok; `candidate-view` AI içermez ibaresi kesinleşir. | Efe |
 | `docs/requirements/USE_CASES.md` (UC-02, UC-03) | "visibility decision is open" ifadeleri kesin karara çevrilir. | Efe / Umut |
-| `api/openapi.yaml` | `Assessment`: aşama özeti için `stages` dizisi (`stage`, `status`, `attempt`, `anomaly_code`) ve toplu `processing_status` kuralı (§1.3); ayrıca `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (12 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları ve `anomaly_code`; aday rollerine assessment erişimi kapalı. | Efe |
+| `api/openapi.yaml` | `Assessment`: aşama özeti için `stages` dizisi (`stage`, `status`, `attempt`, `anomaly_code`) ve toplu `processing_status` kuralı (§1.3); ayrıca `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (12 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları, `anomaly_code` ve `masked_counts`; aday rollerine assessment erişimi kapalı. | Efe |
 | `docs/WEEK_02_EFE.md` (R-03 satırı) | Durum "Açık" yerine "Karar verildi: Gemini API ücretsiz kota, yalnız sentetik veri (W2-D08); gerçek veri için kapı listesi açık" olarak güncellenir. | Efe |
 | `docs/qa` / BDD senaryoları | Aday AI sonucunu göremez senaryosu; limit aşımı `422`. | Umut |

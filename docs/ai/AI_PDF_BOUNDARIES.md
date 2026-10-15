@@ -110,7 +110,7 @@ düşük; recruiter'a uyarıyla gösterilir. Her durumda başvuru ve PDF korunur
 
 | Konu | Kural (öneri) |
 |---|---|
-| LLM'e giden veri | Yalnız resume metni ve ilan nitelik kriterleri. Ad, e-posta, telefon, adres ve benzeri tanımlayıcılar gönderilmeden önce maskelenir veya çıkarılır. **Kalan risk:** maskeleme kural tabanlı (ör. regex) olacağından tüm kişisel veriyi yakalamayabilir; bu nedenle sağlayıcı ayarı da ayrıca kontrol edilir. |
+| LLM'e giden veri | Yalnız resume metni ve ilan nitelik kriterleri. Kural tabanlı maskeleme (W2-D09a): e-posta, telefon, URL, T.C. kimlik no ve IBAN yer tutucuyla değiştirilir. **Kalan risk:** ad ve adres yakalanmaz, kural tabanlı yöntem tüm kişisel veriyi yakalamayabilir; bu nedenle veri kapsamı (MVP'de yalnız sentetik) ve sağlayıcı ayarı birlikte uygulanır. |
 | Sağlayıcı ayarı | MVP'de Gemini API ücretsiz kotası ve **yalnız sentetik veri** kullanılır (W2-D08); ücretsiz kotada veri Google tarafından ürün geliştirmede kullanılabilir. Gerçek aday verisi için sağlayıcının eğitimde kullanmaması ve saklamayı en aza indirmesi (ücretli kapsam) şarttır; [karar kaydı §1.4](WEEK_02_DECISIONS.md) kapı listesi tamamlanmadan gerçek veri gönderilmez. |
 | Saklanan | Yapılandırılmış profil (yalnız skills, experience, education alanları), assessment ve audit referansları. |
 | Saklanmayan | Ham resume metni, prompt, ham sağlayıcı yanıtı, API anahtarları. |
@@ -136,6 +136,7 @@ düşük; recruiter'a uyarıyla gösterilir. Her durumda başvuru ve PDF korunur
 - Sağlayıcı, model, prompt/şema sürümü ve embedding modeli (yeniden
   üretilebilirlik için).
 - Varsa anomali kodu ve kısa, **kişisel veri içermeyen** açıklama.
+- Maskelenen öğelerin türe göre **sayısı** (`masked_counts`, W2-D09b); maskelenen değerler yazılmaz.
 
 ### 4.3 Audit'e yazılmayanlar
 
