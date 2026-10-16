@@ -122,3 +122,7 @@ Submission-state previews cover validation, submitting, error/retry, submitted, 
 The former numerical rubric illustration is superseded by placeholders; historical validation results above remain unchanged. Efe/Oğuzhan still own scorecard criteria, scale, assignment scope, and revision/retry policy. Interviewer layout acceptance is pending Barkın's next review; Project and final team acceptance remain unverified.
 
 **Interviewer iteration validation — 16 October 2026:** 36 tests passed (12 prototype tests); lint and build passed. The scorecard layout was visually inspected in the browser. Automated checks cover assignment/stage locking, feedback retention while inspecting error states, no invented numerical scale, matching candidate review context, and no pipeline change from a scorecard result.
+
+### Owner walkthrough completed — 16 October 2026
+
+Barkın accepted the interviewer Assigned interviews → Scorecard → Scorecard result and recruiter scorecard-review layout, then requested the weekly delivery summary. Together with the candidate and recruiter feedback above, this completes the frontend owner's prototype-layout walkthrough. It does not close unresolved API/schema decisions or establish team/course approval. The consolidated output, evidence, and remaining review/Project work are recorded in [WEEK_02_BARKIN.md](../../WEEK_02_BARKIN.md).
