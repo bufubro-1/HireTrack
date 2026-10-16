@@ -120,6 +120,11 @@ eksik). Project maddesine kanıt bağlanmadı; personel planına göre bu erişi
 blokajının ve bağlantının sahibi Emirhan'dır. Bu oturumda Emirhan'a mesaj
 gönderilmedi.
 
+API/veri sözleşmesi değişiklikleri 16 Ekim'de
+[taslak PR #8](https://github.com/bufubro-1/HireTrack/pull/8) ile insan
+incelemesine açıldı. PR #7'deki Kaan kararlarına bağlıdır; iki PR'ın da
+onaylandığı veya `main` ile birleştiği iddia edilmez.
+
 ## Gereksinim baz incelemesi
 
 Onaylanan baz `REQUIREMENTS.md` v1.0, 1 Ekim 2026 (`3ca0ed0` commit'i);
