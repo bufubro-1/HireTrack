@@ -1,7 +1,7 @@
 # HireTrack — CI ve kalite kontrol planı
 
 **Sahip:** Emirhan Sandal · **Tarih:** 14 Ekim 2026
-**Durum:** 2. hafta planı; workflow kurulumu 3. hafta, staging dağıtımı 4. hafta.
+**Durum:** CI workflow'u 16 Ekimde eklendi; OIDC/deploy kimliği ve staging dağıtımı sonraki uygulama adımlarındadır.
 
 Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
 [gereksinimler NFR-05–NFR-09](../REQUIREMENTS.md),
@@ -95,6 +95,15 @@ ile karşılaştırıldı.
 | PlantUML render | NOT RUN | CLI bulunmadı; render kanıtı inceleme öncesi üretilmelidir. |
 
 Workflow, SonarCloud, k6 veya gerçek deploy başarılı olarak raporlanmaz.
+
+### 16 Ekim GitHub Actions başlangıcı
+
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), `main` hedefli
+PR'larda, `main` push'larında ve elle çalıştırmada iki zorunlu job tanımlar:
+Python 3.12 ile backend health testleri; Node 22.12 ile frontend test, lint ve
+build. Workflow `contents: read` ile sınırlıdır; secret, deploy ya da
+`id-token: write` izni içermez. İlk GitHub Actions sonucu PR incelemesinde
+ayrıca kanıtlanacaktır.
 
 ### 16 Ekim container tabanlı yeniden doğrulama
 
