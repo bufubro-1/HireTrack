@@ -230,3 +230,15 @@ Oğuzhan, 16 Ekim 2026 tarihli çalışma konuşmasında §3 geçiş önerisini 
 [Analiz raporu PR #5](https://github.com/bufubro-1/HireTrack/pull/5) için davranış modelleri, rapordaki diyagramlar, UI mockup’ları ve MongoDB/E-R uyumu hakkında değişiklik talebi görünmektedir. Ardından `9022603` düzeltme commit’i eklenmiştir; yeniden kabul doğrulanmadı. Bu belgedeki yardımcı akış diyagramları tek başına dersin BPD/DFD teslim şartının karşılandığı anlamına gelmez. Efe ile rapor entegrasyonu ve insan incelemesi takip edilmelidir.
 
 **Doğrulama kapsamı:** Geçiş matrisi değiştirilmedi. Yerel kaynakta Python standart kütüphanesiyle 25 durum çifti, 6 izin ve 19 ret doğrulandı (PASS). Bu değişiklik karar/inceleme kaydıdır; runtime testleri çalıştırılmadı. Project kabul/kanıt bağlantısı henüz güncellenmedi.
+
+
+## 12. Oğuzhan'ın atama ve bildirim tercihleri — 16 Ekim 2026
+
+**Karar sahibi:** Oğuzhan Yıldırtan. Oğuzhan, 16 Ekim 2026 tarihli çalışma konuşmasında aşağıdaki iki workflow tercihini açıkça kabul etti:
+
+1. **W2-O02 / W2-O-D02 — Görüşmeci ataması:** `Technical Interview` aşamasındaki başvuruya görüşmeciyi yalnız yetkili **recruiter** atayabilir. Hiring manager, administrator, interviewer, candidate ve AI/servis atama başlatamaz. Atanmış interviewer yalnız kendi scorecard'ını gönderir; recruiter ve ilgili hiring manager'ın mevcut inceleme kapsamı korunur. Bu tercih [UC-05](../requirements/USE_CASES.md) ile uyumludur; [ANALYSIS §4 ve §4.1](../ANALYSIS.md) arasındaki administrator/manager atama çelişkisi için Efe'nin ortak ürün/API kabulü hâlâ gereklidir.
+2. **W2-O03 / W2-O-D03 — Aday durum bildirimi:** §3'teki **altı izinli insan geçişinin tamamı** tek bir aday durum bildirim olayı üretir: ileri yöndeki üç geçiş ile ilk üç aşamadan `Rejected` geçişleri. Yetkisiz veya kural dışı istek, PDF/AI sonucu, interviewer ataması ve scorecard gönderimi aday durum bildirimi üretmez. Aday mesajına AI skoru, prompt, iç ret gerekçesi veya scorecard içeriği girmez. Emirhan'la sağlayıcı, retry, dedup, şablon ve teslim durumu; Efe'yle olay saklama/outbox kararı hâlâ açıktır.
+
+**Kabul ve uygulama sınırı:** Bu iki kayıt Oğuzhan'ın workflow tercihleridir; Efe'nin yetki/veri/API, Emirhan'ın bildirim altyapısı ve Umut'un kabul testi incelemesi yerine geçmez. Mevcut OpenAPI'de scorecard/assignment endpointi yoktur; backend davranışı veya çalışır test değişmedi. W2-O02 ve W2-O03 tamamlandı diye işaretlenmez. Umut'la recruiter/manager/admin atama retleri ve altı geçişte tek bildirim olayı için sentetik kabul örnekleri hazırlanmalı; Efe kararından sonra gereksinimler, analiz, use case, OpenAPI ve testler aynı kuralı söyleyecek şekilde güncellenmelidir.
+
+**1. hafta devri:** Oğuzhan, [WEEK_01_SCOPE.md §9](WEEK_01_SCOPE.md) içeriğini 16 Ekim'de kabul etti. Bu yalnız kişisel içerik incelemesi açığını kapatır; Project bağlantısı, PR incelemesi ve ortak takım kabulü açık kalır.
