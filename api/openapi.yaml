@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: HireTrack API
-  version: 0.1.0-week-1
+  version: 0.2.0-week-2-draft
   license: { name: UNLICENSED }
   description: |
-    Hafta 1 FastAPI/Pydantic sözleşme taslağı. AI assessment yalnız karar
+    Hafta 2 FastAPI/Pydantic sözleşme taslağı. AI assessment yalnız karar
     desteğidir; bu API AI'ın işe alma, ret veya teklif kararı vermesine izin vermez.
 servers:
   - url: https://api.example.invalid/v1
@@ -216,14 +216,14 @@ paths:
     post:
       tags: [Applications]
       summary: Submit an application for a published job
-      description: Public. A successful submission starts at `Applied`; creates no AI decision.
+      description: Public. A successful submission starts at `Applied` and returns a one-time, application-scoped upload secret only in this response. Store only its hash; never log or repeat the secret. Creates no AI decision.
       operationId: createApplication
       security: []
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationCreate' } } }
       responses:
-        '201': { description: Application created, content: { application/json: { schema: { $ref: '#/components/schemas/Application' } } } }
+        '201': { description: Application created with upload secret, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationSubmission' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
     get:
@@ -264,17 +264,57 @@ paths:
     post:
       tags: [Applications]
       summary: Initiate a direct PDF resume upload
-      description: Public for the submitting application context. Only `application/pdf` is accepted; final byte limit is R-01. Returns a short-lived GCS upload target, never stores PDF bytes in MongoDB.
+      description: Requires the application-scoped upload secret issued on submission. Application ID alone grants no access. Only `application/pdf` is accepted; final byte limit is R-01, owned by Kaan. Returns a short-lived GCS upload target, never stores PDF bytes in MongoDB. Secret expiry and retry policy await Emirhan's security review.
       operationId: initiateResumeUpload
-      security: []
+      security: [{ applicationUploadSecret: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ResumeUploadInitiation' } } }
       responses:
         '201': { description: Upload target created, content: { application/json: { schema: { $ref: '#/components/schemas/ResumeUploadTarget' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /candidate-access-requests:
+    post:
+      tags: [Applications]
+      summary: Request access to one's application by verified email
+      description: Public. Always returns the same accepted response regardless of application/email match. If matched, send a one-time code to the email on that application; do not return or log the code.
+      operationId: requestCandidateAccess
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessRequest' } } }
+      responses:
+        '202': { description: Request accepted without disclosing whether the application exists. }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /candidate-access-sessions:
+    post:
+      tags: [Applications]
+      summary: Exchange emailed code for own-application read access
+      description: A valid one-time code sent to the application's email grants a short-lived token scoped to that application and own-record read only. Code and token are never put in a URL, log, or audit record. Expiry and abuse limits await Emirhan's security review.
+      operationId: createCandidateAccessSession
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessExchange' } } }
+      responses:
+        '200': { description: Scoped candidate token, content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessToken' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /applications/{application_id}/candidate-view:
+    get:
+      tags: [Applications]
+      summary: Read one's application after email verification
+      description: Requires a candidate token scoped to this application. Returns only application status and minimal submission information. Candidate AI assessment visibility is pending Kaan's decision.
+      operationId: getCandidateApplication
+      security: [{ candidateAccess: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      responses:
+        '200': { description: Own application view, content: { application/json: { schema: { $ref: '#/components/schemas/CandidateApplicationView' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /applications/{application_id}/assessment:
     get:
       tags: [Assessments and audit]
@@ -306,9 +346,10 @@ paths:
       tags: [Applications]
       summary: Request a human-initiated pipeline transition
       description: |
-        Required human role: recruiter, hiring_manager, or administrator. AI services
-        cannot call this operation. `Offer` and `Rejected` require an authorized
-        human in one of those roles. Invalid transitions return 422; every accepted
+        Required human role: recruiter or relevant hiring_manager for this application.
+        Administrators and AI services cannot call this operation. `Offer` and
+        `Rejected` require an authorized human in one of those roles. Invalid
+        transitions return 422; every accepted
         transition is audit logged and may create a notification event.
       operationId: transitionApplication
       security: [{ bearerAuth: [] }]
@@ -329,6 +370,15 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: JWT for authenticated internal human users; AI service identities are not decision actors.
+    applicationUploadSecret:
+      type: apiKey
+      in: header
+      name: X-Application-Upload-Secret
+      description: Short-lived secret returned once on application submission; valid only for that application's upload initiation. Store only a hash and never log the secret.
+    candidateAccess:
+      type: http
+      scheme: bearer
+      description: Short-lived own-application read token issued after emailed one-time code verification; distinct from internal-user JWT.
   parameters:
     UserId: { name: user_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
     JobId: { name: job_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
@@ -336,7 +386,7 @@ components:
     ApplicationId: { name: application_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
   responses:
     Unauthorized:
-      description: Missing, expired, or invalid JWT.
+      description: Missing, expired, or invalid JWT, candidate token, upload secret, or emailed code, as applicable.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } }
     Forbidden:
       description: Authenticated actor lacks the required role or resource scope.
@@ -453,6 +503,40 @@ components:
         id: { $ref: '#/components/schemas/EntityId' }
         job_id: { $ref: '#/components/schemas/EntityId' }
         candidate: { $ref: '#/components/schemas/CandidateContact' }
+        state: { $ref: '#/components/schemas/PipelineState' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    ApplicationSubmission:
+      type: object
+      required: [application, upload_secret]
+      properties:
+        application: { $ref: '#/components/schemas/Application' }
+        upload_secret: { type: string, minLength: 1, description: Returned only in the submission response; valid only for this application's upload initiation. }
+    CandidateAccessRequest:
+      type: object
+      required: [application_id, email]
+      properties:
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        email: { type: string, format: email, maxLength: 254 }
+    CandidateAccessExchange:
+      type: object
+      required: [application_id, code]
+      properties:
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        code: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+    CandidateAccessToken:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: { type: string, minLength: 1 }
+        token_type: { type: string, const: bearer }
+        expires_in: { type: integer, minimum: 1 }
+    CandidateApplicationView:
+      type: object
+      required: [id, job_id, state, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/EntityId' }
+        job_id: { $ref: '#/components/schemas/EntityId' }
         state: { $ref: '#/components/schemas/PipelineState' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }

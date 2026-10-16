@@ -5,7 +5,7 @@
 **Hedef ([PERSONEL_PLAN.md](../PERSONEL_PLAN.md)):** AI/PDF sınırlarını, veri
 minimizasyonunu ve audit gereksinimlerini tanımlar.
 **İlgili iş:** W1-03 — Veri varlıkları ve minimizasyon analizi (Efe / Kaan)
-**Durum:** Hafta 1 çıktısı, taslak — "öneri" etiketli değerler Efe'nin onayını bekler.
+**Durum:** Hafta 1 çıktısı, taslak — "öneri" etiketli değerler Kaan'ın kararını bekler; Efe/veri ve Emirhan/güvenlik incelemesi ayrıca kaydedilir.
 
 Bu belge yeni ürün kapsamı eklemez. [Charter](../CMPE331/CHARTER.md) ve
 [Requirements](../REQUIREMENTS.md) kapsamındaki AI/PDF akışının uygulanabilir
@@ -52,7 +52,7 @@ başvuruyu korur ve anomali olarak kaydedilir (FR-05, NFR-06).
 |---|---|---|
 | MIME türü | Yalnız `application/pdf` | Upload |
 | Dosya imzası | İlk baytlar `%PDF-` olmalı (MIME'a tek başına güvenilmez) | Upload / pipeline başlangıcı |
-| Dosya boyutu | En fazla **5 MB** (R-01; Efe ile onay bekler) | Upload |
+| Dosya boyutu | En fazla **5 MB** (R-01; Kaan'ın henüz kararlaştırmadığı öneri) | Upload |
 | Sayfa sayısı | En fazla **10 sayfa** | Pipeline başlangıcı |
 | Çıkarılan metin | LLM'e en fazla ~**30.000 karakter** gider (maliyet/token sınırı); fazlası kırpılır ve anomali yazılır | Pipeline |
 | Dil | Türkçe ve İngilizce; diğer diller `uncertain` | Pipeline |
@@ -110,8 +110,8 @@ düşük; recruiter'a uyarıyla gösterilir. Her durumda başvuru ve PDF korunur
 
 | Konu | Kural (öneri) |
 |---|---|
-| LLM'e giden veri | Yalnız resume metni ve ilan nitelik kriterleri. Ad, e-posta, telefon, adres ve benzeri tanımlayıcılar gönderilmeden önce maskelenir veya çıkarılır. **Kalan risk:** maskeleme kural tabanlı (ör. regex) olacağından tüm kişisel veriyi yakalamayabilir; bu nedenle sağlayıcı ayarı da ayrıca kontrol edilir. |
-| Sağlayıcı ayarı | Sağlayıcının veriyi model eğitiminde kullanmaması ve saklamayı en aza indirmesi için ilgili ayar/sözleşme kontrol edilir (R-03). |
+| LLM'e giden veri | Yalnız resume metni ve ilan nitelik kriterleri. Kural tabanlı maskeleme (W2-D09a): e-posta, telefon, URL, T.C. kimlik no ve IBAN yer tutucuyla değiştirilir. **Kalan risk:** ad ve adres yakalanmaz, kural tabanlı yöntem tüm kişisel veriyi yakalamayabilir; bu nedenle veri kapsamı (MVP'de yalnız sentetik) ve sağlayıcı ayarı birlikte uygulanır. |
+| Sağlayıcı ayarı | MVP'de Gemini API ücretsiz kotası ve **yalnız sentetik veri** kullanılır (W2-D08); ücretsiz kotada veri Google tarafından ürün geliştirmede kullanılabilir. Gerçek aday verisi için sağlayıcının eğitimde kullanmaması ve saklamayı en aza indirmesi (ücretli kapsam) şarttır; [karar kaydı §1.4](WEEK_02_DECISIONS.md) kapı listesi tamamlanmadan gerçek veri gönderilmez. |
 | Saklanan | Yapılandırılmış profil (yalnız skills, experience, education alanları), assessment ve audit referansları. |
 | Saklanmayan | Ham resume metni, prompt, ham sağlayıcı yanıtı, API anahtarları. |
 | Embedding | Resume metninden türetildiği için kişisel veri sayılır. Saklama yeri, süresi ve Atlas Vector Search indeksi Hafta 2'de kararlaştırılır (G-12). |
@@ -136,6 +136,7 @@ düşük; recruiter'a uyarıyla gösterilir. Her durumda başvuru ve PDF korunur
 - Sağlayıcı, model, prompt/şema sürümü ve embedding modeli (yeniden
   üretilebilirlik için).
 - Varsa anomali kodu ve kısa, **kişisel veri içermeyen** açıklama.
+- Maskelenen öğelerin türe göre **sayısı** (`masked_counts`, W2-D09b); maskelenen değerler yazılmaz.
 
 ### 4.3 Audit'e yazılmayanlar
 
@@ -187,12 +188,17 @@ G-09 ve anomali kodları (bölüm 4.4), G-11 (bölüm 2.2), G-13 (bölüm 2.5).
 
 ## 7. Onay ve sonraki adımlar
 
-**Efe'den onay beklenen Hafta 1 kararları:**
+**Kaan'ın kararı gereken Hafta 1 önerileri (14 Ekim sahiplik notu):**
 1. R-01 — PDF sınırları (bölüm 2.2 önerileri: boyut, sayfa, metin uzunluğu, dil).
-2. Bölüm 2.5 ve 3'teki kuralların (özel nitelikli veri yasağı, LLM'e giden veri
-   sınırı, ham metni kalıcı saklamama) [ANALYSIS.md](../ANALYSIS.md)'ye
-   eklenmesi.
-3. Bölüm 4'teki audit olay ve anomali kodu önerileri.
+2. Bölüm 2.5 ve 3'teki AI veri akışı ve saklama önerilerinin
+   [ANALYSIS.md](../ANALYSIS.md) ile uyumunun kararlaştırılması. Genel
+   hassas veri ve sır koruma kuralları yürürlüktedir.
+3. Bölüm 4'teki audit olay, alan ve anomali kodu önerileri.
+
+Bu öneriler için önceki Efe onayı beklentisi geri alınmıştır; seçilen değerler
+Kaan'ın tarihli kararı ve Efe/Emirhan entegrasyon incelemesi kaydedilene kadar
+OpenAPI'de kesin kural sayılmaz. Adayın AI assessment görünürlüğü de Kaan'ın
+kararını bekler.
 
 **Hafta 2'de ele alınacaklar:** `Assessment` ve `AuditRecord` şema değişiklikleri
 (G-01, G-02, G-03, G-10), embedding yaklaşımı (G-12) ve R-03 kapsamında AI
