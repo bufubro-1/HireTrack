@@ -14,11 +14,11 @@ Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
 
 | İş | Durum | Tamamlanma kanıtı |
 |---|---|---|
-| Çalışma branch'ini güncel main ile eşitlemek | Yerelde tamamlandı | `origin/main` `ef9fa6c` bu branch'e merge edildi; workflow, AI kararları ve QA senaryoları güncel çalışma ağacında. |
+| Çalışma branch'ini güncel main ile eşitlemek | Tamamlandı | `emirhan_feat` üzerinden açılan PR #18, `fc0865b` merge commit'iyle `main`e alındı; CI ve staging deploy kanıtı bu kayda bağlıdır. |
 | W1-02: GitHub Project kurulumu ve backlog aktarımı | Tamamlandı | [HireTrack Project #2](https://github.com/users/bufubro-1/projects/2) yönetim erişimiyle doğrulandı. `Week 3 Plan`, `Kanban` ve `Hafta 1` görünümleri; takip alanları; 8 epic taslak kaydı ve W1-01–W1-07 issue'ları aktarıldı. |
-| GCP proje erişimini doğrulamak | Temel kurulum tamamlandı | `hiretrack-staging` projesi ve `hiretrack.bilgi@gmail.com` hesabı doğrulandı. Free Trial billing/bütçe alarmı, gerekli API'ler, `europe-west3` Artifact Registry deposu, özel GCS bucket, sınırlı runtime hesabı ve Firebase proje bağlantısı oluşturuldu; secret, Atlas ve Cloud Run servisi bekliyor. |
-| Cloud Run / Firebase / GCS / Secret Manager mimarisi | Kısmen uygulandı | [Mimari](EMIRHAN_CLOUD_ARCHITECTURE.md) ve [PlantUML](EMIRHAN_CLOUD_ARCHITECTURE.puml); GCP temel kaynakları tasarıma göre açıldı. Secret değerleri, Atlas erişimi, signed URL/saklama kararları ve Cloud Run canlı servisi bekliyor. |
-| Kalite kontrol ve CI planı | Kısmen doğrulandı | [CI planı](EMIRHAN_CI_QUALITY_PLAN.md); frontend test/lint/build geçti, OpenAPI lint geçerli uyarılar döndürdü. Python 3.12 Cloud Run imajında health testleri 2 PASS verdi; workflow kurulumu 3. haftadadır. |
+| GCP proje erişimini doğrulamak | Tamamlandı | `hiretrack-staging` projesi ve `hiretrack.bilgi@gmail.com` hesabı doğrulandı. Free Trial billing/bütçe alarmı, gerekli API'ler, `europe-west3` Artifact Registry deposu, özel GCS bucket, sınırlı runtime hesabı ve Firebase proje bağlantısı oluşturuldu. |
+| Cloud Run / Firebase / GCS / Secret Manager mimarisi | Bağımsız kapsam tamamlandı | [Mimari](EMIRHAN_CLOUD_ARCHITECTURE.md) ve [PlantUML](EMIRHAN_CLOUD_ARCHITECTURE.puml) ile GCP kaynakları tasarıma göre açıldı. İlk Cloud Run revision'ı deploy edildi. Atlas URI'si olmadan Secret Manager'da gerçek değer oluşturulmadı; signed URL/saklama kararı sahiplerinin girdisini bekler. |
+| Kalite kontrol ve CI planı | Tamamlandı | [CI planı](EMIRHAN_CI_QUALITY_PLAN.md), [başarılı PR CI](https://github.com/bufubro-1/HireTrack/actions/runs/38891186277) ve [başarılı staging deploy](https://github.com/bufubro-1/HireTrack/actions/runs/38891469045). Workflow OIDC kullanır; JSON anahtarı yoktur. |
 
 ## BLK-01 — Erişim kontrolü (kapatıldı)
 
@@ -75,3 +75,19 @@ kalemlerdir.
   gerektirir.
 - Secret desen kontrolünde yalnız `backend/.env.example` içindeki kasıtlı
   yer-tutucu MongoDB URI bulundu; gerçek credential tespit edilmedi.
+
+## 16 Ekim kapanış kanıtı
+
+- PR #18, başarılı backend ve frontend CI kontrollerinin ardından `main`e
+  merge edildi: [`fc0865b`](https://github.com/bufubro-1/HireTrack/commit/fc0865bef9e190474eed0beefc1a384a3d6d5c00).
+- `Deploy staging` workflow'u GitHub OIDC ile doğrulandı; Artifact Registry'ye
+  commit SHA etiketli imaj push edildi ve Cloud Run revision
+  `hiretrack-api-staging-00001-9c6` %100 trafiğe alındı.
+- Staging servis URL'si
+  `https://hiretrack-api-staging-vjw4hizmka-ey.a.run.app` olarak oluştu.
+  Servis bilinçli olarak private tutulduğundan anonim `/v1/health` isteği 403
+  döner. Bu durum deploy başarısızlığı değildir.
+- Atlas URI'si ve ağ erişim kararı Efe'nin veri altyapısı çıktısına bağlıdır.
+  Bu karar gelmeden gerçek URI oluşturulmaz veya Secret Manager'a yazılmaz.
+  Bu nedenle Emirhan'ın bağımsız haftalık işleri kapanmıştır; DEP-01 ortak
+  bağımlılık olarak açık kalır.
