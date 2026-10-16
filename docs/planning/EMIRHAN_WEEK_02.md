@@ -15,12 +15,12 @@ Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
 | İş | Durum | Tamamlanma kanıtı |
 |---|---|---|
 | Çalışma branch'ini güncel main ile eşitlemek | Yerelde tamamlandı | `origin/main` `ef9fa6c` bu branch'e merge edildi; workflow, AI kararları ve QA senaryoları güncel çalışma ağacında. |
-| W1-02: GitHub Project kurulumu ve backlog aktarımı | Blocked — BLK-01 | `Emoli22` hesabı `bufubro-1` altında Project oluşturma yetkisine sahip değil. Mevcut Project URL'si veya yönetici daveti, alanlar/görünümler ve issue bağlantıları bekleniyor. |
+| W1-02: GitHub Project kurulumu ve backlog aktarımı | Tamamlandı | [HireTrack Project #2](https://github.com/users/bufubro-1/projects/2) yönetim erişimiyle doğrulandı. `Week 3 Plan`, `Kanban` ve `Hafta 1` görünümleri; takip alanları; 8 epic taslak kaydı ve W1-01–W1-07 issue'ları aktarıldı. |
 | GCP proje erişimini doğrulamak | Temel kurulum tamamlandı | `hiretrack-staging` projesi ve `hiretrack.bilgi@gmail.com` hesabı doğrulandı. Free Trial billing/bütçe alarmı, gerekli API'ler, `europe-west3` Artifact Registry deposu, özel GCS bucket, sınırlı runtime hesabı ve Firebase proje bağlantısı oluşturuldu; secret, Atlas ve Cloud Run servisi bekliyor. |
 | Cloud Run / Firebase / GCS / Secret Manager mimarisi | Kısmen uygulandı | [Mimari](EMIRHAN_CLOUD_ARCHITECTURE.md) ve [PlantUML](EMIRHAN_CLOUD_ARCHITECTURE.puml); GCP temel kaynakları tasarıma göre açıldı. Secret değerleri, Atlas erişimi, signed URL/saklama kararları ve Cloud Run canlı servisi bekliyor. |
 | Kalite kontrol ve CI planı | Kısmen doğrulandı | [CI planı](EMIRHAN_CI_QUALITY_PLAN.md); frontend test/lint/build geçti, OpenAPI lint geçerli uyarılar döndürdü. Python 3.12 Cloud Run imajında health testleri 2 PASS verdi; workflow kurulumu 3. haftadadır. |
 
-## BLK-01 — Erişim kontrolü
+## BLK-01 — Erişim kontrolü (kapatıldı)
 
 - 14 Ekim yeniden doğrulamasında `gh auth status`, aktif `Emoli22` tokenının
   geçersiz olduğunu bildirdi. Project listeleme/oluşturma/aktarma denenmedi;
@@ -47,18 +47,18 @@ Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
 
 ## Erişimden sonraki adım
 
-Aktarıma hazır [JSON dosyası](PROJECT_BACKLOG_IMPORT.json), kaynak backlog'dan
-8 epic ve 7 issue metnini içerir. JSON sayıları doğrulandı; GitHub'a aktarılmadı.
-Bu dosya GitHub'ın doğrudan yükleyeceği bir format değil, aktarım girdisidir.
+Aktarım kaydı [JSON dosyasında](PROJECT_BACKLOG_IMPORT.json) tutulur. Kaynaktaki
+8 epic taslak kaydı ve 7 W1 issue metni GitHub Project #2'ye aktarıldı.
 
-Önce mevcut Project ve repo issue'ları kontrol edilir; aynı isimde yeni Project
-veya aynı görev için ikinci issue oluşturulmaz. W1 backlog'daki alanlar,
-görünümler, A–H epic'leri, W1-01–W1-07 işleri ve bağımlılıklar aktarılır.
-Tarihsel `Done` kayıtları yeni kabul/onay kanıtı sayılmaz. W1-02 ancak ilgili
-kurulum ve aktarım kanıtları doğrulandığında tamamlandı olarak kaydedilir.
+Aktarım öncesinde mevcut Project ve repo issue'ları kontrol edildi; aynı isimde
+ikinci kayıt oluşturulmadı. W1 backlog'daki alanlar, görünümler, A–H epic'leri
+ve W1-01–W1-07 işleri aktarıldı.
 
-Bu kayıt hazırlık ve erişim bulgularını belgeler; harici Project güncellemesi,
-GCP kurulumu, dağıtım veya tamamlanma onayı yapıldığı anlamına gelmez.
+16 Ekimde kullanıcı yönetim erişimini doğruladı. Mevcut özel Project #2 bulundu;
+alanlar ve görünümler kuruldu, A–H epic'leri ile W1-01–W1-07 issue'ları
+bağlandı. Böylece BLK-01 kapandı. Tarihsel `Done` kaynak kayıtları yeni
+kabul/onay kanıtı sayılmaz; GCP canlı dağıtım ve CI/CD uygulama işleri ayrı
+kalemlerdir.
 
 ## 14 Ekim doğrulama özeti
 
@@ -67,7 +67,7 @@ GCP kurulumu, dağıtım veya tamamlanma onayı yapıldığı anlamına gelmez.
 - `api/openapi.yaml`: YAML ayrıştırması ve Redocly doğrulaması geçti. Redocly,
   `info.license` alanı ve `/health` için 4XX response eksikliği hakkında iki
   uyarı verdi; doğrulama hatası yoktur.
-- `PROJECT_BACKLOG_IMPORT.json` JSON olarak doğrulandı; GitHub'a aktarılmadı.
+- `PROJECT_BACKLOG_IMPORT.json` JSON olarak doğrulandı; 16 Ekimde Project #2'ye aktarıldı.
 - Backend bağımlılıkları geçici bir ortamda kuruldu. Python 3.14 ile mevcut
   sürüm aralıklarının çözümünde `tests/test_health.py` içindeki her test,
   TestClient çağrısında 10 saniye içinde tamamlanmadı. Test keşfi iki testi
