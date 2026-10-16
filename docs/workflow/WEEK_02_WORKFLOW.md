@@ -1,3 +1,5 @@
+> **Güncelleme — 16 Ekim 2026:** Oğuzhan §3 geçiş kuralını kabul etti; kapsam ve açık ekip incelemeleri §11’dedir. Aşağıdaki 14 Ekim kayıtları bu güncelleme ile birlikte okunmalıdır.
+
 # Oğuzhan — 2. hafta workflow analizi ve inceleme kaydı
 
 **Sahip:** Oğuzhan Yıldırtan — workflow ve kritik yol risk takibi  
@@ -207,3 +209,24 @@ Bu değişiklik yalnız analiz dokümanıdır; uygulama/API veya mevcut BDD dosy
 - İnsan kabulü: Oğuzhan yalnız geçiş önerisiyle ilerlemeyi ve görev paylaşımını teyit etti; tüm belgenin son incelemesi, ortak kararlar ve PR incelemesi açık.
 
 Kapanış için Oğuzhan içerik incelemesi, Efe yetki/kapsam incelemesi, Emirhan bildirim politikası, Umut kabul örnekleri ve Project kanıt bağlantısı birlikte izlenmelidir. `oguzhan_feat → main` PR insan incelemesine sunulur; otomatik merge bu çıktının parçası değildir.
+
+## 11. Oğuzhan geçiş kuralı kabulü — 16 Ekim 2026
+
+**Karar sahibi:** Oğuzhan Yıldırtan. **İlgili iş:** W2-O01 / W2-O-D01; FR-09–10 ve UC-04.
+
+Oğuzhan, 16 Ekim 2026 tarihli çalışma konuşmasında §3 geçiş önerisini açıkça kabul etti:
+
+- İleri akış: `Applied → Screened → Technical Interview → Offer`.
+- `Applied`, `Screened` ve `Technical Interview` durumlarının her birinden `Rejected` durumuna geçiş izinlidir.
+- Geri dönüş, aşama atlama ve `Offer` / `Rejected` sonrasında yeniden açma yoktur. Başlangıç `Applied`; `Offer` ve `Rejected` terminaldir.
+- Mevcut yetkili insan karar sınırı korunur; AI hiçbir pipeline geçişi başlatamaz.
+
+**Kabul sınırı:** Bu kayıt yalnız Oğuzhan’ın durum geçişleri tercihinin kabulüdür. Efe’nin ortak ürün/API kabulü, Umut’un QA incelemesi, kaynak kapsamı modeli, HTTP/idempotency ayrıntıları, scorecard atama yetkisi/şeması ve bildirim sağlayıcı/retry politikası için onay vermez. Uygulama veya test başarısı iddiası değildir.
+
+**Güncel takip:** W2-O01 için Oğuzhan’ın geçiş tercihi kaydedildi; Efe kural/kapsam incelemesi, Umut kabul senaryoları ve gereksinim–UC–analiz–OpenAPI–test hizalaması açıktır. W2-O-D01 ve haftalık kabul bütünüyle kapatılmaz. §1, §2 ve §10’daki 14 Ekim kabul bekleme kayıtları bu dar kapsamlı karar açısından bu bölümle güncellenir; diğer açık işler korunur.
+
+**Kaynak ve teslim kontrolü — 16 Ekim:** GitHub karşılaştırmasında `oguzhan_feat` (`02ce3fd`) ile `main` arasında 17 commit / 13 dosya farkı görüldü; `6e78f51` commit’i workflow katkısını zaten `main`e almıştır. Bu dosyanın son içerik commit’i `02ce3fd` olarak doğrulandı. Yeni kayıt güncel `main` üzerinden ayrı feature branch/PR ile incelemeye sunulmalıdır; merge tek başına insan kabulü değildir.
+
+[Analiz raporu PR #5](https://github.com/bufubro-1/HireTrack/pull/5) için davranış modelleri, rapordaki diyagramlar, UI mockup’ları ve MongoDB/E-R uyumu hakkında değişiklik talebi görünmektedir. Ardından `9022603` düzeltme commit’i eklenmiştir; yeniden kabul doğrulanmadı. Bu belgedeki yardımcı akış diyagramları tek başına dersin BPD/DFD teslim şartının karşılandığı anlamına gelmez. Efe ile rapor entegrasyonu ve insan incelemesi takip edilmelidir.
+
+**Doğrulama kapsamı:** Geçiş matrisi değiştirilmedi. Yerel kaynakta Python standart kütüphanesiyle 25 durum çifti, 6 izin ve 19 ret doğrulandı (PASS). Bu değişiklik karar/inceleme kaydıdır; runtime testleri çalıştırılmadı. Project kabul/kanıt bağlantısı henüz güncellenmedi.
