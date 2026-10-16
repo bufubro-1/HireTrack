@@ -19,11 +19,41 @@ function change(doc: Document, selector: string, value: string) {
 }
 it('renders every documented screen and an accessible active navigation item', () => {
   const { doc, navigate } = prototype();
-  for (const name of ['careers','job','application','submitted','login','overview','requisitions','candidates','assessment','pipeline','interviews','scorecard','review']) {
+  for (const name of ['careers','job','application','application-review','submitted','login','overview','requisitions','candidates','assessment','pipeline','interviews','scorecard','review']) {
     navigate(name);
     expect(doc.querySelector('#screen h1')).not.toBeNull();
     expect(doc.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe(`#${name}`);
   }
+});
+it('separates application, review, and confirmation without premature success', () => {
+  const { doc, navigate } = prototype('application');
+  expect(doc.querySelector('a[href="#application-review"]')).not.toBeNull();
+  expect(doc.querySelector('#screen')?.textContent).not.toContain('Application received');
+  change(doc, '#state-control', 'Validation errors');
+  expect(doc.querySelector('#mockup-email')?.getAttribute('aria-invalid')).toBe('true');
+  expect(doc.querySelector<HTMLButtonElement>('#application-body button:disabled')?.textContent).toContain('Review application');
+  change(doc, '#state-control', 'Default');
+  expect(doc.querySelector('#mockup-email')?.getAttribute('aria-invalid')).toBeNull();
+  navigate('application-review');
+  expect(doc.querySelector('#screen h1')?.textContent).toBe('Review your application');
+  expect(doc.querySelector('.application-steps [aria-current="step"]')?.textContent).toContain('Review');
+  expect(doc.querySelector('#screen')?.textContent).not.toContain('Application received');
+  navigate('submitted');
+  expect(doc.querySelector('#screen')?.textContent).toContain('Application received');
+  expect(doc.querySelector('.application-steps [aria-current="step"]')?.textContent).toContain('Confirmation');
+});
+it('illustrates submission and upload recovery without allowing duplicate submits', () => {
+  const { doc } = prototype('application-review');
+  change(doc, '#state-control', 'Submitting');
+  expect(doc.querySelector<HTMLButtonElement>('#review-state button')?.disabled).toBe(true);
+  expect(doc.querySelector('#review-state a[href="#submitted"]')).toBeNull();
+  change(doc, '#state-control', 'Submission error');
+  expect(doc.querySelector('#review-state')?.textContent).toContain('already created');
+  change(doc, '#state-control', 'Upload error');
+  expect(doc.querySelector('#review-state')?.textContent).toContain('retry only the upload');
+  expect(doc.querySelector('#review-state')?.textContent).toContain('Applied');
+  change(doc, '#state-control', 'Ready');
+  expect(doc.querySelector('#review-state a[href="#submitted"]')).not.toBeNull();
 });
 it('does not show a fit rating for failed or uncertain AI assessments', () => {
   const { doc } = prototype('assessment');

@@ -32,8 +32,9 @@ This is a separate HTML/CSS/JavaScript design prototype. It does not change prod
 |---|---|---|---|
 | Open roles | `#careers` | FR-03 / UC-02 | Role search; results, loading, empty, service failure |
 | Role detail | `#job` | FR-02–FR-03 / UC-02 | Required/preferred qualifications, application entry |
-| Application | `#application` | FR-03–FR-05 / UC-02 | Contact/PDF layout; validation and upload failure |
-| Review and confirmation | `#submitted` | FR-03–FR-05 / UC-02 | Review/edit layout and illustrative Applied result |
+| Application | `#application` | FR-03–FR-05 / UC-02 | Contact/PDF layout; field validation examples |
+| Application review | `#application-review` | FR-03–FR-05 / UC-02 | Separate review/edit step; submitting, submission error, and upload-only recovery |
+| Confirmation | `#submitted` | FR-03–FR-05 / UC-02 | Illustrative Applied success state after explicit submission |
 | Staff sign in | `#login` | FR-16 / NFR-03 | Internal account entry, no public registration |
 | Recruiter overview | `#overview` | FR-11 / UC-06 | Role and application/stage counts; synthetic recent records |
 | Job management | `#requisitions` | FR-01–FR-02 / UC-01 | Requisition draft and publication form |
@@ -44,7 +45,7 @@ This is a separate HTML/CSS/JavaScript design prototype. It does not change prod
 | Interview scorecard | `#scorecard` | FR-13 / UC-05 | Proposed rubric/feedback; validation, submitted, submission error |
 | Recruiter scorecard review | `#review` | FR-14 / UC-05 | Interviewer identity/time, ratings, feedback, unassessed criteria |
 
-Application review and confirmation are deliberately displayed side by side on one review canvas. Multiple candidate-row links show the same sample candidate layout rather than pretending to load separate records. The illustrative 82/100 AI rating demonstrates hierarchy and explanation, not model output. Failed/uncertain results have no numeric fit rating. Candidate ranking and scorecard aggregation require explicit team agreement before implementation.
+Application entry, review, and confirmation are separate screens. Sample contact/PDF values on the review screen are fixed design content; values typed into the entry screen are not transferred or saved. The submission button opens only an illustrated result. Multiple candidate-row links show the same sample candidate layout rather than pretending to load separate records. The illustrative 82/100 AI rating demonstrates hierarchy and explanation, not model output. Failed/uncertain results have no numeric fit rating. Candidate ranking and scorecard aggregation require explicit team agreement before implementation.
 
 ## Frontend navigation model
 
@@ -86,3 +87,13 @@ flowchart TD
 Prototype tests live in [mockup.test.ts](../../../frontend/src/mockup.test.ts). They verify all screen fragments, processing-state visibility, interviewer failure states, filters, and the absence of transmission/storage side effects. Product regression checks remain `pnpm test`, `pnpm lint`, and `pnpm build` in `frontend`. Visual browser inspection covers the sample review layouts. Record actual command results in the PR handoff; unrendered diagrams or unavailable review access must not be described as verified.
 
 **Validation evidence — 13 October 2026:** `pnpm test`: 29 passed (including 5 prototype tests); `pnpm lint`: passed; `pnpm build`: passed. Candidate/AI review and interviewer scorecard layouts were visually inspected in the in-app browser. Relative links in this brief were checked. The Mermaid navigation model is provided as source and has not been independently rendered. GitHub Project/reviewer acceptance is not verified.
+
+## Owner design review — 16 October 2026
+
+Barkın accepted the existing simple layout and information density of Open roles and Role detail, and requested continuing with the application flow. This is a scoped owner preference, not acceptance of the full mockup or the team's API/workflow contracts.
+
+The application mockup now separates contact/resume, review, and confirmation (14 navigation views in total). It includes field errors, disabled submitting state, uncertain submission recovery, and upload-only retry after application creation. The public application/upload-secret contract in current `origin/main` provides the ownership baseline; no secret is displayed or implemented in this mockup. Kaan's W2-D04b records proposed PDF limits, while the API still references R-01 as pending, so this review does not silently finalize numerical limits. Candidate AI output remains hidden; candidates see submission/status information only.
+
+Next: Barkın reviews this three-step application layout, then recruiter and interviewer layouts. Efe/Kaan/Emirhan still need to align upload limits and retry/security details; Efe/Oğuzhan must settle the scorecard schema. Production integrations and historical reports are unchanged.
+
+**Validation — 16 October 2026:** `pnpm test`: 31 passed (7 prototype tests); `pnpm lint` and `pnpm build`: passed. The separate application-review screen was visually checked in the browser. This records technical checks, not owner acceptance of the application design.
