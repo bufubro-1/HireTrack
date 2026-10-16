@@ -6,7 +6,7 @@
 
 **Kaynak:** [personel planı](PERSONEL_PLAN.md), [1. hafta kapanışı](reports/WEEK_01_CLOSURE_REPORT.md), [gereksinimler](REQUIREMENTS.md)
 
-**Durum (14 Ekim):** Efe, risk kaydı, veri/indeks tasarımı ve izin matrisini kabul etti; gereksinim bazına önceki onayı kayıtlı. W2-D01–D03 için Efe kararı yazıldı. Efe'nin ilk iki hafta işlerinde açık kabul kararı kalmadı. Oğuzhan/Emirhan incelemeleri ile Kaan'ın W2-D04/D05 kararları kendi sahipliklerinde açık.
+**Durum (16 Ekim):** Efe, risk kaydı, veri/indeks tasarımı ve izin matrisini kabul etti; gereksinim bazına önceki onayı kayıtlı. W2-D01–D03 için Efe kararı yazıldı. Kaan'ın W2-D04/D05 kararları PR #7'de kayıtlı; Efe API/veri entegrasyonunu bu dalda hazırladı, Emirhan güvenlik ve saklama incelemesi ile uygulama/test kanıtı açık.
 
 Bu kayıt Efe'nin haftalık işlerini izler. Dersin analiz raporunu veya başka
 ekip üyelerinin haftalık teslimlerini üstlenmez. Kod veya Atlas değişikliği
@@ -46,9 +46,9 @@ anlamına gelir.
 
 | ID | Risk ve etki / olasılık | Sorumlu; hedef | Azaltım ve kapanış kanıtı | Durum / kaynak |
 |---|---|---|---|---|
-| R-01 | PDF sınırları kararsız; geçersiz/büyük dosya kabulü. **Orta / Orta** | Kaan; upload uygulaması öncesi, Efe API entegrasyon incelemesi | MIME, imza, boyut ve checksum kuralını kararlaştır; sentetik geçersiz dosya testleriyle kanıtla. 5 MB / 10 sayfa / 30.000 karakter önerileri onay değildir. | Açık — Kaan kararı gerekli; [AI/PDF §2.2](ai/AI_PDF_BOUNDARIES.md) |
+| R-01 | PDF sınırları kararlaştırıldı; gerçek GCS baytı doğrulanmazsa geçersiz/büyük dosya işlenebilir. **Orta / Orta** | Kaan; upload uygulaması öncesi, Efe API entegrasyon incelemesi | Kaan W2-D04b: 5 MB, 10 sayfa, ~30.000 karakter. Efe upload tamamlama sözleşmesinde gerçek MIME/imza/boyut/SHA-256 doğrulamasını ve tekrar güvenliğini tanımladı; sentetik uygulama testleri gerekir. | Karar/sözleşme yazıldı; uygulama/test ve Emirhan token incelemesi açık — [Kaan PR #7](https://github.com/bufubro-1/HireTrack/pull/7) |
 | R-02 | Resume/audit saklama ve silme süresi belirsiz; gereksiz kişisel veri tutulabilir. **Yüksek / Orta** | Efe + Emirhan; dağıtım tasarımı | Veri sahibi, süre, GCS/Mongo silme veya anonimleştirme akışı ve doğrulama kanıtını kaydet. | Açık — [ANALYSIS.md §2](ANALYSIS.md) |
-| R-03 | AI sağlayıcı, model ve maliyet/mahremiyet kararı açık; sağlayıcıya gereksiz veri aktarımı. **Yüksek / Orta** | Kaan + Efe; AI tasarımı | Adapter, model/şema sürümü, kişisel veri minimizasyonu ve sağlayıcı veri kullanımı kararını kaydet; sentetik mock ile doğrula. | Açık — [AI/PDF §3](ai/AI_PDF_BOUNDARIES.md) |
+| R-03 | Gemini API ücretsiz kotası yalnız sentetik MVP verisi için seçildi; gerçek aday verisinin yanlışlıkla gönderilmesi riski. **Yüksek / Orta** | Kaan + Efe; AI tasarımı, Emirhan güvenlik incelemesi | Kaan W2-D08: `allows_real_data=false`; gerçek veri geçiş kapıları tamamlanmadan gönderim yok. Model adı, maskeleme yeterliliği, saklama/silme ve fail-closed uygulama/test kanıtı açık. | Sağlayıcı/veri kapsamı kararı verildi; gerçek veri kapısı açık — [Kaan PR #7](https://github.com/bufubro-1/HireTrack/pull/7) |
 | R-04 | Bildirim sağlayıcısı ve tekrar politikası belirsiz; kayıp/çift veya gizli içerikli e-posta. **Orta / Orta** | Oğuzhan + Emirhan; workflow tasarımı | Event kaydı, teslim durumu ve aday güvenli şablon için sözleşme ve hata senaryosu belirle. | Açık — [ANALYSIS.md §7](ANALYSIS.md) |
 | R-05 | k6 eşiği ve ortamı tanımsız; performans kapısı ölçülemez. **Orta / Orta** | Umut + Emirhan; kalite kapısı öncesi | Kritik akış, yük, eşik ve ölçüm ortamını belgeleyip sonuç bağlantısını ekle. | Açık — [ANALYSIS.md §7](ANALYSIS.md) |
 | R-06 | Nesne deposu bölgesi, erişim ve imzalı URL sınırları belirsiz; yetkisiz PDF erişimi. **Yüksek / Orta** | Emirhan; mimari tasarım | En az ayrıcalık, kısa URL ömrü, TLS ve erişim audit tasarımını doğrula; W2-D03 sağlayıcı kararına bağla. | Açık — [ANALYSIS.md §7](ANALYSIS.md) |
@@ -68,15 +68,63 @@ seçenek OpenAPI'de uygulanmış davranış olarak gösterilmez.
 | ID | Karar gerektiren konu ve kaynaklar | Karar sahibi / gerekli kayıt | Durum |
 |---|---|---|---|
 | W2-D01 | Pipeline geçiş yetkisi ve ilgili başvuru kapsamı | **Efe kararı, 14.10.2026:** Recruiter ve ilgili başvuruya yetkili hiring manager tüm insan geçişlerini başlatabilir; administrator ve AI/servis başlatamaz. Gereksinim, analiz, OpenAPI hizalandı. **Oğuzhan'ın workflow/kapsam incelemesi gerekli**; kayıt henüz yok. | Efe kararı yazıldı; ortak inceleme açık |
-| W2-D02 | Aday sahiplik kanıtı, upload ve kendi başvurusunu okuma | **Efe kararı, 14.10.2026:** Başvuru oluşturma yanıtında yalnız bir kez verilen başvuruya bağlı sır upload başlatır. Sonraki own-read, kayıtlı e-postaya gönderilen tek kullanımlık kod ve ilgili başvuruya kapsamlı kısa ömürlü belirteç ister. Başvuru ID'si kanıt değildir. **Emirhan'ın sır ömrü, retry, e-posta ve kötüye kullanım incelemesi gerekli**. AI assessment görünürlüğünü Kaan belirler. | Efe kararı/sözleşme yazıldı; güvenlik incelemesi açık |
+| W2-D02 | Aday sahiplik kanıtı, upload ve kendi başvurusunu okuma | **Efe kararı, 14.10.2026:** Başvuru oluşturma yanıtında yalnız bir kez verilen başvuruya bağlı sır upload başlatır. Sonraki own-read, kayıtlı e-postaya gönderilen tek kullanımlık kod ve ilgili başvuruya kapsamlı kısa ömürlü belirteç ister. Başvuru ID'si kanıt değildir. **Emirhan'ın sır ömrü, retry, e-posta ve kötüye kullanım incelemesi gerekli**. Kaan'ın sonraki W2-D04a kararıyla aday AI assessment'ı görmez. | Efe kararı/sözleşme yazıldı; güvenlik incelemesi açık |
 | W2-D03 | Nesne deposu sağlayıcısı | **Efe kararı, 14.10.2026:** GCS. Charter, analiz ve OpenAPI hizalandı. **Emirhan'ın bölge, erişim ve imzalı URL altyapı incelemesi gerekli**; kayıt henüz yok. | Sağlayıcı seçildi; altyapı incelemesi açık |
-| W2-D04 | [AI/PDF taslağındaki](ai/AI_PDF_BOUNDARIES.md) PDF sayısal limitleri, AI veri minimizasyonu, anomali ve audit olayları, embedding ve aday assessment görünürlüğü | **Kaan karar sahibi.** Efe'nin önceki öneri seçimleri geri alındı; 5 MB / 10 sayfa / 30.000 karakter ve diğer öneriler onay değildir. Kaan tarihli kararları yazacak, Efe API/veri ve Emirhan güvenlik entegrasyonunu inceleyecek. | Açık — Kaan kararı gerekli; Efe merge kapsamı dışında |
-| W2-D05 | AI audit kaydında `actor_type: service` var, hangi servisin çalıştığı yok (G-10). | **Kaan karar sahibi.** `service_name`, model/şema sürümü ve asgari referans alanlarının biçimini Kaan belirler; ham içerik ve sır saklanmaz. Efe API/veri entegrasyonunu inceler. | Açık — Kaan kararı gerekli; Efe merge kapsamı dışında |
+| W2-D04 | [AI/PDF taslağındaki](ai/AI_PDF_BOUNDARIES.md) PDF sayısal limitleri, AI veri minimizasyonu, anomali ve audit olayları, embedding ve aday assessment görünürlüğü | **Kaan kararı, PR #7:** Aday AI sonucunu görmez; 5 MB / 10 sayfa / ~30.000 karakter, yapılandırılmış profilden embedding, 12 anomali kodu, yalnız sonuç audit olayları. Efe API/veri entegrasyonunu bu dalda hazırladı; Emirhan güvenlik incelemesi ayrı. | Kaan kararı yazıldı; entegrasyon incelemesi ve test açık |
+| W2-D05 | AI audit kaydında `actor_type: service` var, hangi servisin çalıştığı yok (G-10). | **Kaan kararı, PR #7:** `service_name=ai-pipeline`, ayrı model/prompt/schema/embedding sürümleri, `masked_counts` yalnız tür sayıları ve referanslar. Efe `AuditRecord` taslağına işledi; ham içerik ve sır saklanmaz. | Kaan kararı yazıldı; uygulama/test açık |
+
+### 16 Ekim — Efe API/veri entegrasyon kararları
+
+Kaan'ın [PR #7](https://github.com/bufubro-1/HireTrack/pull/7) karar kaydı
+ve profil/assessment şeması incelendi. Bu görev konuşmasında Efe, MVP için
+`CandidateProfile`'ın aynı `run_id`'li `ai_assessments` belgesinde gömülü
+saklanmasını ve doğrudan GCS yüklemesinden sonra istemcinin bir tamamlama
+endpoint'i çağırmasını seçti. Ayrı `candidate_profiles` koleksiyonu açılmaz.
+
+Upload başlatma yalnız GCS hedefi ile başvuru/nesneye bağlı kısa ömürlü
+completion token verir. Tamamlama gerçek GCS nesnesinin MIME, bayt sınırı,
+`%PDF-` imzası ve SHA-256 değerini doğrular; başarısızsa PDF başvuruya
+bağlanmaz veya AI çıkarımı başlamaz. Aynı doğrulanmış nesne için yinelenen
+çağrı ikinci run yaratmaz. Efe'nin OpenAPI taslağında 5 MB **5.000.000 bayt**
+olarak somutlaştırıldı; Kaan'ın prototip doğrulaması ve Emirhan'ın token
+süresi, [GCS generation-match=0](https://docs.cloud.google.com/storage/docs/request-preconditions)
+ile create-only yükleme ve kötüye kullanım incelemesi hâlâ gerekir.
+
+Bu iki seçim yalnız tasarım/sözleşme kararıdır. Çalışan upload veya AI hattı,
+Atlas indeksi, gerçek veri izni, Kaan'ın PR #7'si için insan onayı ya da GitHub
+Project güncellemesi iddia edilmez. Uygulama testleri Umut'un FR-04–FR-08,
+FR-18 ve NFR-06 senaryolarıyla eşleştirilmelidir.
+
+**Kaan incelemesine açık üç sözleşme ayrıntısı:** (1) Efe'nin 5 MB'ı ondalık
+5.000.000 bayt olarak somutlaştırması; (2) Kaan'ın karar kaydı §1.1'deki 10
+sayfa/~30.000 karakter aşımının `PDF_TEXT_TRUNCATED` + `uncertain` olması ile
+§3'teki genel “limit aşımı 422” test notunun ayrımı (Efe taslağında `422`
+yalnız upload türü/baytı için); (3) `service_name`'in yalnız servis audit
+olaylarında zorunlu olup insan `ai.assessment.viewed` olayında bulunmaması.
+Kaan'ın Hafta 1 [AI/PDF belgesindeki](ai/AI_PDF_BOUNDARIES.md) eski öneri,
+embedding ve `.started` olay satırları da PR #7 kararlarıyla hizalanmalıdır.
+Bu başlıklar onay verilmiş veya kişiye bildirilmiş sayılmaz.
+
+**16 Ekim doğrulama:** `git diff --check` geçti. `python3 -c 'import yaml;
+d=yaml.safe_load(open("api/openapi.yaml")); print(d["openapi"],
+len(d["paths"]), len(d["components"]["schemas"]["AiAnomalyCode"]["enum"]))'`
+çıktısı `3.1.0 22 12` oldu. Ek salt okunur PyYAML kontrolü 160 yerel
+`$ref` hedefini, 25 tekil `operationId` değerini, aday yanıtında AI alanı
+bulunmadığını, upload doğrulama sınırını ve değişen belgelerdeki 49 yerel
+Markdown bağlantısını doğruladı. `openapi_spec_validator` bu ortamda kurulu
+değil; tam OpenAPI lint'i çalıştırılamadı. Backend/GCS/Atlas uygulama testleri
+bu belge değişikliğinde çalıştırılmadı; çalışan özellik kanıtı yoktur.
+
+GitHub Project V2 salt okunur sorgusu `INSUFFICIENT_SCOPES` döndü (`read:project`
+eksik). Project maddesine kanıt bağlanmadı; personel planına göre bu erişim
+blokajının ve bağlantının sahibi Emirhan'dır. Bu oturumda Emirhan'a mesaj
+gönderilmedi.
 
 ## Gereksinim baz incelemesi
 
 Onaylanan baz `REQUIREMENTS.md` v1.0, 1 Ekim 2026 (`3ca0ed0` commit'i);
-güncel [v1.0.1 açıklaması](REQUIREMENTS.md) 14 Ekim Efe kararlarını kaydeder;
+güncel [v1.0.2 açıklaması](REQUIREMENTS.md) 14 Ekim Efe ve 16 Ekim Kaan
+kararlarının API/veri entegrasyonunu kaydeder;
 [requirements specification v1.1](reports/REQUIREMENTS_SPECIFICATION.md) kabul
 senaryolarını ve bilinçli başarısız testleri izler. Charter kapsamı ve AI'nın
 karar vermeme kuralı bazda görünür. FR-01–FR-18 ve NFR-01–NFR-09 numaraları

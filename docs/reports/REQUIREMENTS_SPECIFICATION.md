@@ -89,6 +89,17 @@ open. PDF numeric limits, AI data/audit details, embedding, and candidate AI
 assessment visibility require Kaan's decision. The original v1.1 test status
 table above remains historical and does not evidence implementation.
 
+**16 October design addendum:** Kaan's [PR #7](https://github.com/bufubro-1/HireTrack/pull/7)
+records the 5 MB PDF limit, candidate exclusion from AI assessments,
+stage-attempt processing, advisory criterion-based scoring, AI audit fields,
+and synthetic-only Gemini API choice. Efe selected an embedded profile in the
+same assessment run and a post-GCS completion endpoint that verifies actual
+bytes before starting extraction. The current requirements, UC-02/UC-03,
+analysis, and OpenAPI draft carry these contract changes. The v1.1 initial
+failing-test table remains historical; Umut must extend executable acceptance
+tests for candidate denial, post-upload byte validation, idempotent completion,
+uncertain output, and audit fields. No feature or test pass is claimed here.
+
 ## 8. Approval criterion
 
 This specification is accepted when every use case and testable NFR has an executable, traceable test and future implementation changes update the use case, test, and report in the same pull request.

@@ -58,6 +58,7 @@ veya başka bir gizli değer koymayın. `.env.local` kaynak kontrolüne eklenmez
 
 ```ts
 import axios from "axios";
+import { useAuth } from "../auth";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
@@ -65,18 +66,20 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("hiretrack_access_token");
+  const session = useAuth.getState().session;
 
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if (session?.token && !session.demo && Date.now() < session.expiresAt) {
+    config.headers.Authorization = `Bearer ${session.token}`;
   }
 
   return config;
 });
 ```
 
-JWT yalnız `/auth/login` başarılı olduğunda saklanır; token yoksa `Authorization`
-başlığı gönderilmez. Token'ı loglamayın veya hata mesajında göstermeyin.
+JWT yalnız `/auth/login` başarılı olduğunda bellek içi oturuma alınır; token
+yoksa `Authorization` başlığı gönderilmez. Token'ı kalıcı tarayıcı depolamasına,
+loga veya hata mesajına koymayın. Aday erişimi ve upload token'ları bu iç
+kullanıcı JWT interceptor'ından ayrı tutulur.
 
 ## 4. İlk bağlantı testi
 
@@ -136,11 +139,22 @@ uygulamalıdır.
 | HTTP kodu | Frontend davranışı |
 |---|---|
 | `200` / `201` | Başarılı sonucu ekranda göster. |
+| `202` | Upload doğrulandı ve işlem kabul edildi; AI sonucunun hazır olduğunu varsayma. |
 | `401` | Oturum geçersizdir; token'ı temizle ve giriş ekranına yönlendir. |
 | `403` | Yetki yoktur; erişim reddedildi mesajı göster. |
 | `404` | Kaynak bulunamadı mesajı göster. |
 | `422` | Kullanıcının düzeltebileceği alan doğrulama hatalarını göster. |
 | `5xx` / ağ hatası | Genel hata ve yeniden deneme seçeneği göster; gizli teknik ayrıntıları gösterme. |
+
+Canlı PDF yükleme akışında istemci dosyanın SHA-256 değerini hesaplar, 5 MB
+(API taslağında 5.000.000 bayt) sınırını kontrol eder ve upload başlatma
+yanıtındaki imzalı URL ile **tüm** `upload_headers` değerlerini GCS PUT isteğine
+gönderir. Ardından `X-Upload-Completion-Token` ile tamamlama endpoint'ini
+çağırır. Backend gerçek GCS baytlarını doğrulamadan çıkarım başlamaz;
+istemciye gelen `202` yalnız kabul edilen işlem durumudur. Upload sırrı,
+completion token ve imzalı URL kalıcı depolamaya veya loga yazılmaz.
+`candidate-view` yalnız başvuru durumunu gösterir; AI assessment yetkili iç
+kullanıcı ekranına aittir.
 
 ## 7. İnsan kontrolü kuralı
 
