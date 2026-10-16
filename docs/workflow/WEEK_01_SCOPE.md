@@ -130,3 +130,10 @@ Kapanış için beklenen kanıtlar:
 Bu kanıtlar [personel planındaki tamamlanma ölçütüne](../PERSONEL_PLAN.md) göre değerlendirilene kadar ilk hafta hedefi tamamlanmış olarak işaretlenmez. 11 Ekim tarihli kapanış raporu tarihsel kayıt olarak korunur.
 
 İkinci hafta ayrıntıları ve güncel karar/kanıt kaydı: [WEEK_02_WORKFLOW.md](WEEK_02_WORKFLOW.md).
+
+
+## 9. Oğuzhan'ın içerik kabulü — 16 Ekim 2026
+
+**Karar sahibi:** Oğuzhan Yıldırtan. Oğuzhan, 16 Ekim 2026 tarihli çalışma konuşmasında bu belgedeki beş aday durumu, sekiz olay, insan karar yetkisi ve açık kararların kapsamını içerik olarak kabul etti. Bu kayıt, §8'deki "Oğuzhan'ın içerik incelemesi" maddesini karşılar; 11 Ekim tarihli tarihsel kapanış raporunu geriye dönük değiştirmez.
+
+**Kabul sınırı:** Efe'nin kaynak/API ve yetki incelemesi, Umut'un test incelemesi, GitHub Project kanıt bağlantısı, PR'daki insan incelemesi ve takım analiz teslimi ayrı işlerdir. Bu kabul, çalışan workflow veya tamamlanmış 1. hafta takım kabulü iddiası değildir. 2. hafta için görüşmeci ataması ve bildirim tercihleri [güncel karar kaydında](WEEK_02_WORKFLOW.md) tutulur.
