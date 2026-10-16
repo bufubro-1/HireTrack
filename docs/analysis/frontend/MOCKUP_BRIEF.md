@@ -23,7 +23,7 @@ This is a separate HTML/CSS/JavaScript design prototype. It does not change prod
 |---|---|---|
 | Candidate | Published role title, description, location, employment, required/preferred qualifications; name, email, optional phone, PDF selection; review and confirmation | No speculative profile fields or mandatory candidate membership. PDF size limit/ownership/upload completion remain open backend decisions. |
 | Recruiter | Openings and applications; requisition fields; role/stage filtering; candidate profile; AI fit explanation/gaps/uncertainty; pipeline and scorecard evidence | No automatic offer/rejection, no automatic ranking assumption. Hiring manager sees relevant applications and cannot mutate openings. |
-| Interviewer | Only assigned candidates; role criteria; structured ratings, evidence-based written feedback; review result | Assignment enforced by backend. The 1–5 rubric, criteria, required ratings, and Not assessed policy shown here are proposals, not an approved scorecard contract. |
+| Interviewer | Only assigned candidates; role criteria; structured-rating placeholders, evidence-based written feedback; review result | Assignment enforced by backend. Criterion names, numerical scale, required ratings, and Not assessed policy await the shared scorecard contract. No arbitrary numerical rubric is enforced by the mockup. |
 | Shared | Loading, empty, validation, permission denial, service failure/retry, processing failure, uncertainty | Errors retain user context. Parsing/AI failures preserve applications. Sensitive raw prompts, tokens, and provider errors are never displayed. |
 
 ## Screen coverage and traceability
@@ -43,6 +43,7 @@ This is a separate HTML/CSS/JavaScript design prototype. It does not change prod
 | Pipeline | `#pipeline` | FR-09–FR-11, FR-15 / UC-04 | Five stages; human transition-review layout; no live state changes |
 | Assigned interviews | `#interviews` | FR-12 / UC-05 | Assigned, no assignments, access denied |
 | Interview scorecard | `#scorecard` | FR-13 / UC-05 | Proposed rubric/feedback; validation, submitted, submission error |
+| Scorecard result | `#scorecard-result` | FR-13, FR-18 / UC-05 | Separate illustrative result with application/interviewer/time, no pipeline change |
 | Recruiter scorecard review | `#review` | FR-14 / UC-05 | Interviewer identity/time, ratings, feedback, unassessed criteria |
 
 Application entry, review, and confirmation are separate screens. Sample contact/PDF values on the review screen are fixed design content; values typed into the entry screen are not transferred or saved. The submission button opens only an illustrated result. Candidate-row links now select the corresponding fixed synthetic identity, role, application stage, and AI processing state. This does not retrieve real records. The illustrative 82/100 AI rating demonstrates hierarchy and explanation, not model output. Failed/uncertain results have no numeric fit rating. Candidate ranking and scorecard aggregation require explicit team agreement before implementation.
@@ -109,3 +110,15 @@ The transition-review layout follows `origin/main:docs/workflow/WEEK_02_WORKFLOW
 Next owner review: Applications → Candidate & AI review → Pipeline. Interviewer scorecard criteria and unresolved team decisions remain separate review items. Historical reports and production frontend routes are preserved.
 
 **Recruiter iteration validation — 16 October 2026:** 33 tests passed (9 prototype tests); lint and build passed. Candidate B's Uncertain detail and the application list were inspected in the browser. Filter count/reset, candidate identity/state selection, allowed target previews, and absence of card mutation have automated coverage. Owner acceptance of this recruiter iteration is pending.
+
+### Interviewer design review iteration — 16 October 2026
+
+Barkın accepted the recruiter Applications → Candidate & AI review → Pipeline layout and requested continuing with interviewer screens. This records prototype design preference, not authorization to make hiring decisions or acceptance of backend contracts.
+
+The prototype now has 15 navigation views. Assigned interviews shows Sample Candidate C, DEMO-03, active assignment, and Technical Interview context; empty/denied states reveal no other candidates. Scorecard records fictional written evidence and limitations, with criterion/rating placeholders instead of an invented 1–5 scale. This follows the unresolved rubric boundary in `origin/main:docs/workflow/WEEK_02_WORKFLOW.md` §5. Neither criterion names nor numeric scale are finalized here.
+
+Submission-state previews cover validation, submitting, error/retry, submitted, removed assignment, and changed application stage. Locked states disable form controls and remove the result link; switching to the error/retry preview retains any text still in the page. These are illustrative UI states, not authorization checks. Navigation/reload discards entered text; feedback is never persisted or sent. The result uses fixed synthetic content, interviewer identity/time, and explicitly retains Technical Interview. The recruiter review uses the same candidate/application context, shows Not assessed separately, and computes no aggregate or hiring threshold.
+
+The former numerical rubric illustration is superseded by placeholders; historical validation results above remain unchanged. Efe/Oğuzhan still own scorecard criteria, scale, assignment scope, and revision/retry policy. Interviewer layout acceptance is pending Barkın's next review; Project and final team acceptance remain unverified.
+
+**Interviewer iteration validation — 16 October 2026:** 36 tests passed (12 prototype tests); lint and build passed. The scorecard layout was visually inspected in the browser. Automated checks cover assignment/stage locking, feedback retention while inspecting error states, no invented numerical scale, matching candidate review context, and no pipeline change from a scorecard result.

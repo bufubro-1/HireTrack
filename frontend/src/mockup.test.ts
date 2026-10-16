@@ -19,7 +19,7 @@ function change(doc: Document, selector: string, value: string) {
 }
 it('renders every documented screen and an accessible active navigation item', () => {
   const { doc, navigate } = prototype();
-  for (const name of ['careers','job','application','application-review','submitted','login','overview','requisitions','candidates','assessment','pipeline','interviews','scorecard','review']) {
+  for (const name of ['careers','job','application','application-review','submitted','login','overview','requisitions','candidates','assessment','pipeline','interviews','scorecard','scorecard-result','review']) {
     navigate(name);
     expect(doc.querySelector('#screen h1')).not.toBeNull();
     expect(doc.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe(`#${name}`);
@@ -75,6 +75,36 @@ it('shows interviewer permission and scorecard error states', () => {
   navigate('scorecard');
   change(doc, '#state-control', 'Submission error');
   expect(doc.querySelector('#scorecard-message')?.textContent).toContain('Keep your draft visible');
+});
+it('locks scorecard submission when assignment or stage changes, without losing feedback', () => {
+  const { doc } = prototype('scorecard');
+  const feedback = doc.querySelector<HTMLTextAreaElement>('#scorecard-feedback')!;
+  feedback.value = 'Fictional interview observations';
+  for (const state of ['Submitting','Access denied','Stage changed','Submitted']) {
+    change(doc, '#state-control', state);
+    expect(doc.querySelector<HTMLFieldSetElement>('#scorecard-fields')?.disabled).toBe(true);
+    expect(doc.querySelector('#scorecard-fields a[href]')).toBeNull();
+    expect(feedback.value).toBe('Fictional interview observations');
+  }
+  change(doc, '#state-control', 'Submission error');
+  expect(doc.querySelector<HTMLFieldSetElement>('#scorecard-fields')?.disabled).toBe(false);
+  expect(feedback.value).toBe('Fictional interview observations');
+  expect(doc.querySelector('a[href="#scorecard-result"]')).not.toBeNull();
+});
+it('does not invent a rating scale or turn missing evidence into zero', () => {
+  const { doc, navigate } = prototype('scorecard');
+  expect(doc.querySelectorAll('#scorecard-fields select')).toHaveLength(0);
+  expect(doc.querySelector('#scorecard-fields')?.textContent).toContain('await Efe/Oğuzhan agreement');
+  navigate('review');
+  expect(doc.querySelector('#screen')?.textContent).toContain('Not assessed does not mean zero');
+  expect(doc.querySelector('#screen a[href="#assessment?candidate=2"]')).not.toBeNull();
+});
+it('keeps interview submission separate from pipeline changes', () => {
+  const { doc } = prototype('scorecard-result');
+  expect(doc.querySelector('#screen h2')?.textContent).toBe('Scorecard submitted');
+  expect(doc.querySelector('#screen')?.textContent).toContain('application remains in Technical Interview');
+  expect(doc.querySelector('#screen')?.textContent).toContain('No feedback was sent');
+  expect(doc.querySelector('#screen a[href="#pipeline"]')).toBeNull();
 });
 it('filters illustrative applications by role and stage', () => {
   const { doc } = prototype('candidates');
