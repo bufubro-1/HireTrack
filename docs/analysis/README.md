@@ -1,6 +1,6 @@
 # Requirements Analysis Models
 
-The [Requirement Analysis Report](../reports/REQUIREMENTS_ANALYSIS_REPORT.md) gathers the English-language analysis deliverable and its evidence. Mermaid is used because the syllabus accepts it and GitHub renders Mermaid blocks directly in Markdown.
+The [Requirement Analysis Report](../reports/REQUIREMENTS_ANALYSIS_REPORT.md) gathers the English-language analysis deliverable and embeds rendered SVG diagrams. Editable PlantUML blocks in the model files are the source of truth; [render_diagrams.sh](render_diagrams.sh) regenerates the SVGs with `PLANTUML_JAR=/path/to/plantuml.jar bash docs/analysis/render_diagrams.sh`. The jar is a local build tool, not committed.
 
 ## Data models
 
@@ -9,6 +9,8 @@ The [Requirement Analysis Report](../reports/REQUIREMENTS_ANALYSIS_REPORT.md) ga
 
 ## Behavioral models
 
+- [Context DFD](behavior/CONTEXT.md)
+- [Level-1 DFD](behavior/LEVEL_1.md)
 - [UC-01 — Create and publish a job requisition](behavior/UC-01.md)
 - [UC-02 — Submit an application and PDF resume](behavior/UC-02.md)
 - [UC-03 — View an AI-assisted assessment](behavior/UC-03.md)
@@ -17,3 +19,5 @@ The [Requirement Analysis Report](../reports/REQUIREMENTS_ANALYSIS_REPORT.md) ga
 - [UC-06 — Filter applications within authorized scope](behavior/UC-06.md)
 - [UC-07 — Administer users and role assignments](behavior/UC-07.md)
 - [UC-08 — Send a status-change notification](behavior/UC-08.md)
+
+These are Data Flow Diagrams: arrows label data, not step order; validation and failure behavior is explained in each companion model and the use-case definitions. The [rendered SVGs](rendered/) are embedded in the report. Barkın's candidate, recruiter, and interviewer UI mockups are still required in this same PR; the current frontend screen inventory is not a substitute.

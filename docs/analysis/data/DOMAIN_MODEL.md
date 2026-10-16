@@ -1,117 +1,87 @@
 # Domain Model — HireTrack
 
-**Status:** Preliminary requirements-analysis model. **Sources:** [requirements](../../REQUIREMENTS.md), [use cases](../../requirements/USE_CASES.md), and [analysis baseline](../../ANALYSIS.md).
+**Status:** Conceptual requirements-analysis model, not a physical collection schema. **Sources:** [requirements](../../REQUIREMENTS.md), [use cases](../../requirements/USE_CASES.md), and [analysis baseline](../../ANALYSIS.md).
 
-```mermaid
-classDiagram
-    direction LR
-    class InternalUser {
-        id
-        email
-        active
-    }
-    class Role {
-        name
-    }
-    class JobRequisition {
-        id
-        title
-        status
-        requiredQualifications
-        preferredQualifications
-    }
-    class Candidate {
-        id
-        contactDetails
-    }
-    class Application {
-        id
-        state
-        createdAt
-    }
-    class CandidateAccess {
-        purpose
-        tokenHash
-        expiresAt
-        usedAt
-    }
-    class ResumeMetadata {
-        objectKey
-        contentType
-        sizeBytes
-        validationStatus
-    }
-    class AIProcessing {
-        id
-        stage
-        status
-        anomaly
-    }
-    class CandidateProfile {
-        skills
-        experience
-        education
-    }
-    class AIAssessment {
-        id
-        fitRating
-        qualificationGaps
-        explanation
-        uncertainty
-        advisoryOnly
-    }
-    class InterviewAssignment {
-        assignedAt
-    }
-    class Scorecard {
-        ratings
-        feedback
-        submittedAt
-    }
-    class PipelineTransition {
-        fromState
-        toState
-        reason
-        occurredAt
-    }
-    class NotificationEvent {
-        recipient
-        deliveryStatus
-        occurredAt
-    }
-    class AuditRecord {
-        actorType
-        action
-        entityReference
-        occurredAt
-        anomaly
-    }
-
-    InternalUser "*" -- "*" Role : assigned
-    JobRequisition "1" -- "*" Application : receives
-    Candidate "1" -- "*" Application : submits
-    Application "1" -- "*" CandidateAccess : scopes
-    Application "1" -- "0..1" ResumeMetadata : has validated resume
-    Application "1" -- "*" AIProcessing : triggers
-    AIProcessing "1" -- "0..1" CandidateProfile : derives
-    AIProcessing "1" -- "0..1" AIAssessment : produces
-    CandidateProfile "1" -- "0..1" AIAssessment : informs
-    Application "1" -- "*" InterviewAssignment : has
-    InternalUser "1" -- "*" InterviewAssignment : interviewer
-    InterviewAssignment "1" -- "0..1" Scorecard : results in
-    Application "1" -- "*" PipelineTransition : records
-    InternalUser "1" -- "*" PipelineTransition : initiates
-    PipelineTransition "1" -- "0..1" NotificationEvent : may trigger
-    Application "1" -- "*" AuditRecord : referenced by
+```plantuml
+@startuml DOMAIN_MODEL
+!pragma layout smetana
+hide methods
+class InternalUser {
+  id
+  roleNames
+  active
+}
+class JobRequisition {
+  id
+  status
+  qualifications
+}
+class Candidate {
+  minimumContact
+}
+class Application {
+  id
+  state
+  submittedAt
+}
+class CandidateAccess {
+  purpose
+  tokenHash
+  expiry
+}
+class ResumeMetadata {
+  objectKey
+  validationStatus
+}
+class AIProcessing {
+  status
+  version
+  anomaly
+}
+class AIAssessment {
+  profile
+  fitAndGaps
+  uncertainty
+  advisoryOnly
+}
+class InterviewAssignment {
+  interviewerReference
+}
+class Scorecard {
+  ratings
+  feedback
+}
+class NotificationEvent {
+  trigger
+  deliveryStatus
+}
+class AuditRecord {
+  actorReference
+  action
+  entityReference
+  time
+}
+JobRequisition "1" -- "0..*" Application : receives
+Candidate "1" -- "0..*" Application : submits
+Application "1" -- "0..*" CandidateAccess : scopes
+Application "1" -- "0..*" ResumeMetadata : has verified references
+Application "1" -- "0..*" AIProcessing : has attempts
+Application "1" -- "0..*" AIAssessment : has advisory results
+Application "1" -- "0..*" InterviewAssignment : has
+InternalUser "1" -- "0..*" InterviewAssignment : receives
+Application "1" -- "0..*" Scorecard : receives
+InternalUser "1" -- "0..*" Scorecard : submits
+Application "1" -- "0..*" NotificationEvent : may trigger
+Application "1" -- "0..*" AuditRecord : referenced by
+@enduml
 ```
 
 ## Interpretation
 
-- `Candidate` is a conceptual person/contact entity, not an internal user account. The current application API embeds candidate contact details; the model does not require a separate candidate collection.
-- `CandidateAccess` represents the upload secret and later email-verified own-read grant as distinct purposes scoped to one application. Only a token/code hash and expiry/use metadata persist; raw secrets, codes, and candidate access tokens are not logged or audited.
-- `InternalUser` represents recruiters, hiring managers, interviewers, and administrators. Only authenticated recruiters or hiring managers may initiate a `PipelineTransition`; AI services and administrators cannot. Role membership alone does not remove application-level scope checks.
-- PDF bytes reside in GCS, the selected object store. `ResumeMetadata` contains only a secure reference and validation/processing facts. Declared metadata is checked before upload initiation; received bytes must be verified before linking or processing. A failed upload need not create linked resume metadata. AI processing may have multiple attempts, but each attempt produces at most one assessment.
-- Assessments are advisory and cannot initiate transitions. A failed extraction or assessment preserves the application and exposes a processing anomaly. An interviewer must have an assignment before submitting a scorecard.
-- `AuditRecord` refers to affected entities and actors without copying raw resumes, prompts, provider responses, credentials, or unnecessary candidate identifiers. Job, role, scorecard, processing, and transition actions are also auditable even though only the application association is drawn to keep the diagram readable.
+- `Candidate` is a conceptual person, not an internal account or MongoDB collection. Only minimum contact is embedded in each `applications` document. Role names and qualifications are embedded arrays in their owning documents.
+- `CandidateAccess` covers distinct application-scoped upload and own-read grants; only hashes and expiry/use facts persist, not raw secrets or codes. A candidate cannot read an application by ID alone.
+- `ResumeMetadata` refers to verified PDF bytes in GCS. Failed upload, extraction, or assessment preserves the application and records a safe anomaly.
+- `AIAssessment` is advisory. It never initiates `Offer`, `Rejected`, or any other transition. Only an authorized recruiter or relevant hiring manager can change application state.
+- `InterviewAssignment` is a business relationship; its precise stored reference format remains Oğuzhan's decision. `AuditRecord` is polymorphic and also covers jobs, roles, AI processing, scorecards, and transitions despite the abbreviated diagram.
 
-The [draft E-R model](ER_MODEL.md) translates these concepts into relational-style entities for analysis, not a mandate to replace MongoDB.
+The [E-R model](ER_MODEL.md) identifies the actual ten MongoDB collection boundaries. Conceptual classes here must not be read as additional collections.
