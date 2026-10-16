@@ -242,3 +242,22 @@ Oğuzhan, 16 Ekim 2026 tarihli çalışma konuşmasında §3 geçiş önerisini 
 **Kabul ve uygulama sınırı:** Bu iki kayıt Oğuzhan'ın workflow tercihleridir; Efe'nin yetki/veri/API, Emirhan'ın bildirim altyapısı ve Umut'un kabul testi incelemesi yerine geçmez. Mevcut OpenAPI'de scorecard/assignment endpointi yoktur; backend davranışı veya çalışır test değişmedi. W2-O02 ve W2-O03 tamamlandı diye işaretlenmez. Umut'la recruiter/manager/admin atama retleri ve altı geçişte tek bildirim olayı için sentetik kabul örnekleri hazırlanmalı; Efe kararından sonra gereksinimler, analiz, use case, OpenAPI ve testler aynı kuralı söyleyecek şekilde güncellenmelidir.
 
 **1. hafta devri:** Oğuzhan, [WEEK_01_SCOPE.md §9](WEEK_01_SCOPE.md) içeriğini 16 Ekim'de kabul etti. Bu yalnız kişisel içerik incelemesi açığını kapatır; Project bağlantısı, PR incelemesi ve ortak takım kabulü açık kalır.
+
+
+## 13. Oğuzhan'ın scorecard puan tercihi — 16 Ekim 2026
+
+**Karar sahibi:** Oğuzhan Yıldırtan. Her tanımlı değerlendirme kriteri için
+interviewer **1–5 arası tam sayı** puanı verir; scorecard'da **boş olmayan
+yazılı geri bildirim/gerekçe** zorunludur. Eksik kriter puanı, aralık dışı veya
+tam sayı olmayan puan ve boş geri bildirim geçersizdir. Puan, AI sonucuyla
+birleştirilerek otomatik `Offer` veya `Rejected` kararı üretmez.
+
+Bu tercih yalnız puan biçimi ve yazılı gerekçe zorunluluğunu belirler.
+Kriterlerin adları ve sayısı, her kriter için ayrı gerekçe gerekip gerekmediği,
+puanların birleştirilmesi, gönderim sonrası düzeltme/sürümleme, atama yaşam
+döngüsü ve veri saklama süresi Efe'nin ürün/API/veri incelemesi ile Barkın ve
+Umut'un arayüz/test incelemesinde açık kalır. Karar, mevcut
+[FR-13–14](../REQUIREMENTS.md) ve [UC-05](../requirements/USE_CASES.md)
+için uygulama sözleşmesi önerisidir; OpenAPI veya çalışan backend değişikliği
+değildir. Umut, sentetik 1 ve 5 sınır değerlerini ve 0, 6, kesirli, eksik puan
+ile boş geri bildirim retlerini kabul testine bağlamalıdır.
