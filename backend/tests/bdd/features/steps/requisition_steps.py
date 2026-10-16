@@ -1,8 +1,10 @@
-from behave import given, when, then
+
+from behave import given, when
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.config import Settings
+from tests.fixture_data import make_job_payload
 
 
 @given("the HireTrack API is available")
@@ -17,13 +19,5 @@ def step_api_available(context):
 def step_create_requisition(context):
     context.response = context.client.post(
         "/v1/requisitions",
-        json={
-            "title": "Backend Engineer",
-            "description": "Build secure APIs.",
-            "location": "Istanbul",
-            "employment_type": "full_time",
-            "required_qualifications": ["Python", "FastAPI"],
-        },
+        json=make_job_payload(),
     )
-
-

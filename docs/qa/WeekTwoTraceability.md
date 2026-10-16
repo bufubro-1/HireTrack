@@ -66,3 +66,51 @@ These values must be confirmed before their corresponding assertions are finaliz
 3. Create deterministic test fixtures for authorized and unauthorized users.
 4. Record execution evidence and retest results.
 5. Maintain traceability between requirements, use cases, and automated tests.
+
+
+## 7. QA Update — 16 October 2026
+
+### Executable Test Fixtures
+
+Reusable test fixtures have been implemented:
+
+- FastAPI test application and TestClient
+- Job requisition payload
+- Candidate contact payload
+- Application submission payload
+- Shared fixture data module for Pytest and Behave
+- Basic fixture isolation checks
+
+Files:
+- backend/tests/conftest.py
+- backend/tests/fixture_data.py
+- backend/tests/test_fixtures.py
+- backend/tests/bdd/features/steps/requisition_steps.py
+
+### Test Execution
+
+Command:
+python -m pytest tests/test_fixtures.py -v
+
+Result:
+6 passed, 0 failed, 1 deprecation warning.
+
+BDD execution:
+1 scenario passed, 1 failed, 40 skipped.
+
+### Open Blocker — QA-W2-001
+
+POST /v1/requisitions still returns HTTP 404
+instead of the expected HTTP 401 for an
+unauthenticated request.
+
+Status: OPEN
+Owner: Backend team
+Next action: Retest when the endpoint is implemented.
+
+### QA Next Steps
+
+1. Develop reusable authentication test fixtures.
+2. Extend executable fixtures to additional use cases.
+3. Connect pending BDD scenarios to implemented endpoints.
+4. Maintain regression testing and traceability.
