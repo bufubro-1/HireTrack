@@ -83,6 +83,41 @@ it('filters illustrative applications by role and stage', () => {
   const visible = [...doc.querySelectorAll<HTMLElement>('tbody tr')].filter(row => !row.hidden);
   expect(visible).toHaveLength(1);
   expect(visible[0].textContent).toContain('Sample Candidate C');
+  expect(doc.querySelector('#application-count')?.textContent).toBe('1 application');
+  change(doc, '#stage-filter', 'Rejected');
+  expect(doc.querySelector<HTMLElement>('#no-applications')?.hidden).toBe(false);
+  doc.querySelector<HTMLButtonElement>('[data-clear-applications]')!.click();
+  expect(doc.querySelector('#application-count')?.textContent).toBe('4 applications');
+  expect(doc.querySelector<HTMLElement>('#no-applications')?.hidden).toBe(true);
+});
+it('opens the selected candidate with its own role and processing state', () => {
+  const { doc, navigate } = prototype('candidates');
+  expect(doc.querySelector('a[aria-label="Review Sample Candidate B"]')?.getAttribute('href')).toBe('#assessment?candidate=1');
+  navigate('assessment?candidate=1');
+  expect(doc.querySelector('#screen h1')?.textContent).toBe('Sample Candidate B');
+  expect(doc.querySelector('#screen')?.textContent).toContain('Backend Engineer');
+  expect(doc.querySelector<HTMLSelectElement>('#state-control')?.value).toBe('Uncertain');
+  expect(doc.querySelector('.score-number')).toBeNull();
+  navigate('assessment?candidate=3');
+  expect(doc.querySelector('#screen h1')?.textContent).toBe('Sample Candidate D');
+  expect(doc.querySelector('#assessment-content')?.textContent).toContain('Failed');
+  expect(doc.querySelector('.score-number')).toBeNull();
+  navigate('assessment?candidate=99');
+  expect(doc.querySelector('#screen h1')?.textContent).toBe('Application not found');
+});
+it('shows only proposed allowed targets and never moves a candidate', () => {
+  const { doc } = prototype('pipeline?candidate=0');
+  const options = () => [...doc.querySelectorAll('#transition-target option')].map(option=>option.textContent);
+  expect(options()).toEqual(['Screened','Rejected']);
+  change(doc, '#transition-person', '2');
+  expect(options()).toEqual(['Offer','Rejected']);
+  doc.querySelector<HTMLButtonElement>('[data-review-transition]')!.click();
+  expect(doc.querySelector('#transition-preview')?.textContent).toContain('Sample Candidate C · Technical Interview → Offer');
+  expect(doc.querySelector('#transition-preview')?.textContent).toContain('not a saved change');
+  const interviewColumn = [...doc.querySelectorAll('.column')].find(column=>column.querySelector('h2')?.textContent?.includes('Technical Interview'));
+  expect(interviewColumn?.textContent).toContain('Sample Candidate C');
+  change(doc, '#transition-target', 'Rejected');
+  expect(doc.querySelector('#transition-preview')?.textContent).toBe('');
 });
 it('never sends or stores mockup submissions', () => {
   const fetchSpy = vi.spyOn(globalThis, 'fetch');

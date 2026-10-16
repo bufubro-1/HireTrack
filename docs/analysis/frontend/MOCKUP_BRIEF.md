@@ -45,7 +45,7 @@ This is a separate HTML/CSS/JavaScript design prototype. It does not change prod
 | Interview scorecard | `#scorecard` | FR-13 / UC-05 | Proposed rubric/feedback; validation, submitted, submission error |
 | Recruiter scorecard review | `#review` | FR-14 / UC-05 | Interviewer identity/time, ratings, feedback, unassessed criteria |
 
-Application entry, review, and confirmation are separate screens. Sample contact/PDF values on the review screen are fixed design content; values typed into the entry screen are not transferred or saved. The submission button opens only an illustrated result. Multiple candidate-row links show the same sample candidate layout rather than pretending to load separate records. The illustrative 82/100 AI rating demonstrates hierarchy and explanation, not model output. Failed/uncertain results have no numeric fit rating. Candidate ranking and scorecard aggregation require explicit team agreement before implementation.
+Application entry, review, and confirmation are separate screens. Sample contact/PDF values on the review screen are fixed design content; values typed into the entry screen are not transferred or saved. The submission button opens only an illustrated result. Candidate-row links now select the corresponding fixed synthetic identity, role, application stage, and AI processing state. This does not retrieve real records. The illustrative 82/100 AI rating demonstrates hierarchy and explanation, not model output. Failed/uncertain results have no numeric fit rating. Candidate ranking and scorecard aggregation require explicit team agreement before implementation.
 
 ## Frontend navigation model
 
@@ -97,3 +97,15 @@ The application mockup now separates contact/resume, review, and confirmation (1
 Next: Barkın reviews this three-step application layout, then recruiter and interviewer layouts. Efe/Kaan/Emirhan still need to align upload limits and retry/security details; Efe/Oğuzhan must settle the scorecard schema. Production integrations and historical reports are unchanged.
 
 **Validation — 16 October 2026:** `pnpm test`: 31 passed (7 prototype tests); `pnpm lint` and `pnpm build`: passed. The separate application-review screen was visually checked in the browser. This records technical checks, not owner acceptance of the application design.
+
+### Recruiter design review iteration
+
+Barkın accepted the three-step application mockup and requested continuing to recruiter screens. Application design acceptance is scoped to the prototype; live upload/ownership/retry integration remains pending.
+
+The recruiter iteration connects each synthetic candidate to its corresponding detail screen, adds filter counts/empty-state clearing, retains failed/uncertain records for manual review, and separates AI findings from human pipeline actions. Detail shows minimal contact/application information, job context, uncertainty/gaps, and metadata references. No raw prompts or credentials are displayed.
+
+The transition-review layout follows `origin/main:docs/workflow/WEEK_02_WORKFLOW.md` §3–4: Applied → Screened/Rejected; Screened → Technical Interview/Rejected; Technical Interview → Offer/Rejected; Offer and Rejected terminal. The displayed actor is a recruiter; relevant hiring-manager scope requires server enforcement. Administrator/interviewer/service identities cannot initiate transitions. This illustrates the current proposal, not final team approval or a working authorization implementation. Review buttons never move cards, save decisions, create audit records, or send notifications. Candidate AI-based ranking remains outside this iteration.
+
+Next owner review: Applications → Candidate & AI review → Pipeline. Interviewer scorecard criteria and unresolved team decisions remain separate review items. Historical reports and production frontend routes are preserved.
+
+**Recruiter iteration validation — 16 October 2026:** 33 tests passed (9 prototype tests); lint and build passed. Candidate B's Uncertain detail and the application list were inspected in the browser. Filter count/reset, candidate identity/state selection, allowed target previews, and absence of card mutation have automated coverage. Owner acceptance of this recruiter iteration is pending.
