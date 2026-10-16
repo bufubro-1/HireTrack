@@ -3,7 +3,10 @@
   "prepared_on": "2026-10-14",
   "project_title": "HireTrack — MVP Delivery",
   "repository": "bufubro-1/HireTrack",
-  "imported": false,
+  "imported": true,
+  "imported_on": "2026-10-16",
+  "project_url": "https://github.com/users/bufubro-1/projects/2",
+  "import_result": "8 epic draft items and 7 W1 GitHub issues were added to Project #2.",
   "fields": [
     "Status",
     "Owner",
