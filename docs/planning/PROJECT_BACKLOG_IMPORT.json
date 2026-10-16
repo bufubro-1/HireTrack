@@ -1,0 +1,200 @@
+{
+  "source": "docs/WEEK_01_BACKLOG.md",
+  "prepared_on": "2026-10-14",
+  "project_title": "HireTrack — MVP Delivery",
+  "repository": "bufubro-1/HireTrack",
+  "imported": false,
+  "fields": [
+    "Status",
+    "Owner",
+    "Week",
+    "Work Package",
+    "Priority",
+    "Evidence/PR",
+    "Blocker"
+  ],
+  "statuses": [
+    "Backlog",
+    "Ready",
+    "In Progress",
+    "In Review",
+    "Blocked",
+    "Done"
+  ],
+  "views": [
+    {
+      "name": "Kanban",
+      "layout": "board",
+      "group_by": "Status"
+    },
+    {
+      "name": "Hafta 1",
+      "layout": "table",
+      "filter": "Week = 1"
+    },
+    {
+      "name": "Kritik yol",
+      "work_packages": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "F",
+        "H",
+        "I"
+      ]
+    }
+  ],
+  "epics": [
+    {
+      "work_package": "A",
+      "title": "A — Gereksinim tanımı, backlog ve kabul kriterleri",
+      "owner": "Efe / Oğuzhan / Umut",
+      "dependency": "—",
+      "priority": "P0",
+      "week": "1"
+    },
+    {
+      "work_package": "B",
+      "title": "B — Veri modeli, RBAC, workflow ve BDD analizi",
+      "owner": "Efe / Oğuzhan / Umut",
+      "dependency": "A",
+      "priority": "P0",
+      "week": "2"
+    },
+    {
+      "work_package": "C",
+      "title": "C — Mimari tasarım ve geliştirme/CI temeli",
+      "owner": "Efe / Barkın / Kaan / Emirhan",
+      "dependency": "B",
+      "priority": "P0",
+      "week": "3"
+    },
+    {
+      "work_package": "D",
+      "title": "D — Core ATS: auth, RBAC, ilan ve başvuru",
+      "owner": "Efe / Barkın / Umut",
+      "dependency": "C",
+      "priority": "P0",
+      "week": "4–5"
+    },
+    {
+      "work_package": "E",
+      "title": "E — PDF, AI değerlendirme, embedding ve audit",
+      "owner": "Kaan / Efe / Umut",
+      "dependency": "C; D başvuru sözleşmesi",
+      "priority": "P0",
+      "week": "5–6"
+    },
+    {
+      "work_package": "F",
+      "title": "F — Workflow, pipeline, scorecard ve bildirim",
+      "owner": "Oğuzhan / Efe / Barkın",
+      "dependency": "D",
+      "priority": "P0",
+      "week": "6–7"
+    },
+    {
+      "work_package": "G",
+      "title": "G — Entegrasyon, BDD, güvenlik ve performans",
+      "owner": "Umut / Emirhan / ekip",
+      "dependency": "E; F başlangıcından +5 iş günü",
+      "priority": "P0",
+      "week": "7"
+    },
+    {
+      "work_package": "H",
+      "title": "H — Stabilizasyon, demo dağıtımı ve code freeze",
+      "owner": "Oğuzhan / Efe / ekip",
+      "dependency": "F, G",
+      "priority": "P0",
+      "week": "8"
+    }
+  ],
+  "issues": [
+    {
+      "id": "W1-01",
+      "title": "W1-01 — Baseline gereksinim ve kapsam teyidi",
+      "epic": "A",
+      "owner": "Efe",
+      "week": 1,
+      "dependency": "—",
+      "acceptance": "`REQUIREMENTS.md` v1.0 baz kabul edilir; Charter dışı kapsam eklenmez; insan karar kuralı görünürdür.",
+      "evidence": "Baseline bağlantısı, inceleme notu/PR",
+      "source_status": "Done",
+      "body": "Source: docs/WEEK_01_BACKLOG.md\n\nEpic: A\nOwner: Efe\nWeek: 1\nDependency: —\n\n## Kabul kriteri\n`REQUIREMENTS.md` v1.0 baz kabul edilir; Charter dışı kapsam eklenmez; insan karar kuralı görünürdür.\n\n## Kanıt alanı\nBaseline bağlantısı, inceleme notu/PR\n\n## Tarihsel başlangıç durumu\nDone\n\nBu durum kaynak backlog kaydıdır; yeni kabul/onay kanıtı değildir.\n"
+    },
+    {
+      "id": "W1-02",
+      "title": "W1-02 — Project backlog yapılandırması",
+      "epic": "A",
+      "owner": "Emirhan (Efe'den devraldı)",
+      "week": 1,
+      "dependency": "W1-01",
+      "acceptance": "Project adı, yedi alan ve üç görünüm tanımlanır; A–H epic'leri ve alt issue'lar bağlanır.",
+      "evidence": "Project URL'si, ekran görüntüsü veya bu dosya; `BLK-01`",
+      "source_status": "Blocked",
+      "body": "Source: docs/WEEK_01_BACKLOG.md\n\nEpic: A\nOwner: Emirhan (Efe'den devraldı)\nWeek: 1\nDependency: W1-01\n\n## Kabul kriteri\nProject adı, yedi alan ve üç görünüm tanımlanır; A–H epic'leri ve alt issue'lar bağlanır.\n\n## Kanıt alanı\nProject URL'si, ekran görüntüsü veya bu dosya; `BLK-01`\n\n## Tarihsel başlangıç durumu\nBlocked\n\nBu durum kaynak backlog kaydıdır; yeni kabul/onay kanıtı değildir.\n"
+    },
+    {
+      "id": "W1-03",
+      "title": "W1-03 — Veri varlıkları ve minimizasyon analizi",
+      "epic": "B",
+      "owner": "Efe / Kaan",
+      "week": 1,
+      "dependency": "W1-01",
+      "acceptance": "Dokuz çekirdek varlık, ilişkiler, GCS/Mongo ayrımı, saklanmayacak veri ve audit ilkeleri belgelenir.",
+      "evidence": "`ANALYSIS.md` bölüm 1–3, PR",
+      "source_status": "Done",
+      "body": "Source: docs/WEEK_01_BACKLOG.md\n\nEpic: B\nOwner: Efe / Kaan\nWeek: 1\nDependency: W1-01\n\n## Kabul kriteri\nDokuz çekirdek varlık, ilişkiler, GCS/Mongo ayrımı, saklanmayacak veri ve audit ilkeleri belgelenir.\n\n## Kanıt alanı\n`ANALYSIS.md` bölüm 1–3, PR\n\n## Tarihsel başlangıç durumu\nDone\n\nBu durum kaynak backlog kaydıdır; yeni kabul/onay kanıtı değildir.\n"
+    },
+    {
+      "id": "W1-04",
+      "title": "W1-04 — RBAC ve pipeline insan kontrolü",
+      "epic": "B",
+      "owner": "Efe / Oğuzhan",
+      "week": 1,
+      "dependency": "W1-01",
+      "acceptance": "Beş rolün izin matrisi, atama kısıtları ve Offer/Rejected için yetkili insan kuralı belgelenir.",
+      "evidence": "`ANALYSIS.md` bölüm 4–5, PR",
+      "source_status": "Done",
+      "body": "Source: docs/WEEK_01_BACKLOG.md\n\nEpic: B\nOwner: Efe / Oğuzhan\nWeek: 1\nDependency: W1-01\n\n## Kabul kriteri\nBeş rolün izin matrisi, atama kısıtları ve Offer/Rejected için yetkili insan kuralı belgelenir.\n\n## Kanıt alanı\n`ANALYSIS.md` bölüm 4–5, PR\n\n## Tarihsel başlangıç durumu\nDone\n\nBu durum kaynak backlog kaydıdır; yeni kabul/onay kanıtı değildir.\n"
+    },
+    {
+      "id": "W1-05",
+      "title": "W1-05 — OpenAPI sözleşmesi taslağı",
+      "epic": "C",
+      "owner": "Efe",
+      "week": 1,
+      "dependency": "W1-03, W1-04",
+      "acceptance": "OpenAPI 3.x belgesi JWT, 401/403/422, şemalar ve belirtilen endpointleri içerir; AI karar endpointi yoktur.",
+      "evidence": "`api/openapi.yaml`, validator çıktısı/PR",
+      "source_status": "Done",
+      "body": "Source: docs/WEEK_01_BACKLOG.md\n\nEpic: C\nOwner: Efe\nWeek: 1\nDependency: W1-03, W1-04\n\n## Kabul kriteri\nOpenAPI 3.x belgesi JWT, 401/403/422, şemalar ve belirtilen endpointleri içerir; AI karar endpointi yoktur.\n\n## Kanıt alanı\n`api/openapi.yaml`, validator çıktısı/PR\n\n## Tarihsel başlangıç durumu\nDone\n\nBu durum kaynak backlog kaydıdır; yeni kabul/onay kanıtı değildir.\n"
+    },
+    {
+      "id": "W1-06",
+      "title": "W1-06 — İzlenebilirlik ve risk kaydı",
+      "epic": "A / B",
+      "owner": "Efe / Umut / Emirhan",
+      "week": 1,
+      "dependency": "W1-01",
+      "acceptance": "Her FR/NFR için analiz veya sözleşme referansı; açık parametreler için sahip, karar tarihi ve azaltım kaydı vardır.",
+      "evidence": "`ANALYSIS.md` bölüm 6–7, PR",
+      "source_status": "Done",
+      "body": "Source: docs/WEEK_01_BACKLOG.md\n\nEpic: A / B\nOwner: Efe / Umut / Emirhan\nWeek: 1\nDependency: W1-01\n\n## Kabul kriteri\nHer FR/NFR için analiz veya sözleşme referansı; açık parametreler için sahip, karar tarihi ve azaltım kaydı vardır.\n\n## Kanıt alanı\n`ANALYSIS.md` bölüm 6–7, PR\n\n## Tarihsel başlangıç durumu\nDone\n\nBu durum kaynak backlog kaydıdır; yeni kabul/onay kanıtı değildir.\n"
+    },
+    {
+      "id": "W1-07",
+      "title": "W1-07 — Hafta 1 kalite kontrolü",
+      "epic": "A",
+      "owner": "Umut",
+      "week": 1,
+      "dependency": "W1-03–W1-06",
+      "acceptance": "Markdown bağlantıları, Mermaid ve OpenAPI doğrulanır; issue satırlarında sahip/kabul/kanıt alanları bulunur.",
+      "evidence": "Doğrulama komut çıktısı/PR",
+      "source_status": "Ready",
+      "body": "Source: docs/WEEK_01_BACKLOG.md\n\nEpic: A\nOwner: Umut\nWeek: 1\nDependency: W1-03–W1-06\n\n## Kabul kriteri\nMarkdown bağlantıları, Mermaid ve OpenAPI doğrulanır; issue satırlarında sahip/kabul/kanıt alanları bulunur.\n\n## Kanıt alanı\nDoğrulama komut çıktısı/PR\n\n## Tarihsel başlangıç durumu\nReady\n\nBu durum kaynak backlog kaydıdır; yeni kabul/onay kanıtı değildir.\n"
+    }
+  ]
+}
