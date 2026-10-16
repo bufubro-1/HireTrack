@@ -100,10 +100,10 @@ Workflow, SonarCloud, k6 veya gerçek deploy başarılı olarak raporlanmaz.
 
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), `main` hedefli
 PR'larda, `main` push'larında ve elle çalıştırmada iki zorunlu job tanımlar:
-Python 3.12 ile backend health testleri; Node 22.12 ile frontend test, lint ve
+Python 3.12 ile backend health testleri; Node 22.13 ile frontend test, lint ve
 build. Workflow `contents: read` ile sınırlıdır; secret, deploy ya da
-`id-token: write` izni içermez. İlk GitHub Actions sonucu PR incelemesinde
-ayrıca kanıtlanacaktır.
+`id-token: write` izni içermez. [PR #18 CI çalışması](https://github.com/bufubro-1/HireTrack/actions/runs/38887695199)
+backend health ile frontend test/lint/build job'larını başarılı tamamladı.
 
 ### 16 Ekim container tabanlı yeniden doğrulama
 
