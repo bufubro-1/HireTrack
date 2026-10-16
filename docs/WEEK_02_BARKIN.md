@@ -23,6 +23,7 @@ The package contains an English interactive mockup with **15 navigation views**,
 | W2-B05 — Content and consistency reference | [Mockup brief](analysis/frontend/MOCKUP_BRIEF.md); FR/UC mapping, navigation model, role boundaries, unresolved API decisions | Prepared; model source rendering and team review remain open |
 | W2-B06 — Technical evidence | 36 passing frontend tests; lint/build passed; browser inspection of key candidate/recruiter/interviewer layouts | Checks passed on 16 October; see validation below |
 | W2-B07 — Formal review and tracking | PR into main, human team review, Project item/evidence | Pending; GitHub connector previously returned 404 and no successful Project update is recorded |
+| W2-B08 — Instructor UI Spec Lite format | [English screen specification](analysis/frontend/UI_SPEC_LITE.md): application metadata and 15 screens with all seven prescribed sections | Prepared after guide comparison; visual owner acceptance does not imply separate team acceptance of this document |
 
 ## Open the mockup
 
@@ -89,3 +90,5 @@ The historical [Week 1 closure](reports/WEEK_01_CLOSURE_REPORT.md) is not rewrit
 **Reviewer checklist:** Walk the three personas; verify FR/UC mapping against the [requirements](REQUIREMENTS.md), [use cases](requirements/USE_CASES.md), [analysis](ANALYSIS.md), and [API contract](../api/openapi.yaml); identify mockup proposals separately from agreed contracts; confirm uncertainty, assignment scope, and human-control behavior; attach Project acceptance evidence when accessible.
 
 The instructor's supplied email set the team's analysis PR deadline to **14 October** and approved-PDF submission to **18 October**. It asked the team to begin frontend mockups, without requiring them in the analysis submission. This summary does not claim that either external submission or reviewer assignment occurred. PDF conversion and Learn submission remain the human owner's responsibility. No backend migration, secret change, or deployment is included.
+
+**Instructor-format follow-up — 16 October 2026:** The subsequently supplied UI Spec Lite guide exposed a missing structured Markdown artifact. The new [UI_SPEC_LITE.md](analysis/frontend/UI_SPEC_LITE.md) adds it without rebuilding the visual prototype. Its application metadata, seven-section screen structure, fragment coverage, and local references are checked against the guide and existing mockup. The guide does not require a working backend or mandate Figma.

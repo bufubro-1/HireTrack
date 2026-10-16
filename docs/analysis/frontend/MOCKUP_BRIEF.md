@@ -13,6 +13,8 @@ This deliverable covers Barkın's frontend work and the carried-over screen inve
 
 ## Open the artifact
 
+The instructor-format English screen specification is [UI_SPEC_LITE.md](UI_SPEC_LITE.md). It defines ApplicationName, Description, Actors, Style, and all 15 screens using Purpose, Layout, Components, Actions, Navigation, User Flow, and Notes. Use that file as portable input for an AI-assisted mockup tool; this brief remains the evidence and decision reference. The instructor's Pivot Table Builder example is a format example, not HireTrack scope.
+
 Run the existing frontend with `pnpm dev`, then open **http://127.0.0.1:5173/mockups/index.html**. The mockup can also be opened as a local [HTML file](../../../frontend/public/mockups/index.html); CSS and JavaScript are bundled alongside it. It loads no remote fonts, images, libraries, or services. Use the left navigation to inspect all screens, and state selectors to inspect success/error/uncertainty layouts. Browser printing exports the currently selected screen, not the entire screen collection.
 
 This is a separate HTML/CSS/JavaScript design prototype. It does not change production routes or implement authentication, uploads, assessments, scorecard submission, or transitions. All identities, dates, scores, and records are synthetic. Inputs are not saved, transmitted, or shared between screens. Screen navigation represents possible journeys; it does not grant permissions or authenticate users. English is used throughout this review artifact; the product's English/Turkish support remains intact.
@@ -126,3 +128,7 @@ The former numerical rubric illustration is superseded by placeholders; historic
 ### Owner walkthrough completed — 16 October 2026
 
 Barkın accepted the interviewer Assigned interviews → Scorecard → Scorecard result and recruiter scorecard-review layout, then requested the weekly delivery summary. Together with the candidate and recruiter feedback above, this completes the frontend owner's prototype-layout walkthrough. It does not close unresolved API/schema decisions or establish team/course approval. The consolidated output, evidence, and remaining review/Project work are recorded in [WEEK_02_BARKIN.md](../../WEEK_02_BARKIN.md).
+
+### UI Spec Lite guide alignment — 16 October 2026
+
+After the owner supplied UI Spec Lite (Educational Standard), a format review found that the visual mockup and evidence brief did not replace its per-screen Markdown specification. [UI_SPEC_LITE.md](UI_SPEC_LITE.md) now provides that missing artifact with the guide's seven sections in order for each screen. Recommended layout/component vocabulary is used, with prototype behavior explicitly separated from intended product actions. Existing visuals and live routes are unchanged. Figma is an example tool in the guide, not a mandatory export format; no Figma import or approval is claimed.

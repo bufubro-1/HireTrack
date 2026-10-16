@@ -35,3 +35,5 @@ The API client follows `../api/openapi.yaml`. No database credentials or server 
 ## Week 2 design mockup
 
 Open `/mockups/index.html` on the Vite development server for the separate English design prototype, covering candidate, recruiter, AI/pipeline review, and interviewer/scorecard layouts. Its inputs and actions never send or save data. Proposed scorecard criteria and workflow details require team review. See [MOCKUP_BRIEF.md](../docs/analysis/frontend/MOCKUP_BRIEF.md) for the instructor request, screen/requirement mapping, open decisions, and validation evidence.
+
+The English [UI_SPEC_LITE.md](../docs/analysis/frontend/UI_SPEC_LITE.md) follows the instructor's Markdown standard: application metadata and Purpose, Layout, Components, Actions, Navigation, User Flow, and Notes for every mockup screen. Use it as a portable design input; it distinguishes intended product actions from the prototype's illustrative interactions.
