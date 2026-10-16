@@ -1,7 +1,8 @@
 # HireTrack — Bulut mimarisi önerisi
 
 **Sahip:** Emirhan Sandal · **Tarih:** 14 Ekim 2026 · **Hedef:** 2. hafta
-**Durum:** İncelemeye hazır öneri; GCP kaynakları oluşturulmadı.
+**Durum:** 16 Ekimde temel staging kaynakları oluşturuldu; canlı servis ve
+secret/Atlas bağımlılıkları bekliyor.
 
 ## Kaynak ve karar sınırı
 
@@ -96,7 +97,7 @@ dönüş için kaydedilir; veri migrasyonu ayrı değerlendirilir.
 | Konu | Sahip | Gerekli kayıt |
 |---|---|---|
 | GCP ile charter uyumu | Efe / Emirhan | Sağlayıcı kararı ve belge güncellemesi |
-| GCP erişimi, proje ID, billing ve bütçe | Emirhan | Secret içermeyen erişim/rol kanıtı; henüz doğrulanmadı |
+| GCP erişimi, proje ID, billing ve bütçe | Emirhan | `hiretrack-staging`, Free Trial billing ve ₺500 aylık budget alert doğrulandı |
 | Bölge, GCS IAM, signed URL süresi (R-06) | Emirhan | Bölge ve izin matrisi; yükleme erişim testi |
 | PDF boyutu ve doğrulama (R-01) | Efe / Kaan | Backend sınırları ve testleri |
 | Saklama/silme (R-02) | Efe / Emirhan | GCS+MongoDB silme ve audit politikası |

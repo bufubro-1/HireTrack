@@ -2,7 +2,7 @@
 
 **Dönem:** 12–18 Ekim 2026  
 **Sahip:** Emirhan Sandal  
-**Güncelleme:** 14 Ekim 2026  
+**Güncelleme:** 16 Ekim 2026
 **Çalışma branch'i:** `emirhan_feat`
 
 Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
@@ -14,11 +14,11 @@ Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
 
 | İş | Durum | Tamamlanma kanıtı |
 |---|---|---|
-| Çalışma branch'ini güncel main ile eşitlemek | Yerelde tamamlandı | `41feb16` seviyesine fast-forward; çalışma branch'i `emirhan_feat`. Uzak branch henüz güncellenmedi. |
-| W1-02: GitHub Project kurulumu ve backlog aktarımı | Blocked — BLK-01 | Project URL'si, alanlar/görünümler ve issue bağlantıları bekleniyor; güncel CLI tokenı geçersiz. |
-| GCP proje erişimini doğrulamak | Blocked | `gcloud` bu çalışma ortamında kurulu/oturumlu değil; proje ID'si, hesap/rol ve erişim doğrulama kaydı gizli anahtar olmadan bekleniyor. |
-| Cloud Run / Firebase / GCS / Secret Manager mimarisi | İncelemeye hazır öneri | [Mimari](EMIRHAN_CLOUD_ARCHITECTURE.md) ve [PlantUML](EMIRHAN_CLOUD_ARCHITECTURE.puml); kaynak uyuşmazlığı ve açık kararlar belgelendi. Efe'nin GCP/Charter onayı ve PlantUML render kanıtı bekliyor. |
-| Kalite kontrol ve CI planı | Kısmen doğrulandı | [CI planı](EMIRHAN_CI_QUALITY_PLAN.md); frontend test/lint/build geçti, OpenAPI lint geçerli uyarılar döndürdü. Backend testleri güncel çözümlemede tamamlanmadı; workflow kurulumu 3. haftadadır. |
+| Çalışma branch'ini güncel main ile eşitlemek | Yerelde tamamlandı | `origin/main` `ef9fa6c` bu branch'e merge edildi; workflow, AI kararları ve QA senaryoları güncel çalışma ağacında. |
+| W1-02: GitHub Project kurulumu ve backlog aktarımı | Blocked — BLK-01 | `Emoli22` hesabı `bufubro-1` altında Project oluşturma yetkisine sahip değil. Mevcut Project URL'si veya yönetici daveti, alanlar/görünümler ve issue bağlantıları bekleniyor. |
+| GCP proje erişimini doğrulamak | Temel kurulum tamamlandı | `hiretrack-staging` projesi ve `hiretrack.bilgi@gmail.com` hesabı doğrulandı. Free Trial billing/bütçe alarmı, gerekli API'ler, `europe-west3` Artifact Registry deposu, özel GCS bucket, sınırlı runtime hesabı ve Firebase proje bağlantısı oluşturuldu; secret, Atlas ve Cloud Run servisi bekliyor. |
+| Cloud Run / Firebase / GCS / Secret Manager mimarisi | Kısmen uygulandı | [Mimari](EMIRHAN_CLOUD_ARCHITECTURE.md) ve [PlantUML](EMIRHAN_CLOUD_ARCHITECTURE.puml); GCP temel kaynakları tasarıma göre açıldı. Secret değerleri, Atlas erişimi, signed URL/saklama kararları ve Cloud Run canlı servisi bekliyor. |
+| Kalite kontrol ve CI planı | Kısmen doğrulandı | [CI planı](EMIRHAN_CI_QUALITY_PLAN.md); frontend test/lint/build geçti, OpenAPI lint geçerli uyarılar döndürdü. Python 3.12 Cloud Run imajında health testleri 2 PASS verdi; workflow kurulumu 3. haftadadır. |
 
 ## BLK-01 — Erişim kontrolü
 

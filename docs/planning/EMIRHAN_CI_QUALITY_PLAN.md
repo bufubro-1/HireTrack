@@ -95,3 +95,13 @@ ile karşılaştırıldı.
 | PlantUML render | NOT RUN | CLI bulunmadı; render kanıtı inceleme öncesi üretilmelidir. |
 
 Workflow, SonarCloud, k6 veya gerçek deploy başarılı olarak raporlanmaz.
+
+### 16 Ekim container tabanlı yeniden doğrulama
+
+`backend/Dockerfile` ile oluşturulan Python 3.12 imajında
+`PYTHONPATH=/app pytest -p no:cacheprovider -q tests/test_health.py` çalıştı:
+**2 test PASS** (0.39 sn). FastAPI/TestClient bağımlılığından bir deprecation
+uyarısı çıktı; test başarısını etkilemedi. Bu sonuç, 14 Ekimde Python 3.14
+ortamındaki zaman aşımının uygulama davranışı yerine sürüm/ortam uyumluluğu
+olabileceğini gösterir. Backend kabul testleri, BDD senaryoları, CI workflow'u
+ve staging kabulü hâlâ tamamlanmış değildir.
