@@ -2,7 +2,8 @@
 
 **Sahip:** Emirhan Sandal  
 **Hedef ortam:** `hiretrack-staging`  
-**Durum:** GCP'de kalıcı kimlik ve rol oluşturulması bekleniyor.
+**Durum:** 16 Ekim 2026'da GCP kimliği ve en az yetkili rol bağlantıları
+oluşturuldu; GitHub Actions deploy workflow'u inceleme için PR'dadır.
 
 ## Amaç ve sınır
 
@@ -15,11 +16,11 @@ yetki vermeyi hedefler. PR CI workflow'u bulut yetkisi kullanmaz.
 
 | Kaynak | Önerilen ad | Amaç |
 |---|---|---|
-| Deploy service account | `hiretrack-deployer-staging` | Runtime hesabından ayrı CI/CD kimliği |
+| Deploy service account | `hiretrack-staging-deployer` | Runtime hesabından ayrı CI/CD kimliği |
 | Workload Identity Pool | `github-actions-pool` | GitHub OIDC tokenlarının güven sınırı |
 | OIDC provider | `github-actions-provider` | `token.actions.githubusercontent.com` issuer doğrulaması |
 
-Provider attribute condition yalnız şu deposu ve dalı kabul etmelidir:
+Provider attribute condition yalnız şu deposu ve dalı kabul eder:
 
 ```text
 assertion.repository == 'bufubro-1/HireTrack' && assertion.ref == 'refs/heads/main'
@@ -48,12 +49,29 @@ attribute.repository_owner=assertion.repository_owner
 erişimi verilmez. Runtime hesabının bucket üzerindeki mevcut sınırlı erişimi
 değiştirilmez.
 
+## Uygulanan erişim sınırı
+
+- Workload Identity Pool: `github-actions-pool`
+- OIDC provider: `github-actions-provider`
+- Project number: `977524579543`
+- Bağlı GitHub attribute: `repository=bufubro-1/HireTrack`
+- Deploy service account:
+  `hiretrack-staging-deployer@hiretrack-staging.iam.gserviceaccount.com`
+- Runtime service account:
+  `hiretrack-api-staging@hiretrack-staging.iam.gserviceaccount.com`
+
+Deploy hesabına Artifact Registry `hiretrack` deposunda `Artifact Registry
+Writer`, projede `Cloud Run Admin` ve runtime hesabında `Service Account User`
+verildi. WIF principal seti aynı deploy hesabında `Workload Identity User`
+rolüne sahiptir.
+
 ## GitHub workflow sınırı
 
-WIF kaynakları oluşturulup provider resource name doğrulandığında, sadece
-`main` push'u veya korumalı `staging` environment için ayrı deploy job'ına
-`id-token: write` eklenir. PR workflow'u test/lint/build dışında GCP'ye
-erişmez. Image tag yerine commit SHA ve image digest kaydedilir.
+`.github/workflows/deploy-staging.yml` yalnız `main` dalında backend veya
+workflow değiştiğinde ya da elle çalıştırıldığında devreye girer. Deploy job'ı
+`id-token: write` iznini alır; PR CI workflow'u bulut yetkisi kullanmaz. İmaj
+etiketi commit SHA'dır; deploy sonunda Cloud Run revision adı ve URL'si
+kaydedilir.
 
 ## Doğrulama ve geri alma
 
