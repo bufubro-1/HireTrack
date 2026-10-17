@@ -21,7 +21,7 @@ The report follows the [CMPE331 syllabus](../CMPE331/syllabus.md) requirement fo
 | Domain model | Identify business concepts, responsibilities, and associations without committing to database layout | [Domain model](../analysis/data/DOMAIN_MODEL.md) |
 | Draft E-R model | Make identifiers, logical relationships, cardinalities, and storage boundaries reviewable even with MongoDB | [E-R model](../analysis/data/ER_MODEL.md) |
 | Data Flow Diagrams | Model external entities, numbered processes, stores, and labelled data flows—not control-flow branches | [Context](../analysis/behavior/CONTEXT.md), [Level 1](../analysis/behavior/LEVEL_1.md), [UC-01](../analysis/behavior/UC-01.md), [UC-02](../analysis/behavior/UC-02.md), [UC-03](../analysis/behavior/UC-03.md), [UC-04](../analysis/behavior/UC-04.md), [UC-05](../analysis/behavior/UC-05.md), [UC-06](../analysis/behavior/UC-06.md), [UC-07](../analysis/behavior/UC-07.md), [UC-08](../analysis/behavior/UC-08.md) |
-| UI mockups | Show candidate, recruiter, and interviewer screen concepts distinct from implementation | [Static Markdown gallery](../analysis/frontend/UI_MOCKUPS.md), based on Barkın's [15-screen prototype](../../frontend/public/mockups/index.html) and [UI Spec Lite](../analysis/frontend/UI_SPEC_LITE.md); embedded below |
+| UI mockups | Show candidate, recruiter, and interviewer screen concepts distinct from implementation | The 18 rendered views in the UI Mockups appendix below, based on Barkın's [15-screen prototype](../../frontend/public/mockups/index.html) and [UI Spec Lite](../analysis/frontend/UI_SPEC_LITE.md) |
 
 The E-R diagram is a logical document-relationship design with **one box per planned MongoDB collection**, matching [Section 3.2](../ANALYSIS.md). Candidate contact, role names, and job qualifications are embedded; they are not independent collections. PDF bytes belong in GCS; MongoDB keeps secure metadata and an object reference. Application-scoped upload and own-read grants retain only hashes and expiry/use metadata, never raw secrets. AI processing and audit retain minimal structured outputs, versions, references, timestamps, and anomalies—not raw resumes, prompts, provider responses, tokens, or passwords.
 
@@ -57,7 +57,7 @@ NFR-02 and NFR-04 appear in validation and scoped-access branches; NFR-03 inform
 | Interview/notification contract | The diagrams model FR-12–FR-15 behavior but do not claim the missing scorecard/notification endpoints are implemented. | Efe/Oğuzhan to extend the OpenAPI contract. |
 | Object-storage provider | Efe selected GCS under W2-D03; the charter, analysis, OpenAPI, and models now agree. | [W2-D03](../WEEK_02_EFE.md); Emirhan's region, access-policy, and signed-target review remains open. |
 | PDF limits, retention, and delivery retry | Kaan selected 5 MB, 10 pages, and approximately 30,000 LLM-input characters; only the exact MB-to-byte interpretation and post-upload API shape await review. Kaan's AI retry rules are recorded; resume/audit retention and notification provider/retry remain open. | [Kaan W2-D04b and W2-D06](../ai/WEEK_02_DECISIONS.md); Efe/Emirhan R-02 and Oğuzhan/Emirhan R-04 still need decisions. |
-| UI mockups | Barkın's 15-screen prototype is in current main. The 18 static PlantUML Salt views below cover those screens plus recovery/uncertainty/denial states; they do not imply implemented features or final team acceptance. | [Barkın delivery](../WEEK_02_BARKIN.md), [gallery](../analysis/frontend/UI_MOCKUPS.md), [UI specification](../analysis/frontend/UI_SPEC_LITE.md). |
+| UI mockups | Barkın's 15-screen prototype is in current main. The 18 static PlantUML Salt views below cover those screens plus recovery/uncertainty/denial states; they do not imply implemented features or final team acceptance. | [Barkın delivery](../WEEK_02_BARKIN.md), [UI specification](../analysis/frontend/UI_SPEC_LITE.md), and the UI Mockups appendix in this report. |
 
 W2-D01–D03 are Efe's recorded decisions; Kaan's W2-D04–D09 and Oğuzhan's limited transition preference have their own dated owner records. None is evidence of every owner's API/security/QA approval. Historical week reports remain unchanged apart from a dated source-alignment addendum.
 
@@ -80,7 +80,7 @@ Review the models against all eight [use cases](../requirements/USE_CASES.md), t
 
 **Checks performed on 16 October 2026:** A fresh `git fetch origin` succeeded and the worktree was clean before edits. PlantUML 1.2025.10 parsed and rendered all 13 revised diagrams using `PLANTUML_JAR=/tmp/hiretrack-plantuml.jar bash docs/analysis/render_diagrams.sh`; a contact sheet and the main data/DFD panels were visually inspected. A local static check confirmed all report links resolve, all 13 referenced SVGs exist, eight UC diagrams contain no `flowchart` source, and the E-R boxes exactly match the ten collection names in Section 3.2. `git diff --check` passed. These are **documentation/model checks**, not passing application acceptance tests. UI mockups, PDF conversion, and owner review remain open.
 
-**Checks performed on 17 October 2026:** The branch was updated from `origin/main`, including Barkın's current prototype and UI Spec Lite. The instructor-provided [UI Spec Lite guide](../UI_Spec_Lite_Guide(2).md) was checked against the screen specification; its Application metadata and per-screen Purpose, Layout, Components, Actions, Navigation, User Flow, and Notes sections are present. PlantUML 1.2025.10 rendered all 31 diagrams, including 18 Salt UI wireframes. Static checks confirmed that all 31 report images and all 18 gallery images resolve, all rendered SVGs parse as XML, the OpenAPI YAML parses, and its anomaly-code enumeration has 12 values. `git diff --check` passed. The first focused schema test attempt could not collect because `jsonschema` was missing from the backend virtual environment. After installing the dependency already declared in `backend/requirements.txt`, `cd backend && .venv/bin/python -m pytest tests/test_schema_validation.py -q` passed: **8 passed, 1 deprecation warning**. These are schema/model/document checks, not evidence that application routes or acceptance tests pass. Human PDF conversion, visual PDF review, and formal owner review remain open.
+**Checks performed on 17 October 2026:** The branch was updated from `origin/main`, including Barkın's current prototype and UI Spec Lite. The instructor-provided [UI Spec Lite guide](../UI_Spec_Lite_Guide(2).md) was checked against the screen specification; its Application metadata and per-screen Purpose, Layout, Components, Actions, Navigation, User Flow, and Notes sections are present. PlantUML 1.2025.10 rendered all 31 diagrams, including 18 Salt UI wireframes. Static checks confirmed that all 31 report images resolve, all rendered SVGs parse as XML, the OpenAPI YAML parses, and its anomaly-code enumeration has 12 values. `git diff --check` passed. The first focused schema test attempt could not collect because `jsonschema` was missing from the backend virtual environment. After installing the dependency already declared in `backend/requirements.txt`, `cd backend && .venv/bin/python -m pytest tests/test_schema_validation.py -q` passed: **8 passed, 1 deprecation warning**. These are schema/model/document checks, not evidence that application routes or acceptance tests pass. Human PDF conversion, visual PDF review, and formal owner review remain open.
 
 The branch and commit provide source-control evidence only. They do not prove GitHub Project linkage, all-owner review, model rendering, or passing feature tests. The current personnel plan assigns data/API decisions to Efe, workflow rules to Oğuzhan, AI/PDF decisions to Kaan, QA evidence to Umut, and GitHub Project management to Emirhan. Reviewers should link the acceptance evidence to the Project item when access is available; if access remains blocked, record that blocker and notify Emirhan. The human owner handles PDF conversion and external course submission.
 
@@ -152,52 +152,95 @@ Both panels together decompose process 0; the [Level-1 source](../analysis/behav
 These rendered PlantUML Salt wireframes are documentation views of Barkın's
 [interactive HTML prototype](../../frontend/public/mockups/index.html) and
 [English UI specification](../analysis/frontend/UI_SPEC_LITE.md), not browser
-screenshots or working product screens. The separate [UI mockup gallery](../analysis/frontend/UI_MOCKUPS.md)
-is suitable for a companion PDF. All 15 navigation views and three important
-alternate states are reproduced here so the analysis report remains self-contained.
+screenshots or working product screens. The editable source is
+[UI_WIREFRAMES.puml](../analysis/frontend/UI_WIREFRAMES.puml). All 15 navigation
+views and three important alternate states are included in this single report.
 All displayed identities, ratings, dates, and records are fictional.
+
+| Persona | Views | Requirement/use case |
+|---|---|---|
+| Candidate | Open roles, role detail, application, review, confirmation, recovery | FR-02–FR-05 / UC-02 |
+| Internal sign-in | Staff sign-in | FR-16 |
+| Recruiter / relevant manager | Overview, requisition, applications, advisory assessment, pipeline, scorecard review | FR-01–FR-02, FR-06–FR-11, FR-14 / UC-01, UC-03, UC-04, UC-06 |
+| Assigned interviewer | Assignments, scorecard, result, access-denied state | FR-12–FR-14 / UC-05 |
 
 ### Candidate
 
 ![Open roles UI mockup](../analysis/rendered/UI_CAREERS.svg)
 
+Published openings only; search, location filtering, and loading/empty/error states are part of the source specification.
+
 ![Role detail UI mockup](../analysis/rendered/UI_ROLE.svg)
+
+Required and preferred qualifications remain distinct. Candidate membership is not required.
 
 ![Application form UI mockup](../analysis/rendered/UI_APPLICATION.svg)
 
+The form requests only minimum contact and a PDF. It does not expose an AI assessment.
+
 ![Application review UI mockup](../analysis/rendered/UI_APPLICATION_REVIEW.svg)
+
+Review and explicit submission are separate from data entry.
 
 ![Application confirmation UI mockup](../analysis/rendered/UI_CONFIRMATION.svg)
 
+The application begins in `Applied`; no real application is created by the prototype.
+
 ![Application failure and recovery UI mockup](../analysis/rendered/UI_APPLICATION_ERROR.svg)
+
+A failed upload does not erase a previously created application. Retry must avoid a duplicate submission.
 
 ### Internal Sign-In and Recruitment
 
 ![Staff sign-in UI mockup](../analysis/rendered/UI_LOGIN.svg)
 
+There is no public internal-user registration.
+
 ![Recruitment overview UI mockup](../analysis/rendered/UI_OVERVIEW.svg)
+
+Counts and records are synthetic and scoped to the authorized user.
 
 ![Job requisition UI mockup](../analysis/rendered/UI_REQUISITION.svg)
 
+The example shows a recruiter-owned draft/publication layout; a hiring manager does not gain editing permission from this illustration.
+
 ![Applications list UI mockup](../analysis/rendered/UI_APPLICATIONS.svg)
+
+Job/stage filters apply only to authorized applications. Processing status is not a candidate ranking.
 
 ![Advisory assessment UI mockup](../analysis/rendered/UI_ASSESSMENT.svg)
 
+The example rating is fictional; criterion evidence and uncertainty must be visible. AI never makes a hiring decision.
+
 ![Uncertain assessment UI mockup](../analysis/rendered/UI_ASSESSMENT_UNCERTAIN.svg)
 
+No numeric rating appears when all criteria are unknown. Human review remains possible after AI failure.
+
 ![Human pipeline review UI mockup](../analysis/rendered/UI_PIPELINE.svg)
+
+Only a recruiter or relevant hiring manager can request an allowed transition. The wireframe does not implement one.
 
 ### Interviewer and Scorecard Review
 
 ![Assigned interviews UI mockup](../analysis/rendered/UI_INTERVIEWS.svg)
 
+Interviewers only see assigned work. Empty and denied states are explicit.
+
 ![Interviewer scorecard UI mockup](../analysis/rendered/UI_SCORECARD.svg)
+
+Criterion names and rating scale are placeholders until the shared scorecard contract is approved.
 
 ![Scorecard submission result UI mockup](../analysis/rendered/UI_SCORECARD_RESULT.svg)
 
+Submitting feedback leaves the application in `Technical Interview`; it does not create an offer or rejection.
+
 ![Recruiter scorecard review UI mockup](../analysis/rendered/UI_SCORECARD_REVIEW.svg)
 
+The reviewer sees interviewer identity, time, ratings, and written evidence within scope.
+
 ![Interviewer access denial UI mockup](../analysis/rendered/UI_SCORECARD_DENIED.svg)
+
+An unassigned interviewer or one facing a changed stage cannot submit or inspect protected candidate details.
 
 Candidate AI results remain hidden. A scorecard or AI result never initiates
 an offer, rejection, or any other pipeline transition. The mockups do not

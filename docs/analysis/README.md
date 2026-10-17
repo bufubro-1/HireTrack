@@ -20,4 +20,4 @@ The [Requirement Analysis Report](../reports/REQUIREMENTS_ANALYSIS_REPORT.md) ga
 - [UC-07 — Administer users and role assignments](behavior/UC-07.md)
 - [UC-08 — Send a status-change notification](behavior/UC-08.md)
 
-These are Data Flow Diagrams: arrows label data, not step order; validation and failure behavior is explained in each companion model and the use-case definitions. The [rendered SVGs](rendered/) are embedded in the report. The [UI mockup gallery](frontend/UI_MOCKUPS.md) provides a separate English Markdown/PDF companion while the same visual figures remain embedded in the analysis report.
+These are Data Flow Diagrams: arrows label data, not step order; validation and failure behavior is explained in each companion model and the use-case definitions. The [rendered SVGs](rendered/) and UI mockups are embedded in the single analysis report.
