@@ -1,12 +1,12 @@
 # HireTrack — Requirement Analysis Report
 
-**Date:** 16 October 2026
+**Date:** 17 October 2026
 
-**Status:** Revised draft addressing professor feedback; UI mockups pending Barkın's contribution
+**Status:** Integrated analysis draft with rendered DFD/data models and UI wireframes; human review and PDF submission pending
 
 **Course deliverable:** Requirements Analysis Artifacts, due 18 October 2026, 23:59
 
-**Baseline:** [Requirements Definition Report](../REQUIREMENTS.md) v1.0.2 draft, [use-case definitions](../requirements/USE_CASES.md), [requirements specification](REQUIREMENTS_SPECIFICATION.md), and [week-two decisions](../WEEK_02_EFE.md)
+**Baseline:** [Requirements Definition Report](../REQUIREMENTS.md) v1.0.3 analysis draft, [use-case definitions](../requirements/USE_CASES.md), [requirements specification](REQUIREMENTS_SPECIFICATION.md), [Efe decisions](../WEEK_02_EFE.md), [Kaan decisions](../ai/WEEK_02_DECISIONS.md), and [Oğuzhan workflow review](../workflow/WEEK_02_WORKFLOW.md)
 
 ## 1. Purpose and scope
 
@@ -21,11 +21,11 @@ The report follows the [CMPE331 syllabus](../CMPE331/syllabus.md) requirement fo
 | Domain model | Identify business concepts, responsibilities, and associations without committing to database layout | [Domain model](../analysis/data/DOMAIN_MODEL.md) |
 | Draft E-R model | Make identifiers, logical relationships, cardinalities, and storage boundaries reviewable even with MongoDB | [E-R model](../analysis/data/ER_MODEL.md) |
 | Data Flow Diagrams | Model external entities, numbered processes, stores, and labelled data flows—not control-flow branches | [Context](../analysis/behavior/CONTEXT.md), [Level 1](../analysis/behavior/LEVEL_1.md), [UC-01](../analysis/behavior/UC-01.md), [UC-02](../analysis/behavior/UC-02.md), [UC-03](../analysis/behavior/UC-03.md), [UC-04](../analysis/behavior/UC-04.md), [UC-05](../analysis/behavior/UC-05.md), [UC-06](../analysis/behavior/UC-06.md), [UC-07](../analysis/behavior/UC-07.md), [UC-08](../analysis/behavior/UC-08.md) |
-| UI mockups | Show candidate, recruiter, and interviewer screen concepts distinct from implementation | **Pending Barkın's contribution to this PR**; [screen inventory](../FRONTEND_USER_FLOWS.md) is not a mockup |
+| UI mockups | Show candidate, recruiter, and interviewer screen concepts distinct from implementation | [Static Markdown gallery](../analysis/frontend/UI_MOCKUPS.md), based on Barkın's [15-screen prototype](../../frontend/public/mockups/index.html) and [UI Spec Lite](../analysis/frontend/UI_SPEC_LITE.md); embedded below |
 
 The E-R diagram is a logical document-relationship design with **one box per planned MongoDB collection**, matching [Section 3.2](../ANALYSIS.md). Candidate contact, role names, and job qualifications are embedded; they are not independent collections. PDF bytes belong in GCS; MongoDB keeps secure metadata and an object reference. Application-scoped upload and own-read grants retain only hashes and expiry/use metadata, never raw secrets. AI processing and audit retain minimal structured outputs, versions, references, timestamps, and anomalies—not raw resumes, prompts, provider responses, tokens, or passwords.
 
-The rendered domain and E-R diagrams are included in the [visual appendix](#appendix--rendered-analysis-diagrams), alongside every behavioral DFD. These are reviewable images rather than unrendered source blocks.
+The rendered domain, E-R, and behavioral DFDs appear in the [visual appendix](#appendix--rendered-analysis-diagrams); all UI wireframes appear in the [UI appendix](#appendix--ui-mockups). The images are reviewable without running the prototype or compiling PlantUML.
 
 ## 3. Functional traceability
 
@@ -51,15 +51,15 @@ NFR-02 and NFR-04 appear in validation and scoped-access branches; NFR-03 inform
 |---|---|---|
 | Pipeline authority | Efe's W2-D01 decision limits transitions to a recruiter or a hiring manager relevant to the application, including `Offer` and `Rejected`. AI services and administrators cannot transition. | [W2-D01](../WEEK_02_EFE.md); Oğuzhan's workflow and scope review remains open. |
 | Application and PDF flow | Application creation returns a one-time upload secret; a separate secret-protected request validates declared metadata before issuing a GCS target. Received bytes are verified before the file is linked or processed. Failed upload or extraction preserves the application. | [W2-D02](../WEEK_02_EFE.md), FR-04, UC-02, and OpenAPI now agree on two-stage validation. Efe and Kaan still need to define the post-upload verification interface; the current API ends at upload initiation. |
-| Candidate access | Application ID alone grants neither upload nor own-read access. A later own-status read requires an emailed one-time code and short-lived application-scoped token; raw secrets and codes are not stored or logged. | [W2-D02](../WEEK_02_EFE.md); Emirhan must review expiry, retry, and abuse controls. Candidate AI assessment visibility is Kaan's decision. |
-| Pipeline adjacency | The five named states are retained, but this analysis does not invent allowed state pairs or a notification trigger table. | Oğuzhan's week-two workflow rules remain required before implementation. |
-| AI detail | Assessment stays advisory, linked to its application, with gaps, uncertainty, and anomalies. The exact structured profile schema, explanatory criterion breakdown, and retry/version rules are not asserted as approved. | Kaan/Efe: [AI/PDF boundaries](../ai/AI_PDF_BOUNDARIES.md), G-01–G-03, G-06, G-10, G-12. |
+| Candidate access | Application ID alone grants neither upload nor own-read access. A later own-status read requires an emailed one-time code and short-lived application-scoped token; raw secrets and codes are not stored or logged. Candidate own-view excludes assessment, gaps, rating, and anomaly data under W2-D04a. | [W2-D02](../WEEK_02_EFE.md), [Kaan W2-D04a](../ai/WEEK_02_DECISIONS.md); Emirhan still reviews expiry, retry, and abuse controls. |
+| Pipeline adjacency | The five named states remain. Oğuzhan accepted a forward-only six-edge proposal for his workflow scope on 16 October; Efe/QA shared acceptance, scope proof, and API integration remain open. | [Workflow §3 and §11](../workflow/WEEK_02_WORKFLOW.md). Do not present the matrix as implemented or jointly approved. |
+| AI detail | Kaan selected a minimal profile/criterion schema, stage-attempt records, safe anomaly codes, result-only audit events, code-calculated rating, and profile-derived embeddings. The MVP uses Gemini with synthetic data only and masks selected identifiers before provider transfer. | [Kaan decision record](../ai/WEEK_02_DECISIONS.md), [schema](../ai/PROFILE_ASSESSMENT_SCHEMA.md). Exact Gemini model, vector index placement, Efe API integration, and Emirhan security review remain open. |
 | Interview/notification contract | The diagrams model FR-12–FR-15 behavior but do not claim the missing scorecard/notification endpoints are implemented. | Efe/Oğuzhan to extend the OpenAPI contract. |
 | Object-storage provider | Efe selected GCS under W2-D03; the charter, analysis, OpenAPI, and models now agree. | [W2-D03](../WEEK_02_EFE.md); Emirhan's region, access-policy, and signed-target review remains open. |
-| PDF limits, retention, and delivery retry | No numeric limit, retention period, or retry count is promoted from a proposal to a requirement. | Efe/Kaan/Emirhan and Oğuzhan: open R-01, R-02, R-04 and AI/PDF draft proposals. |
-| UI mockups | Screen inventory and demo UI are not analysis mockups. Barkın, the frontend owner, must contribute candidate, recruiter, and interviewer mockups to this PR; link and embed them here before re-review. | [Personnel plan](../PERSONEL_PLAN.md), [screen inventory](../FRONTEND_USER_FLOWS.md); **open PR blocker**. |
+| PDF limits, retention, and delivery retry | Kaan selected 5 MB, 10 pages, and approximately 30,000 LLM-input characters; only the exact MB-to-byte interpretation and post-upload API shape await review. Kaan's AI retry rules are recorded; resume/audit retention and notification provider/retry remain open. | [Kaan W2-D04b and W2-D06](../ai/WEEK_02_DECISIONS.md); Efe/Emirhan R-02 and Oğuzhan/Emirhan R-04 still need decisions. |
+| UI mockups | Barkın's 15-screen prototype is in current main. The 18 static PlantUML Salt views below cover those screens plus recovery/uncertainty/denial states; they do not imply implemented features or final team acceptance. | [Barkın delivery](../WEEK_02_BARKIN.md), [gallery](../analysis/frontend/UI_MOCKUPS.md), [UI specification](../analysis/frontend/UI_SPEC_LITE.md). |
 
-W2-D01–D03 are Efe's recorded design decisions, not evidence that Oğuzhan, Emirhan, or Kaan approved their separate work. Existing historical week reports are left unchanged.
+W2-D01–D03 are Efe's recorded decisions; Kaan's W2-D04–D09 and Oğuzhan's limited transition preference have their own dated owner records. None is evidence of every owner's API/security/QA approval. Historical week reports remain unchanged apart from a dated source-alignment addendum.
 
 The FR-04 two-stage validation wording is a 14 October analysis clarification for direct GCS upload, not a claim that Efe's previously approved v1.0 baseline or the new v1.0.2 draft has received a separate owner sign-off.
 
@@ -71,7 +71,7 @@ Review the models against all eight [use cases](../requirements/USE_CASES.md), t
 |---|---|
 | Behavioral models are flowcharts, not BPDs or DFDs | Replaced the eight decision-flow charts with data-flow diagrams, plus a context DFD and two-panel Level-1 DFD; arrows are labelled data exchanges and stores match the MongoDB design. |
 | Diagrams should be added to the report | Rendered SVGs for the domain, E-R, context, Level-1, and all eight use-case DFDs are embedded below; editable PlantUML remains in dedicated folders. |
-| No UI mockups | **Open:** Barkın must supply candidate, recruiter, and interviewer mockups to this same PR. A screen inventory or running demo is not treated as a mockup. |
+| No UI mockups | Addressed with Barkın's prototype and 18 rendered, English PlantUML Salt wireframes covering all 15 views plus three error/uncertainty states; formal team review remains open. |
 | E-R diagram does not match MongoDB | Redrawn as the ten planned collections from Section 3.2, with candidate contact, roles, qualifications, and profile data embedded and GCS outside MongoDB. |
 
 **Checks performed on 13 October 2026:** `git diff --check` passed. A local script checked all 12 new analysis/report Markdown files for balanced code fences, one Mermaid block per model, and valid relative links; it also parsed `api/openapi.yaml` with PyYAML—all passed. The 10 dedicated diagrams each passed `mermaid.parse` using Mermaid 11 with a temporary jsdom environment outside the repository; their report snapshots match the dedicated sources. The updated UC-02 acceptance test compiled, but `timeout 15s .venv/bin/python -m pytest tests/requirements/test_uc02_applications.py -vv -s` timed out while running the test. The backend currently exposes no application route, so no passing feature behavior is claimed. Parser success does not prove visual layout; a final rendered-diagram review remains for the human reviewer.
@@ -79,6 +79,8 @@ Review the models against all eight [use cases](../requirements/USE_CASES.md), t
 **Checks performed on 14 October 2026:** The current `origin/main` decisions were merged into the separate analysis branch without modifying frontend files. All 10 dedicated Mermaid diagrams passed `mermaid.parse` using a temporary Mermaid 11/jsdom 26 installation outside the repository. Their report snapshots, local Markdown links, code fences, and the merged OpenAPI YAML passed static checks; the updated UC-02 test compiled. `timeout 12s .venv/bin/python -m pytest tests/requirements/test_uc02_applications.py -q` timed out (`124`), so no passing application/upload behavior is claimed. The API still lacks post-upload verification and application routes; the diagrams describe requirements, not implemented endpoints. Visual layout and the human-owned PDF conversion remain to be reviewed.
 
 **Checks performed on 16 October 2026:** A fresh `git fetch origin` succeeded and the worktree was clean before edits. PlantUML 1.2025.10 parsed and rendered all 13 revised diagrams using `PLANTUML_JAR=/tmp/hiretrack-plantuml.jar bash docs/analysis/render_diagrams.sh`; a contact sheet and the main data/DFD panels were visually inspected. A local static check confirmed all report links resolve, all 13 referenced SVGs exist, eight UC diagrams contain no `flowchart` source, and the E-R boxes exactly match the ten collection names in Section 3.2. `git diff --check` passed. These are **documentation/model checks**, not passing application acceptance tests. UI mockups, PDF conversion, and owner review remain open.
+
+**Checks performed on 17 October 2026:** The branch was updated from `origin/main`, including Barkın's current prototype and UI Spec Lite. The instructor-provided [UI Spec Lite guide](../UI_Spec_Lite_Guide(2).md) was checked against the screen specification; its Application metadata and per-screen Purpose, Layout, Components, Actions, Navigation, User Flow, and Notes sections are present. PlantUML 1.2025.10 rendered all 31 diagrams, including 18 Salt UI wireframes. Static checks confirmed that all 31 report images and all 18 gallery images resolve, all rendered SVGs parse as XML, the OpenAPI YAML parses, and its anomaly-code enumeration has 12 values. `git diff --check` passed. The first focused schema test attempt could not collect because `jsonschema` was missing from the backend virtual environment. After installing the dependency already declared in `backend/requirements.txt`, `cd backend && .venv/bin/python -m pytest tests/test_schema_validation.py -q` passed: **8 passed, 1 deprecation warning**. These are schema/model/document checks, not evidence that application routes or acceptance tests pass. Human PDF conversion, visual PDF review, and formal owner review remain open.
 
 The branch and commit provide source-control evidence only. They do not prove GitHub Project linkage, all-owner review, model rendering, or passing feature tests. The current personnel plan assigns data/API decisions to Efe, workflow rules to Oğuzhan, AI/PDF decisions to Kaan, QA evidence to Umut, and GitHub Project management to Emirhan. Reviewers should link the acceptance evidence to the Project item when access is available; if access remains blocked, record that blocker and notify Emirhan. The human owner handles PDF conversion and external course submission.
 
@@ -145,6 +147,58 @@ Both panels together decompose process 0; the [Level-1 source](../analysis/behav
 
 ![UC-08 notification data flow diagram](../analysis/rendered/UC-08.svg)
 
-### UI mockups — pending frontend owner
+## Appendix — UI Mockups
 
-Barkın will add the candidate, recruiter, and interviewer mockups to this same PR. The existing [screen inventory](../FRONTEND_USER_FLOWS.md) and demo implementation are input to those mockups, not substitutes for them. This report must embed the reviewed mockups before the PR is represented as fully addressing the professor's feedback.
+These rendered PlantUML Salt wireframes are documentation views of Barkın's
+[interactive HTML prototype](../../frontend/public/mockups/index.html) and
+[English UI specification](../analysis/frontend/UI_SPEC_LITE.md), not browser
+screenshots or working product screens. The separate [UI mockup gallery](../analysis/frontend/UI_MOCKUPS.md)
+is suitable for a companion PDF. All 15 navigation views and three important
+alternate states are reproduced here so the analysis report remains self-contained.
+All displayed identities, ratings, dates, and records are fictional.
+
+### Candidate
+
+![Open roles UI mockup](../analysis/rendered/UI_CAREERS.svg)
+
+![Role detail UI mockup](../analysis/rendered/UI_ROLE.svg)
+
+![Application form UI mockup](../analysis/rendered/UI_APPLICATION.svg)
+
+![Application review UI mockup](../analysis/rendered/UI_APPLICATION_REVIEW.svg)
+
+![Application confirmation UI mockup](../analysis/rendered/UI_CONFIRMATION.svg)
+
+![Application failure and recovery UI mockup](../analysis/rendered/UI_APPLICATION_ERROR.svg)
+
+### Internal Sign-In and Recruitment
+
+![Staff sign-in UI mockup](../analysis/rendered/UI_LOGIN.svg)
+
+![Recruitment overview UI mockup](../analysis/rendered/UI_OVERVIEW.svg)
+
+![Job requisition UI mockup](../analysis/rendered/UI_REQUISITION.svg)
+
+![Applications list UI mockup](../analysis/rendered/UI_APPLICATIONS.svg)
+
+![Advisory assessment UI mockup](../analysis/rendered/UI_ASSESSMENT.svg)
+
+![Uncertain assessment UI mockup](../analysis/rendered/UI_ASSESSMENT_UNCERTAIN.svg)
+
+![Human pipeline review UI mockup](../analysis/rendered/UI_PIPELINE.svg)
+
+### Interviewer and Scorecard Review
+
+![Assigned interviews UI mockup](../analysis/rendered/UI_INTERVIEWS.svg)
+
+![Interviewer scorecard UI mockup](../analysis/rendered/UI_SCORECARD.svg)
+
+![Scorecard submission result UI mockup](../analysis/rendered/UI_SCORECARD_RESULT.svg)
+
+![Recruiter scorecard review UI mockup](../analysis/rendered/UI_SCORECARD_REVIEW.svg)
+
+![Interviewer access denial UI mockup](../analysis/rendered/UI_SCORECARD_DENIED.svg)
+
+Candidate AI results remain hidden. A scorecard or AI result never initiates
+an offer, rejection, or any other pipeline transition. The mockups do not
+settle the unapproved scorecard rubric or backend API details.

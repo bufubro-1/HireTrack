@@ -47,14 +47,18 @@ entity "ai_processing" as processing {
   * _id : ObjectId
   --
   application_id : reference
-  stage, status, version, anomaly
+  run_id, stage, attempt, status
+  model_version, prompt_version, schema_version
+  anomaly_code, timestamps
 }
 entity "ai_assessments" as assessments {
   * _id : ObjectId
   --
   application_id : reference
-  structured_profile : embedded draft
-  fit, gaps, uncertainty, version
+  candidate_profile : embedded
+  criteria[], gaps, fit_rating, rating_basis
+  stages[], uncertainty, anomaly_code
+  model_version, prompt_version, schema_version
 }
 entity "scorecards" as scorecards {
   * _id : ObjectId
@@ -73,7 +77,9 @@ entity "audit_records" as audit {
   * _id : ObjectId
   --
   entity_type, entity_id : polymorphic reference
-  actor_ref, action, time, anomaly
+  actor_ref, action, time, anomaly_code
+  service_name, model/prompt/schema versions
+  embedding_model_version, masked_counts
 }
 jobs ||--o{ apps : job_id
 apps ||--o{ resumes : application_id
@@ -93,9 +99,16 @@ users ||--o{ scorecards : interviewer_id
 | Candidate | Minimal contact embedded in each `applications` document; no candidate account or collection. The conceptual [domain model](DOMAIN_MODEL.md) represents a person, not physical identity reuse. |
 | Role | Fixed role names embedded in `internal_users.roles[]`; no `roles` or junction collection. |
 | Job qualification | Required/preferred arrays embedded in `job_requisitions`; no qualification collection. |
-| AI profile | Minimal structured result within `ai_assessments`; exact Kaan-owned schema remains open. |
+| AI profile | Kaan's [minimal structured schema](../../ai/PROFILE_ASSESSMENT_SCHEMA.md) is embedded in `ai_assessments` under the chosen ten-collection data draft. No `candidate_profiles` collection is introduced. |
 | Interview assignment | Reference on `applications` in the approved draft; exact Oğuzhan-owned shape remains open. There is no approved assignment collection. |
 | Pipeline transition | Current state on `applications`, actor/action/time in append-only `audit_records`; notification trigger in `notification_events`. No transition collection is approved. |
 | Resume PDF | Bytes live only in GCS. `resume_metadata.object_key` is a protected external reference, not a MongoDB blob or another entity. |
 
 The diagram draws direct references where the collection design names them. Audit references are polymorphic (`entity_type`/`entity_id`) and intentionally not drawn as fixed foreign-key edges. A single application may have zero or more historical processing attempts, assessments, access grants, and notification events; any uniqueness or retention rule requires owner review. MongoDB does not enforce these relationships automatically. No raw secret, prompt, provider response, or PDF bytes are persisted in the modeled collections.
+
+Kaan's W2-D06 processing model uses one record per stage attempt and a shared
+`run_id`. The assessment's `fit_rating` is calculated from criterion results;
+unknown-only evidence has no rating. Structured-profile embeddings support
+Atlas Vector Search, but this draft asserts neither a created vector index nor
+a separate collection. Final vector-field placement and retention require
+Efe/Emirhan implementation review.

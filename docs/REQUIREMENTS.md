@@ -1,17 +1,20 @@
 # HireTrack — Requirements Definition Report
 
-**Version:** 1.0.2 (14 October 2026 draft clarification of the 1.0 baseline)
+**Version:** 1.0.3 (17 October 2026 analysis alignment draft; 1.0 baseline unchanged)
 
-**Date:** 14 October 2026
+**Date:** 17 October 2026
 
-**Status:** Efe's W2-D01–D03 decisions recorded; FR-04 wording and workflow/security reviews pending owner review
+**Status:** Efe's W2-D01–D03 and Kaan's recorded AI/PDF decisions reflected; shared API, workflow, and security reviews remain open
 
 **Source:** [Project Charter](CMPE331/CHARTER.md)
 
 The approved 1.0 baseline is preserved at commit `3ca0ed0`. This clarification
 records application ownership and transition authority. FR-04 clarifies two-stage
-validation for direct GCS upload; its owner review remains open. Candidate AI
-assessment visibility awaits Kaan's decision.
+validation for direct GCS upload; its owner review remains open. Kaan's
+[Week 2 decision record](ai/WEEK_02_DECISIONS.md) excludes candidate access to AI
+assessments, sets a 5 MB PDF limit for prototype validation, and limits the
+MVP AI provider to synthetic data. These are design decisions, not implemented
+or newly approved requirements-baseline behavior.
 
 ## 1. Purpose
 
@@ -93,7 +96,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 | Browse published jobs / submit application | Yes | — | — | — | — |
 | Manage job requisitions | — | Yes | Review | — | Yes |
 | View candidate applications | Own only, after email verification | Yes | Shortlisted/relevant | Assigned only | Administrative access |
-| View AI assessments | Pending Kaan's visibility decision | Yes | Shortlisted/relevant | Assigned only | Administrative access |
+| View AI assessments | No (Kaan W2-D04a) | Yes | Shortlisted/relevant | Assigned only | Administrative access |
 | Change pipeline state | — | Yes | Relevant applications | — | — |
 | Assign and review scorecards | — | Yes | Yes | Own submission only | Yes |
 | Manage users and roles | — | — | — | — | Yes |
@@ -127,4 +130,9 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 
 ## 10. Open implementation parameters
 
-PDF file size, resume/audit retention duration, notification provider, AI model/provider, and numeric performance targets will be finalized during design. Their values must preserve the security, human-control, and auditability requirements in this baseline.
+Kaan selected a 5 MB PDF limit and Gemini API for a synthetic-data-only MVP
+([decision record](ai/WEEK_02_DECISIONS.md)); the exact Gemini model and byte
+interpretation of MB await prototype/API review. Resume/audit retention duration,
+notification provider, and numeric performance targets remain open. No real
+candidate data may be sent to the free-tier provider. These decisions must
+preserve security, human control, and auditability.

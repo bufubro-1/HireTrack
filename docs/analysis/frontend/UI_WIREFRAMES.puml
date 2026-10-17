@@ -1,0 +1,232 @@
+@startuml UI_CAREERS
+salt
+{+
+ <b>HireTrack / Open roles | Candidate
+ Search job titles or skills | "React"
+ Location | "All locations"
+ Published openings | 3 roles
+ Frontend Engineer / Istanbul Hybrid | [View role]
+ Backend Engineer / Istanbul Hybrid | [View role]
+ QA Engineer / Remote | [View role]
+ [Reset filters] | Results / Loading / Empty / Error
+}
+@enduml
+
+@startuml UI_ROLE
+salt
+{+
+ <b>Frontend Engineer | Published role
+ Location / type | Istanbul Hybrid / Full-time
+ About the role | Accessible web experiences
+ Required qualifications | React, TypeScript, REST APIs
+ Preferred qualifications | Frontend testing, client state
+ Candidate account | Not required
+ [Back to roles] | [Start application]
+}
+@enduml
+
+@startuml UI_APPLICATION
+salt
+{+
+ <b>Apply / Frontend Engineer | Candidate
+ Step | 1 Contact and PDF / 2 Review / 3 Confirm
+ Full name * | "Sample Candidate A"
+ Email address * | "candidate@example.com"
+ Phone number | "Optional"
+ Resume PDF * | [Choose PDF]
+ Data notice | Minimum contact only
+ [Back to role] | [Review application]
+}
+@enduml
+
+@startuml UI_APPLICATION_REVIEW
+salt
+{+
+ <b>Review your application | Candidate
+ Role | Frontend Engineer
+ Full name / email | Sample Candidate A / example.com
+ Phone | Not provided
+ Resume | sample-resume.pdf
+ Notice | Nothing submitted in this mockup
+ [Edit details] | [Submit application]
+}
+@enduml
+
+@startuml UI_CONFIRMATION
+salt
+{+
+ <b>Application received | Candidate
+ Role | Frontend Engineer
+ State | Applied
+ Resume processing | Pending / visible failure if needed
+ Next step | Human recruitment review
+ AI policy | No autonomous hiring decision
+ [Explore other roles] | [Request own-status access]
+}
+@enduml
+
+@startuml UI_LOGIN
+salt
+{+
+ <b>Staff sign in | Internal users only
+ Email address | "staff@example.com"
+ Password | "••••••••"
+ [Sign in] | [Return to careers]
+ Error | Invalid credentials / service unavailable
+ Public registration | Not available
+}
+@enduml
+
+@startuml UI_OVERVIEW
+salt
+{+
+ <b>Recruitment overview | Recruiter
+ Open roles | 3
+ Applications | 24
+ Awaiting review | 7
+ Recent applications | Scoped records only
+ [Manage openings] | [View applications]
+}
+@enduml
+
+@startuml UI_REQUISITION
+salt
+{+
+ <b>Create a job opening | Recruiter
+ Title * | "Frontend Engineer"
+ Description * | "Role details"
+ Location / employment | Istanbul Hybrid / Full-time
+ Required qualifications | React, TypeScript
+ Preferred qualifications | Testing
+ Status | Draft
+ [Save draft] | [Publish after validation]
+}
+@enduml
+
+@startuml UI_APPLICATIONS
+salt
+{+
+ <b>Applications | Recruiter / scoped manager
+ Job filter | "All authorized openings"
+ Stage filter | "All stages"
+ Sample Candidate A | Applied / Processing / [Review]
+ Sample Candidate B | Screened / Uncertain / [Review]
+ Sample Candidate C | Technical Interview / [Review]
+ Empty state | No matching authorized records
+}
+@enduml
+
+@startuml UI_ASSESSMENT
+salt
+{+
+ <b>Candidate and AI review | Authorized reviewer
+ Candidate / application | Sample Candidate A / DEMO-01
+ Processing | Completed
+ Profile | Skills / experience / education
+ Criteria evidence | Required and preferred results
+ Advisory rating | 82 / 100, illustrative
+ Gaps / uncertainty | Visible with explanation
+ [Review resume] | [Review human pipeline actions]
+}
+@enduml
+
+@startuml UI_PIPELINE
+salt
+{+
+ <b>Pipeline review | Authorized human
+ Current state | Screened
+ Available target | Technical Interview
+ Other possible outcome | Rejected after human review
+ AI result | Advisory evidence only
+ Decision actor | Recruiter / relevant hiring manager
+ [Cancel] | [Confirm permitted transition]
+}
+@enduml
+
+@startuml UI_INTERVIEWS
+salt
+{+
+ <b>Assigned interviews | Interviewer
+ Assignment scope | Only assigned applications
+ Sample Candidate C | Technical Interview / [Open]
+ Empty state | No assigned interviews
+ Denial state | Access restricted
+ Hiring authority | None
+}
+@enduml
+
+@startuml UI_SCORECARD
+salt
+{+
+ <b>Interview scorecard | Assigned interviewer
+ Candidate / role | Sample Candidate C / Frontend Engineer
+ Criterion 1 | "Rating pending rubric"
+ Criterion 2 | "Rating pending rubric"
+ Criterion 3 | "Rating pending rubric"
+ Written feedback * | "Job-relevant evidence"
+ Limitations | "Optional uncertainty"
+ [Back] | [Preview submission]
+}
+@enduml
+
+@startuml UI_SCORECARD_RESULT
+salt
+{+
+ <b>Scorecard submitted | Illustrative result
+ Application | DEMO-03
+ Interviewer | Sample Interviewer
+ Submitted | Fictional timestamp
+ Pipeline stage | Still Technical Interview
+ Hiring decision | None
+ [Back to assignments] | No real record saved
+}
+@enduml
+
+@startuml UI_SCORECARD_REVIEW
+salt
+{+
+ <b>Scorecard review | Recruiter / relevant manager
+ Application | DEMO-03
+ Interviewer / submitted | Sample Interviewer / fictional time
+ Ratings | Structured criteria
+ Written evidence | Job-related feedback
+ Unassessed criteria | Shown explicitly
+ [Return to candidate] | [Review pipeline separately]
+}
+@enduml
+
+@startuml UI_APPLICATION_ERROR
+salt
+{+
+ <b>Application recovery | Candidate
+ Submission status | Error / not confirmed
+ Contact and PDF | Retained in current view
+ Duplicate prevention | Check whether application exists
+ Upload failure | Preserve Applied application
+ [Edit details] | [Retry only failed step]
+}
+@enduml
+
+@startuml UI_ASSESSMENT_UNCERTAIN
+salt
+{+
+ <b>AI result needs review | Authorized reviewer
+ Processing | Uncertain / low confidence
+ Rating | Hidden when no known criteria
+ Missing evidence | Required criteria marked unknown
+ Anomaly | Safe code, no raw provider response
+ Human action | Review resume and interview evidence
+ [Back to applications] | No automatic rejection
+}
+@enduml
+
+@startuml UI_SCORECARD_DENIED
+salt
+{+
+ <b>Scorecard unavailable | Interviewer
+ Reason | No active assignment / stage changed
+ Candidate details | Not disclosed
+ Draft feedback | Not submitted
+ [Return to assignments] | Contact recruiter for access
+}
+@enduml

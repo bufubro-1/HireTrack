@@ -17,7 +17,7 @@ awk '
   /^@startuml / {name = $2; output = directory "/" name ".puml"; copying = 1}
   copying {print > output}
   /^@enduml/ {close(output); copying = 0}
-' directory="$temporary_dir" "$diagram_dir"/data/*.md "$diagram_dir"/behavior/*.md
+' directory="$temporary_dir" "$diagram_dir"/data/*.md "$diagram_dir"/behavior/*.md "$diagram_dir"/frontend/*.puml
 
 JAVA_TOOL_OPTIONS=-Djava.awt.headless=true java -jar "$PLANTUML_JAR" -checkonly "$temporary_dir"/*.puml
 JAVA_TOOL_OPTIONS=-Djava.awt.headless=true java -jar "$PLANTUML_JAR" -tsvg -o "$output_dir" "$temporary_dir"/*.puml

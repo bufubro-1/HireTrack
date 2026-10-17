@@ -75,6 +75,16 @@ seçenek OpenAPI'de uygulanmış davranış olarak gösterilmez.
 
 ## Gereksinim baz incelemesi
 
+**17 Ekim sonraki kaynak uyumu:** Kaan'ın [hafta 2 karar kaydı](ai/WEEK_02_DECISIONS.md)
+W2-D04/D05 için aday AI görünürlüğü, 5 MB PDF sınırı, Gemini/sentetik veri
+kapsamı, maskeleme, aşama/deneme durumu, anomali ve audit alanlarını
+belirlemiştir. Yukarıdaki 14 Ekim risk/karar satırları tarihsel durum
+kayıtlarıdır; bunların `Açık` ifadesi artık Kaan kararı verilmediği anlamına
+gelmez. Efe'nin API/veri entegrasyonu, Emirhan'ın güvenlik/retention incelemesi
+ve uygulama testleri ayrıca açık kalır. R-01'in 5 MB değerinin tam bayt
+yorumunun API sözleşmesinde netleştirilmesi gerekir; gerçek aday verisi
+MVP'deki ücretsiz sağlayıcıya gönderilmez.
+
 Onaylanan baz `REQUIREMENTS.md` v1.0, 1 Ekim 2026 (`3ca0ed0` commit'i);
 güncel [v1.0.1 açıklaması](REQUIREMENTS.md) 14 Ekim Efe kararlarını kaydeder;
 [requirements specification v1.1](reports/REQUIREMENTS_SPECIFICATION.md) kabul
