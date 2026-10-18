@@ -19,7 +19,7 @@ Mevcut Vite yönlendirmesi, sentetik QA fixture'ları, CI ve OIDC deploy iş ak�
 
 ## Ortak karar ve teslim sırası
 
-1. **18–19 Ekim:** Efe, ayrı analiz dalındaki domain/E-R/DFD raporunun insan incelemesini ve PDF/Learn teslim durumunu kaydeder; sonuç yokken B faaliyetini tamamlandı işaretlemez.
+1. **18–19 Ekim:** Efe, analiz raporunun insan incelemesini ve PDF/Learn teslimini tamamladığını bildirdi; bu [kapanış ekinde](reports/WEEK_02_CLOSURE_2026-10-18.md) kayıtlıdır. Learn makbuzu bu ortamda görülmedi. Analiz dalının `main`e alınması ve Project kanıt bağlantısı ayrı takip edilir.
 2. **19–20 Ekim:** Efe/Emirhan Git geçmişinde kalan Atlas kimliğinin geçerliliğini özel kanalda doğrular; gerekiyorsa parolayı döndürür veya kullanıcıyı devre dışı bırakır ve erişim kayıtlarını inceler. Sır ve tam URI hiçbir rapora veya Project maddesine yazılmaz. Efe/Oğuzhan W2-D01 ve atama yetkisini; Efe/Emirhan W2-D02/D03 ile R-02 saklamayı; Kaan/Efe PDF/API ayrıntılarını uzlaştırır. Umut ve Barkın etkilenen test/UI sözleşmesini inceler.
 3. **20–23 Ekim:** Sahipler bağımsız çıktıları kendi dallarında PR'a hazırlar. Efe OpenAPI çakışmalarını koordine eder; kabul edilmemiş öneriler uygulama varsayımı yapılmaz.
 4. **23–25 Ekim:** Emirhan Project bağlantılarını ve CI/staging sonuçlarını toplar. Efe pazar kontrolünde PR, test, karar ve blokaj kanıtını değerlendirir.

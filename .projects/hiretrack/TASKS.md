@@ -11,7 +11,7 @@ schema_version: 1
 ## TASK-W2-ANALYSIS - Close analysis deliverable
 
 ```json
-{"outcome":"The 18 October requirements analysis report receives human review and its PDF submission status is recorded.","acceptance":["The report includes domain, E-R, and meaningful data-flow models and review evidence.","The responsible human records PDF conversion and Learn submission outcome or an explicit blocker."],"owner":"Efe Emin Uzundemir","success_criteria":["SC-ANALYSIS"]}
+{"outcome":"The 18 October requirements analysis report receives human review and its PDF submission status is recorded.","acceptance":["The report includes domain, E-R, and meaningful data-flow models and review evidence.","The responsible human records PDF conversion and Learn submission outcome or an explicit blocker."],"owner":"Efe Emin Uzundemir","success_criteria":["SC-ANALYSIS"],"status":"done","active_contract":"tc-a5a7d058cfb3e910c86fb2d22faac8dd8153c4f6348d0cd95db40c0c1c1918b8","last_manifest":"em-585a75236318cbe1c97b4cfc39169d83bfb898cc91d4fa1ac9cb854d6dae0f33","updated":"2026-10-18"}
 ```
 
 ## TASK-W3-READY - Prepare Week 3 work

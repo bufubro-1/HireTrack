@@ -46,3 +46,7 @@ Analiz dalında raporun 31 SVG referansının 31'i dal ağacında bulundu. `git 
 **Ders teslim kapısı:** Efe analiz dalındaki modelleri/görselleri insan incelemesine sunar; ilgili PR sonucu, PDF görsel kontrolü ve Learn gönderimi yetkili insan tarafından kaydedilir. 18 Ekim 23:59 analiz teslimi ve 20 Ekim peer değerlendirmesi [syllabusta](../CMPE331/syllabus.md) kayıtlıdır. Gerçekleşmeyen adım tamamlanmış gösterilmez.
 
 **Project takibi:** Emirhan, Project #2'ye kabul/test bağlantılarını ekler veya erişim blokajını kaydeder. Bu ortamdan Project güncellenmedi ve kimseye mesaj gönderilmedi. Devreden işler [3. hafta planında](../WEEK_03_PLAN.md) izlenir.
+
+## Sonraki sahip beyanı — 18 Ekim 2026
+
+Efe Emin Uzundemir, bu değerlendirmeden sonra analiz raporunun insan incelemesini ve PDF/Learn teslimini **tamamladığını** çalışma konuşmasında bildirdi. Bu, teslimin sahibinden gelen kabul/sonuç kanıtıdır; Learn makbuzu veya özel PR inceleme ekranı bu ortamda bağımsız olarak görülmedi. Raporun domain, E-R ve DFD kaynakları ile 31 SVG referansı analiz dalında mevcuttur. Analiz dalının `main`e alınması ve GitHub Project bağlantısı ayrı takip edilir; yukarıdaki ilk değerlendirme tarihsel anlık görüntü olarak korunur.
