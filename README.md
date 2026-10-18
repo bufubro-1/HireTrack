@@ -4,6 +4,9 @@ HireTrack, insan kontrolünü koruyan AI destekli bir applicant tracking system'
 AI değerlendirmeleri yalnız tavsiye niteliğindedir; işe alma, ret veya teklif
 kararı vermez.
 
+Proje planı, ders çıktıları, haftalık raporlar ve uygulama rehberleri için
+[belge dizinine](docs/README.md) bakın.
+
 ## Backend'i yerelde çalıştırma
 
 ```bash

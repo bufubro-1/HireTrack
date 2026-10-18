@@ -10,8 +10,8 @@ AI will assist recruiters by extracting candidate qualifications and generating 
 
 * **Product Owner:** Efe Emin Uzundemir
 * **Software Engineering Team:**
-    * **Oğuzhan Yıldırtan:** Project Manager & Workflow Engineer — Responsible for project coordination, applicant workflow and state transitions, and event-driven notification mechanisms.
-    * **Efe Emin Uzundemir:** Backend & Data Architect — Responsible for RESTful API architecture, MongoDB data modeling, aggregation pipelines, authentication, authorization, and Role-Based Access Control (RBAC).
+    * **Oğuzhan Yıldırtan:** Workflow Engineer — Responsible for applicant workflow and state transitions, scorecard assignment rules, and event-driven notification mechanisms.
+    * **Efe Emin Uzundemir:** Project Manager & Backend/Data Architect — Responsible for project coordination, RESTful API architecture, MongoDB data modeling, aggregation pipelines, authentication, authorization, and Role-Based Access Control (RBAC).
     * **Barkın Yılmaz:** Frontend Engineer — Responsible for the candidate application portal, HR recruitment board, interviewer evaluation interfaces, and client-side state management.
     * **Kaan Efe Taş:** AI Pipeline Engineer — Responsible for PDF resume processing, LLM-assisted candidate analysis, job-matching and scoring mechanisms, asynchronous AI processing, and AI output audit logging.
     * **Umut Ergin Kaya:** QA & Test Automation Engineer — Responsible for automated unit and integration testing, BDD functional test suites, test coverage monitoring, and mock service infrastructure.
@@ -19,6 +19,8 @@ AI will assist recruiters by extracting candidate qualifications and generating 
 * **GH Repo/Project URL:** https://github.com/bufubro-1/HireTrack
 
 All team members will be added to the repository as contributors using their individual GitHub accounts. Where possible, GitHub usernames will clearly correspond to real names. If a username does not clearly identify a contributor, the mapping between the GitHub username and the team member's real name will be documented in the repository README.
+
+**Role decision (18 October 2026):** Efe Emin Uzundemir confirmed that he owns project management and Oğuzhan Yıldırtan owns workflow engineering. This aligns the charter with the [personnel plan](../PERSONEL_PLAN.md).
 
 ## 3. Project Scope
 

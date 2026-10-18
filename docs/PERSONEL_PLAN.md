@@ -15,8 +15,6 @@
 | Umut Ergin Kaya    | QA ve Test Otomasyonu     | Unit/integration/BDD testleri, test kanıtları ve mock altyapısı                         |
 | Emirhan Sandal     | DevOps, Cloud ve Security | GitHub Project yönetimi, GCP dağıtımı, CI/CD, depolama, güvenlik yapılandırması, SonarCloud ve k6                |
 
-> Workflow sahibinin adı henüz paylaşılmadığı için geçici olarak **Atanacak ekip üyesi** olarak gösterilmiştir.
-
 ## Teknoloji tabanı
 
 | Alan | Seçim |
