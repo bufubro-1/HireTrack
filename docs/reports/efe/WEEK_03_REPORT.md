@@ -35,7 +35,7 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 
 | İş | Gerçekleşen çıktı | Durum / kanıt |
 |---|---|---|
-| Dalı güncelleme | `efe_feat`, `origin/main` `b0d550b` ucuna hızlı ileri alındı. | Yerel dal eşitlendi; uzak `origin/efe_feat` henüz güncellenmedi. |
+| Dalı güncelleme | `efe_feat`, `origin/main` `b0d550b` ucuna hızlı ileri alındı ve 21 Ekim'de `origin/efe_feat` dalına gönderildi. | Uzak dal `f6d6b25` commit'ine ulaştı; PR ve `main` birleşmesi ayrı takip edilir. |
 | Analiz çıktısı | Analiz raporu, domain/E-R/DFD kaynakları ve görseller `d1ec600` birleştirme commit'iyle eklendi. | Depoda mevcut; PR/Project ve dış teslim makbuzu ayrı. Eğitmen UI rehberindeki tarihsel satır sonu boşlukları `git diff --check` için bilinen kalite notudur. |
 | AI/API taslağı | Post-GCS upload completion, asgari AI profil/audit sözleşmesi, aday AI erişim yasağı ve ilgili gereksinim/use case metinleri `b9aa50f` birleştirme commit'iyle hizalandı. | Sözleşme taslağı; Kaan/Emirhan ortak incelemesi ve uygulama testleri açık. Analiz raporunun 17 Ekim anlık görüntüsü v1.0.3 taslağını anlatır; güncel gereksinim entegrasyon taslağı v1.0.4'tür. |
 | FastAPI/MongoDB temeli | İstemci ve veritabanı nesnesi yaşam döngüsüne bağlandı; sonraki haftaların yolları için `get_database` bağımlılığı eklendi. Sağlık yanıtı yapılandırılmamış, erişilemez ve bağlı durumları ayırır; istemci kapanışı `finally` ile korunur. | `d22d15d`; sentetik testlerde doğrulandı. Gerçek Atlas bağlantısı ve staging `ok/connected` kanıtı yok. Auth ve ilan API'leri 4. hafta kapsamındadır. |
@@ -51,7 +51,7 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 | W2-D04/D05 | Efe taslağındaki 5 MB = 5.000.000 bayt yorumu, sayfa/karakter aşımının `PDF_TEXT_TRUNCATED`/`uncertain` davranışı ve insan audit olayında `service_name` alanı Kaan incelemesi bekliyor. | Kaan karar/inceleme kaydı; Efe API/veri, Emirhan güvenlik incelemesi. Mevcut OpenAPI bu alanlarda uygulama kanıtı değil, inceleme taslağıdır. |
 | W2-D02/D03 | Upload/completion token süreleri, retry/kötüye kullanım, GCS generation ve imzalı URL politikası açık. | Emirhan güvenlik incelemesi; Efe/Kaan ile API ve sentetik hata testleri. |
 | W2-D01 / W2-R08 | `Relevant` manager ilişkisinin saklama ve yetki kanıtı, transition/atama API sınırı açık. | Efe + Oğuzhan; Umut yetkili/ilgisiz manager ve AI/administrator ret testleri. AI hiçbir `Offer` veya `Rejected` geçişi başlatamaz. |
-| Project / PR | Bu çalışma için Project işi ve PR inceleme sonucu henüz kaydedilmedi. | Emirhan Project #2'ye kanıt bağlantılarını ekler; erişim engeli varsa tarihli blokaj kaydeder. Efe PR'da gereksinim, test ve açık kararları özetler. |
+| Project / PR | Dal `origin/efe_feat` üzerine gönderildi; bu çalışma için Project işi ve PR inceleme sonucu henüz kaydedilmedi. | Emirhan Project #2'ye kanıt bağlantılarını ekler; erişim engeli varsa tarihli blokaj kaydeder. Efe PR'da gereksinim, test ve açık kararları özetler. |
 
 ## 4. Doğrulama kaydı
 
