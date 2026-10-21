@@ -42,6 +42,7 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 | Ekip raporlama | Kök `AGENTS.md` kişi klasörü/haftalık rapor kuralıyla, `docs/README.md` bu kayda bağlantıyla güncellendi. | `d22d15d`; Efe raporu mevcut. Diğer üyeler kendi gerçek çalışmalarını kendi haftalık dosyalarında kaydedecek. |
 | 21 Ekim ara kalite kontrolü | Eğitmen UI rehberindeki Markdown satır sonları aynı görünür kırılmayı veren `<br/>` biçimine çevrildi. Backend CI işi sağlık, OpenAPI şeması ve sentetik fixture testlerini birlikte çalıştıracak şekilde genişletildi. | Tüm dalda `git diff --check origin/main` geçti; Python 3.12'de 30 odaklı test geçti. `d80adbf` için [GitHub Actions CI](https://github.com/bufubro-1/HireTrack/actions/runs/39639567985) backend ve frontend işleri başarılı; Emirhan incelemesi henüz yok. |
 | 21 Ekim belge düzeni ve çalışma kuralları | Kişisel raporlar sahip klasörlerine, frontend belgeleri `docs/frontend/` altına, backlog ve kapanış kayıtları ayrı rapor klasörlerine taşındı. `AGENTS.md` içine PM plan sahipliği, kişisel rapor, ortak karar/PR önceliği ve haftalık branch eşitleme/birleşme kuralları eklendi. | Yerel Markdown bağlantı taramasında 492 bağlantı kontrol edildi, eksik yol yok. `docs/decisions.md` açık kararları onaylanmış saymadan izler; diğer üyelerin 3. hafta raporları ve PR reviewer kayıtları hâlâ açık. |
+| 21 Ekim main birleşmesi | Belge düzeni ve kurallar `05910bf` ile `efe_feat` dalında commit edilip gönderildi. Kullanıcı talimatıyla `efe_feat`, `main`e `git merge --no-ff` ile alındı ve `origin/main`e gönderildi. | `main` birleşme commit'i `7f4773a`. Yerel `git diff --check origin/main HEAD` ve 492 yerel bağlantı taraması birleşme öncesinde geçti. GitHub reviewer/insan incelemesi ve PR kapanış durumu bu ortamda doğrulanmadı; açık kararlar onaylanmış sayılmaz. |
 
 ## 3. Ortak kararlar ve blokajlar
 
@@ -53,7 +54,7 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 | W2-D04/D05 | Efe taslağındaki 5 MB = 5.000.000 bayt yorumu, sayfa/karakter aşımının `PDF_TEXT_TRUNCATED`/`uncertain` davranışı ve insan audit olayında `service_name` alanı Kaan incelemesi bekliyor. | Kaan karar/inceleme kaydı; Efe API/veri, Emirhan güvenlik incelemesi. Mevcut OpenAPI bu alanlarda uygulama kanıtı değil, inceleme taslağıdır. |
 | W2-D02/D03 | Upload/completion token süreleri, retry/kötüye kullanım, GCS generation ve imzalı URL politikası açık. | Emirhan güvenlik incelemesi; Efe/Kaan ile API ve sentetik hata testleri. |
 | W2-D01 / W2-R08 | `Relevant` manager ilişkisinin saklama ve yetki kanıtı, transition/atama API sınırı açık. | Efe + Oğuzhan; Umut yetkili/ilgisiz manager ve AI/administrator ret testleri. AI hiçbir `Offer` veya `Rejected` geçişi başlatamaz. |
-| Project / PR | `d80adbf` dal ucuyla [taslak PR #22](https://github.com/bufubro-1/HireTrack/pull/22) açıldı; insan incelemesi ve birleşme açık. 21 Ekim Project #2 API sorgusu `read:project` kapsamı eksikliğinden reddedildi. | Emirhan Project #2'ye PR, test ve karar bağlantılarını yetkili erişimle ekler; erişim blokajını kendi kaydında izler. Bu ortamdan Project öğesinin güncellendiği iddia edilmez. |
+| Project / PR | `d80adbf` dal ucuyla [PR #22](https://github.com/bufubro-1/HireTrack/pull/22) açıldı; 21 Ekim'de `05910bf` commit'i eklenip `main`e `7f4773a` ile doğrudan birleştirildi. Reviewer/insan incelemesi ve PR'ın GitHub durumu doğrulanmadı. Project #2 API sorgusu `read:project` kapsamı eksikliğinden reddedildi. | Emirhan Project #2'ye PR, test ve karar bağlantılarını yetkili erişimle ekler; erişim blokajını kendi kaydında izler. Bu ortamdan Project öğesinin güncellendiği iddia edilmez. |
 
 ## 4. Doğrulama kaydı
 
@@ -69,16 +70,18 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 | Python 3.12 ile güncellenen CI test komutu — 21 Ekim yerel çalıştırma | **30 PASS**, 1 Starlette uyarısı | Yerel sonuçtur; aşağıdaki GitHub Actions çalışması ayrı kanıttır. |
 | [PR #22 CI çalışması](https://github.com/bufubro-1/HireTrack/actions/runs/39639567985) — `d80adbf` | **Backend foundation tests: PASS; Frontend test, lint and build: PASS** | Bu run gerçek Atlas/staging veya insan incelemesi kanıtı değildir. |
 | 21 Ekim belge taşıma sonrası yerel bağlantı taraması | **492 bağlantı kontrol edildi, 0 eksik yol** | Markdown ve görsel dosyalarının yerel yolları kontrol edildi; harici bağlantıların erişilebilirliği bu taramanın kapsamı değildir. |
+| 21 Ekim main birleşmesi sonrası `git diff --check origin/main HEAD` ve yerel bağlantı taraması | **PASS; 492 bağlantıda 0 eksik yol** | Kontroller `7f4773a` birleşmesi yerelde oluşturulduktan, uzak dala gönderilmeden önce çalıştırıldı. GitHub incelemesi veya yeni CI çalışması kanıtı değildir. |
 
 PR #22 için son dal ucu CI sonucu, Project bağlantısı ve insan inceleme kararı
-tarihli olarak izlenir. Planlı başarısız gereksinim senaryoları çalışan özellik
-kanıtı değildir.
+tarihli olarak izlenir. `main` birleşmesi bu kayıtların doğrulandığı anlamına
+gelmez. Planlı başarısız gereksinim senaryoları çalışan özellik kanıtı değildir.
 
 ## 5. PR inceleme özeti
 
-**Hedef:** [taslak PR #22](https://github.com/bufubro-1/HireTrack/pull/22),
-`efe_feat` → `main`; birleşme yalnız insan incelemesi ve açık kararların
-değerlendirilmesi sonrasında yapılır.
+**Hedef ve gerçekleşen:** [PR #22](https://github.com/bufubro-1/HireTrack/pull/22),
+`efe_feat` → `main`; kullanıcı talimatıyla `7f4773a` doğrudan birleşmesi ve
+uzak `main` gönderimi yapıldı. İnsan incelemesi ve açık kararların onayı
+doğrulanmadı; bunlar ayrı takip edilir.
 
 - **Kapsam:** 1–2. haftadan devreden analiz ve AI/API taslaklarının entegrasyonu;
   3. hafta FastAPI/MongoDB yaşam döngüsü, sağlık durumu, sentetik testler,
@@ -101,4 +104,4 @@ değerlendirilmesi sonrasında yapılır.
 
 1. Efe–Emirhan SEC-01 beyanına ait sır içermeyen kanıtı bağlar; ardından yeni secret ile Atlas/staging bağlantısı doğrulanır.
 2. Kaan, Oğuzhan ve Emirhan kendi açık sözleşme/güvenlik maddelerine tarihli inceleme sonucu verir. Efe kabul edilen kuralları OpenAPI, analiz ve testlerle hizalar.
-3. Efe, PR #22'nin CI sonucunu ve insan incelemesini izler; Emirhan Project #2 kanıt bağlantılarını ekler. `main` birleşmesi inceleme ve açık kararların sonucuna göre yapılır.
+3. Efe, PR #22'nin GitHub durumunu, son dal ucu CI sonucunu ve eksik insan incelemesini izler; Emirhan Project #2 kanıt bağlantılarını ekler. `main`e alınmış olmak açık kararları veya kabul ölçütlerini kapatmaz.
