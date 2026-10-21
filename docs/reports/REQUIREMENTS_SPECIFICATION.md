@@ -89,6 +89,18 @@ open. PDF numeric limits, AI data/audit details, embedding, and candidate AI
 assessment visibility require Kaan's decision. The original v1.1 test status
 table above remains historical and does not evidence implementation.
 
+The 14 October FR-04 v1.0.2 draft clarification distinguishes metadata
+validation before a GCS upload target is issued from received-byte validation
+before the file is linked or processed. The post-upload verification interface
+is not yet defined; this clarification is not implementation or owner approval.
+
+**17 October analysis alignment:** Kaan's [Week 2 decisions](../ai/WEEK_02_DECISIONS.md)
+settle candidate AI-assessment visibility (no candidate access), a 5 MB PDF
+limit with MIME/signature validation, a synthetic-data-only Gemini MVP, and
+minimal structured assessment/audit outputs. These are recorded design
+decisions; Efe's API/data integration and Emirhan's security review remain
+separate. The initial test-status table above remains historical.
+
 ## 8. Approval criterion
 
 This specification is accepted when every use case and testable NFR has an executable, traceable test and future implementation changes update the use case, test, and report in the same pull request.

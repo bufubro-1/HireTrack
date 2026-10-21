@@ -31,11 +31,11 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-03, FR-04, FR-05, FR-18 |
 | Preconditions | The target job is published. |
 
-**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns a one-time, application-scoped upload secret. The candidate uses that secret to request a GCS upload target; the system validates MIME type and size, stores a secure file reference, and records processing/audit events. The upload secret is never returned again or stored in plaintext.
+**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns a one-time, application-scoped upload secret. In a separate request, the candidate uses that secret to initiate a GCS upload. The system validates declared MIME type and size before issuing a short-lived target. After upload, it validates the received PDF bytes before linking the secure file reference or processing the file, then records processing/audit events. The raw secret is never returned again, stored, or logged.
 
-**Alternates:** An unpublished job returns `404`; a non-PDF or oversized file returns `422` after Kaan defines the numeric limit. Missing/expired upload secret returns `401`, and a valid secret for another application returns `404`. Text-extraction failure preserves the application and records a visible anomaly.
+**Alternates:** An unpublished job returns `404`; invalid PDF MIME or declared size above Kaan's 5 MB limit returns `422` (the exact byte interpretation awaits API review). A missing or expired upload secret returns `401`, and a valid secret for another application returns `404`. Invalid received bytes, including a missing `%PDF-` signature, are not linked for processing. Text-extraction failure preserves the application and records a visible anomaly.
 
-**Acceptance criteria:** Application ID alone cannot initiate upload; only a valid PDF is linked, the initial state is `Applied`, and processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; it does not expose an AI assessment while Kaan's visibility decision is open.
+**Acceptance criteria:** Application ID alone cannot initiate upload; the application starts in `Applied`; only a validated PDF is linked; processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; it never exposes AI assessment data under W2-D04a.
 
 ## UC-03 — View an AI-assisted assessment
 
@@ -48,9 +48,9 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 
 **Main flow:** The system returns the structured profile, fit assessment, qualification gaps, processing metadata, and uncertainty/anomaly information. It labels the result `AI-assisted — advisory only` and audits the access.
 
-**Alternates:** Incomplete processing returns `pending`; failed processing returns `failed` with an anomaly. An AI response cannot start a pipeline change.
+**Alternates:** Incomplete processing returns `pending` or `processing`; a failed main stage returns `failed` with an anomaly code; insufficient evidence may return `uncertain`. Embedding failure is recorded but does not invalidate an otherwise available assessment. An AI response cannot start a pipeline change.
 
-**Acceptance criteria:** The result includes advisory labelling, application/job links, gaps, and uncertainty without retaining raw prompts or credentials.
+**Acceptance criteria:** The result includes advisory labelling, application/job links, criterion evidence references, gaps, stage summaries, and uncertainty without retaining raw prompts or credentials. A human reviewer can see the calculated rating basis, while a candidate cannot read the assessment.
 
 ## UC-04 — Perform a human-controlled pipeline transition
 
@@ -63,7 +63,7 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 
 **Main flow:** A recruiter or hiring manager assigned to the relevant application submits a target state and optional reason. The system validates the transition, role and application scope, records actor/time/reason in the audit trail, and creates an appropriate notification event.
 
-**Alternates:** An invalid transition returns `422`; an administrator, unrelated hiring manager, or AI identity attempting any pipeline transition receives `403` (or `404` to hide an out-of-scope application).
+**Alternates:** An invalid transition returns `422`; an administrator, unrelated hiring manager, or AI identity attempting any pipeline transition receives `403` (or `404` to hide an out-of-scope application). Missing or invalid credentials return `401`.
 
 **Acceptance criteria:** Only a recruiter or relevant hiring manager can transition an application, including offer/reject; every transition is auditable; notifications expose no confidential AI rationale. Oğuzhan's review of the relevant-application rule remains open.
 
