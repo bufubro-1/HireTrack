@@ -9,14 +9,14 @@
 
 ## 1. Görev, kaynak ve teslim sınırı
 
-[Personel planının](../PERSONEL_PLAN.md) 2. hafta satırına göre bu çıktı pipeline geçişlerini, scorecard atamasını ve bildirim olaylarını tanımlar. İlk haftadan devreden kapsam, beş durum ve sekiz olay [WEEK_01_SCOPE.md](WEEK_01_SCOPE.md) içindedir. [Tarihsel kapanış raporu](../reports/WEEK_01_CLOSURE_REPORT.md) değiştirilmez.
+[Personel planının](../../PERSONEL_PLAN.md) 2. hafta satırına göre bu çıktı pipeline geçişlerini, scorecard atamasını ve bildirim olaylarını tanımlar. İlk haftadan devreden kapsam, beş durum ve sekiz olay [WEEK_01_SCOPE.md](WEEK_01_SCOPE.md) içindedir. [Tarihsel kapanış raporu](../closure/WEEK_01_CLOSURE_REPORT.md) değiştirilmez.
 
 İncelenen kaynak sürümü: GitHub `main`, [526ab09](https://github.com/bufubro-1/HireTrack/commit/526ab09cce57e0356d5ff224c9b6bc49fddd5fa9). Çalışma klasörü ZIP kopyasıdır; Git geçmişi yoktur. GitHub karşılaştırmasında `oguzhan_feat`, `15d8cdc` üzerinde ve `main` gerisinde 38 commit olarak görüldü. Bu kayıt bir `git fetch` veya yerel test çalıştırma iddiası değildir.
 
-- Ürün sınırı: [Charter](../CMPE331/CHARTER.md); davranış: [gereksinimler v1.0.1](../REQUIREMENTS.md), [UC-04/05/08](../requirements/USE_CASES.md).
-- Yetki ve veri: [ANALYSIS.md §3–5](../ANALYSIS.md), [OpenAPI](../../api/openapi.yaml), [Efe W2-D01–D05](../WEEK_02_EFE.md).
-- Ders: [syllabus](../CMPE331/syllabus.md), analiz raporu **18 Ekim 23:59**. Aşağıdaki davranış modeli workflow katkısıdır; takımın domain modeli, E-R diyagramı ve bütünleşik analiz raporunun tamamı değildir. PDF dönüşümü ve Learn teslimi insan sorumludadır.
-- Ortak plan: [PERT/Gantt](../PERT_GANTT_PLAN.md) B faaliyetinde Efe/Oğuzhan/QA analizi, pazar günleri Oğuzhan'ın kritik yol risk takibi vardır.
+- Ürün sınırı: [Charter](../../CMPE331/CHARTER.md); davranış: [gereksinimler v1.0.1](../../REQUIREMENTS.md), [UC-04/05/08](../../requirements/USE_CASES.md).
+- Yetki ve veri: [ANALYSIS.md §3–5](../../ANALYSIS.md), [OpenAPI](../../../api/openapi.yaml), [Efe W2-D01–D05](../efe/WEEK_02_EFE.md).
+- Ders: [syllabus](../../CMPE331/syllabus.md), analiz raporu **18 Ekim 23:59**. Aşağıdaki davranış modeli workflow katkısıdır; takımın domain modeli, E-R diyagramı ve bütünleşik analiz raporunun tamamı değildir. PDF dönüşümü ve Learn teslimi insan sorumludadır.
+- Ortak plan: [PERT/Gantt](../../CMPE331/pert_chart.plantuml) B faaliyetinde Efe/Oğuzhan/QA analizi, pazar günleri Oğuzhan'ın kritik yol risk takibi vardır.
 
 | İş | Bu çıktıda inceleme kanıtı | Kabul için kalan |
 |---|---|---|
@@ -164,7 +164,7 @@ Atama yetkisi genişlemesi W2-O-D02 kararına bağlıdır. Şema doğrulaması d
 
 ## 8. Kabul senaryoları ve QA bağlantısı
 
-Umut'un [WeekTwoTraceability.md](../qa/WeekTwoTraceability.md) kaydındaki UC-04, UC-05 ve UC-08 için **15 senaryo pending** durumundadır; çalışan test değildir. Mevcut [pipeline](../../backend/tests/bdd/features/pipeline.feature), [scorecards](../../backend/tests/bdd/features/scorecards.feature) ve [notifications](../../backend/tests/bdd/features/notifications.feature) dosyaları korunur. Aşağıdaki ilaveler Umut ile uygulama/test sözleşmesine dönüştürülecek kabul örnekleridir; çalıştırıldı veya PASS denmez.
+Umut'un [WeekTwoTraceability.md](../umut/WeekTwoTraceability.md) kaydındaki UC-04, UC-05 ve UC-08 için **15 senaryo pending** durumundadır; çalışan test değildir. Mevcut [pipeline](../../../backend/tests/bdd/features/pipeline.feature), [scorecards](../../../backend/tests/bdd/features/scorecards.feature) ve [notifications](../../../backend/tests/bdd/features/notifications.feature) dosyaları korunur. Aşağıdaki ilaveler Umut ile uygulama/test sözleşmesine dönüştürülecek kabul örnekleridir; çalıştırıldı veya PASS denmez.
 
 | ID / gereksinim | Sentetik senaryo ve gözlenebilir beklenti | Mevcut kanıt / gereken ek |
 |---|---|---|

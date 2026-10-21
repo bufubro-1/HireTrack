@@ -1,6 +1,6 @@
 # Requirements Analysis Models
 
-The [Requirement Analysis Report](../reports/REQUIREMENTS_ANALYSIS_REPORT.md) gathers the English-language analysis deliverable and embeds rendered SVG diagrams and UI wireframes. Editable PlantUML blocks in the model files and [Salt wireframe source](frontend/UI_WIREFRAMES.puml) are the source of truth; [render_diagrams.sh](render_diagrams.sh) regenerates the SVGs with `PLANTUML_JAR=/path/to/plantuml.jar bash docs/analysis/render_diagrams.sh`. The jar is a local build tool, not committed.
+The [Requirement Analysis Report](../CMPE331/REQUIREMENTS_ANALYSIS_REPORT.md) gathers the English-language analysis deliverable and embeds rendered SVG diagrams and UI wireframes. Editable PlantUML blocks in the model files and [Salt wireframe source](frontend/UI_WIREFRAMES.puml) are the source of truth; [render_diagrams.sh](render_diagrams.sh) regenerates the SVGs with `PLANTUML_JAR=/path/to/plantuml.jar bash docs/analysis/render_diagrams.sh`. The jar is a local build tool, not committed.
 
 ## Data models
 

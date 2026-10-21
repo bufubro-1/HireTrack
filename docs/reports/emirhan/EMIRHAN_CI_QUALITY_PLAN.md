@@ -3,10 +3,10 @@
 **Sahip:** Emirhan Sandal · **Tarih:** 14 Ekim 2026
 **Durum:** CI workflow'u 16 Ekimde eklendi; OIDC/deploy kimliği ve staging dağıtımı sonraki uygulama adımlarındadır.
 
-Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
-[gereksinimler NFR-05–NFR-09](../REQUIREMENTS.md),
-[QA kapanışı](../reports/WEEK_01_CLOSURE_REPORT.md) ve
-[frontend komutları](../../frontend/README.md).
+Kaynaklar: [Personel planı](../../PERSONEL_PLAN.md),
+[gereksinimler NFR-05–NFR-09](../../REQUIREMENTS.md),
+[QA kapanışı](../closure/WEEK_01_CLOSURE_REPORT.md) ve
+[frontend komutları](../../../frontend/README.md).
 
 ## CI tetikleme ve sınırları
 
@@ -98,7 +98,7 @@ Workflow, SonarCloud, k6 veya gerçek deploy başarılı olarak raporlanmaz.
 
 ### 16 Ekim GitHub Actions başlangıcı
 
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), `main` hedefli
+[`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml), `main` hedefli
 PR'larda, `main` push'larında ve elle çalıştırmada iki zorunlu job tanımlar:
 Python 3.12 ile backend health testleri; Node 22.13 ile frontend test, lint ve
 build. Workflow `contents: read` ile sınırlıdır; secret, deploy ya da

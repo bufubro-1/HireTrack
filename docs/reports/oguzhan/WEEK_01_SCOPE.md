@@ -7,17 +7,17 @@
 **Hazırlama desteği:** Codex; insan incelemesi ve onay kaydı henüz eklenmedi.  
 **Bağlantılı iş:** W1-04 — RBAC ve pipeline insan kontrolü; workflow kapsamı ve olay envanteri için kişisel katkı çıktısı.
 
-Bu belge [personel planındaki](../PERSONEL_PLAN.md) ve [1. hafta kapanış raporundaki](../reports/WEEK_01_CLOSURE_REPORT.md) açık işi ele alır. Tarihsel kapanış sonucunu değiştirmez; onay, çalışan özellik veya tamamlanmış kişisel katkı kanıtı değildir.
+Bu belge [personel planındaki](../../PERSONEL_PLAN.md) ve [1. hafta kapanış raporundaki](../closure/WEEK_01_CLOSURE_REPORT.md) açık işi ele alır. Tarihsel kapanış sonucunu değiştirmez; onay, çalışan özellik veya tamamlanmış kişisel katkı kanıtı değildir.
 
 ## 1. Amaç ve kaynaklar
 
 Amaç, bir başvurunun işe alım sürecindeki yerini, süreçte gerçekleşen olayları ve ekipler arasındaki sorumluluk sınırlarını tanımlamaktır. AI değerlendirmesi tavsiyedir; durum değişikliği başlatamaz ve işe alma, ret veya teklif kararı veremez.
 
-- Ürün sınırı: [Charter, bölüm 3](../CMPE331/CHARTER.md).
-- Davranış: [gereksinimler, FR-03–FR-18 ve bölüm 6–7](../REQUIREMENTS.md); [UC-02–UC-08](../requirements/USE_CASES.md).
-- Veri ve yetki sınırı: [analiz, bölüm 1–5](../ANALYSIS.md).
-- İstek/yanıt sözleşmesi: [OpenAPI](../../api/openapi.yaml).
-- Ders teslimi: [syllabus, Project Deliverables](../CMPE331/syllabus.md). Bu çıktı gereksinim/analiz paketine katkıdır; tam analiz raporu yerine geçmez.
+- Ürün sınırı: [Charter, bölüm 3](../../CMPE331/CHARTER.md).
+- Davranış: [gereksinimler, FR-03–FR-18 ve bölüm 6–7](../../REQUIREMENTS.md); [UC-02–UC-08](../../requirements/USE_CASES.md).
+- Veri ve yetki sınırı: [analiz, bölüm 1–5](../../ANALYSIS.md).
+- İstek/yanıt sözleşmesi: [OpenAPI](../../../api/openapi.yaml).
+- Ders teslimi: [syllabus, Project Deliverables](../../CMPE331/syllabus.md). Bu çıktı gereksinim/analiz paketine katkıdır; tam analiz raporu yerine geçmez.
 
 ## 2. Workflow kapsamı ve ekip sınırları
 
@@ -95,7 +95,7 @@ Aşağıdaki karar talepleri hazırlanmıştır; sorumlulara gönderildiği veya
 | K-04 | UC-05 var; scorecard/atama endpointleri ve ayrıntılı şemalar mevcut OpenAPI'de yok. | Atayan roller, erişim, yeniden atama ve puan alanlarını 2. haftada; API sözleşmesini ilgili tasarım işinde netleştirmek. | Oğuzhan / Efe; Barkın ve Umut | Açık bağımlılık |
 | K-05 | Charter bölüm 2 ile personel planındaki PM sahipliği farklı. | Oğuzhan 14 Ekim bu çalışma konuşmasında PM’nin Efe, kendisinin workflow ve risk takibinden sorumlu olduğunu teyit etti. Charter güncellemesi Efe ile izlenmeli. | Efe / Oğuzhan | Kullanıcı teyidi var; kaynak hizalaması açık |
 
-AI/PDF tarafındaki teknik öneriler [AI/PDF sınırları](../ai/AI_PDF_BOUNDARIES.md) belgesinde tutulur; bu envanter o önerilere onay vermez. Ayrıntılı geçiş tablosu, bildirim politikası ve API uygulaması bu 1. hafta çıktısıyla tamamlanmış sayılmaz.
+AI/PDF tarafındaki teknik öneriler [AI/PDF sınırları](../../ai/AI_PDF_BOUNDARIES.md) belgesinde tutulur; bu envanter o önerilere onay vermez. Ayrıntılı geçiş tablosu, bildirim politikası ve API uygulaması bu 1. hafta çıktısıyla tamamlanmış sayılmaz.
 
 ## 7. Gereksinim ve kabul bağlantıları
 
@@ -107,7 +107,7 @@ AI/PDF tarafındaki teknik öneriler [AI/PDF sınırları](../ai/AI_PDF_BOUNDARI
 | Olay envanteri | Bölüm 5 | Sekiz olayın tetikleyicisi, beklenen sonucu ve FR/UC bağlantısı var. |
 | Açık kararlar ve devreden iş | Bölüm 6 | Karar taleplerinin sorumluları ve 2. hafta bağımlılıkları belirtilmiş. |
 
-[Gereksinim raporundaki](../reports/REQUIREMENTS_SPECIFICATION.md) mevcut test bağlantıları korunur: UC-04 geçiş/insan kontrolü, UC-05 scorecard, UC-08 bildirim, NFR-06 işlem hatasında başvurunun korunması. Bu testlerin varlığı başarılı uygulama kanıtı değildir. Bu değişiklik dokümantasyondur; uygulama davranışı, API şeması veya test kodu değiştirilmemiştir.
+[Gereksinim raporundaki](../../planning/REQUIREMENTS_SPECIFICATION.md) mevcut test bağlantıları korunur: UC-04 geçiş/insan kontrolü, UC-05 scorecard, UC-08 bildirim, NFR-06 işlem hatasında başvurunun korunması. Bu testlerin varlığı başarılı uygulama kanıtı değildir. Bu değişiklik dokümantasyondur; uygulama davranışı, API şeması veya test kodu değiştirilmemiştir.
 
 ## 8. İnceleme ve kanıt kaydı — 14 Ekim 2026
 
@@ -127,6 +127,6 @@ Kapanış için beklenen kanıtlar:
 - [ ] `oguzhan_feat` → `main` PR bağlantısı ve insan incelemesi.
 - [ ] Emirhan ile Project işine eklenen kabul/kanıt bağlantısı.
 
-Bu kanıtlar [personel planındaki tamamlanma ölçütüne](../PERSONEL_PLAN.md) göre değerlendirilene kadar ilk hafta hedefi tamamlanmış olarak işaretlenmez. 11 Ekim tarihli kapanış raporu tarihsel kayıt olarak korunur.
+Bu kanıtlar [personel planındaki tamamlanma ölçütüne](../../PERSONEL_PLAN.md) göre değerlendirilene kadar ilk hafta hedefi tamamlanmış olarak işaretlenmez. 11 Ekim tarihli kapanış raporu tarihsel kayıt olarak korunur.
 
 İkinci hafta ayrıntıları ve güncel karar/kanıt kaydı: [WEEK_02_WORKFLOW.md](WEEK_02_WORKFLOW.md).

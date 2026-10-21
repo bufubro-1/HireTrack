@@ -132,7 +132,7 @@ tanımlanır.
 
 ## 6. Sözleşme ve hata davranışı
 
-Makinece okunabilir API sözleşmesi [api/openapi.yaml](../api/openapi.yaml)
+Makinece okunabilir API sözleşmesi [api/openapi.yaml](../../api/openapi.yaml)
 dosyasındadır. Frontend endpoint, istek gövdesi ve yanıt tiplerini bu dosyadan
 uygulamalıdır.
 

@@ -7,7 +7,7 @@
 **Sahip:** Efe Emin Uzundemir, PM ve Backend/Data
 
 **Çalışma dalı:** `efe_feat`
-**Kaynaklar:** [Personel planı](../../PERSONEL_PLAN.md), [3. hafta planı](../../WEEK_03_PLAN.md), [2. hafta kapanışı](../WEEK_02_CLOSURE_2026-10-18.md), [syllabus](../../CMPE331/syllabus.md), [charter](../../CMPE331/CHARTER.md)
+**Kaynaklar:** [Personel planı](../../PERSONEL_PLAN.md), [3. hafta planı](../../WEEK_03_PLAN.md), [2. hafta kapanışı](../closure/WEEK_02_CLOSURE_2026-10-18.md), [syllabus](../../CMPE331/syllabus.md), [charter](../../CMPE331/CHARTER.md)
 
 Bu rapor Efe'nin kendi işini ve koordinasyon bağımlılıklarını izler. Taslak
 sözleşme, dosyanın dalda bulunması veya planlı başarısız kabul testi çalışan
@@ -24,12 +24,12 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 
 | Devreden konu | Önceki kabul / kanıt | 21 Ekim durumu ve sonraki kapı |
 |---|---|---|
-| W1 gereksinim baz onayı; W2 risk, MongoDB koleksiyon/indeks tasarımı ve izin matrisi | [W2-E01–E04 kabul kaydı](../../WEEK_02_EFE.md) | Efe'nin belge çıktıları kabul edilmiş. Çalışan Atlas/API veya diğer sahiplerin incelemesi bu kabulün parçası değildir. |
-| W1-02 GitHub Project kurulumu | [Emirhan'ın 2. hafta kaydı](../../planning/EMIRHAN_WEEK_02.md) | Efe'den Emirhan'a devredilmiş ve Project #2 kurulumu kaydedilmiş. Efe'nin 3. hafta test/PR bağlantılarının Project'e eklenmesi Emirhan'ın takibindedir. |
-| 18 Ekim analiz raporu | [2. hafta kapanışı](../WEEK_02_CLOSURE_2026-10-18.md) ve [analiz raporu](../REQUIREMENTS_ANALYSIS_REPORT.md) | Efe insan incelemesi ve PDF/Learn teslimini bildirdi; makbuz bu ortamda görülmedi. Dal `efe_feat` içine alındı; yeni PR incelemesi ve `main` birleşmesi ayrı kanıt gerektirir. |
-| AI/PDF kararlarının API/veri sözleşmesine aktarılması | [Kaan kararları](../../ai/WEEK_02_DECISIONS.md), [Efe W2 kararları](../../WEEK_02_EFE.md) | Efe taslak dalı `efe_feat` içine alındı. Kaan'ın üç sözleşme ayrıntısı ve Emirhan güvenlik incelemesi açık; çalışan upload/AI hattı yok. |
-| W2-D01 geçiş yetkisi ve kaynak kapsamı | [Workflow kabulünün sınırı](../../workflow/WEEK_02_WORKFLOW.md) | Oğuzhan altı geçişlik tercihi kabul etmiş; Efe/QA ortak kabulü, manager–ilan ilişki kanıtı ve runtime ret testleri açık. |
-| W2-D02/D03 aday erişimi ve GCS | [Efe karar kaydı](../../WEEK_02_EFE.md) | Sağlayıcı ve erişim şekli taslakta. Emirhan'ın sır ömrü, kötüye kullanım, bölge, erişim ve imzalı URL incelemesi açık. |
+| W1 gereksinim baz onayı; W2 risk, MongoDB koleksiyon/indeks tasarımı ve izin matrisi | [W2-E01–E04 kabul kaydı](WEEK_02_EFE.md) | Efe'nin belge çıktıları kabul edilmiş. Çalışan Atlas/API veya diğer sahiplerin incelemesi bu kabulün parçası değildir. |
+| W1-02 GitHub Project kurulumu | [Emirhan'ın 2. hafta kaydı](../emirhan/EMIRHAN_WEEK_02.md) | Efe'den Emirhan'a devredilmiş ve Project #2 kurulumu kaydedilmiş. Efe'nin 3. hafta test/PR bağlantılarının Project'e eklenmesi Emirhan'ın takibindedir. |
+| 18 Ekim analiz raporu | [2. hafta kapanışı](../closure/WEEK_02_CLOSURE_2026-10-18.md) ve [analiz raporu](../../CMPE331/REQUIREMENTS_ANALYSIS_REPORT.md) | Efe insan incelemesi ve PDF/Learn teslimini bildirdi; makbuz bu ortamda görülmedi. Dal `efe_feat` içine alındı; yeni PR incelemesi ve `main` birleşmesi ayrı kanıt gerektirir. |
+| AI/PDF kararlarının API/veri sözleşmesine aktarılması | [Kaan kararları](../kaan/WEEK_02_DECISIONS.md), [Efe W2 kararları](WEEK_02_EFE.md) | Efe taslak dalı `efe_feat` içine alındı. Kaan'ın üç sözleşme ayrıntısı ve Emirhan güvenlik incelemesi açık; çalışan upload/AI hattı yok. |
+| W2-D01 geçiş yetkisi ve kaynak kapsamı | [Workflow kabulünün sınırı](../oguzhan/WEEK_02_WORKFLOW.md) | Oğuzhan altı geçişlik tercihi kabul etmiş; Efe/QA ortak kabulü, manager–ilan ilişki kanıtı ve runtime ret testleri açık. |
+| W2-D02/D03 aday erişimi ve GCS | [Efe karar kaydı](WEEK_02_EFE.md) | Sağlayıcı ve erişim şekli taslakta. Emirhan'ın sır ömrü, kötüye kullanım, bölge, erişim ve imzalı URL incelemesi açık. |
 
 ## 2. Bu hafta yapılan değişiklikler ve kabul sınırı
 
@@ -41,6 +41,7 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 | FastAPI/MongoDB temeli | İstemci ve veritabanı nesnesi yaşam döngüsüne bağlandı; sonraki haftaların yolları için `get_database` bağımlılığı eklendi. Sağlık yanıtı yapılandırılmamış, erişilemez ve bağlı durumları ayırır; istemci kapanışı `finally` ile korunur. | `d22d15d`; sentetik testlerde doğrulandı. Gerçek Atlas bağlantısı ve staging `ok/connected` kanıtı yok. Auth ve ilan API'leri 4. hafta kapsamındadır. |
 | Ekip raporlama | Kök `AGENTS.md` kişi klasörü/haftalık rapor kuralıyla, `docs/README.md` bu kayda bağlantıyla güncellendi. | `d22d15d`; Efe raporu mevcut. Diğer üyeler kendi gerçek çalışmalarını kendi haftalık dosyalarında kaydedecek. |
 | 21 Ekim ara kalite kontrolü | Eğitmen UI rehberindeki Markdown satır sonları aynı görünür kırılmayı veren `<br/>` biçimine çevrildi. Backend CI işi sağlık, OpenAPI şeması ve sentetik fixture testlerini birlikte çalıştıracak şekilde genişletildi. | Tüm dalda `git diff --check origin/main` geçti; Python 3.12'de 30 odaklı test geçti. `d80adbf` için [GitHub Actions CI](https://github.com/bufubro-1/HireTrack/actions/runs/39639567985) backend ve frontend işleri başarılı; Emirhan incelemesi henüz yok. |
+| 21 Ekim belge düzeni ve çalışma kuralları | Kişisel raporlar sahip klasörlerine, frontend belgeleri `docs/frontend/` altına, backlog ve kapanış kayıtları ayrı rapor klasörlerine taşındı. `AGENTS.md` içine PM plan sahipliği, kişisel rapor, ortak karar/PR önceliği ve haftalık branch eşitleme/birleşme kuralları eklendi. | Yerel Markdown bağlantı taramasında 492 bağlantı kontrol edildi, eksik yol yok. `docs/decisions.md` açık kararları onaylanmış saymadan izler; diğer üyelerin 3. hafta raporları ve PR reviewer kayıtları hâlâ açık. |
 
 ## 3. Ortak kararlar ve blokajlar
 
@@ -67,6 +68,7 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 | `git diff --check origin/main` — 21 Ekim düzenlemesi sonrası tüm dal farkı | **PASS** | Eğitmen rehberinin satır sonları açık `<br/>` ile korundu; tarihsel ilk hata satırı yukarıda bırakıldı. |
 | Python 3.12 ile güncellenen CI test komutu — 21 Ekim yerel çalıştırma | **30 PASS**, 1 Starlette uyarısı | Yerel sonuçtur; aşağıdaki GitHub Actions çalışması ayrı kanıttır. |
 | [PR #22 CI çalışması](https://github.com/bufubro-1/HireTrack/actions/runs/39639567985) — `d80adbf` | **Backend foundation tests: PASS; Frontend test, lint and build: PASS** | Bu run gerçek Atlas/staging veya insan incelemesi kanıtı değildir. |
+| 21 Ekim belge taşıma sonrası yerel bağlantı taraması | **492 bağlantı kontrol edildi, 0 eksik yol** | Markdown ve görsel dosyalarının yerel yolları kontrol edildi; harici bağlantıların erişilebilirliği bu taramanın kapsamı değildir. |
 
 PR #22 için son dal ucu CI sonucu, Project bağlantısı ve insan inceleme kararı
 tarihli olarak izlenir. Planlı başarısız gereksinim senaryoları çalışan özellik

@@ -4,7 +4,8 @@
 **Source:** [Requirements Engineering Plan](REQUIREMENTS_ENGINEERING_PLAN.md)
 
 The WBS decomposes the requirements-delivery work into reviewable work packages.
-It complements the schedule-oriented [PERT/Gantt plan](../PERT_GANTT_PLAN.md).
+It complements the [PERT network](../CMPE331/pert_chart.plantuml) and
+[Gantt chart](../CMPE331/gantt_chart.plantuml).
 
 ```mermaid
 mindmap

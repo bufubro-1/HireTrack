@@ -6,12 +6,12 @@ secret/Atlas bağımlılıkları bekliyor.
 
 ## Kaynak ve karar sınırı
 
-[Personel planı](../PERSONEL_PLAN.md) Cloud Run, Firebase Hosting, GCS ve
-Secret Manager tasarımını Emirhan'a atar. [Gereksinimler](../REQUIREMENTS.md)
+[Personel planı](../../PERSONEL_PLAN.md) Cloud Run, Firebase Hosting, GCS ve
+Secret Manager tasarımını Emirhan'a atar. [Gereksinimler](../../REQUIREMENTS.md)
 NFR-04, NFR-05, NFR-06 ve NFR-09 güvenlik, toparlanabilirlik ve dağıtım sınırıdır.
-[Ders yönergesi](../CMPE331/syllabus.md) mimari diyagram ve inceleme kanıtı ister.
+[Ders yönergesi](../../CMPE331/syllabus.md) mimari diyagram ve inceleme kanıtı ister.
 
-**Karar bekleyen uyuşmazlık:** [Charter bölüm 4](../CMPE331/CHARTER.md)
+**Karar bekleyen uyuşmazlık:** [Charter bölüm 4](../../CMPE331/CHARTER.md)
 S3/R2 ve Render/App Runner yazarken personel planı GCP seçer. Bu belge haftalık
 GCP görevini tasarlar; charter değişikliği onaylanmış sayılmaz. Efe'nin sağlayıcı
 kararı ve charter güncellemesi dağıtımdan önce kaydedilmelidir.

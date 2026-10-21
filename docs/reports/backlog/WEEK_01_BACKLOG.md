@@ -32,7 +32,8 @@ blokaj `BLK-01` olarak kayda alınır.
 | H | Stabilizasyon, demo dağıtımı ve code freeze | Oğuzhan / Efe / ekip | F, G | P0 | 8 |
 
 > PERT kapanış faaliyeti `I` ayrıca kilometre taşı olarak takip edilir; epic
-> değildir. Kritik yol ve tarihler için [PERT_GANTT_PLAN.md](PERT_GANTT_PLAN.md)'ye bakın.
+> değildir. Kritik yol için [PERT ağına](../../CMPE331/pert_chart.plantuml), tarihler
+> için [Gantt çizelgesine](../../CMPE331/gantt_chart.plantuml) bakın.
 
 ## Hafta 1 alt issue'ları
 

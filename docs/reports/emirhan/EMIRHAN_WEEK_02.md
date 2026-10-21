@@ -5,10 +5,10 @@
 **Güncelleme:** 16 Ekim 2026
 **Çalışma branch'i:** `emirhan_feat`
 
-Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
-[W1 backlog](../WEEK_01_BACKLOG.md),
-[W1 kapanışı](../reports/WEEK_01_CLOSURE_REPORT.md),
-[ders teslim kuralları](../CMPE331/syllabus.md).
+Kaynaklar: [Personel planı](../../PERSONEL_PLAN.md),
+[W1 backlog](../backlog/WEEK_01_BACKLOG.md),
+[W1 kapanışı](../closure/WEEK_01_CLOSURE_REPORT.md),
+[ders teslim kuralları](../../CMPE331/syllabus.md).
 
 ## Görevler
 
@@ -47,7 +47,7 @@ Kaynaklar: [Personel planı](../PERSONEL_PLAN.md),
 
 ## Erişimden sonraki adım
 
-Aktarım kaydı [JSON dosyasında](PROJECT_BACKLOG_IMPORT.json) tutulur. Kaynaktaki
+Aktarım kaydı [JSON dosyasında](../../planning/PROJECT_BACKLOG_IMPORT.json) tutulur. Kaynaktaki
 8 epic taslak kaydı ve 7 W1 issue metni GitHub Project #2'ye aktarıldı.
 
 Aktarım öncesinde mevcut Project ve repo issue'ları kontrol edildi; aynı isimde

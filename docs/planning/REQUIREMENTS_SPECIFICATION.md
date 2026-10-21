@@ -48,7 +48,7 @@ These rules operationalise NFR-02 through NFR-07 for validation, RBAC, privacy, 
 
 ## 5. Use-case and WBS artefacts
 
-The [use case definitions](../requirements/USE_CASES.md) specify actors, preconditions, main/alternate flows, and acceptance criteria. The [PlantUML use-case diagram](../requirements/USE_CASE_DIAGRAM.puml) gives an actor-to-capability overview. The [WBS diagram](../planning/WBS.md) connects requirements work with design, implementation, QA, and release work packages.
+The [use case definitions](../requirements/USE_CASES.md) specify actors, preconditions, main/alternate flows, and acceptance criteria. The [PlantUML use-case diagram](../requirements/USE_CASE_DIAGRAM.puml) gives an actor-to-capability overview. The [WBS diagram](WBS.md) connects requirements work with design, implementation, QA, and release work packages.
 
 ## 6. Requirements-to-test traceability
 
@@ -84,7 +84,7 @@ as the only pipeline transition actors; administrator and AI service identities
 cannot transition. Initial upload requires an application-scoped secret; later
 own-status read requires an emailed one-time code and a scoped candidate token.
 GCS is the object store. These are design-contract decisions recorded in the
-[week-two decision log](../WEEK_02_EFE.md); Oğuzhan and Emirhan reviews remain
+[week-two decision log](../reports/efe/WEEK_02_EFE.md); Oğuzhan and Emirhan reviews remain
 open. PDF numeric limits, AI data/audit details, embedding, and candidate AI
 assessment visibility require Kaan's decision. The original v1.1 test status
 table above remains historical and does not evidence implementation.

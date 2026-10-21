@@ -250,5 +250,5 @@ sözleşmesinin ayrılmaz parçasıdır.
 | R-06 | GCS erişim/bölge ve imzalı yükleme URL'si ayrıntısı açık | Emirhan | Mimari haftası | En az ayrıcalık, kısa ömürlü URL, TLS ve erişim audit'i tasarlanır. |
 
 Hafta 2'de bu risklerin durumu, etkisi, kanıtı ve çelişkili kararlar
-[Efe'nin çalışma kaydında](WEEK_02_EFE.md) izlenir. Açık parametreler
+[Efe'nin çalışma kaydında](reports/efe/WEEK_02_EFE.md) izlenir. Açık parametreler
 onaylanmış değer gibi kullanılmaz.

@@ -3,11 +3,11 @@
 **Owner:** Barkın Yılmaz — Frontend Engineer  
 **Week:** 1 (5–11 October 2026)  
 **Status:** Frontend deliverable prepared; team review pending  
-**Scope baseline:** [Charter](CMPE331/CHARTER.md), [Requirements](REQUIREMENTS.md), [Analysis](ANALYSIS.md), [OpenAPI](../api/openapi.yaml)
+**Scope baseline:** [Charter](../CMPE331/CHARTER.md), [Requirements](../REQUIREMENTS.md), [Analysis](../ANALYSIS.md), [OpenAPI](../../api/openapi.yaml)
 
 ## Purpose and principles
 
-This document records the Week 1 frontend user journeys and screen inventory requested in [PERSONEL_PLAN.md](PERSONEL_PLAN.md). English is the default interface and documentation language; Turkish interface translations are available. Employer-authored job content is not automatically translated. The design prioritizes clear forms, responsive layouts, keyboard access, visible errors, and the least candidate data required by the API contract.
+This document records the Week 1 frontend user journeys and screen inventory requested in [PERSONEL_PLAN.md](../PERSONEL_PLAN.md). English is the default interface and documentation language; Turkish interface translations are available. Employer-authored job content is not automatically translated. The design prioritizes clear forms, responsive layouts, keyboard access, visible errors, and the least candidate data required by the API contract.
 
 AI provides advisory assessments, qualification gaps, and uncertainty; it never initiates hiring, rejection, or offer decisions. Candidate membership and public internal-user registration are not assumed. Internal accounts are administrator-provisioned. Backend authorization remains authoritative; frontend route and action checks only support the interface.
 
@@ -53,10 +53,10 @@ AI provides advisory assessments, qualification gaps, and uncertainty; it never 
 
 All candidate records are fictional. Application form data is never sent or persisted. Requisition edits exist only in Zustand memory, appear in the public demo when published, and reset on reload/sign out/new demo session. No live job mutation endpoint is called. Demo changes are blocked when `VITE_USE_MOCKS=false`.
 
-Implementation and setup: [frontend/README.md](../frontend/README.md). Automated evidence: [portal tests](../frontend/src/App.test.tsx), [application tests](../frontend/src/Application.test.tsx), [staff tests](../frontend/src/Staff.test.tsx), [authentication tests](../frontend/src/auth.test.ts), and [job management tests](../frontend/src/JobManagement.test.tsx). Run `pnpm test`, `pnpm lint`, and `pnpm build` in `frontend`.
+Implementation and setup: [frontend/README.md](../../frontend/README.md). Automated evidence: [portal tests](../../frontend/src/App.test.tsx), [application tests](../../frontend/src/Application.test.tsx), [staff tests](../../frontend/src/Staff.test.tsx), [authentication tests](../../frontend/src/auth.test.ts), and [job management tests](../../frontend/src/JobManagement.test.tsx). Run `pnpm test`, `pnpm lint`, and `pnpm build` in `frontend`.
 
 This document records frontend work, not Product Owner approval or completion of backend/AI/cloud work. Week 2 UI designs and later production integrations remain separate deliverables.
 
-**Week 2 follow-up (13 October 2026):** English candidate, recruiter, and interviewer mockup layouts and frontend navigation model are available in [MOCKUP_BRIEF.md](analysis/frontend/MOCKUP_BRIEF.md). These are design proposals, not live endpoints or approved workflow contracts. Team review and Project acceptance evidence remain pending.
+**Week 2 follow-up (13 October 2026):** English candidate, recruiter, and interviewer mockup layouts and frontend navigation model are available in [MOCKUP_BRIEF.md](MOCKUP_BRIEF.md). These are design proposals, not live endpoints or approved workflow contracts. Team review and Project acceptance evidence remain pending.
 
-**Owner review follow-up (16 October 2026):** Barkın reviewed and accepted the three personas' current mockup layouts. The [Week 2 frontend delivery summary](WEEK_02_BARKIN.md) records 15 navigation views, validation evidence, carried-over inventory coverage, and open team decisions. Formal review and Project acceptance remain pending; the historical Week 1 closure is preserved.
+**Owner review follow-up (16 October 2026):** Barkın reviewed and accepted the three personas' current mockup layouts. The [Week 2 frontend delivery summary](../reports/barkin/WEEK_02_BARKIN.md) records 15 navigation views, validation evidence, carried-over inventory coverage, and open team decisions. Formal review and Project acceptance remain pending; the historical Week 1 closure is preserved.

@@ -3,7 +3,7 @@
 Description:
 An AI-assisted applicant tracking system for discovering job openings, submitting applications, reviewing candidates, and collecting interview evidence. AI assessments are advisory; authorized people make all hiring, offer, and rejection decisions.
 
-This English UI Spec Lite document follows the [instructor-provided educational guide](../../UI_Spec_Lite_Guide(2).md). It is a readable input for AI-assisted mockup tools and a specification of the current design proposal. It describes intended UI actions; each screen's Notes identifies prototype limitations and unresolved decisions. The existing [interactive mockup](../../../frontend/public/mockups/index.html) uses fictional data and makes no network submissions or persistent writes.
+This English UI Spec Lite document follows the [instructor-provided educational guide](UI_Spec_Lite_Guide(2).md). It is a readable input for AI-assisted mockup tools and a specification of the current design proposal. It describes intended UI actions; each screen's Notes identifies prototype limitations and unresolved decisions. The existing [interactive mockup](../../frontend/public/mockups/index.html) uses fictional data and makes no network submissions or persistent writes.
 
 Actors:
 - Candidate: browses published openings and submits an application.
@@ -23,7 +23,7 @@ Style:
 
 Owner: Barkın Yılmaz — Frontend Engineer. Date: 16 October 2026. Status: UI specification prepared; shared contract and formal team acceptance remain pending.
 
-References: [Requirements](../../REQUIREMENTS.md), [use cases](../../requirements/USE_CASES.md), [analysis](../../ANALYSIS.md), [API contract](../../../api/openapi.yaml), [design brief](MOCKUP_BRIEF.md), and [weekly delivery summary](../../WEEK_02_BARKIN.md).
+References: [Requirements](../REQUIREMENTS.md), [use cases](../requirements/USE_CASES.md), [analysis](../ANALYSIS.md), [API contract](../../api/openapi.yaml), [design brief](MOCKUP_BRIEF.md), and [weekly delivery summary](../reports/barkin/WEEK_02_BARKIN.md).
 
 ---
 

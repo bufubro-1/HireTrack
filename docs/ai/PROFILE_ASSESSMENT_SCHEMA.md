@@ -4,7 +4,7 @@
 **Sahip:** Kaan Efe Taş (AI Pipeline)
 **Hedef ([PERSONEL_PLAN.md](../PERSONEL_PLAN.md)):** Profile/assessment şeması ve
 embedding yaklaşımını belirler.
-**Durum:** Taslak, 15 Ekim 2026. Kaan'ın [karar kaydındaki](WEEK_02_DECISIONS.md)
+**Durum:** Taslak, 15 Ekim 2026. Kaan'ın [karar kaydındaki](../reports/kaan/WEEK_02_DECISIONS.md)
 W2-D07 kararlarına dayanır; Efe'nin API/veri incelemesi ve OpenAPI'ye işlenmesi
 bekliyor.
 
@@ -80,7 +80,7 @@ dolaylı olarak yaş çıkarımına izin verebilir. Bu nedenle:
 | Alan | Tür / sınır | Not |
 |---|---|---|
 | `application_id` | `EntityId` | |
-| `processing_status` | `pending \| processing \| completed \| failed \| uncertain` | [Karar kaydı §1.3](WEEK_02_DECISIONS.md) kuralıyla türetilir |
+| `processing_status` | `pending \| processing \| completed \| failed \| uncertain` | [Karar kaydı §1.3](../reports/kaan/WEEK_02_DECISIONS.md) kuralıyla türetilir |
 | `advisory_only` | `true` (sabit) | |
 | `profile_summary` | `str`, ≤ 5000 | Kişisel tanımlayıcı içermez |
 | `criteria` | `list[CriterionResult]`, en çok 60 | Aşağıda |
