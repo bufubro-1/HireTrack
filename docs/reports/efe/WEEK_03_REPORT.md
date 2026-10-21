@@ -45,8 +45,8 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 
 | ID / öncelik | Açık karar veya bağımlılık | Sorumlu ve kapanış kanıtı |
 |---|---|---|
-| SEC-01 — **ilk kapı** | Efe'nin beyanına göre Git geçmişindeki Atlas kimliği hâlâ geçerli. Yeni canlı bağlantı denemesinden önce kimlik döndürülmeli veya devre dışı bırakılmalı; erişim kayıtları incelenmeli. Sır, URI ve token bu rapora yazılmaz. | Efe + Emirhan; özel kanalda rotasyon/devre dışı bırakma ve erişim incelemesi kanıtı. Bu ortamdan Atlas yönetim erişimi bulunmadı; işlem yapılmış sayılmaz. |
-| DEP-01 / W2-R11 | Yeni Atlas URI'si, ağ erişimi ve Secret Manager aktarımı hazır değil; bağlı sağlık sonucu gerçek ortamda doğrulanmadı. | Efe + Emirhan; SEC-01 sonrası gizli değeri kaydetmeden staging `/v1/health` `ok/connected` ve CI/deploy run bağlantısı. |
+| SEC-01 — **kanıt bekliyor** | Başlangıçta Git geçmişindeki Atlas kimliği geçerliydi. 21 Ekim'de Efe, döndürme/devre dışı bırakma ve erişim incelemesinin tamamlandığını bildirdi; kanıtını paylaşacağını söyledi. Sır, URI ve token bu rapora yazılmaz. | Efe + Emirhan; özel kanaldaki işlem ve erişim incelemesinin sır içermeyen kanıt bağlantısı bekleniyor. Bu ortamdan Atlas yönetiminde bağımsız doğrulama yapılmadı. |
+| DEP-01 / W2-R11 | Yeni Atlas URI'si, ağ erişimi ve Secret Manager aktarımı bu ortamda doğrulanmadı; bağlı sağlık sonucu gerçek ortamda gösterilmedi. | Efe + Emirhan; yeni kimlikle gizli değeri kaydetmeden staging `/v1/health` `ok/connected` ve CI/deploy run bağlantısı. |
 | R-02 | Özgeçmiş, profil/embedding, audit ve GCS/Mongo kayıtları için onaylı saklama/silme politikası yok. | Efe + Emirhan ve veri sahibi incelemesi; süre, kapsam, silme akışı ve test kabulü tarihli karara bağlanır. O zamana kadar keyfî TTL veya otomatik silme eklenmez. |
 | W2-D04/D05 | Efe taslağındaki 5 MB = 5.000.000 bayt yorumu, sayfa/karakter aşımının `PDF_TEXT_TRUNCATED`/`uncertain` davranışı ve insan audit olayında `service_name` alanı Kaan incelemesi bekliyor. | Kaan karar/inceleme kaydı; Efe API/veri, Emirhan güvenlik incelemesi. Mevcut OpenAPI bu alanlarda uygulama kanıtı değil, inceleme taslağıdır. |
 | W2-D02/D03 | Upload/completion token süreleri, retry/kötüye kullanım, GCS generation ve imzalı URL politikası açık. | Emirhan güvenlik incelemesi; Efe/Kaan ile API ve sentetik hata testleri. |
@@ -70,6 +70,6 @@ değildir.
 
 ## 5. Sonraki iş sırası
 
-1. Efe–Emirhan SEC-01'i özel kanalda kapatır; ardından yeni secret ile Atlas/staging bağlantısı doğrulanır.
+1. Efe–Emirhan SEC-01 beyanına ait sır içermeyen kanıtı bağlar; ardından yeni secret ile Atlas/staging bağlantısı doğrulanır.
 2. Kaan, Oğuzhan ve Emirhan kendi açık sözleşme/güvenlik maddelerine tarihli inceleme sonucu verir. Efe kabul edilen kuralları OpenAPI, analiz ve testlerle hizalar.
 3. Efe, Python 3.12 test/CI sonuçlarını ve Project bağlantısını tamamlayıp `efe_feat` için insan incelemeli PR açar; `main` birleşmesi PR sonucuna göre yapılır.
