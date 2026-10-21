@@ -29,6 +29,12 @@ Takvimde `PERT_GANTT_PLAN.md` esas alınır. `PROJECT_PLAN.md`, önceki çizelge
 | 2. hafta | [Efe](WEEK_02_EFE.md), [Barkın](WEEK_02_BARKIN.md), [Oğuzhan](workflow/WEEK_02_WORKFLOW.md), [Kaan](ai/WEEK_02_DECISIONS.md), [Emirhan](planning/EMIRHAN_WEEK_02.md) | [16 Ekim ekip durumu](reports/WEEK_02_TEAM_STATUS_2026-10-16.md), [18 Ekim kapanış](reports/WEEK_02_CLOSURE_2026-10-18.md), [QA izlenebilirliği](qa/WeekTwoTraceability.md) |
 | 3. hafta | [Başlama ve kabul planı](WEEK_03_PLAN.md) | Kanıtlar işlendikçe tarihli kayıtlara eklenir. |
 
+Her ekip üyesi haftalık gerçekleşen işlerini `reports/<isim>/WEEK_XX_REPORT.md`
+altında kaydeder. Klasör adları ve zorunlu kanıt alanları kök
+[AGENTS.md](../AGENTS.md) dosyasındadır. İlk kişi bazlı 3. hafta kaydı:
+[Efe raporu](reports/efe/WEEK_03_REPORT.md). Önceki haftaların konu bazlı
+raporları tarihsel kanıt olarak kalır.
+
 ## Uygulama başvuruları
 
 - **Frontend:** [API entegrasyon rehberi](FRONTEND_API_INTEGRATION.md), [kullanıcı akışları](FRONTEND_USER_FLOWS.md), [tasarım özeti](analysis/frontend/MOCKUP_BRIEF.md), [UI Spec Lite](analysis/frontend/UI_SPEC_LITE.md).

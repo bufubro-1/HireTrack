@@ -43,6 +43,17 @@ do not silently choose a convenient value or claim an unrecorded approval.
 
 ## Work and evidence
 
+- Each team member keeps one dated Markdown report per active week in their own
+  `docs/reports/<name>/` directory. Use the lowercase ASCII directory names
+  `efe`, `oguzhan`, `barkin`, `kaan`, `umut`, and `emirhan`, and name each file
+  `WEEK_XX_REPORT.md` (for example, `docs/reports/efe/WEEK_03_REPORT.md`).
+  Create the directory and report when that member starts recording real work;
+  do not prefill another person's accomplishments. Record the owner, period,
+  planned and completed tasks, carried-over work, decisions needing other
+  owners, blockers, test commands and actual results, and PR/Project acceptance
+  evidence or the reason it is unavailable. Keep planned work separate from
+  verified results. Preserve earlier weekly reports as historical records and
+  put later evidence in the current report with a date and source link.
 - Keep changes focused. For normal team work, use a feature branch and a pull
   request into `main` with human review, as the syllabus requires. Record the
   related task or requirement, owner, source documents, and any blocker.

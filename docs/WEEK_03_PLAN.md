@@ -4,6 +4,9 @@
 **Koordinasyon sahibi:** Efe Emin Uzundemir
 **Baz:** [personel planı](PERSONEL_PLAN.md), [2. hafta kapanışı](reports/WEEK_02_CLOSURE_2026-10-18.md), [PERT/Gantt](PERT_GANTT_PLAN.md)
 
+Efe'nin bu haftaki gerçekleşen işleri, açık kararları ve test kanıtı
+[kişi bazlı 3. hafta raporunda](reports/efe/WEEK_03_REPORT.md) izlenir.
+
 Mevcut Vite yönlendirmesi, sentetik QA fixture'ları, CI ve OIDC deploy iş akışları yeniden başlangıç işi sayılmaz. Her sahip PR, test/karar kanıtı ve blokajı Emirhan'ın yönettiği Project #2 maddesine bağlar; erişim yoksa bunu açık kaydeder.
 
 ## Sahip, çıktı ve kabul

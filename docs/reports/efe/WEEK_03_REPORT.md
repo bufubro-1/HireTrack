@@ -1,0 +1,75 @@
+# Efe — 3. hafta çalışma ve karar raporu
+
+**Dönem:** 19–25 Ekim 2026
+
+**Son güncelleme:** 21 Ekim 2026
+
+**Sahip:** Efe Emin Uzundemir, PM ve Backend/Data
+
+**Çalışma dalı:** `efe_feat`
+**Kaynaklar:** [Personel planı](../../PERSONEL_PLAN.md), [3. hafta planı](../../WEEK_03_PLAN.md), [2. hafta kapanışı](../WEEK_02_CLOSURE_2026-10-18.md), [syllabus](../../CMPE331/syllabus.md), [charter](../../CMPE331/CHARTER.md)
+
+Bu rapor Efe'nin kendi işini ve koordinasyon bağımlılıklarını izler. Taslak
+sözleşme, dosyanın dalda bulunması veya planlı başarısız kabul testi çalışan
+özellik ya da ortak onay kanıtı değildir. Diğer üyelerin çıktılarını onların
+yerine kabul edilmiş göstermez.
+
+## 1. Başlangıç durumu ve 1–2. hafta devri
+
+21 Ekim başlangıcında `main` temizdi ve `origin/main` ile aynı `b0d550b`
+commit'indeydi. Yerel `efe_feat` dalı 40 commit geride, kendine özgü commit
+taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
+`origin/docs/requirements-analysis-models` ve Efe'nin AI/API sözleşme dalı
+`origin/docs/efe-ai-contract-alignment` daha önce `main`e alınmamıştı.
+
+| Devreden konu | Önceki kabul / kanıt | 21 Ekim durumu ve sonraki kapı |
+|---|---|---|
+| W1 gereksinim baz onayı; W2 risk, MongoDB koleksiyon/indeks tasarımı ve izin matrisi | [W2-E01–E04 kabul kaydı](../../WEEK_02_EFE.md) | Efe'nin belge çıktıları kabul edilmiş. Çalışan Atlas/API veya diğer sahiplerin incelemesi bu kabulün parçası değildir. |
+| W1-02 GitHub Project kurulumu | [Emirhan'ın 2. hafta kaydı](../../planning/EMIRHAN_WEEK_02.md) | Efe'den Emirhan'a devredilmiş ve Project #2 kurulumu kaydedilmiş. Efe'nin 3. hafta test/PR bağlantılarının Project'e eklenmesi Emirhan'ın takibindedir. |
+| 18 Ekim analiz raporu | [2. hafta kapanışı](../WEEK_02_CLOSURE_2026-10-18.md) ve [analiz raporu](../REQUIREMENTS_ANALYSIS_REPORT.md) | Efe insan incelemesi ve PDF/Learn teslimini bildirdi; makbuz bu ortamda görülmedi. Dal `efe_feat` içine alındı; yeni PR incelemesi ve `main` birleşmesi ayrı kanıt gerektirir. |
+| AI/PDF kararlarının API/veri sözleşmesine aktarılması | [Kaan kararları](../../ai/WEEK_02_DECISIONS.md), [Efe W2 kararları](../../WEEK_02_EFE.md) | Efe taslak dalı `efe_feat` içine alındı. Kaan'ın üç sözleşme ayrıntısı ve Emirhan güvenlik incelemesi açık; çalışan upload/AI hattı yok. |
+| W2-D01 geçiş yetkisi ve kaynak kapsamı | [Workflow kabulünün sınırı](../../workflow/WEEK_02_WORKFLOW.md) | Oğuzhan altı geçişlik tercihi kabul etmiş; Efe/QA ortak kabulü, manager–ilan ilişki kanıtı ve runtime ret testleri açık. |
+| W2-D02/D03 aday erişimi ve GCS | [Efe karar kaydı](../../WEEK_02_EFE.md) | Sağlayıcı ve erişim şekli taslakta. Emirhan'ın sır ömrü, kötüye kullanım, bölge, erişim ve imzalı URL incelemesi açık. |
+
+## 2. Bu hafta yapılan değişiklikler ve kabul sınırı
+
+| İş | Gerçekleşen çıktı | Durum / kanıt |
+|---|---|---|
+| Dalı güncelleme | `efe_feat`, `origin/main` `b0d550b` ucuna hızlı ileri alındı. | Yerel dal eşitlendi; uzak `origin/efe_feat` henüz güncellenmedi. |
+| Analiz çıktısı | Analiz raporu, domain/E-R/DFD kaynakları ve görseller `d1ec600` birleştirme commit'iyle eklendi. | Depoda mevcut; PR/Project ve dış teslim makbuzu ayrı. Eğitmen UI rehberindeki tarihsel satır sonu boşlukları `git diff --check` için bilinen kalite notudur. |
+| AI/API taslağı | Post-GCS upload completion, asgari AI profil/audit sözleşmesi, aday AI erişim yasağı ve ilgili gereksinim/use case metinleri `b9aa50f` birleştirme commit'iyle hizalandı. | Sözleşme taslağı; Kaan/Emirhan ortak incelemesi ve uygulama testleri açık. Analiz raporunun 17 Ekim anlık görüntüsü v1.0.3 taslağını anlatır; güncel gereksinim entegrasyon taslağı v1.0.4'tür. |
+| FastAPI/MongoDB temeli | İstemci ve veritabanı nesnesi yaşam döngüsüne bağlandı; sonraki haftaların yolları için `get_database` bağımlılığı eklendi. Sağlık yanıtı yapılandırılmamış, erişilemez ve bağlı durumları ayırır; istemci kapanışı `finally` ile korunur. | Sentetik testlerde doğrulandı. Gerçek Atlas bağlantısı ve staging `ok/connected` kanıtı yok. Auth ve ilan API'leri 4. hafta kapsamındadır. |
+| Ekip raporlama | Kök `AGENTS.md` kişi klasörü/haftalık rapor kuralıyla, `docs/README.md` bu kayda bağlantıyla güncellendi. | Efe raporu mevcut; diğer üyeler kendi gerçek çalışmalarını kendi haftalık dosyalarında kaydedecek. |
+
+## 3. Ortak kararlar ve blokajlar
+
+| ID / öncelik | Açık karar veya bağımlılık | Sorumlu ve kapanış kanıtı |
+|---|---|---|
+| SEC-01 — **ilk kapı** | Efe'nin beyanına göre Git geçmişindeki Atlas kimliği hâlâ geçerli. Yeni canlı bağlantı denemesinden önce kimlik döndürülmeli veya devre dışı bırakılmalı; erişim kayıtları incelenmeli. Sır, URI ve token bu rapora yazılmaz. | Efe + Emirhan; özel kanalda rotasyon/devre dışı bırakma ve erişim incelemesi kanıtı. Bu ortamdan Atlas yönetim erişimi bulunmadı; işlem yapılmış sayılmaz. |
+| DEP-01 / W2-R11 | Yeni Atlas URI'si, ağ erişimi ve Secret Manager aktarımı hazır değil; bağlı sağlık sonucu gerçek ortamda doğrulanmadı. | Efe + Emirhan; SEC-01 sonrası gizli değeri kaydetmeden staging `/v1/health` `ok/connected` ve CI/deploy run bağlantısı. |
+| R-02 | Özgeçmiş, profil/embedding, audit ve GCS/Mongo kayıtları için onaylı saklama/silme politikası yok. | Efe + Emirhan ve veri sahibi incelemesi; süre, kapsam, silme akışı ve test kabulü tarihli karara bağlanır. O zamana kadar keyfî TTL veya otomatik silme eklenmez. |
+| W2-D04/D05 | Efe taslağındaki 5 MB = 5.000.000 bayt yorumu, sayfa/karakter aşımının `PDF_TEXT_TRUNCATED`/`uncertain` davranışı ve insan audit olayında `service_name` alanı Kaan incelemesi bekliyor. | Kaan karar/inceleme kaydı; Efe API/veri, Emirhan güvenlik incelemesi. Mevcut OpenAPI bu alanlarda uygulama kanıtı değil, inceleme taslağıdır. |
+| W2-D02/D03 | Upload/completion token süreleri, retry/kötüye kullanım, GCS generation ve imzalı URL politikası açık. | Emirhan güvenlik incelemesi; Efe/Kaan ile API ve sentetik hata testleri. |
+| W2-D01 / W2-R08 | `Relevant` manager ilişkisinin saklama ve yetki kanıtı, transition/atama API sınırı açık. | Efe + Oğuzhan; Umut yetkili/ilgisiz manager ve AI/administrator ret testleri. AI hiçbir `Offer` veya `Rejected` geçişi başlatamaz. |
+| Project / PR | Bu çalışma için Project işi ve PR inceleme sonucu henüz kaydedilmedi. | Emirhan Project #2'ye kanıt bağlantılarını ekler; erişim engeli varsa tarihli blokaj kaydeder. Efe PR'da gereksinim, test ve açık kararları özetler. |
+
+## 4. Doğrulama kaydı
+
+| Komut / ortam | Sonuç | Sınır |
+|---|---|---|
+| `cd backend && .venv/bin/python -m pytest tests/test_schema_validation.py -q` — yerel Python 3.14 | **8 PASS**, 1 Starlette uyarısı | OpenAPI sentetik şema kontrolü; çalışan uygulama uçları değil. |
+| `cd backend && timeout 20s .venv/bin/python -m pytest tests/test_health.py -q` — yerel Python 3.14, sandbox | **TIMEOUT 124** | İlk `TestClient` sırasında yanıt yok; PASS sayılmaz. |
+| `cd backend && timeout 30s /tmp/hiretrack-py312/bin/python -m pytest tests/test_health.py -vv -s` — Python 3.12, sandbox dışı | **6 PASS**, 1 Starlette uyarısı | Sadece sentetik MongoDB istemcisi; gerçek Atlas erişimi yok. Sandbox içinde aynı test ilk `TestClient` sırasında zaman aşımına uğradı. |
+| `cd backend && /tmp/hiretrack-py312/bin/python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py -q` — Python 3.12, sandbox dışı | **30 PASS**, 1 Starlette uyarısı | Sağlık, OpenAPI şeması ve sentetik fixture kontrolü; gerçek Atlas, GCS veya çalışan auth/ilan API kanıtı değildir. |
+| `git diff --check` — AI/API çakışmaları çözüldükten sonra | **PASS** | Bu sonuç ayrı analiz dalından gelen eğitmen UI rehberinin tarihsel boşluklarını kapsayan tüm dal karşılaştırmasının temiz olduğunu göstermez. |
+| `git diff --check origin/main` — tüm `efe_feat` farkı | **FAIL** | Tek kaynak, analiz dalından alınan eğitmen `UI_Spec_Lite_Guide(2).md` dosyasındaki Markdown satır sonu boşluklarıdır; içerik/satır sonları bu çalışmada değiştirilmedi. |
+
+PR öncesinde CI sonucu, Project bağlantısı ve son commit SHA tarihli olarak
+eklenir. Planlı başarısız gereksinim senaryoları çalışan özellik kanıtı
+değildir.
+
+## 5. Sonraki iş sırası
+
+1. Efe–Emirhan SEC-01'i özel kanalda kapatır; ardından yeni secret ile Atlas/staging bağlantısı doğrulanır.
+2. Kaan, Oğuzhan ve Emirhan kendi açık sözleşme/güvenlik maddelerine tarihli inceleme sonucu verir. Efe kabul edilen kuralları OpenAPI, analiz ve testlerle hizalar.
+3. Efe, Python 3.12 test/CI sonuçlarını ve Project bağlantısını tamamlayıp `efe_feat` için insan incelemeli PR açar; `main` birleşmesi PR sonucuna göre yapılır.
