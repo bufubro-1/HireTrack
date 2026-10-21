@@ -1,6 +1,6 @@
 # HireTrack — Analiz ve Sözleşme Tabanı
 
-**Baz:** [REQUIREMENTS.md](REQUIREMENTS.md) v1.0.1 (14 Ekim 2026); Efe'nin
+**Baz:** [REQUIREMENTS.md](REQUIREMENTS.md) v1.0.2 (16 Ekim 2026); Efe'nin
 onayladığı v1.0 baz commit'i `3ca0ed0` (01 Ekim 2026). Bu analiz yeni ürün
 kapsamı eklemez; uygulanacak tasarım kararlarını, sınırları ve açık
 parametreleri kaydeder.
@@ -14,7 +14,7 @@ erDiagram
     CANDIDATE ||--o{ APPLICATION : gonderir
     APPLICATION ||--o| RESUME_METADATA : icerir
     APPLICATION ||--o{ AI_PROCESSING : tetikler
-    AI_PROCESSING ||--o| AI_ASSESSMENT : uretir
+    APPLICATION ||--o{ AI_ASSESSMENT : uretir
     APPLICATION ||--o{ SCORECARD : degerlendirilir
     APPLICATION ||--o{ NOTIFICATION_EVENT : tetikler
     INTERNAL_USER ||--o{ AUDIT_RECORD : eylemi_yapar
@@ -22,13 +22,17 @@ erDiagram
     JOB_REQUISITION ||--o{ AUDIT_RECORD : iliskilidir
 ```
 
+`AI_PROCESSING` aşama denemeleri ile ilgili `AI_ASSESSMENT` aynı
+`application_id` ve `run_id` üzerinden eşleştirilir. Profil assessment içine
+gömülüdür; her deneme ayrı assessment veya ayrı profil kaydı yaratmaz.
+
 | Varlık | Asgari veri / ilişki | Sınır |
 |---|---|---|
 | Internal user / role | kullanıcı kimliği, e-posta, bcrypt parola özeti, aktiflik; çoktan çoğa roller | Aday hesabı değildir; parola veya JWT audit'e yazılmaz. |
 | Job requisition | başlık, açıklama, konum, istihdam bilgisi, gerekli/tercih edilen nitelikler, yayın durumu | İlan sahibi/işlem yapan insan audit edilir. |
 | Candidate / application | adayın gerekli iletişim bilgisi ve hedef ilan; pipeline durumu | Başvuru bir ilan içindir; başlangıç durumu `Applied`dir. |
-| Resume metadata | application ID, GCS nesne anahtarı, MIME, boyut, doğrulama/işlem durumu | PDF baytı MongoDB'ye konmaz. |
-| AI processing / assessment | işlem türü, durum, model/sağlayıcı sürümü, zaman, profile/fit/gap özeti, belirsizlik | Sonuç tavsiyedir; karar veya geçiş yetkisi yoktur. |
+| Resume metadata | application ID, doğrulanmış GCS nesne anahtarı ve generation, MIME, gerçek boyut, SHA-256, doğrulama/işlem durumu | PDF baytı MongoDB'ye konmaz; doğrulanmamış nesne başvuruya bağlanmaz. |
+| AI processing / assessment | aşama başına deneme/durum, sürümler, zaman ve anomali; assessment içine gömülü asgari profil, kriter sonuçları, kodla hesaplanmış fit/gap ve belirsizlik | Sonuç tavsiyedir; karar veya geçiş yetkisi yoktur. |
 | Scorecard | application, atanmış interviewer, dereceler, geri bildirim, gönderim zamanı | Yalnız atanmış interviewer oluşturur/okur; yetkili recruiter/manager inceler. |
 | Notification event | alıcı, tetikleyen geçiş, teslim durumu, zaman | AI promptu, ham çıktı veya iç gerekçe içermez. |
 | Audit record | actor/service, eylem, zaman, ilgili varlık referansı, girdi/çıktı referansı, anomali | Değiştirilemez olay kaydı; hassas ham içerik yerine referans/özet. |
@@ -41,23 +45,47 @@ erDiagram
 - Başvuru formu yalnızca FR-03'ü karşılayan iletişim verisini ister. İş ilanı
   eşleştirmesi için gereksiz profil verisi toplanmaz.
 - Audit, yeniden üretilebilirlik için sürüm, zaman, actor/service, referans ve
-  anomali özetini tutar. Ham resume metni, prompt, erişim belirteci, parola
-  özeti ve ham sağlayıcı yanıtı audit'e yazılmaz.
+  anomali özetini ve maskelenen öğelerin yalnız tür bazlı sayılarını tutar.
+  Ham resume metni, prompt, erişim belirteci, parola özeti ve ham sağlayıcı
+  yanıtı audit'e yazılmaz.
 - Depoya gerçek aday verisi, özgeçmiş, kimlik belgesi, sağlık/engellilik,
   ırk/etnik köken, din, sendika, cinsel yönelim gibi özel nitelikli veri,
   parolalar, JWT veya sağlayıcı anahtarları konmaz. Test/demo yalnız sentetik
   veri kullanır.
 - Saklama süreleri, silme/anonimleştirme akışı, GCS bölgesi ve erişim günlükleri
   NFR-04/NFR-05'i koruyacak biçimde operasyon tasarımında kararlaştırılacaktır.
+- Kaan'ın W2-D08 kararı gereği Gemini API ücretsiz kotası yalnız sentetik
+  veride kullanılır; gerçek aday verisi bu sağlayıcı yapılandırmasına
+  gönderilmez. Gerçek veriye geçiş, sağlayıcı ve saklama güvenlik kapılarının
+  ayrıca tamamlanmasına bağlıdır.
 
 ## 3. Audit ve AI işlem akışı
 
-Kabul edilmiş PDF → GCS nesne kaydı → asenkron metin çıkarımı → yapılandırılmış
-profil → advisory assessment/gap → recruiter görünümü. Her aşama işlem durumu,
-zaman, sürüm ve varsa anomali ile audit edilir. PDF parse veya AI işlemi
-başarısız olduğunda başvuru korunur; sonuç `failed`/`uncertain` olarak görünür
-ve insan değerlendirmesi devam eder. Hiçbir AI hizmet kimliği `Offer` veya
-`Rejected` geçişi başlatamaz.
+Başvuruya bağlı upload sırrı → GCS hedefi ve nesneye bağlı completion token →
+doğrudan yükleme → tamamlama endpoint'inde gerçek bayt/MIME/imza/SHA-256
+doğrulaması → `resume_metadata` bağlantısı → asenkron metin çıkarımı →
+yapılandırılmış profil → advisory assessment/gap → yetkili iç kullanıcı
+görünümü. Tamamlama yinelenirse aynı doğrulanmış nesne için ikinci çıkarım
+başlatılmaz. Geçersiz yükleme bağlanmaz veya işlenmez.
+
+Her aşama denemesi ayrı `ai_processing` kaydıdır (`run_id`, `stage`, `attempt`,
+`status`); terminal deneme değişmez, retry yeni kayıt açar. API'nin toplu
+`processing_status` değeri her ana aşamanın son denemesinden türetilir;
+embedding hatası temel assessment'ı düşürmez. AI audit yalnız sonuç olayları
+yazar (`.started` yoktur); yetkili assessment okuması `ai.assessment.viewed`
+olayıdır. PDF parse veya AI işlemi başarısız olduğunda başvuru korunur; sonuç
+`failed`/`uncertain` olarak görünür ve insan değerlendirmesi devam eder.
+Hiçbir AI hizmet kimliği `Offer` veya `Rejected` geçişi başlatamaz.
+
+Kaan W2-D06'ya göre `PROVIDER_TIMEOUT`, `PROVIDER_ERROR` ve
+`EMBEDDING_FAILED` en fazla iki kez yeniden denenir (toplam üç deneme,
+üstel bekleme); `SCHEMA_MISMATCH` bir kez yeniden denenir. PDF kaynaklı
+deterministik hatalar ve `LANGUAGE_UNSUPPORTED` yeniden denenmez. Uygulama
+açılışında 10 dakikadan eski `processing` denemesi
+`PROCESSING_INTERRUPTED` ile `failed` olur; izin verilen retry ayrı deneme
+kaydında açılır. `fit_rating` LLM tarafından doğrudan verilmez: bilinen
+kriterlerin sonuçları kodla `score_v1` ağırlıklarına göre hesaplanır;
+tamamı `unknown` ise skor alanı yoktur.
 
 ## 3.1 Atlas geliştirme indeksleri
 
@@ -89,13 +117,13 @@ içinde saklanır. Böylece gereksiz aday kopyaları ve rol belgeleri üretilmez
 | `internal_users` | `_id`, normalize `email`, `display_name`, `password_hash`, `roles[]`, `active`, oluşturma/güncelleme zamanı | Yalnız iç kullanıcı; parola özeti API veya audit yanıtına çıkmaz. |
 | `job_requisitions` | `_id`, başlık, açıklama, konum, istihdam türü, gerekli/tercih edilen nitelikler, `status`, zamanlar | Kamu sorgusu yalnız `published` kayıtları döndürür. |
 | `applications` | `_id`, `job_id`, gömülü asgari `candidate` iletişimi, `state`, zamanlar; görüşmeci atama referansı | `job_id` ilanı gösterir. Aday iletişimi tüm listeleme/okuma yollarında kaynak kapsamında korunur. Atama biçimi Oğuzhan'ın workflow kararıyla kesinleşir. |
-| `resume_metadata` | `_id`, `application_id`, GCS nesne anahtarı, MIME, boyut, SHA-256 checksum, doğrulama/işlem durumu, zamanlar | PDF baytları yalnız GCS'dedir; nesne anahtarı yetkisiz kullanıcıya verilmez. Bölge/erişim ayarları Emirhan incelemesini bekler. |
-| `candidate_access` | `_id`, `application_id`, amaç, belirteç özeti, son geçerlilik ve kullanım zamanı | İlk upload sırrı ve doğrulanmış e-posta erişim belirteci ayrı amaç/kapsam taşır; ham belirteç saklanmaz, audit/log'a yazılmaz. Süre/yenileme ayarları güvenlik incelemesini bekler. |
-| `ai_processing` | `_id`, `application_id`, aşama/durum, sürüm ve zaman bilgisi, anomali kodu/referansı | Hata başvuruyu silmez. Ham metin, prompt ve sağlayıcı yanıtını kalıcı saklamama önerisi W2-D04 onayına bağlıdır; audit'e yazılmaları zaten yasaktır. |
-| `ai_assessments` | `_id`, `application_id`, yapılandırılmış profil/uyum özeti, gap, belirsizlik, anomali, model sürümü, zaman | Yalnız karar desteği; `Offer`/`Rejected` üretmez. Profilin kesin şeması Kaan ile açık karardır. |
+| `resume_metadata` | `_id`, `application_id`, doğrulanmış GCS nesne anahtarı ve generation, gerçek MIME/boyut/SHA-256, doğrulama/işlem durumu, zamanlar | PDF baytları yalnız GCS'dedir; gerçek bayt doğrulamasından önce metadata kabul edilmiş sayılmaz. Nesne anahtarı yetkisiz kullanıcıya verilmez. Bölge/erişim ayarları Emirhan incelemesini bekler. |
+| `candidate_access` | `_id`, `application_id`, amaç, belirteç özeti, son geçerlilik ve kullanım zamanı; upload completion için nesne anahtarı, beklenen boyut/SHA-256 ve durum | İlk upload sırrı, nesneye bağlı completion token ve doğrulanmış e-posta okuma belirteci ayrı amaç/kapsam taşır; ham belirteç saklanmaz, audit/log'a yazılmaz. Süre/yenileme ayarları Emirhan incelemesini bekler. |
+| `ai_processing` | `_id`, `application_id`, `run_id`, `stage`, `attempt`, `status`, model/prompt/schema sürümü, `anomaly_code`, zamanlar | Her aşama denemesi ayrı değişmez terminal kayıttır; retry yeni attempt açar. Ham metin, prompt ve sağlayıcı yanıtı kalıcı saklanmaz; hata başvuruyu silmez. |
+| `ai_assessments` | `_id`, `application_id`, `run_id`, gömülü asgari `CandidateProfile`, kriter sonuçları, `fit_rating`, `rating_basis`, gap, belirsizlik, `anomaly_code`, sürümler, zaman | Efe'nin 16 Ekim MVP saklama kararı: profil aynı run'ın assessment belgesine gömülür; ayrı `candidate_profiles` koleksiyonu açılmaz. Yalnız yetkili iç kullanıcı okur; `Offer`/`Rejected` üretmez. |
 | `scorecards` | `_id`, `application_id`, `interviewer_id`, yapılandırılmış puan ve geri bildirim, gönderim zamanı | Yalnız atanmış görüşmeci gönderir; yetkili recruiter/manager inceler. |
 | `notification_events` | `_id`, `application_id`, alıcı referansı, tetikleyen geçiş, teslim durumu, zaman | Adaya güvenli içerik; ham AI çıktı ve iç gerekçe içermez. |
-| `audit_records` | `_id`, `entity_type`, `entity_id`, insan/servis aktör referansı, `action`, zaman, girdi/çıktı referansı, anomali | Eklemeli kayıt; aday iletişimi, sırlar ve ham içerik tutulmaz. Servis aktörünün adı G-10 kararıyla netleşir. |
+| `audit_records` | `_id`, `entity_type`, `entity_id`, insan/servis aktör referansı, `action`, zaman, girdi/çıktı referansı, `anomaly_code`; AI servis olayında `service_name`, model/prompt/schema/embedding sürümleri ve `masked_counts` | Eklemeli kayıt; aday iletişimi, sırlar ve ham içerik tutulmaz. İnsan `ai.assessment.viewed` olayında servis adı yerine insan aktörü izlenir. |
 
 `candidate_access` için belirteç özeti araması ve süre sonu temizliği ancak
 uygulama sorgusu ve Emirhan'ın saklama kararıyla indeks olarak değerlendirilir;
@@ -119,6 +147,9 @@ indeks değildir**.
 | Recruiter başvurularını ilan ve duruma göre filtreleme | `ix_applications_job_state` | Rol/kaynak filtresinin seçiciliğini ve sayfalama sırasını gerçek sorguyla ölç. |
 | Varlığın audit geçmişini son olaydan başlayarak okuma | `ix_audit_entity_time` | `entity_type` ayırımı ve sıralama ihtiyacını sorgu planında doğrula; audit erişimini ayrıca yetkilendir. |
 | Başvurunun PDF metadata'sını bulma | `_id` dışında henüz kayıtlı indeks yok | Bire bir ilişki ve upload tekrar politikası kesinleşirse `resume_metadata.application_id` tekilliğini değerlendir. |
+| Aşama denemesini ve tekrarını bulma | `_id` dışında henüz kayıtlı indeks yok | `(application_id, run_id, stage, attempt)` tekilliğini ve son denemeye erişim sorgusunu uygulama öncesi doğrula. |
+| Başvurunun gömülü profil/assessment'ını bulma | `_id` dışında henüz kayıtlı indeks yok | `ai_assessments(application_id, created_at)` sorgusunu sürümleme/G-07 kararı ve `explain` ile ölç; ayrı profil koleksiyonu açma. |
+| Profil embedding'i ile benzerlik arama | Atlas Vector Search indeksi henüz yok | Kaan'ın embedding modeli/boyutu belirlendikten sonra vektör yolu, application kapsam filtresi ve silme akışını tasarla; oluşturulduğu iddia edilmez. |
 | Başvurunun assessment, scorecard veya bildirim geçmişini okuma | `_id` dışında henüz kayıtlı indeks yok | Kaan/Oğuzhan'ın sürüm, atama ve retry kararlarından sonra `application_id` odaklı sorguları ölç. |
 
 İndeks kabul kanıtı: sorgu şekli, `explain` çıktısı, beklenen sıralama,
@@ -138,7 +169,7 @@ gereksiz görüntülemek yetki değildir.
 | Başvuru oluştur / kendi başvurusunu oku | Evet / doğrulanmış e-posta ile Own | — | — | — | — |
 | İlan oluştur, düzenle, yayınla, kapat | — | Evet | İncele | — | Evet |
 | Başvuru oku | Own | Evet | Relevant | Assigned | Auditli operasyonel |
-| AI assessment oku | Kaan kararı bekliyor | Evet | Relevant | Assigned | Auditli operasyonel |
+| AI assessment oku | Hayır | Evet | Relevant | Assigned | Auditli operasyonel |
 | Başvuruları ilan/durumla listele | — | Evet | Relevant | Assigned | Auditli operasyonel |
 | Pipeline geçişi başlat | — | Evet | Relevant başvurular | — | — |
 | Interviewer ata; scorecard incele | — | Evet | Evet | Kendi gönderimi | Evet |
@@ -158,11 +189,12 @@ kapsamlardır. Aday için dahili JWT/rol tanımlanmamıştır.
 | `GET /auth/me` | Kimliği doğrulanmış iç kullanıcı | Yalnız JWT sahibinin kullanıcı kaydı döner; parola özeti yanıtlanmaz. |
 | `GET /jobs`, `GET /jobs/{job_id}` | Kamuya açık | Yalnız yayımlanmış ilan; kapalı/taslak ilan dışarı çıkmaz. |
 | `POST /applications` | Kamuya açık | Yayımlanmış ilana başvuru; durum `Applied`. Yanıt yalnız bir kez başvuruya bağlı, kısa ömürlü upload sırrını verir; sır veritabanında yalnız özet olarak tutulur. |
-| `POST /applications/{id}/resume-upload-initiation` | Başvuruya bağlı upload sırrı | Başvuru ID'si tek başına yetmez. Sır bu başvuru ve yalnız upload başlatma işlemi için doğrulanır; geçersiz/süresi dolmuş sırla hedef verilmez. |
+| `POST /applications/{id}/resume-upload-initiation` | Başvuruya bağlı upload sırrı | Başvuru ID'si tek başına yetmez. Beyan edilen PDF en çok 5 MB'dir; beklenen SHA-256 alınır. Nesneye bağlı completion token verilir, ancak bu aşamada PDF bağlanmaz veya AI başlatılmaz. |
+| `POST /applications/{id}/resume-upload-completion` | Başvuru ve nesneye bağlı completion token | Backend gerçek GCS baytlarını, MIME/imzayı, boyutu ve SHA-256'yı doğrular; yalnız başarılı doğrulama metadata'yı bağlar ve tek çıkarım run'ı başlatır. Geçersiz nesne `422`; GCS erişim hatası `503`. Yinelenen geçerli çağrı ikinci run yaratmaz. |
 | `POST /candidate-access-requests`, `POST /candidate-access-sessions` | Kamuya açık; e-posta kanıtı akışı | Başvuru ID + e-posta isteğine yanıt geneldir; e-postaya tek kullanımlık kod gönderilir. Kod doğrulanınca yalnız ilgili başvuruya kapsamlı, kısa ömürlü okuma belirteci verilir. Kod/belirteç URL, log ve audit'e yazılmaz. |
-| `GET /applications/{id}/candidate-view` | Doğrulanmış aday erişim belirteci | Yalnız kendi başvuru durumu ve asgari alanlar; AI assessment ve iç değerlendirme yoktur. Aday AI görünürlüğü Kaan kararı bekler. |
+| `GET /applications/{id}/candidate-view` | Doğrulanmış aday erişim belirteci | Yalnız kendi başvuru durumu ve asgari alanlar; AI profili, assessment ve iç değerlendirme verilmez (Kaan W2-D04a). |
 | `GET /applications`, `GET /applications/{id}` | R; M `Relevant`; I `Assigned`; A auditli operasyonel | Filtrelerden önce kaynak kapsamı uygulanır; adayın ayrı own-view işlemi vardır. |
-| `GET /applications/{id}/assessment` | R; M `Relevant`; I `Assigned`; A auditli operasyonel | Belirsizlik/anomali ve advisory etiketi korunur. Adayın assessment görünürlüğü Kaan kararı bekler. |
+| `GET /applications/{id}/assessment` | R; M `Relevant`; I `Assigned`; A auditli operasyonel | Belirsizlik/anomali ve advisory etiketi korunur; başarılı okuma insan aktörlü `ai.assessment.viewed` üretir. Aday token'ı bu endpoint'e erişemez. |
 | `GET /applications/{id}/audit-records` | R; M `Relevant`; A | Yanıt ham PDF, prompt, token veya parola içermez; A erişimi auditlidir. |
 | `POST /applications/{id}/transitions` | R; M `Relevant` | Kimliği doğrulanmış insan; geçersiz durum `422`. Administrator ve AI/servis hesabına izin yoktur. Oğuzhan'ın kaynak kapsamı incelemesi bekler. |
 | `GET/POST /requisitions`, `PATCH /requisitions/{id}`, `POST .../publish`, `POST .../close` | R; A | Yazma işlemleri audit edilir. M için yalnız inceleme hakkı yazılı, ayrı yönetim endpointi yoktur. |
@@ -210,13 +242,13 @@ sözleşmesinin ayrılmaz parçasıdır.
 
 | ID | Parametre / risk | Sahip | Karar zamanı | Azaltım / kabul ölçütü |
 |---|---|---|---|---|
-| R-01 | PDF üst boyutu ve MIME/doğrulama ayrıntısı açık | Kaan; Efe API incelemesi | Upload uygulaması öncesi | Kaan sayısal sınırları ve doğrulamayı kararlaştırır; MIME, boyut ve checksum sentetik dosyayla test edilir. |
+| R-01 | PDF boyutu kararlaştırıldı; gerçek GCS baytlarının doğrulaması henüz uygulanmadı | Kaan; Efe API incelemesi | Upload uygulaması öncesi | 5 MB/MIME/imza/SHA-256 sözleşmesi ve completion endpoint'i yazıldı; sentetik dosya, tekrar ve hata testleri gerekir. 10 sayfa/~30.000 karakter sınırı Kaan prototipinde doğrulanır. |
 | R-02 | Resume/audit saklama süresi ve silme politikası açık | Efe / Emirhan | Dağıtım tasarımı | Veri sahibi/onay gereksinimiyle süre belirlenir; GCS ve Mongo için doğrulanabilir silme akışı yazılır. |
-| R-03 | AI sağlayıcı/model, işleme verisinin saklanması ve maliyet açık | Kaan; Efe veri incelemesi | AI tasarımı | Kaan sağlayıcı, sürüm ve veri minimizasyonu kararını kaydeder; sentetik mock ile doğrular. Audit'e ham prompt/yanıt yazılmaz. |
+| R-03 | Gemini API ücretsiz kota yalnız sentetik veri için seçildi; gerçek veriye geçiş kapıları açık | Kaan; Efe veri ve Emirhan güvenlik incelemesi | AI tasarımı | Model sürümü ve gerçek veri kapıları ayrıca doğrulanır; ücretsiz kotaya gerçek aday verisi gönderilmez. Audit'e ham prompt/yanıt yazılmaz. |
 | R-04 | Notification sağlayıcısı/teslim politikası açık | Oğuzhan / Emirhan | Workflow tasarımı | Event outbox, teslim durumu ve AI içeriği sızdırmayan şablon kabul edilir. |
 | R-05 | Sayısal performans hedefleri açık | Umut / Emirhan | Kalite kapısı | Kritik akışlar için k6 eşiği ve ölçüm ortamı belgelenir. |
 | R-06 | GCS erişim/bölge ve imzalı yükleme URL'si ayrıntısı açık | Emirhan | Mimari haftası | En az ayrıcalık, kısa ömürlü URL, TLS ve erişim audit'i tasarlanır. |
 
 Hafta 2'de bu risklerin durumu, etkisi, kanıtı ve çelişkili kararlar
-[Efe'nin çalışma kaydında](WEEK_02_EFE.md) izlenir. Açık parametreler
+[Efe'nin çalışma kaydında](reports/efe/WEEK_02_EFE.md) izlenir. Açık parametreler
 onaylanmış değer gibi kullanılmaz.

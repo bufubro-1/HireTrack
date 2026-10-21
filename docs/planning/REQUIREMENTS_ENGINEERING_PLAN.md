@@ -19,7 +19,7 @@ a hiring decision independently.
 | Work breakdown structure | `docs/planning/WBS.md` | Project Manager | Work-package and ownership review |
 | Detailed use cases and diagram | `docs/requirements/` | Backend, Workflow, QA | Actor, flows, acceptance criteria, and diagram review |
 | Functional and non-functional acceptance tests | `backend/tests/requirements/` | QA | At least one automated test per use case and testable NFR |
-| Requirements specification | `docs/reports/REQUIREMENTS_SPECIFICATION.md` | Product Owner / QA | Traceability and link review |
+| Requirements specification | `docs/planning/REQUIREMENTS_SPECIFICATION.md` | Product Owner / QA | Traceability and link review |
 
 ## Work plan and milestones
 
@@ -30,8 +30,9 @@ a hiring decision independently.
 | Design acceptance tests | 08–09 October | Failing functional and NFR tests | Each use case and testable NFR is traceable to at least one test |
 | Review specification | 10–11 October | Markdown specification | FR/NFR, use case, test, and open-decision links are recorded |
 
-See the [PERT/Gantt plan](../PERT_GANTT_PLAN.md) for the broader schedule,
-dependencies, and critical path, and the [staffing plan](../PERSONEL_PLAN.md)
+See the [PERT network](../CMPE331/pert_chart.plantuml) for dependencies and
+critical path, the [Gantt chart](../CMPE331/gantt_chart.plantuml) for dates,
+and the [staffing plan](../PERSONEL_PLAN.md)
 for weekly ownership.
 
 ## Roles and review

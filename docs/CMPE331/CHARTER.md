@@ -94,7 +94,7 @@ Key users of the system include:
 * **AI-Assisted Code Review:** AI tools may assist developers in identifying possible bugs, duplicated logic, maintainability issues, and common security problems. All AI-generated suggestions will be manually reviewed before being incorporated into the project.
 * **Responsible AI Usage:** AI-generated code will not be accepted without developer review and testing. Developers remain responsible for understanding the code they commit, and sensitive information such as passwords, API keys, credentials, and private user data will not be intentionally shared with public AI services.
 
-**Hosting decision (18 October 2026):** Efe Emin Uzundemir approved Cloud Run as the API hosting baseline in the Week 3 planning review. This aligns the charter with the [personnel plan](../PERSONEL_PLAN.md), [PERT/Gantt schedule](../PERT_GANTT_PLAN.md), and existing staging workflow. The decision records platform choice; it does not prove a connected Atlas deployment or acceptance of the staging service.
+**Hosting decision (18 October 2026):** Efe Emin Uzundemir approved Cloud Run as the API hosting baseline in the Week 3 planning review. This aligns the charter with the [personnel plan](../PERSONEL_PLAN.md), [PERT network](pert_chart.plantuml), [Gantt chart](gantt_chart.plantuml), and existing staging workflow. The decision records platform choice; it does not prove a connected Atlas deployment or acceptance of the staging service.
 
 ## 5. Project Milestones
 

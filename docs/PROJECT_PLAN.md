@@ -3,7 +3,7 @@
 **Güncelleme:** 18 Ekim 2026
 **Karar sahibi:** Efe Emin Uzundemir
 
-Bu dosyanın önceki v1.0 çizelgesi, [PERT/Gantt planı](PERT_GANTT_PLAN.md) ve [personel planı](PERSONEL_PLAN.md) ile analiz bazı, tasarım başlangıcı ve kritik yol açısından çelişiyordu. Efe, 18 Ekim'deki çalışma konuşmasında **PERT/Gantt planını kanonik takvim** olarak onayladı. Önceki sürüm Git geçmişinde korunur; güncel faaliyet tarihleri ve kritik yol için tek kaynak [PERT_GANTT_PLAN.md](PERT_GANTT_PLAN.md) dosyasıdır.
+Bu dosyanın önceki v1.0 çizelgesi, [PERT ağı](CMPE331/pert_chart.plantuml), [Gantt çizelgesi](CMPE331/gantt_chart.plantuml) ve [personel planı](PERSONEL_PLAN.md) ile analiz bazı, tasarım başlangıcı ve kritik yol açısından çelişiyordu. Efe, 18 Ekim'deki çalışma konuşmasında **PERT/Gantt takvimini kanonik** olarak onayladı. Önceki sürüm Git geçmişinde korunur; güncel bağımlılık ve kritik yol için PERT ağı, faaliyet tarihleri için Gantt çizelgesi esas alınır.
 
 | Kontrol | Güncel baz |
 |---|---|
