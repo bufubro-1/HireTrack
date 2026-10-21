@@ -36,10 +36,11 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 | İş | Gerçekleşen çıktı | Durum / kanıt |
 |---|---|---|
 | Dalı güncelleme | `efe_feat`, `origin/main` `b0d550b` ucuna hızlı ileri alındı ve 21 Ekim'de `origin/efe_feat` dalına gönderildi. | Uzak dal `f6d6b25` commit'ine ulaştı; PR ve `main` birleşmesi ayrı takip edilir. |
-| Analiz çıktısı | Analiz raporu, domain/E-R/DFD kaynakları ve görseller `d1ec600` birleştirme commit'iyle eklendi. | Depoda mevcut; PR/Project ve dış teslim makbuzu ayrı. Eğitmen UI rehberindeki tarihsel satır sonu boşlukları `git diff --check` için bilinen kalite notudur. |
+| Analiz çıktısı | Analiz raporu, domain/E-R/DFD kaynakları ve görseller `d1ec600` birleştirme commit'iyle eklendi. | Depoda mevcut; PR/Project ve dış teslim makbuzu ayrı. Eğitmen UI rehberindeki satır sonu boşlukları 21 Ekim kalite kontrolünde giderildi. |
 | AI/API taslağı | Post-GCS upload completion, asgari AI profil/audit sözleşmesi, aday AI erişim yasağı ve ilgili gereksinim/use case metinleri `b9aa50f` birleştirme commit'iyle hizalandı. | Sözleşme taslağı; Kaan/Emirhan ortak incelemesi ve uygulama testleri açık. Analiz raporunun 17 Ekim anlık görüntüsü v1.0.3 taslağını anlatır; güncel gereksinim entegrasyon taslağı v1.0.4'tür. |
 | FastAPI/MongoDB temeli | İstemci ve veritabanı nesnesi yaşam döngüsüne bağlandı; sonraki haftaların yolları için `get_database` bağımlılığı eklendi. Sağlık yanıtı yapılandırılmamış, erişilemez ve bağlı durumları ayırır; istemci kapanışı `finally` ile korunur. | `d22d15d`; sentetik testlerde doğrulandı. Gerçek Atlas bağlantısı ve staging `ok/connected` kanıtı yok. Auth ve ilan API'leri 4. hafta kapsamındadır. |
 | Ekip raporlama | Kök `AGENTS.md` kişi klasörü/haftalık rapor kuralıyla, `docs/README.md` bu kayda bağlantıyla güncellendi. | `d22d15d`; Efe raporu mevcut. Diğer üyeler kendi gerçek çalışmalarını kendi haftalık dosyalarında kaydedecek. |
+| 21 Ekim ara kalite kontrolü | Eğitmen UI rehberindeki Markdown satır sonları aynı görünür kırılmayı veren `<br/>` biçimine çevrildi. Backend CI işi sağlık, OpenAPI şeması ve sentetik fixture testlerini birlikte çalıştıracak şekilde genişletildi. | Tüm dalda `git diff --check origin/main` geçti; Python 3.12'de 30 odaklı test geçti. GitHub Actions PR çalıştırması ve Emirhan CI incelemesi henüz yok. |
 
 ## 3. Ortak kararlar ve blokajlar
 
@@ -62,13 +63,37 @@ taşımıyordu; `origin/main` ile hızlı ileri alındı. Analiz raporu dalı
 | `cd backend && timeout 30s /tmp/hiretrack-py312/bin/python -m pytest tests/test_health.py -vv -s` — Python 3.12, sandbox dışı | **6 PASS**, 1 Starlette uyarısı | Sadece sentetik MongoDB istemcisi; gerçek Atlas erişimi yok. Sandbox içinde aynı test ilk `TestClient` sırasında zaman aşımına uğradı. |
 | `cd backend && /tmp/hiretrack-py312/bin/python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py -q` — Python 3.12, sandbox dışı | **30 PASS**, 1 Starlette uyarısı | Sağlık, OpenAPI şeması ve sentetik fixture kontrolü; gerçek Atlas, GCS veya çalışan auth/ilan API kanıtı değildir. |
 | `git diff --check` — AI/API çakışmaları çözüldükten sonra | **PASS** | Bu sonuç ayrı analiz dalından gelen eğitmen UI rehberinin tarihsel boşluklarını kapsayan tüm dal karşılaştırmasının temiz olduğunu göstermez. |
-| `git diff --check origin/main` — tüm `efe_feat` farkı | **FAIL** | Tek kaynak, analiz dalından alınan eğitmen `UI_Spec_Lite_Guide(2).md` dosyasındaki Markdown satır sonu boşluklarıdır; içerik/satır sonları bu çalışmada değiştirilmedi. |
+| `git diff --check origin/main` — ilk tüm dal kontrolü | **FAIL** | Tek kaynak, analiz dalından alınan eğitmen `UI_Spec_Lite_Guide(2).md` dosyasındaki Markdown satır sonu boşluklarıydı; ilk kontrolde dosyaya dokunulmamıştı. |
+| `git diff --check origin/main` — 21 Ekim düzenlemesi sonrası tüm dal farkı | **PASS** | Eğitmen rehberinin satır sonları açık `<br/>` ile korundu; tarihsel ilk hata satırı yukarıda bırakıldı. |
+| Python 3.12 ile güncellenen CI test komutu — 21 Ekim yerel çalıştırma | **30 PASS**, 1 Starlette uyarısı | GitHub Actions sonucu değildir; PR açılınca aynı komutun CI sonucu bağlanır. |
 
 PR öncesinde CI sonucu, Project bağlantısı ve son commit SHA tarihli olarak
 eklenir. Planlı başarısız gereksinim senaryoları çalışan özellik kanıtı
 değildir.
 
-## 5. Sonraki iş sırası
+## 5. PR inceleme özeti
+
+**Hedef:** `efe_feat` → `main`; birleşme yalnız insan incelemesi ve açık
+kararların değerlendirilmesi sonrasında yapılır.
+
+- **Kapsam:** 1–2. haftadan devreden analiz ve AI/API taslaklarının entegrasyonu;
+  3. hafta FastAPI/MongoDB yaşam döngüsü, sağlık durumu, sentetik testler,
+  CI kapsamı ve kişi bazlı rapor kuralı.
+- **Gereksinim ve kaynaklar:** [3. hafta planı](../../WEEK_03_PLAN.md),
+  [gereksinimler](../../REQUIREMENTS.md), [OpenAPI](../../../api/openapi.yaml),
+  [AI/PDF sınırları](../../ai/AI_PDF_BOUNDARIES.md) ve bu raporun §3 karar kaydı.
+- **Yerel kanıt:** Python 3.12 ile 30 odaklı test PASS; tüm dal farkında
+  `git diff --check origin/main` PASS. Gerçek Atlas veya staging bağlantısı
+  henüz doğrulanmadı.
+- **İnceleme sahipleri:** Kaan PDF/AI alanları; Oğuzhan workflow ve manager
+  kapsamı; Emirhan secret, GCS, CI ve Project bağlantısı; Umut ilgili kabul
+  testleri. Tarihli inceleme veya Project/CI bağlantısı olmadan ortak karar
+  kabul edilmiş sayılmaz.
+- **Dağıtım etkisi:** MongoDB bağlantısı için yeni çalışma zamanı secret ve
+  ağ erişimi gerekir. Yapılandırılmamış ortam sağlık yanıtında ayrı gösterilir;
+  canlı dağıtım ve veri geçişi bu dalda doğrulanmadı.
+
+## 6. Sonraki iş sırası
 
 1. Efe–Emirhan SEC-01 beyanına ait sır içermeyen kanıtı bağlar; ardından yeni secret ile Atlas/staging bağlantısı doğrulanır.
 2. Kaan, Oğuzhan ve Emirhan kendi açık sözleşme/güvenlik maddelerine tarihli inceleme sonucu verir. Efe kabul edilen kuralları OpenAPI, analiz ve testlerle hizalar.
