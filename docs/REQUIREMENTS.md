@@ -1,20 +1,19 @@
 # HireTrack — Requirements Definition Report
 
-**Version:** 1.0.3 (17 October 2026 analysis alignment draft; 1.0 baseline unchanged)
+**Version:** 1.0.4 (21 October 2026 integration draft; approved 1.0 baseline unchanged)
 
-**Date:** 17 October 2026
+**Date:** 21 October 2026
 
-**Status:** Efe's W2-D01–D03 and Kaan's recorded AI/PDF decisions reflected; shared API, workflow, and security reviews remain open
+**Status:** Efe's design decisions and Kaan's AI/PDF decisions recorded; shared API, workflow, and security reviews pending
 
 **Source:** [Project Charter](CMPE331/CHARTER.md)
 
 The approved 1.0 baseline is preserved at commit `3ca0ed0`. This clarification
-records application ownership and transition authority. FR-04 clarifies two-stage
-validation for direct GCS upload; its owner review remains open. Kaan's
-[Week 2 decision record](ai/WEEK_02_DECISIONS.md) excludes candidate access to AI
-assessments, sets a 5 MB PDF limit for prototype validation, and limits the
-MVP AI provider to synthetic data. These are design decisions, not implemented
-or newly approved requirements-baseline behavior.
+records application ownership, transition authority, and Kaan's AI/PDF decisions
+from PR #7. The candidate can read only their own application status, never the
+AI assessment. This draft integrates the 17 October analysis branch and Efe's
+16 October API contract branch; it does not grant either branch a new owner
+approval. API/data and security integration reviews remain open.
 
 ## 1. Purpose
 
@@ -63,7 +62,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 | FR-01 | An authorized recruiter shall create, edit, publish, and close job requisitions. | Required job fields are validated; unauthorized requests are denied; only published jobs are publicly visible. |
 | FR-02 | A job requisition shall store title, description, location, employment information, and configurable required/preferred qualifications. | A saved requisition can be retrieved with its qualification criteria intact. |
 | FR-03 | A candidate shall browse published jobs and submit an application for one job requisition. | The application requires defined personal/contact fields and a selected published job. |
-| FR-04 | The system shall validate declared PDF upload metadata before issuing a GCS target and validate received bytes before accepting, linking, or processing the file. | Invalid type or size is rejected with a clear validation message; only a validated PDF is linked to the application. |
+| FR-04 | The system shall accept a PDF resume as part of an application and validate the upload before linking it to the application or processing it. | A non-PDF or file over 5 MB is rejected with a clear validation message; the stored bytes are verified before the file is linked to the application or AI extraction begins. |
 | FR-05 | The system shall extract text from an accepted PDF resume and create a processing result. | Successful extraction is associated with the application; failure preserves the application and creates a visible processing anomaly. |
 | FR-06 | The AI pipeline shall derive a structured candidate profile from extracted resume text. | The result records extracted skills, experience, and education where available, plus processing metadata. |
 | FR-07 | The AI pipeline shall compare the structured candidate profile with the requisition qualifications. | It returns an advisory job-fit assessment, qualification gaps, and an explainable score or rating. |
@@ -77,7 +76,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 | FR-15 | The system shall create a notification event for a relevant candidate status change. | It records recipient, triggering transition, delivery status, and timestamp without exposing AI-only internal details. |
 | FR-16 | The system shall authenticate internal users and enforce RBAC for protected operations. | Missing or invalid credentials return 401; authenticated users without permission receive 403. |
 | FR-17 | A system administrator shall manage internal users, roles, and role assignments. | Changes are administrator-only and audit logged. |
-| FR-18 | The system shall retain an audit record for AI operations and human recruitment actions. | The record includes actor/service, action, time, related entity, relevant input/output reference, and anomaly where applicable. |
+| FR-18 | The system shall retain an audit record for AI operations and human recruitment actions. | The record includes actor/service, action, time, related entity, relevant input/output reference, and anomaly where applicable; AI service results carry service and model/prompt/schema versions without raw personal data. |
 
 ## 6. Business rules and workflow
 
@@ -96,7 +95,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 | Browse published jobs / submit application | Yes | — | — | — | — |
 | Manage job requisitions | — | Yes | Review | — | Yes |
 | View candidate applications | Own only, after email verification | Yes | Shortlisted/relevant | Assigned only | Administrative access |
-| View AI assessments | No (Kaan W2-D04a) | Yes | Shortlisted/relevant | Assigned only | Administrative access |
+| View AI assessments | No | Yes | Shortlisted/relevant | Assigned only | Administrative access |
 | Change pipeline state | — | Yes | Relevant applications | — | — |
 | Assign and review scorecards | — | Yes | Yes | Own submission only | Yes |
 | Manage users and roles | — | — | — | — | Yes |
@@ -130,9 +129,9 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 
 ## 10. Open implementation parameters
 
-Kaan selected a 5 MB PDF limit and Gemini API for a synthetic-data-only MVP
-([decision record](ai/WEEK_02_DECISIONS.md)); the exact Gemini model and byte
-interpretation of MB await prototype/API review. Resume/audit retention duration,
-notification provider, and numeric performance targets remain open. No real
-candidate data may be sent to the free-tier provider. These decisions must
-preserve security, human control, and auditability.
+Kaan set a 5 MB PDF size limit and selected the Gemini API free quota for
+synthetic-only MVP work (PR #7); the exact model remains a prototype decision.
+Real candidate data must not be sent to that quota. Resume/audit retention,
+notification provider, and numeric performance targets remain open. Their
+values must preserve the security, human-control, and auditability requirements
+in this baseline.
