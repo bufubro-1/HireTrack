@@ -68,8 +68,8 @@ Bu bölüm planı gösterir; tamamlanma veya kabul kanıtı değildir.
 
 ## Hafta sonu PR ve main birleşmesi
 
-**PR:** `kaan_feat` → `main` (bu raporu içeren PR; açıldığında bağlantısı bu satıra yazılır)<br/>
-**İstenecek inceleyiciler:** Efe (API/veri), Emirhan (CI/güvenlik), Umut (test)<br/>
+**PR:** [#23](https://github.com/bufubro-1/HireTrack/pull/23), `kaan_feat` → `main`<br/>
+**İstenen inceleyiciler:** Efe (API/veri), Emirhan (CI/güvenlik), Umut (test); 23 Ekim 2026'da PR'a atandı<br/>
 **İnsan incelemesi ve kontroller:** henüz yok; inceleme sonucu PR'a işlenene kadar onaylanmış sayılmaz<br/>
 **Main'e alınan commit:** henüz birleşmedi
 
