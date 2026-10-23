@@ -36,8 +36,8 @@ Bu bölüm planı gösterir; tamamlanma veya kabul kanıtı değildir.
 |---|---|---|---|---|
 | 23 Ekim | W2-D04/D05 üç sözleşme ayrıntısı | W2-D10a: 5 MB = 5.000.000 bayt; W2-D10b: `422` yalnız tür/imza/bayt, sayfa/karakter aşımı `uncertain` + `PDF_TEXT_TRUNCATED`; W2-D10c: `service_name` yalnız servis olaylarında zorunlu. | [Karar kaydı](WEEK_02_DECISIONS.md) | Kaan kararı yazıldı; Efe/Emirhan/Umut incelemesi açık |
 | 23 Ekim | AI belgelerinin hizalanması | `AI_PDF_BOUNDARIES.md` güncel kararlara bağlandı. | aynı PR | Tamamlandı (belge) |
-| 23 Ekim | Prototip modülleri | `backend/app/ai/`: anomali enum'ları, PDF doğrulama ve çıkarım, maskeleme, şemalar, skor, sağlayıcı arayüzü ve mock, audit kurucusu. | PR bağlantısı eklenecek | Kısmen: Gemini adapter'ı ve hat birleştirmesi yok |
-| 23 Ekim | Prototip testleri | `backend/tests/ai/` (aşağıda sonuç). | PR bağlantısı eklenecek | Tamamlandı (modül düzeyi) |
+| 23 Ekim | Prototip modülleri | `backend/app/ai/`: anomali enum'ları, PDF doğrulama ve çıkarım, maskeleme, şemalar, skor, sağlayıcı arayüzü ve mock, audit kurucusu. | — | Kısmen: Gemini adapter'ı ve hat birleştirmesi yok |
+| 23 Ekim | Prototip testleri | `backend/tests/ai/` (aşağıda sonuç). | — | Tamamlandı (modül düzeyi) |
 
 ## Test ve inceleme kanıtı
 
@@ -50,7 +50,7 @@ Bu bölüm planı gösterir; tamamlanma veya kabul kanıtı değildir.
 **Doğrulanmadı / sınırlar:**
 - Tüm PDF'ler testte bellekte üretilen **sentetik** dosyalardır; gerçek CV'lerin düzen çeşitliliği (taranmış, çok sütunlu, tablolu) denenmedi. 50/200 karakter eşikleri, 30.000 karakter, %50 belirsizlik ve %70/%30 ağırlıklar hâlâ kalibre edilmemiş varsayımlardır.
 - Dil tespiti (`LANGUAGE_UNSUPPORTED`) uygulanmadı.
-- Gemini adapter'ı, hız limiti davranışı, embedding ve retry/arka plan işi uygulanmadı.
+- Gemini adapter'ı, hız limiti davranışı, embedding ve retry/arka plan işi uygulanmadı; bunlar bu haftanın kapsamı dışındadır ([personel planı](../../PERSONEL_PLAN.md): 4. hafta iş kaydı ve hata durumları, 5. hafta metin çıkarımı ve arka plan kaydı, 6. hafta embedding).
 - Maskeleme ad ve adresi yakalamaz (W2-D09a kalan riski). Checksum'ı geçmeyen 11 haneli sayılar telefon olarak maskelenebilir (aşırı maskeleme, güvenli yön).
 - Kurulum notu: yerel Python 3.14.5 ile uyumsuzluk riski nedeniyle testler 3.12 sanal ortamında çalıştırıldı (CI de 3.12).
 
@@ -68,8 +68,9 @@ Bu bölüm planı gösterir; tamamlanma veya kabul kanıtı değildir.
 
 ## Hafta sonu PR ve main birleşmesi
 
-**PR:** henüz açılmadı (bağlantı eklenecek)<br/>
-**İnsan incelemesi ve kontroller:** Efe API/veri, Emirhan güvenlik/CI, Umut test incelemesi beklenir; henüz yok.<br/>
+**PR:** `kaan_feat` → `main` (bu raporu içeren PR; açıldığında bağlantısı bu satıra yazılır)<br/>
+**İstenecek inceleyiciler:** Efe (API/veri), Emirhan (CI/güvenlik), Umut (test)<br/>
+**İnsan incelemesi ve kontroller:** henüz yok; inceleme sonucu PR'a işlenene kadar onaylanmış sayılmaz<br/>
 **Main'e alınan commit:** henüz birleşmedi
 
 Ortak onay gerektiren maddeler [decisions.md](../../decisions.md) kuyruğundadır.
