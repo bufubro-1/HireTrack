@@ -5,7 +5,7 @@
 **Hedef ([PERSONEL_PLAN.md](../PERSONEL_PLAN.md)):** AI/PDF sınırlarını, veri
 minimizasyonunu ve audit gereksinimlerini tanımlar.
 **İlgili iş:** W1-03 — Veri varlıkları ve minimizasyon analizi (Efe / Kaan)
-**Durum:** Hafta 1 çıktısı, taslak — "öneri" etiketli değerler Kaan'ın kararını bekler; Efe/veri ve Emirhan/güvenlik incelemesi ayrıca kaydedilir.
+**Durum:** Hafta 1 çıktısı (tarihsel kayıt). **Güncel kararlar** [Hafta 2 karar kaydındadır](../reports/kaan/WEEK_02_DECISIONS.md) ve [profil/assessment şemasındadır](PROFILE_ASSESSMENT_SCHEMA.md); bu belgedeki "öneri" ifadeleri ile çelişen yerde karar kaydı geçerlidir. Efe/veri ve Emirhan/güvenlik incelemesi ayrıca kaydedilir.
 
 Bu belge yeni ürün kapsamı eklemez. [Charter](../CMPE331/CHARTER.md) ve
 [Requirements](../REQUIREMENTS.md) kapsamındaki AI/PDF akışının uygulanabilir
@@ -52,8 +52,8 @@ başvuruyu korur ve anomali olarak kaydedilir (FR-05, NFR-06).
 |---|---|---|
 | MIME türü | Yalnız `application/pdf` | Upload |
 | Dosya imzası | İlk baytlar `%PDF-` olmalı (MIME'a tek başına güvenilmez) | Upload / pipeline başlangıcı |
-| Dosya boyutu | En fazla **5 MB** (R-01; Kaan'ın henüz kararlaştırmadığı öneri) | Upload |
-| Sayfa sayısı | En fazla **10 sayfa** | Pipeline başlangıcı |
+| Dosya boyutu | En fazla **5 MB = 5.000.000 bayt** (R-01; karar kaydı W2-D04b ve W2-D10a) | Upload; aşım `422` |
+| Sayfa sayısı | En fazla **10 sayfa**; aşım `422` değil, sınır kadarı işlenir, `PDF_TEXT_TRUNCATED` + `uncertain` (W2-D10b) | Pipeline başlangıcı |
 | Çıkarılan metin | LLM'e en fazla ~**30.000 karakter** gider (maliyet/token sınırı); fazlası kırpılır ve anomali yazılır | Pipeline |
 | Dil | Türkçe ve İngilizce; diğer diller `uncertain` | Pipeline |
 | Checksum | SHA-256 `resume_metadata`'da tutulur; yeniden analizde bütünlük doğrulanır | Upload |
@@ -114,7 +114,7 @@ düşük; recruiter'a uyarıyla gösterilir. Her durumda başvuru ve PDF korunur
 | Sağlayıcı ayarı | MVP'de Gemini API ücretsiz kotası ve **yalnız sentetik veri** kullanılır (W2-D08); ücretsiz kotada veri Google tarafından ürün geliştirmede kullanılabilir. Gerçek aday verisi için sağlayıcının eğitimde kullanmaması ve saklamayı en aza indirmesi (ücretli kapsam) şarttır; [karar kaydı §1.4](../reports/kaan/WEEK_02_DECISIONS.md) kapı listesi tamamlanmadan gerçek veri gönderilmez. |
 | Saklanan | Yapılandırılmış profil (yalnız skills, experience, education alanları), assessment ve audit referansları. |
 | Saklanmayan | Ham resume metni, prompt, ham sağlayıcı yanıtı, API anahtarları. |
-| Embedding | Resume metninden türetildiği için kişisel veri sayılır. Saklama yeri, süresi ve Atlas Vector Search indeksi Hafta 2'de kararlaştırılır (G-12). |
+| Embedding | Resume metninden türetildiği için kişisel veri sayılır. MVP'de yapılandırılmış profilden üretilir ve Atlas Vector Search'te saklanır (W2-D04c); saklama süresi R-02'de, indeks ayrıntısı Efe ile belirlenir (G-12). |
 | Test/demo | Yalnız sentetik CV'ler. Gerçek özgeçmiş repoya veya sağlayıcıya gönderilmez. |
 
 ## 4. AI'ya özgü audit gereksinimleri
@@ -123,7 +123,7 @@ düşük; recruiter'a uyarıyla gösterilir. Her durumda başvuru ve PDF korunur
 
 | Olay (`action`, öneri) | `actor_type` |
 |---|---|
-| `ai.text_extraction.started` / `.completed` / `.failed` | `service` |
+| `ai.text_extraction.completed` / `.failed` (`.started` olayı yazılmaz, W2-D04e) | `service` |
 | `ai.profile.generated` / `.failed` | `service` |
 | `ai.assessment.generated` / `.failed` | `service` |
 | `ai.assessment.viewed` (recruiter/yönetici erişimi) | `human_user` |
@@ -186,20 +186,11 @@ G-09 ve anomali kodları (bölüm 4.4), G-11 (bölüm 2.2), G-13 (bölüm 2.5).
 | G-10 | `AuditRecord.actor_type` yalnız `human_user`/`service`; hangi servis olduğu ayırt edilemiyor. | MVP | Efe | Hafta 2 |
 | G-12 | Embedding saklama ve Atlas Vector Search indeksi ANALYSIS.md 3.1'de yok. | MVP | Kaan / Efe | Hafta 2–3 |
 
-## 7. Onay ve sonraki adımlar
+## 7. Güncel durum (23 Ekim 2026)
 
-**Kaan'ın kararı gereken Hafta 1 önerileri (14 Ekim sahiplik notu):**
-1. R-01 — PDF sınırları (bölüm 2.2 önerileri: boyut, sayfa, metin uzunluğu, dil).
-2. Bölüm 2.5 ve 3'teki AI veri akışı ve saklama önerilerinin
-   [ANALYSIS.md](../ANALYSIS.md) ile uyumunun kararlaştırılması. Genel
-   hassas veri ve sır koruma kuralları yürürlüktedir.
-3. Bölüm 4'teki audit olay, alan ve anomali kodu önerileri.
-
-Bu öneriler için önceki Efe onayı beklentisi geri alınmıştır; seçilen değerler
-Kaan'ın tarihli kararı ve Efe/Emirhan entegrasyon incelemesi kaydedilene kadar
-OpenAPI'de kesin kural sayılmaz. Adayın AI assessment görünürlüğü de Kaan'ın
-kararını bekler.
-
-**Hafta 2'de ele alınacaklar:** `Assessment` ve `AuditRecord` şema değişiklikleri
-(G-01, G-02, G-03, G-10), embedding yaklaşımı (G-12) ve R-03 kapsamında AI
-sağlayıcısı seçimi (OpenAI veya Gemini) ve maliyet çerçevesi.
+Bu belgedeki Hafta 1 önerileri, [Hafta 2 karar kaydında](../reports/kaan/WEEK_02_DECISIONS.md)
+Kaan tarafından karara bağlanmıştır (PDF limitleri, anomali kodları, audit
+olayları ve alanları, embedding, aday AI görünürlüğü, sağlayıcı, maskeleme,
+işlem durumu/retry). 3. hafta sözleşme ayrıntıları W2-D10 ile kapatılmıştır.
+Efe/Emirhan entegrasyon ve güvenlik incelemeleri ile uygulama testleri ilgili
+sahiplerin kayıtlarında izlenir; bu belge onların onayını iddia etmez.
