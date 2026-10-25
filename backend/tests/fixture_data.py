@@ -54,3 +54,80 @@ def make_internal_user(role="recruiter"):
         "roles": [role],
         "active": True,
     }
+
+
+def make_pipeline_transition_cases():
+    """Return all 25 pipeline transitions with expected permissions."""
+
+    states = [
+        "Applied",
+        "Screened",
+        "Technical Interview",
+        "Offer",
+        "Rejected",
+    ]
+
+    allowed_transitions = {
+        ("Applied", "Screened"),
+        ("Applied", "Rejected"),
+        ("Screened", "Technical Interview"),
+        ("Screened", "Rejected"),
+        ("Technical Interview", "Offer"),
+        ("Technical Interview", "Rejected"),
+    }
+
+    return [
+        {
+            "current_state": current,
+            "target_state": target,
+            "allowed": (current, target) in allowed_transitions,
+        }
+        for current in states
+        for target in states
+    ]
+
+def make_pipeline_actor_cases():
+    """Synthetic actor and resource-scope authorization cases."""
+
+    return [
+        {
+            "role": "recruiter",
+            "has_application_access": True,
+            "allowed": True,
+        },
+        {
+            "role": "recruiter",
+            "has_application_access": False,
+            "allowed": False,
+        },
+        {
+            "role": "hiring_manager",
+            "has_application_access": True,
+            "allowed": True,
+        },
+        {
+            "role": "hiring_manager",
+            "has_application_access": False,
+            "allowed": False,
+        },
+        {
+            "role": "administrator",
+            "has_application_access": True,
+            "allowed": False,
+        },
+        {
+            "role": "interviewer",
+            "has_application_access": True,
+            "allowed": False,
+        },
+        {
+            "role": "candidate",
+            "has_application_access": True,
+            "allowed": False,
+        },
+        {
+            "role": "ai_service",
+            "has_application_access": True,
+            "allowed": False,
+        },
+    ]

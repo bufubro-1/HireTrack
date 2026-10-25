@@ -1,6 +1,6 @@
 
 from fastapi.testclient import TestClient
-
+from tests.fixture_data import make_pipeline_actor_cases
 
 def test_client_fixture_health(client: TestClient) -> None:
     response = client.get("/v1/health")
@@ -96,3 +96,56 @@ def test_invalid_candidate_email_case():
 def test_unsupported_user_role():
     with pytest.raises(ValueError, match="Unsupported role"):
         make_internal_user("super_admin")
+
+
+
+from tests.fixture_data import make_pipeline_transition_cases
+
+
+@pytest.mark.parametrize(
+    "case",
+    make_pipeline_transition_cases(),
+    ids=lambda case: (
+        f"{case['current_state']} -> {case['target_state']}"
+    ),
+)
+def test_pipeline_transition_fixture(case):
+    allowed_transitions = {
+        ("Applied", "Screened"),
+        ("Applied", "Rejected"),
+        ("Screened", "Technical Interview"),
+        ("Screened", "Rejected"),
+        ("Technical Interview", "Offer"),
+        ("Technical Interview", "Rejected"),
+    }
+
+    actual = (
+        case["current_state"],
+        case["target_state"],
+    ) in allowed_transitions
+
+    assert actual == case["allowed"]
+
+    from tests.fixture_data import make_pipeline_actor_cases
+
+
+@pytest.mark.parametrize(
+    "case",
+    make_pipeline_actor_cases(),
+    ids=lambda case: (
+        f"{case['role']}-"
+        f"{'authorized' if case['has_application_access'] else 'unrelated'}"
+    ),
+)
+def test_pipeline_actor_fixture(case):
+    """Verify synthetic actor cases match the documented access rules."""
+
+    role = case["role"]
+    has_access = case["has_application_access"]
+
+    expected_allowed = (
+        role in {"recruiter", "hiring_manager"}
+        and has_access
+    )
+
+    assert case["allowed"] == expected_allowed
