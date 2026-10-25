@@ -4,6 +4,7 @@ import { useAuth } from './auth';
 import { changeDemoJobStatus, saveDemoJob, useDemoJobs, type Job } from './jobs';
 import { useLanguage } from './i18n';
 import { jobEditorCopy } from './job-editor-copy';
+import { Button, TextAreaField, TextField } from './components/ui';
 
 function useCanManageJobs() {
   return useAuth(state => !!state.session?.user.active && !!state.session.user.roles.some(role => role === 'recruiter' || role === 'administrator'));
@@ -71,8 +72,10 @@ function JobForm({ job }: { job?: Job }) {
     {(['title', 'description', 'location', 'employment', 'required', 'preferred'] as const).map(key => {
       const qualification = key === 'required' || key === 'preferred';
       const inputProps = { id: `job-${key}`, value: values[key], onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setValues(previous => ({ ...previous, [key]: event.target.value })), 'aria-invalid': errors.includes(key), 'aria-describedby': `${qualification ? `${key}-help ` : ''}${errors.includes(key) ? `${key}-error` : ''}`.trim() || undefined, required: !qualification };
-      return <div className="form-field" key={key}><label htmlFor={`job-${key}`}>{t[key]}</label>{key === 'description' || qualification ? <textarea {...inputProps} rows={qualification ? 4 : 6}/> : <input {...inputProps}/>}{qualification && <p className="muted" id={`${key}-help`}>{t.help}</p>}{errors.includes(key) && <p className="field-error" id={`${key}-error`}>{t.errors[qualification ? 'qualifications' : key as 'title' | 'description' | 'location' | 'employment']}</p>}</div>;
+      const error = errors.includes(key) ? t.errors[qualification ? 'qualifications' : key as 'title' | 'description' | 'location' | 'employment'] : undefined;
+      const sharedProps = { ...inputProps, 'aria-describedby': undefined, label: t[key], error, hint: qualification ? t.help : undefined };
+      return key === 'description' || qualification ? <TextAreaField key={key} {...sharedProps} rows={qualification ? 4 : 6}/> : <TextField key={key} {...sharedProps}/>;
     })}
-    {!!errors.length && <p className="field-error" role="alert">{t.invalid}</p>}<div className="form-actions"><Link className="secondary-button" to="/staff/jobs">{t.cancel}</Link><button type="submit" className="primary-button">{job ? t.save : t.saveDraft}</button></div>
+    {!!errors.length && <p className="field-error" role="alert">{t.invalid}</p>}<div className="form-actions"><Link className="secondary-button" to="/staff/jobs">{t.cancel}</Link><Button type="submit">{job ? t.save : t.saveDraft}</Button></div>
   </form></>;
 }

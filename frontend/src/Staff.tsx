@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import axios from 'axios';
 import { BriefcaseBusiness, ClipboardList, Users, LogOut } from 'lucide-react';
-import { canViewRecruitment, login, startDemoSession, useAuth } from './auth';
+import { login, startDemoSession, staffHome, useAuth } from './auth';
 import { useLanguage } from './i18n';
 import { mockMode, useDemoJobs } from './jobs';
 import { staffCopy } from './staff-copy';
 import { JobEditor, JobManagement } from './JobManagement';
+import { SessionGate } from './SessionGate';
+import { CandidateDetail } from './CandidateDetail';
+import { personaCopy } from './persona-copy';
+import { demoApplications as applications, type Stage } from './demo-applications';
+import { Button, DataTable, Notice, StatePanel, StatusBadge, TextField } from './components/ui';
 
 export function StaffLogin() {
   const t = staffCopy[useLanguage(state => state.language)];
@@ -30,42 +35,29 @@ export function StaffLogin() {
     } finally { if (!controller.signal.aborted) { setBusy(false); setPassword(''); } }
   }
 
-  if (session && session.expiresAt > Date.now()) return <Navigate to="/staff" replace />;
+  if (session && session.expiresAt > Date.now() && (!session.demo || mockMode)) return <Navigate to={staffHome(session.user)} replace />;
   return <section className="login-card"><div className="login-icon"><BriefcaseBusiness size={28} /></div><h1>{t.title}</h1><p>{t.intro}</p>
-    {mockMode ? <><p className="notice">{t.demo}</p><button className="primary-button" onClick={startDemoSession}>{t.enterDemo}</button><p className="muted">{t.liveUnavailable}</p></> : <form onSubmit={submit} noValidate>
-      <div className="form-field"><label htmlFor="staff-email">{t.email}</label><input id="staff-email" type="email" autoComplete="username" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)} disabled={busy} /></div>
-      <div className="form-field"><label htmlFor="staff-password">{t.password}</label><input id="staff-password" type="password" autoComplete="current-password" minLength={12} maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} disabled={busy} /></div>
-      {error && <p role="alert" className="field-error">{t[error]}</p>}<button className="primary-button" type="submit" disabled={busy}>{busy ? t.signing : t.signin}</button>
+    {mockMode ? <><Notice>{t.demo}</Notice><div className="demo-personas"><Button onClick={() => startDemoSession()}>{t.enterDemo}</Button><Button secondary onClick={() => startDemoSession('interviewer')}>{personaCopy[useLanguage.getState().language].interviewerDemo}</Button></div><p className="muted">{t.liveUnavailable}</p></> : <form onSubmit={submit} noValidate>
+      <TextField id="staff-email" label={t.email} type="email" autoComplete="username" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)} disabled={busy}/>
+      <TextField id="staff-password" label={t.password} type="password" autoComplete="current-password" minLength={12} maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} disabled={busy}/>
+      {error && <p role="alert" className="field-error">{t[error]}</p>}<Button type="submit" disabled={busy}>{busy ? t.signing : t.signin}</Button>
     </form>}<p className="account-note">{t.account}</p>
   </section>;
 }
 
 export function StaffWorkspace() {
+  return <SessionGate persona="recruitment"><RecruitmentWorkspace/></SessionGate>;
+}
+function RecruitmentWorkspace() {
   const t = staffCopy[useLanguage(state => state.language)];
-  const session = useAuth(state => state.session);
+  const session = useAuth(state => state.session)!;
   const logout = useAuth(state => state.logout);
-  useEffect(() => {
-    if (!session) return;
-    const remaining = session.expiresAt - Date.now();
-    if (remaining <= 0) { logout(); return; }
-    const timer = setTimeout(logout, Math.min(remaining, 2147483647));
-    return () => clearTimeout(timer);
-  }, [session, logout]);
-  if (!session || session.expiresAt <= Date.now() || (session.demo && !mockMode)) return <Navigate to="/staff/login" replace />;
-  if (!canViewRecruitment(session.user)) return <div className="state"><h1>{t.forbidden}</h1><button onClick={logout}>{t.logout}</button></div>;
   return <div className="workspace">
-    <aside className="staff-sidebar"><p className="eyebrow">HireTrack</p><h2>{t.panel}</h2><nav aria-label={t.panel}><NavLink end to="/staff"><ClipboardList size={18}/>{t.overview}</NavLink><NavLink to="/staff/jobs"><BriefcaseBusiness size={18}/>{t.jobs}</NavLink><NavLink to="/staff/applications"><Users size={18}/>{t.applications}</NavLink></nav><div className="staff-user"><p>{session.user.display_name || session.user.email}</p><button className="secondary-button" onClick={logout}><LogOut size={15}/>{t.logout}</button></div></aside>
-    <section className="staff-content">{session.demo ? <><p className="notice">{t.synthetic}</p><Routes><Route index element={<RecruitmentOverview/>}/><Route path="applications" element={<ApplicationsTable/>}/><Route path="jobs" element={<JobManagement/>}/><Route path="jobs/new" element={<JobEditor/>}/><Route path="jobs/:id/edit" element={<JobEditor/>}/><Route path="*" element={<Navigate to="/staff" replace/>}/></Routes></> : <><h1>{t.panel}</h1><p className="notice">{t.pending}</p></>}<p className="advisory-note">{t.advisory}</p></section>
+    <aside className="staff-sidebar"><p className="eyebrow">HireTrack</p><h2>{t.panel}</h2><nav aria-label={t.panel}><NavLink end to="/staff"><ClipboardList size={18}/>{t.overview}</NavLink><NavLink to="/staff/jobs"><BriefcaseBusiness size={18}/>{t.jobs}</NavLink><NavLink to="/staff/applications"><Users size={18}/>{t.applications}</NavLink></nav><div className="staff-user"><p>{session.user.display_name || session.user.email}</p><Button secondary onClick={logout}><LogOut size={15}/>{t.logout}</Button></div></aside>
+    <section className="staff-content">{session.demo ? <><Notice>{t.synthetic}</Notice><Routes><Route index element={<RecruitmentOverview/>}/><Route path="applications" element={<ApplicationsTable/>}/><Route path="applications/:id" element={<CandidateDetail/>}/><Route path="jobs" element={<JobManagement/>}/><Route path="jobs/new" element={<JobEditor/>}/><Route path="jobs/:id/edit" element={<JobEditor/>}/><Route path="*" element={<Navigate to="/staff" replace/>}/></Routes></> : <><h1>{t.panel}</h1><Notice role="status">{t.pending}</Notice></>}<p className="advisory-note">{t.advisory}</p></section>
   </div>;
 }
 
-type Stage = 'Applied' | 'Screened' | 'Technical Interview' | 'Offer' | 'Rejected';
-const applications: { id: string; name: string; jobId: string; stage: Stage; received: string }[] = [
-  { id: 'demo-app-1', name: 'Sample Candidate A', jobId: 'demo-frontend', stage: 'Applied', received: '2026-10-08' },
-  { id: 'demo-app-2', name: 'Sample Candidate B', jobId: 'demo-backend', stage: 'Screened', received: '2026-10-07' },
-  { id: 'demo-app-3', name: 'Sample Candidate C', jobId: 'demo-frontend', stage: 'Technical Interview', received: '2026-10-07' },
-  { id: 'demo-app-4', name: 'Sample Candidate D', jobId: 'demo-qa', stage: 'Applied', received: '2026-10-06' },
-];
 function RecruitmentOverview() {
   const t = staffCopy[useLanguage(state => state.language)];
   const jobs = useDemoJobs(state => state.jobs);
@@ -76,10 +68,11 @@ function ApplicationsTable({ recent = false }: { recent?: boolean }) {
   const demoJobs = useDemoJobs(state => state.jobs);
   const language = useLanguage(state => state.language);
   const t = staffCopy[language];
+  const persona = personaCopy[language];
   const [jobId, setJobId] = useState('');
   const [stage, setStage] = useState('');
   const filtered = applications.filter(item => (!jobId || item.jobId === jobId) && (!stage || item.stage === stage));
   return <><h2>{recent ? t.recent : t.applications}</h2><div className="staff-filters"><label>{t.role}<select value={jobId} onChange={event => setJobId(event.target.value)}><option value="">{t.allRoles}</option>{demoJobs.map(job => <option key={job.id} value={job.id}>{job.title}</option>)}</select></label><label>{t.stage}<select value={stage} onChange={event => setStage(event.target.value)}><option value="">{t.allStages}</option>{Object.keys(t.states).map(value => <option key={value} value={value}>{t.states[value as Stage]}</option>)}</select></label></div>
-    <div className="table-scroll"><table><caption className="sr-only">{t.applications}</caption><thead><tr><th scope="col">{t.candidate}</th><th scope="col">{t.role}</th><th scope="col">{t.stage}</th><th scope="col">{t.received}</th></tr></thead><tbody>{filtered.map(item => <tr key={item.id}><td>{item.name}</td><td>{demoJobs.find(job => job.id === item.jobId)?.title}</td><td><span className="stage-badge">{t.states[item.stage]}</span></td><td>{new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${item.received}T00:00:00Z`))}</td></tr>)}</tbody></table></div>{!filtered.length && <p role="status" className="state">{t.empty}</p>}
+    <DataTable caption={t.applications}><thead><tr><th scope="col">{t.candidate}</th><th scope="col">{t.role}</th><th scope="col">{t.stage}</th><th scope="col">{t.received}</th><th scope="col">{persona.state}</th><th scope="col">{persona.reviewCandidate}</th></tr></thead><tbody>{filtered.map(item => <tr key={item.id}><td>{item.name}</td><td>{demoJobs.find(job => job.id === item.jobId)?.title}</td><td><StatusBadge>{t.states[item.stage]}</StatusBadge></td><td>{new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${item.received}T00:00:00Z`))}</td><td><StatusBadge tone={item.processing === 'failed' || item.processing === 'uncertain' ? 'warning' : 'neutral'}>{persona.processingStates[item.processing]}</StatusBadge></td><td><Link className="role-link" to={`/staff/applications/${item.id}`} aria-label={`${persona.reviewCandidate}: ${item.name}`}>{persona.reviewCandidate}</Link></td></tr>)}</tbody></DataTable>{!filtered.length && <StatePanel kind="empty" message={t.empty}><Button secondary onClick={()=>{setJobId('');setStage('');}}>{language === 'en' ? 'Clear filters' : 'Filtreleri temizle'}</Button></StatePanel>}
   </>;
 }
