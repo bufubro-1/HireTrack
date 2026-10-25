@@ -105,3 +105,39 @@ doğrulanmadı; bunlar ayrı takip edilir.
 1. Efe–Emirhan SEC-01 beyanına ait sır içermeyen kanıtı bağlar; ardından yeni secret ile Atlas/staging bağlantısı doğrulanır.
 2. Kaan, Oğuzhan ve Emirhan kendi açık sözleşme/güvenlik maddelerine tarihli inceleme sonucu verir. Efe kabul edilen kuralları OpenAPI, analiz ve testlerle hizalar.
 3. Efe, PR #22'nin GitHub durumunu, son dal ucu CI sonucunu ve eksik insan incelemesini izler; Emirhan Project #2 kanıt bağlantılarını ekler. `main`e alınmış olmak açık kararları veya kabul ölçütlerini kapatmaz.
+
+## 7. 25 Ekim — haftalık PM kontrol akışı hazırlığı
+
+**Sahip:** Efe Emin Uzundemir (PM). **Dal:** `docs/weekly-pm-control`.
+`git fetch origin` sonrası başlangıç `origin/main` ve dal tabanı aynı
+`5c7c244` commit'idir; karşılaştırma 0 ileri / 0 geri döndü. Bu kayıt
+`efe_feat` için yeni bir hafta başı eşitlemesi veya haftalık ekip kapanışı değildir.
+
+**Plan ve kabul:** Tek komutla çağrılan pazar kontrol talimatı, haftalık backlog
+şablonu ve belge indeksindeki kullanım bağlantıları hazırlanır. Kişi PR/dalları
+önce entegrasyon dalında toplanır; `main` teslimi ayrı PM onayına bağlanır.
+Şablon mevcut Project durumlarını, görev kimliğini, kapasiteyi ve kabul kanıtını
+korur. Entegrasyon hedefli PR/push için CI çalışır; ürün API'si değişmez.
+Kaynaklar: [personel planı](../../PERSONEL_PLAN.md),
+[syllabus](../../CMPE331/syllabus.md), [charter](../../CMPE331/CHARTER.md),
+[ortak kararlar](../../decisions.md) ve PM'nin bu çalışma konuşmasındaki talimatları.
+
+**Hazırlanan çıktı:** [KONTROL.md](../../../KONTROL.md),
+[backlog şablonu](../WEEKLY_BACKLOG_TEMPLATE.md), belge indeksi ve CI hedef
+filtreleri. Issue/Project güncellemeleri ve ekip içi reviewer istekleri akışa
+dahildir. PM, 25 Ekim'deki çalışma konuşmasında bu hazırlık değişikliklerinin
+`main`e aktarılmasını açıkça istedi. Bu talimat diğer kişilerin işlerine ürün
+kabulü veya GitHub'da verilmiş bir insan review'u değildir.
+
+| Kontrol | Gerçek sonuç | Sınır |
+|---|---|---|
+| Python ile yeni belgeler ve indeksin eklenen bölümünde yerel bağlantı, tablo, fence ve boşluk kontrolü | PASS; 17 bağlantıda eksik yok | Harici bağlantı erişimi veya tüm tarihsel belgelerin kabulü değil |
+| Ruby YAML ayrıştırma ve CI yapılandırmasını başlangıç commit'iyle karşılaştırma | PASS; yalnız PR/push hedeflerine entegrasyon dalı eklendi | Job, action ve izinler korunuyor; GitHub CI çalışması ayrıca izlenecek |
+| `git diff --check` | PASS | Commit öncesi çalışma farkı |
+| Çalışma ağacında önceden bulunan ekip raporu taşımasının içerik karşılaştırması | İçerik başlangıç commit'iyle aynı; bu işin commit kapsamı dışında korunuyor | Başkasının dosya taşıması tamamlanmış veya bu PR'da teslim edilmiş sayılmaz |
+
+**İnceleme ve teslim:** Teknik incelemede bu kapsam için engelleyici bulgu
+tespit edilmedi. PR, güncel head için CI, reviewer isteği ve gerçek `main`
+birleşme kanıtı teslim sırasında bu kayda veya bağlantılı PR'a eklenecek.
+GitHub insan review'u, Project güncellemesi, gerçek staging/Atlas doğrulaması
+ve diğer üyelerin haftalık kabulü bu hazırlık kontrolleriyle sağlanmış sayılmaz.

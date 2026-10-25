@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, docs/weekly-pm-control]
   push:
-    branches: [main]
+    branches: [main, docs/weekly-pm-control]
   workflow_dispatch:
 
 permissions:
