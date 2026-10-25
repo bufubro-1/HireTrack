@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, FileText } from 'lucide-react';
 import { applicationCopy } from './application-copy';
 import { messages, useLanguage } from './i18n';
 import { mockMode, type Job } from './jobs';
+import { Button, Notice, Steps, TextField } from './components/ui';
 
 type Contact = { name: string; email: string; phone: string };
 type ErrorKey = keyof Contact | 'file';
@@ -65,15 +66,12 @@ function ApplicationForm({ job }: { job: Job }) {
   return <>
     <Link className="back" to={`/jobs/${job.id}`}><ArrowLeft size={17} />{t.back}</Link>
     <section className="detail-heading"><span className="tag">{job.title}</span><h1 ref={heading} tabIndex={-1}>{step === 'form' ? t.title : step === 'review' ? t.reviewTitle : t.finished}</h1><p>{step === 'form' ? t.intro : step === 'review' ? t.reviewIntro : t.finishedNote}</p></section>
-    {!mockMode ? <p role="status" className="notice">{t.unavailable}</p> : <>
-      {step !== 'done' && <p className="notice">{t.demo}</p>}
+    <Steps label={t.title} labels={[t.contact,t.reviewTitle,t.finished]} current={step === 'form' ? 0 : step === 'review' ? 1 : 2}/>
+    {!mockMode ? <Notice role="status">{t.unavailable}</Notice> : <>
+      {step !== 'done' && <Notice>{t.demo}</Notice>}
       {step === 'form' && <form ref={form} className="application-form" onSubmit={review} noValidate>
         <fieldset><legend>{t.contact}</legend>
-          {(['name', 'email', 'phone'] as const).map(key => <div className="form-field" key={key}>
-            <label htmlFor={`application-${key}`}>{t[key]}</label>
-            <input id={`application-${key}`} type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'} autoComplete="off" required={key !== 'phone'} maxLength={key === 'name' ? 160 : key === 'email' ? 254 : 32} value={contact[key]} onChange={event => setContact(previous => ({ ...previous, [key]: event.target.value }))} aria-invalid={!!errors[key]} aria-describedby={errors[key] ? `${key}-error` : undefined} />
-            {errors[key] && <p className="field-error" id={`${key}-error`}>{t[errors[key]]}</p>}
-          </div>)}
+          {(['name', 'email', 'phone'] as const).map(key => <TextField key={key} id={`application-${key}`} label={t[key]} type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'} autoComplete="off" required={key !== 'phone'} maxLength={key === 'name' ? 160 : key === 'email' ? 254 : 32} value={contact[key]} onChange={event => setContact(previous => ({ ...previous, [key]: event.target.value }))} error={errors[key] ? t[errors[key]] : undefined}/>)}
         </fieldset>
         <fieldset><legend>{t.resume}</legend><div className="file-picker">
           <FileText size={26} aria-hidden="true" /><label htmlFor="application-file">{t.choose}</label>
@@ -83,11 +81,11 @@ function ApplicationForm({ job }: { job: Job }) {
           {errors.file && <p className="field-error" id="file-error">{t[errors.file]}</p>}
         </div></fieldset>
         {!!Object.values(errors).filter(Boolean).length && <p role="alert" className="field-error">{t.fix}</p>}
-        <button type="submit" className="primary-button">{t.review}</button>
+        <Button type="submit">{t.review}</Button>
       </form>}
       {step === 'review' && <section className="application-form" aria-label={t.reviewTitle}>
         <dl className="review-details">{(['name', 'email', 'phone'] as const).map(key => <div key={key}><dt>{t[key]}</dt><dd>{contact[key] || t.absent}</dd></div>)}<div><dt>{t.resume}</dt><dd>{file?.name}</dd></div></dl>
-        <p>{t.next}</p><div className="form-actions"><button className="secondary-button" onClick={() => setStep('form')}>{t.edit}</button><button className="primary-button" onClick={finish}>{t.finish}</button></div>
+        <p>{t.next}</p><div className="form-actions"><Button secondary onClick={() => setStep('form')}>{t.edit}</Button><Button onClick={finish}>{t.finish}</Button></div>
       </section>}
       {step === 'done' && <div className="application-form"><CheckCircle2 size={36} color="#0f766e" aria-hidden="true" /><p>{t.next}</p><Link className="role-link" to="/">{messages[useLanguage.getState().language].back}</Link></div>}
     </>}
