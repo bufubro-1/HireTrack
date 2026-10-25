@@ -59,7 +59,7 @@ Bu tablo yalnız **kimliği ve kaynak yetkisi doğrulanmış aktörün** iş kur
 | Tarih | Görev | Gerçekleşen çıktı | PR / Project / karar bağlantısı | Durum |
 |---|---|---|---|---|
 | 25 Ekim | Dal eşitleme | `oguzhan_feat` fast-forward ile `89c3175`; karşılaştırma identical | [main commit](https://github.com/bufubro-1/HireTrack/commit/89c3175b6745dd0d0e741d78a720d4f8bcffb3c9) | Tamamlandı |
-| 25 Ekim | W3-O01 | Yukarıdaki sözleşme ve yedi kabul örneği hazırlandı | Bu rapor; PR ve inceleme sonucu aşağıda izlenecek | İncelemeye hazır; ortak kabul açık |
+| 25 Ekim | W3-O01 | Yukarıdaki sözleşme ve yedi kabul örneği hazırlandı | [PR #25](https://github.com/bufubro-1/HireTrack/pull/25); inceleme sonucu açık | İncelemeye hazır; ortak kabul açık |
 
 ## Test ve inceleme kanıtı
 
@@ -76,10 +76,10 @@ Bu tablo yalnız **kimliği ve kaynak yetkisi doğrulanmış aktörün** iş kur
 | W2-D01 / W2-R08 | Efe + Oğuzhan; Umut incelemesi | `Relevant` manager ilişkisinin DB/authorize denetimini, kapsam gizleme ve geçiş kuralını ortak onaylamak | [Karar kuyruğu](../../decisions.md), [Efe raporu](../efe/WEEK_03_REPORT.md) |
 | Atama ve scorecard | Efe + Oğuzhan; Barkın/Umut | Oğuzhan'ın yalnız recruiter ataması ve kriter başına 1–5 + yazılı gerekçe tercihlerini, güncel ANALYSIS R/M/A atama tablosuyla uzlaştırmak; kriter listesi ve düzeltmeyi kararlaştırmak | [Kapalı, birleşmemiş PR #21](https://github.com/bufubro-1/HireTrack/pull/21), [UC-05](../../requirements/USE_CASES.md) |
 | R-04 bildirim | Oğuzhan + Emirhan; Efe/Umut | Sağlayıcı, retry/backoff, dedup/outbox ve saklama politikasını kararlaştırmak | [Karar kuyruğu](../../decisions.md) |
-| PR/Project kanıtı | Oğuzhan + Emirhan | Bu haftanın PR ve CI/inceleme kanıtını Project #2 maddesine bağlamak; erişim engeliyse kaydetmek | [3. hafta planı](../../reports/weekly_plan/WEEK_03_PLAN.md) |
+| PR/Project kanıtı | Oğuzhan + Emirhan | PR ve CI/inceleme kanıtını Project maddesine bağlamak; 25 Ekim Safari kontrolünde `users/bufubro-1/projects/2` 404 döndü, depo Projects listesi 0 açık/0 kapalı gösterdi. Project maddesi güncellenmedi; Emirhan erişimi/bağlantıyı doğrulamalı. | [PR #25](https://github.com/bufubro-1/HireTrack/pull/25), [3. hafta planı](../weekly_plan/WEEK_03_PLAN.md) |
 
 ## Hafta sonu PR ve main birleşmesi
 
-**PR:** Hazırlanıyor; bağlantı ve gerçek durum güncellenecek.  
-**İnsan incelemesi ve kontroller:** Efe'nin ürün/API ve Umut'un kabul örneği incelemesi bekliyor; PR/CI sonucu ayrıca kaydedilecek.  
+**PR:** [#25 — Week 3 transition contract](https://github.com/bufubro-1/HireTrack/pull/25), açık; iki Markdown dosyası değişti.  
+**İnsan incelemesi ve kontroller:** Efe'nin ürün/API ve Umut'un kabul örneği incelemesi bekliyor; GitHub CI sonucu PR üzerinde izlenecek.  
 **Main'e alınan commit:** Henüz yok. Haftalık görev, raporun veya dalın varlığıyla tamamlanmış sayılmaz.
