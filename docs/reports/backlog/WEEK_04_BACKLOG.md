@@ -11,7 +11,7 @@
 | W4-01 Auth/RBAC ve ilan API | FR-01–03, NFR-03 / UC-01 | D | Efe | Oğuzhan, Umut, Emirhan | P0 | 18 sa | 1 Kasım | W2-D01/R08; W4-05 | Backlog | [#31](https://github.com/bufubro-1/HireTrack/issues/31); Project erişimi bekliyor |
 | W4-02 Workflow–auth/ilan uyumu | FR-09–16/18 / UC-04/05/08 | D/F | Oğuzhan | Efe, Umut, Barkın, Emirhan | P0 | 15 sa | 29 Ekim | W2-D01/R08, W2-O02, R-04 | Backlog | [#29](https://github.com/bufubro-1/HireTrack/issues/29); Project erişimi bekliyor |
 | W4-03 Giriş/rol/ilan UI | FR-01–03 / UC-01 | D | Barkın | Efe, Umut | P1 | 17 sa | 1 Kasım | W4-01 API | Backlog | [#30](https://github.com/bufubro-1/HireTrack/issues/30); Project erişimi bekliyor |
-| W4-04 AI iş kaydı/hata | FR-05–08/18, NFR-06 | E hazırlığı | Kaan | Efe, Emirhan, Umut | P1 | 15 sa | 1 Kasım | PR #23 audit/CI/review | Backlog | [#27](https://github.com/bufubro-1/HireTrack/issues/27); Project erişimi bekliyor |
+| W4-04 AI iş kaydı/hata | FR-05–08/18, NFR-06 | E hazırlığı | Kaan | Efe, Emirhan, Umut | P1 | 15 sa | 1 Kasım | PR #23 entegrasyonu; W3-K01 audit riski | Backlog | [#27](https://github.com/bufubro-1/HireTrack/issues/27); Project erişimi bekliyor |
 | W4-05 Auth/RBAC/ilan testleri | FR-01–03, NFR-03 / UC-01 | D | Umut | Efe, Oğuzhan | P1 | 17 sa | 1 Kasım | W4-01; QA-W2-001 | Backlog | [#28](https://github.com/bufubro-1/HireTrack/issues/28); Project erişimi bekliyor |
 | W4-06 Staging ve Project kanıtı | DEP-01, W1-02 | D | Emirhan | Efe, Barkın, Umut | P0 | 17 sa | 1 Kasım | Atlas secret/ağ; W4-01/03 | Backlog | [#26](https://github.com/bufubro-1/HireTrack/issues/26); Project erişimi bekliyor |
 
@@ -60,7 +60,7 @@ Eforlar tahmindir; test, review ve koordinasyon dahildir. Yeni işler `Backlog` 
 
 ### W4-04 — AI iş kaydı ve hata durumları
 
-**Çıktı:** PDF/AI aşama, durum, deneme, anomali ve güvenli referans kayıtları; sağlayıcı hata/timeout ve yeniden deneme örnekleri. **Sahip:** Kaan; Efe API, Emirhan güvenlik, Umut test incelemesi. **Başlama koşulu:** [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) audit serbest metin riskinin giderilmesi, AI testlerinin CI'da çalışması, insan review'u ve PR bazlı PM kararı.
+**Çıktı:** PDF/AI aşama, durum, deneme, anomali ve güvenli referans kayıtları; sağlayıcı hata/timeout ve yeniden deneme örnekleri. **Sahip:** Kaan; Efe API, Emirhan güvenlik, Umut test incelemesi. **Başlama koşulu:** [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) `751b456` ile entegrasyona alındı ve AI CI geçti; audit serbest metin riski W3-K01 açık olduğundan güvenli alan sınırı bu işin kabul koşuludur. İnsan review'u yalnız PR #23 için PM kararıyla atlandı; W4-04'ün kendi incelemesi açık.
 
 **Kabul:** Ham CV/prompt/sağlayıcı yanıtı ve sır audit/loga girmez; anomali ve belirsizlik kullanıcıya görünür. Sentetik hata/yeniden deneme aynı işi çoğaltmaz; gerçek aday verisi ücretsiz sağlayıcıya gönderilmez. OpenAPI ve testler hizalıdır.
 
@@ -69,7 +69,7 @@ Eforlar tahmindir; test, review ve koordinasyon dahildir. Yeni işler `Backlog` 
 | Python 3.12 `pytest tests/ai -q` ve ilgili yeni iş durumu testleri | Sentetik PDF/mock sağlayıcı | Güvenli audit ve hata senaryoları PASS | Plan; PR #23'ün 67 toplam testi prototip düzeyindedir |
 | CI AI adımı ve Docker bağımlılığı | Güncel PR/head | Aynı committe test/build sonucu | Bekliyor |
 
-**PR/main/Project:** [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) inceleme bekliyor; main teslimi yok; [issue #27](https://github.com/bufubro-1/HireTrack/issues/27), Project erişimi takipte. **Kabul:** bekliyor.
+**PR/main/Project:** [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) yalnız entegrasyona birleşti; W4-04 için yeni PR/insan incelemesi ve main teslimi bekliyor; [issue #27](https://github.com/bufubro-1/HireTrack/issues/27), Project erişimi takipte. **Kabul:** bekliyor.
 
 ### W4-05 — Auth/RBAC ve ilan kabul testleri
 
@@ -101,7 +101,7 @@ Eforlar tahmindir; test, review ve koordinasyon dahildir. Yeni işler `Backlog` 
 
 | Özgün görev / kaynak | Geldiği hafta | Devir nedeni | Sorumlu | Kalan çıktı / hedef |
 |---|---|---|---|---|
-| [PR #23](https://github.com/bufubro-1/HireTrack/pull/23), Kaan prototipi | 3 | Audit güvenliği, AI CI ve insan review'u açık | Kaan | W4-04 ön koşulu; 27 Ekim inceleme |
+| [PR #23](https://github.com/bufubro-1/HireTrack/pull/23), Kaan prototipi | 3 | Entegrasyon `751b456` ile oldu; audit güvenliği ve `main` teslimi açık | Kaan | W4-04'te güvenli alan sınırı; 27 Ekim inceleme |
 | W2-D01/R08, W2-O02, R-04 | 2–3 | Ortak ürün/API/QA kararı yok | Efe ve ilgili karar sahipleri | W4-01/02; 27 Ekim karar kaydı |
 | QA-W2-001 | 2–3 | Requisition endpointi `404` | Umut | W4-05 gerçek 401 testi; 1 Kasım |
 | DEP-01, R-02, W2-D02/D03 | 2–3 | Atlas/secret, saklama ve upload güvenliği açık | Efe/Emirhan | W4-06 bağlantı; ilgili karar kuyruğu, 29 Ekim |
@@ -128,7 +128,7 @@ Ana kayıt [ortak karar kuyruğudur](../../decisions.md). Öneriler onay değild
 | Efe | 15–20 sa | W4-01 | 18 sa | PM/review dahil; 15 sa üstü bölüm teyit riski |
 | Oğuzhan | 15–20 sa | W4-02 | 15 sa | Karar ve inceleme dahil |
 | Barkın | 15–20 sa | W4-03 | 17 sa | API bekleme riski; 15 sa üstü teyit riski |
-| Kaan | 15–20 sa | W4-04 | 15 sa | PR #23 düzeltme/review dahil |
+| Kaan | 15–20 sa | W4-04 | 15 sa | Açık audit riskini giderme ve W4-04 review'u dahil |
 | Umut | 15–20 sa | W4-05 | 17 sa | Test ve review dahil; 15 sa üstü teyit riski |
 | Emirhan | 15–20 sa | W4-06 | 17 sa | Staging/Project ve review dahil; 15 sa üstü teyit riski |
 
@@ -139,5 +139,6 @@ Ana kayıt [ortak karar kuyruğudur](../../decisions.md). Öneriler onay değild
 | W4-01–06 | Mevcut issue aramasında W4 eşleşmesi yoktu; [#31](https://github.com/bufubro-1/HireTrack/issues/31), [#29](https://github.com/bufubro-1/HireTrack/issues/29), [#30](https://github.com/bufubro-1/HireTrack/issues/30), [#27](https://github.com/bufubro-1/HireTrack/issues/27), [#28](https://github.com/bufubro-1/HireTrack/issues/28), [#26](https://github.com/bufubro-1/HireTrack/issues/26) açık `Backlog` başlangıcıyla oluşturuldu | Başka kişi adına review/onay yazılmadı; Project güncellenmedi | Emirhan Project #2 eşlemesini yapar veya erişim engelini kaydeder |
 | [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) | Özgün `main` hedefi ve diff kaydedilip aynı PR entegrasyon dalına yeniden hedeflendi; kaynak `80c040f`, hedef `fe7a612` | Efe, Emirhan, Umut istekleri zaten vardı; tamamlanmış review yok | Audit güvenliği, AI CI ve güncel head review'u sonrası PR bazlı PM kararı |
 | [Entegrasyon PR #32](https://github.com/bufubro-1/HireTrack/pull/32) | `ee79a1a` belge/CI commit'i uzak entegrasyon dalına gönderildi; [CI run 40212602477](https://github.com/bufubro-1/HireTrack/actions/runs/40212602477) PASS, AI adımı kaynak bazda SKIPPED | Kaan, Oğuzhan, Barkın, Umut ve Emirhan'dan review istendi; sonuç bekliyor; Project güncellenmedi | Güncel PR head CI ve son PM onayı; main'e aktarım bekliyor |
+| [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) birleşme eki | PM sohbetinde `80c040f` için kabul ve yalnız bu PR'da insan review muafiyeti; GitHub merge `751b456`; [CI run 40213163912](https://github.com/bufubro-1/HireTrack/actions/runs/40213163912) AI dahil PASS | GitHub insan review'u oluşmadı; Project güncellenmedi | Audit W3-K01 ve W4-04 açık; PR #32 son `main` incelemesi/onayı ayrı |
 
 Gerçek PR/merge, CI, Project ve kabul kanıtları geldikçe bu dosyaya önceki kayıt silinmeden tarihli satır eklenir. Main teslimi gereken issue'lar son entegrasyon PR'ı birleşmeden kapatılmaz.

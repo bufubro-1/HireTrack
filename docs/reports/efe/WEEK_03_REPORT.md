@@ -208,3 +208,18 @@ yok. [CI run 40212602477](https://github.com/bufubro-1/HireTrack/actions/runs/40
 `ee79a1a` için başarılı; backend temel ve frontend test/lint/build geçti,
 `tests/ai` entegrasyon bazında bulunmadığından AI adımı **SKIPPED**. Bu PR
 `main`e alınmadı; ayrı son PM onayı ve güncel head CI/review kapısı açık.
+
+**25 Ekim PR #23 PM kararı ve entegrasyon:** PM bu çalışma konuşmasında
+PR #23'ün kaynak `80c040f` commit'ini kabul edip bu kişi PR'ı için insan
+review'unu atlayacağını açıkça bildirdi. Bu sohbet izni GitHub review kaydı
+değildir; PR #32 için son `main` onayı da değildir. Entegrasyon baz `62493d4`
+ile birleşik içerikte Python 3.12 **100 PASS**, tam pytest **100 PASS/12 FAIL**
+(önceden bulunan eksik endpointler), frontend **44 PASS**, lint/build **PASS**
+elde edildi. [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) GitHub
+üzerinden yalnız entegrasyon dalına merge commit
+[`751b456`](https://github.com/bufubro-1/HireTrack/commit/751b456c4c0fe80168662380c59074c9cfc67d79)
+ile alındı; `main` `fe7a612` kaldı. Merge commitinde yerel 100 backend testi,
+44 frontend testi, lint ve build geçti. [CI run 40213163912](https://github.com/bufubro-1/HireTrack/actions/runs/40213163912)
+backend temel, **AI/PDF** ve frontend işlerinde başarılıdır. Audit serbest
+metin riski açık bırakıldı; [W4-04](https://github.com/bufubro-1/HireTrack/issues/27)
+ve ortak karar kuyruğunda takip edilir. GitHub Project güncellemesi yoktur.
