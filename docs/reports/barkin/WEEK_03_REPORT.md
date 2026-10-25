@@ -62,12 +62,12 @@ W3-B01–B04 implementation and local automated verification are complete; W3-B0
 | Scorecard criteria/scale and assignment/revision rules | Efe / Oğuzhan; Umut test review | Agree shared contract before implementing production ratings or submissions | [Decision queue](../../decisions.md), [workflow](../oguzhan/WEEK_02_WORKFLOW.md); use placeholders only |
 | Live upload/completion, role/resource enforcement | Efe / Kaan / Emirhan | Resolve current API/security decisions, then integrate in later scoped work | Existing demo remains offline for candidate/staff mutations |
 | Week 2 team/Project acceptance | Frontend owner / reviewers / Emirhan | Attach review and task evidence when available | Visual owner acceptance is recorded; formal acceptance is separate |
-| PR reviewer identity/access and Project updates | Efe / Emirhan | Verify access and reviewer accounts; record actual outcome | Prior connector access failed; do not claim assignments or updates |
+| PR reviewer identity/access and Project updates | Efe / Emirhan | Verify access and reviewer accounts; record actual outcome | PR #24 creation succeeded on 25 October; reviewer account mapping and Project linkage remain unverified |
 
 ## End-of-week PR and main integration
 
-**PR:** Not opened for this work yet.<br/>
-**Human review and checks:** Pending.<br/>
+**PR:** [#24 — Frontend: shared persona screens and Week 3 state coverage](https://github.com/bufubro-1/HireTrack/pull/24), opened 25 October from `barkin_feat` at implementation commit `0ae07aa`.<br/>
+**Human review:** Pending. PR creation now succeeded through the connector. Efe/Umut reviewer usernames are not verified in the personnel plan, so no account was guessed and no review request was sent. Project item linkage is still pending with Emirhan; no Project update is claimed. Local automated checks passed as recorded above.<br/>
 **Main integration commit:** Not merged for Week 3 work.
 
 Only Barkın's own outcomes are recorded here. No messages, reviewer requests, or Project updates have been sent on behalf of other members.
