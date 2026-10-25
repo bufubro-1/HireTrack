@@ -2,7 +2,7 @@
 
 **Dönem / sahip:** 26 Ekim–1 Kasım 2026; Efe Emin Uzundemir (PM)<br/>
 **Baz:** [4. hafta ekip planı](../weekly_plan/WEEK_04_PLAN.md), [3. hafta kapanışı](../closure/WEEK_03_CLOSURE_2026-10-25.md), [personel planı](../../PERSONEL_PLAN.md), [karar kuyruğu](../../decisions.md).<br/>
-**Durum:** Entegrasyon dalında planlandı; **main'e aktarım bekliyor**. Issue'lar açıldı; Project #2 alanlarına bu ortamdan erişilip güncelleme yapılmadı.
+**Durum:** [PR #32](https://github.com/bufubro-1/HireTrack/pull/32) ile `main` merge commit `9aa5c14` içinde; 4. hafta işlerinin kabulü bekliyor. Issue'lar açıldı; Project #2 alanlarına bu ortamdan erişilip güncelleme yapılmadı.
 
 ## 1. Haftanın görev listesi
 
@@ -11,7 +11,7 @@
 | W4-01 Auth/RBAC ve ilan API | FR-01–03, NFR-03 / UC-01 | D | Efe | Oğuzhan, Umut, Emirhan | P0 | 18 sa | 1 Kasım | W2-D01/R08; W4-05 | Backlog | [#31](https://github.com/bufubro-1/HireTrack/issues/31); Project erişimi bekliyor |
 | W4-02 Workflow–auth/ilan uyumu | FR-09–16/18 / UC-04/05/08 | D/F | Oğuzhan | Efe, Umut, Barkın, Emirhan | P0 | 15 sa | 29 Ekim | W2-D01/R08, W2-O02, R-04 | Backlog | [#29](https://github.com/bufubro-1/HireTrack/issues/29); Project erişimi bekliyor |
 | W4-03 Giriş/rol/ilan UI | FR-01–03 / UC-01 | D | Barkın | Efe, Umut | P1 | 17 sa | 1 Kasım | W4-01 API | Backlog | [#30](https://github.com/bufubro-1/HireTrack/issues/30); Project erişimi bekliyor |
-| W4-04 AI iş kaydı/hata | FR-05–08/18, NFR-06 | E hazırlığı | Kaan | Efe, Emirhan, Umut | P1 | 15 sa | 1 Kasım | PR #23 entegrasyonu; W3-K01 audit riski | Backlog | [#27](https://github.com/bufubro-1/HireTrack/issues/27); Project erişimi bekliyor |
+| W4-04 AI iş kaydı/hata | FR-05–08/18, NFR-06 | E hazırlığı | Kaan | Efe, Emirhan, Umut | P1 | 15 sa | 1 Kasım | PR #23 prototipi `main`de; W3-K01 audit riski | Backlog | [#27](https://github.com/bufubro-1/HireTrack/issues/27); Project erişimi bekliyor |
 | W4-05 Auth/RBAC/ilan testleri | FR-01–03, NFR-03 / UC-01 | D | Umut | Efe, Oğuzhan | P1 | 17 sa | 1 Kasım | W4-01; QA-W2-001 | Backlog | [#28](https://github.com/bufubro-1/HireTrack/issues/28); Project erişimi bekliyor |
 | W4-06 Staging ve Project kanıtı | DEP-01, W1-02 | D | Emirhan | Efe, Barkın, Umut | P0 | 17 sa | 1 Kasım | Atlas secret/ağ; W4-01/03 | Backlog | [#26](https://github.com/bufubro-1/HireTrack/issues/26); Project erişimi bekliyor |
 
@@ -69,7 +69,7 @@ Eforlar tahmindir; test, review ve koordinasyon dahildir. Yeni işler `Backlog` 
 | Python 3.12 `pytest tests/ai -q` ve ilgili yeni iş durumu testleri | Sentetik PDF/mock sağlayıcı | Güvenli audit ve hata senaryoları PASS | Plan; PR #23'ün 67 toplam testi prototip düzeyindedir |
 | CI AI adımı ve Docker bağımlılığı | Güncel PR/head | Aynı committe test/build sonucu | Bekliyor |
 
-**PR/main/Project:** [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) yalnız entegrasyona birleşti; W4-04 için yeni PR/insan incelemesi ve main teslimi bekliyor; [issue #27](https://github.com/bufubro-1/HireTrack/issues/27), Project erişimi takipte. **Kabul:** bekliyor.
+**PR/main/Project:** [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) prototipi [PR #32](https://github.com/bufubro-1/HireTrack/pull/32) ile `main` merge `9aa5c14` içine alındı; W4-04 düzeltmesi için yeni PR, kendi insan incelemesi ve `main` teslimi bekliyor; [issue #27](https://github.com/bufubro-1/HireTrack/issues/27), Project erişimi takipte. **Kabul:** bekliyor.
 
 ### W4-05 — Auth/RBAC ve ilan kabul testleri
 
@@ -101,7 +101,7 @@ Eforlar tahmindir; test, review ve koordinasyon dahildir. Yeni işler `Backlog` 
 
 | Özgün görev / kaynak | Geldiği hafta | Devir nedeni | Sorumlu | Kalan çıktı / hedef |
 |---|---|---|---|---|
-| [PR #23](https://github.com/bufubro-1/HireTrack/pull/23), Kaan prototipi | 3 | Entegrasyon `751b456` ile oldu; audit güvenliği ve `main` teslimi açık | Kaan | W4-04'te güvenli alan sınırı; 27 Ekim inceleme |
+| [PR #23](https://github.com/bufubro-1/HireTrack/pull/23), Kaan prototipi | 3 | Entegrasyon `751b456`, `main` teslimi PR #32/`9aa5c14` ile oldu; audit güvenliği açık | Kaan | W4-04'te güvenli alan sınırı; 27 Ekim inceleme |
 | W2-D01/R08, W2-O02, R-04 | 2–3 | Ortak ürün/API/QA kararı yok | Efe ve ilgili karar sahipleri | W4-01/02; 27 Ekim karar kaydı |
 | QA-W2-001 | 2–3 | Requisition endpointi `404` | Umut | W4-05 gerçek 401 testi; 1 Kasım |
 | DEP-01, R-02, W2-D02/D03 | 2–3 | Atlas/secret, saklama ve upload güvenliği açık | Efe/Emirhan | W4-06 bağlantı; ilgili karar kuyruğu, 29 Ekim |
@@ -141,5 +141,6 @@ Ana kayıt [ortak karar kuyruğudur](../../decisions.md). Öneriler onay değild
 | [Entegrasyon PR #32](https://github.com/bufubro-1/HireTrack/pull/32) | `ee79a1a` belge/CI commit'i uzak entegrasyon dalına gönderildi; [CI run 40212602477](https://github.com/bufubro-1/HireTrack/actions/runs/40212602477) PASS, AI adımı kaynak bazda SKIPPED | Kaan, Oğuzhan, Barkın, Umut ve Emirhan'dan review istendi; sonuç bekliyor; Project güncellenmedi | Güncel PR head CI ve son PM onayı; main'e aktarım bekliyor |
 | [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) birleşme eki | PM sohbetinde `80c040f` için kabul ve yalnız bu PR'da insan review muafiyeti; GitHub merge `751b456`; [CI run 40213163912](https://github.com/bufubro-1/HireTrack/actions/runs/40213163912) AI dahil PASS | GitHub insan review'u oluşmadı; Project güncellenmedi | Audit W3-K01 ve W4-04 açık; PR #32 son `main` incelemesi/onayı ayrı |
 | [PR #32](https://github.com/bufubro-1/HireTrack/pull/32) son kapı | `0ec779d` için [CI run 40213447741](https://github.com/bufubro-1/HireTrack/actions/runs/40213447741) AI dâhil PASS; PM bu konuşmada **review bekle, main'e alma** dedi | Beş reviewer isteği açık; insan review'u yok; Project güncellenmedi | Review sonrası güncel head/hedef ve ayrı PM son onayı; issue'lar açık kalır |
+| [PR #32](https://github.com/bufubro-1/HireTrack/pull/32) 25 Ekim teslim eki | PM `6dafd2a` → `fe7a612` için şimdi merge ve yalnız bu PR'da insan review muafiyeti verdi; [son head CI](https://github.com/bufubro-1/HireTrack/actions/runs/40213821451) PASS; [main merge `9aa5c14`](https://github.com/bufubro-1/HireTrack/commit/9aa5c1472ed572e4445066cf098fc1f4a8a6c629) doğrulandı | GitHub insan review'u yok; Project güncellenmedi; gerçek main commitinde yerel backend 100, frontend 44 PASS, lint/build PASS; push CI bu bağlayıcıyla okunamadı | W3-K01/W4-04 audit güvenliği, eski 12 eksik endpoint ve diğer kabul/Project kanıtları açık; sırf merge için issue kapanmadı |
 
 Gerçek PR/merge, CI, Project ve kabul kanıtları geldikçe bu dosyaya önceki kayıt silinmeden tarihli satır eklenir. Main teslimi gereken issue'lar son entegrasyon PR'ı birleşmeden kapatılmaz.

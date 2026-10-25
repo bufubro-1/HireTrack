@@ -231,3 +231,20 @@ konuşmasında **review bekle; main'e alma** kararını verdi. Beş ekip üyesin
 istenen [PR #32](https://github.com/bufubro-1/HireTrack/pull/32) review'ları
 henüz tamamlanmadı. Bu karar PR #23'e özel insan review muafiyetini PR #32'ye
 genişletmez ve son main merge onayı değildir. `origin/main` `fe7a612` kaldı.
+
+**25 Ekim PR #32 main teslim eki:** PM, önceki bekleme kararını değiştirerek
+PR #32'nin `6dafd2a3e90a27d157461fed4af4abd1d6905f4f` head'inin
+`main` `fe7a612d48146f4de95c67ea4014db46c581ccf3` üzerine şimdi
+birleştirilmesini ve bu PR için insan review'unun atlanmasını açıkça onayladı.
+GitHub'da beş istek bulunmasına rağmen insan review'u yoktur; sohbet kararı
+review gibi gösterilmez. Güncel head [CI run 40213821451](https://github.com/bufubro-1/HireTrack/actions/runs/40213821451)
+backend temel, AI/PDF ve frontend işlerinde PASS idi. [PR #32](https://github.com/bufubro-1/HireTrack/pull/32)
+GitHub merge commit [`9aa5c14`](https://github.com/bufubro-1/HireTrack/commit/9aa5c1472ed572e4445066cf098fc1f4a8a6c629)
+ile `main`e alındı; `origin/main` ve yerel `main` bu SHA'da doğrulandı,
+entegrasyon dalı korundu. Gerçek merge commitinde Python 3.12 temel+AI
+**100 PASS** (1 uyarı), frontend **44 PASS**, lint/build **PASS** yerelde
+tekrarlandı. İlk sandbox backend denemesi takıldı ve durduruldu; izinli
+ortamda aynı komut geçti. Merge commitinin push CI sonucu mevcut bağlayıcıyla
+okunamadı. 12 eski eksik endpoint FAIL'i, audit W3-K01, gerçek servis/RBAC
+kabulü ve Project #2 eşlemesi açık; ilgili işler yalnız merge ile kapanmaz.
+Bu tarihli merge kanıtı ayrı belge PR'ında incelemeye sunulacaktır.
