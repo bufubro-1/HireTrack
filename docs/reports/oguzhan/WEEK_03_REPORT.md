@@ -4,7 +4,7 @@
 **Dönem:** 19–25 Ekim 2026  
 **İlk plan tarihi:** 25 Ekim 2026 (gecikmiş başlangıç kaydı)  
 **Son güncelleme:** 25 Ekim 2026  
-**Durum:** Transition sözleşmesi ve kabul ölçütleri incelemeye hazır; ortak ürün/API/QA kabulü ve çalışan uç nokta açık.
+**Durum:** Transition sözleşmesi ve kabul ölçütleri [PR #25](https://github.com/bufubro-1/HireTrack/pull/25) ile `main`e alındı; ortak ürün/API/QA kabulü ve çalışan uç nokta açık.
 
 **Hafta başı branch eşitlemesi:** 25 Ekim'de GitHub karşılaştırmasında `oguzhan_feat` (`02ce3fd`) güncel `main` (`89c3175`) gerisinde 66 commit, ilerisinde 0 commit idi. `main` bu dalın doğrudan devamı olduğundan `oguzhan_feat` çatışmasız fast-forward ile `89c3175` commitine taşındı. Ardından `main...oguzhan_feat` karşılaştırması identical / 0 ahead / 0 behind döndü. ZIP klasöründe `.git` yoktur; yerel `git fetch` veya merge yapıldığı iddia edilmez. Eşitleme belge hazırlanmadan önce GitHub'da yapıldı.
 
@@ -59,7 +59,7 @@ Bu tablo yalnız **kimliği ve kaynak yetkisi doğrulanmış aktörün** iş kur
 | Tarih | Görev | Gerçekleşen çıktı | PR / Project / karar bağlantısı | Durum |
 |---|---|---|---|---|
 | 25 Ekim | Dal eşitleme | `oguzhan_feat` fast-forward ile `89c3175`; karşılaştırma identical | [main commit](https://github.com/bufubro-1/HireTrack/commit/89c3175b6745dd0d0e741d78a720d4f8bcffb3c9) | Tamamlandı |
-| 25 Ekim | W3-O01 | Yukarıdaki sözleşme ve yedi kabul örneği hazırlandı | [PR #25](https://github.com/bufubro-1/HireTrack/pull/25); inceleme sonucu açık | İncelemeye hazır; ortak kabul açık |
+| 25 Ekim | W3-O01 | Yukarıdaki sözleşme ve yedi kabul örneği `main`e alındı | [PR #25](https://github.com/bufubro-1/HireTrack/pull/25), [merge `8e478a2`](https://github.com/bufubro-1/HireTrack/commit/8e478a2d43f377ad241eed0657dd4b18e18ac335) | Belge teslimi tamamlandı; ürün/API/QA kabulü açık |
 
 ## Test ve inceleme kanıtı
 
@@ -68,6 +68,7 @@ Bu tablo yalnız **kimliği ve kaynak yetkisi doğrulanmış aktörün** iş kur
 | 25 Ekim | GitHub `main...oguzhan_feat` karşılaştırması | `identical`, 0 ahead / 0 behind, eşitleme sonrası | Yerel ZIP Git deposu değildir |
 | 25 Ekim | Mevcut OpenAPI/FR/UC/ANALYSIS ve Umut fixture satır karşılaştırması | Beş durum ve altı izinli çift uyumlu; OpenAPI yalnız rol sınırını ve genel `422`yi söylüyor | Matris ve tek bildirim olayı OpenAPI'de kesin sözleşme değil |
 | 25 Ekim | Python standart kütüphanesiyle `make_pipeline_transition_cases()` / `make_pipeline_actor_cases()` ve rapor tablosu/link/fence kontrolü | PASS: 25 çift (6 izin/19 ret), 8 aktör örneği (2 izin), rapor tablosu ve göreli bağlantılar | Sentetik veri ve belge tutarlılığı; çalışan API testi değildir |
+| 25 Ekim | GitHub PR #25 CI, head `2a20623` | [Backend foundation](https://github.com/bufubro-1/HireTrack/actions/runs/40191950803/job/121164619079) ve [frontend test/lint/build](https://github.com/bufubro-1/HireTrack/actions/runs/40191950803/job/121164619228): 2/2 başarılı | Workflow API kabul testi değildir |
 
 ## Devreden işler, blokajlar ve kararlar
 
@@ -80,6 +81,6 @@ Bu tablo yalnız **kimliği ve kaynak yetkisi doğrulanmış aktörün** iş kur
 
 ## Hafta sonu PR ve main birleşmesi
 
-**PR:** [#25 — Week 3 transition contract](https://github.com/bufubro-1/HireTrack/pull/25), açık; iki Markdown dosyası değişti.  
-**İnsan incelemesi ve kontroller:** Efe'nin ürün/API ve Umut'un kabul örneği incelemesi bekliyor; GitHub CI sonucu PR üzerinde izlenecek.  
-**Main'e alınan commit:** Henüz yok. Haftalık görev, raporun veya dalın varlığıyla tamamlanmış sayılmaz.
+**PR:** [#25 — Week 3 transition contract](https://github.com/bufubro-1/HireTrack/pull/25), 25 Ekim'de kullanıcı talimatıyla birleştirildi; iki Markdown dosyası değişti.  
+**İnsan incelemesi ve kontroller:** PR'da insan review kaydı yoktu; Efe'nin ürün/API ve Umut'un kabul örneği incelemesi açık. Head `2a20623` için backend ve frontend CI 2/2 başarılı.  
+**Main'e alınan commit:** [8e478a2](https://github.com/bufubro-1/HireTrack/commit/8e478a2d43f377ad241eed0657dd4b18e18ac335). Bu birleşme çalışan workflow veya ortak ürün/API/QA kabulü değildir.
