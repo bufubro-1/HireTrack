@@ -7,7 +7,7 @@
 **Sahip:** Efe Emin Uzundemir, PM ve Backend/Data
 
 **Çalışma dalı:** `efe_feat`
-**Kaynaklar:** [Personel planı](../../PERSONEL_PLAN.md), [3. hafta planı](../../WEEK_03_PLAN.md), [2. hafta kapanışı](../closure/WEEK_02_CLOSURE_2026-10-18.md), [syllabus](../../CMPE331/syllabus.md), [charter](../../CMPE331/CHARTER.md)
+**Kaynaklar:** [Personel planı](../../PERSONEL_PLAN.md), [3. hafta planı](../weekly_plan/WEEK_03_PLAN.md), [2. hafta kapanışı](../closure/WEEK_02_CLOSURE_2026-10-18.md), [syllabus](../../CMPE331/syllabus.md), [charter](../../CMPE331/CHARTER.md)
 
 Bu rapor Efe'nin kendi işini ve koordinasyon bağımlılıklarını izler. Taslak
 sözleşme, dosyanın dalda bulunması veya planlı başarısız kabul testi çalışan
@@ -86,7 +86,7 @@ doğrulanmadı; bunlar ayrı takip edilir.
 - **Kapsam:** 1–2. haftadan devreden analiz ve AI/API taslaklarının entegrasyonu;
   3. hafta FastAPI/MongoDB yaşam döngüsü, sağlık durumu, sentetik testler,
   CI kapsamı ve kişi bazlı rapor kuralı.
-- **Gereksinim ve kaynaklar:** [3. hafta planı](../../WEEK_03_PLAN.md),
+- **Gereksinim ve kaynaklar:** [3. hafta planı](../weekly_plan/WEEK_03_PLAN.md),
   [gereksinimler](../../REQUIREMENTS.md), [OpenAPI](../../../api/openapi.yaml),
   [AI/PDF sınırları](../../ai/AI_PDF_BOUNDARIES.md) ve bu raporun §3 karar kaydı.
 - **Yerel kanıt:** Python 3.12 ile 30 odaklı test PASS; tüm dal farkında
@@ -164,3 +164,70 @@ kuralını değiştirmez.
 - Uzak `main`e normal push ve entegrasyon dalını yeni `main`e eşitleme bu
   kanıt commit'iyle tamamlanacak; son uzak SHA'lar ayrıca doğrulanır.
   Önceden var olan ekip raporu taşıması commit kapsamına alınmadı ve korunuyor.
+
+## 8. 25 Ekim — pazar kontrolü ve 4. hafta hazırlığı
+
+**Başlangıç bazları:** `origin/main` ve `origin/docs/weekly-pm-control`
+`fe7a612d48146f4de95c67ea4014db46c581ccf3`; temiz ayrı worktree.
+`origin` fetch başarılı oldu. Diğer kişilerin dosyaları değiştirilmedi.
+
+- [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) özgün `main`
+  hedefindeki 18 dosyalık diff ve `80c040f` head kaydedildikten sonra aynı PR
+  `docs/weekly-pm-control` hedefine çevrildi. Efe, Emirhan ve Umut istekleri
+  zaten vardı; insan review'u yok. AI testleri Python 3.12.15'te **67 PASS**
+  (1 uyarı). Audit kurucusundaki sınırsız `anomaly` metni kişisel/ham içerik
+  riskini açık bırakır; güvenli değer sınırı ve güncel hedef CI kanıtı gelene
+  kadar merge önerilmez. PR bazlı PM kararı verilmedi.
+- `fe7a612` bazında Python 3.12.15 temel testleri **63 PASS**; tam pytest
+  **63 PASS/12 FAIL** (eksik endpointlerin `404` yanıtları). Behave **1 PASS,
+  1 FAIL, 40 ERROR; 128 undefined step**. Frontend **44 PASS**, lint ve build
+  **PASS**. İlk sandbox backend testi `TIMEOUT 124` olduğundan aynı geçici
+  Python ortamında izinli yürütmeyle yeniden doğrulandı. Atlas/staging veya
+  RBAC kabulü bu sonuçlardan çıkarılmaz.
+- [3. hafta kapanışı](../closure/WEEK_03_CLOSURE_2026-10-25.md),
+  [4. hafta ekip planı](../weekly_plan/WEEK_04_PLAN.md) ve
+  [backlog](../backlog/WEEK_04_BACKLOG.md) hazırlandı. W4-01–06 için mevcut
+  issue aramasından sonra [#31](https://github.com/bufubro-1/HireTrack/issues/31),
+  [#29](https://github.com/bufubro-1/HireTrack/issues/29),
+  [#30](https://github.com/bufubro-1/HireTrack/issues/30),
+  [#27](https://github.com/bufubro-1/HireTrack/issues/27),
+  [#28](https://github.com/bufubro-1/HireTrack/issues/28) ve
+  [#26](https://github.com/bufubro-1/HireTrack/issues/26) açıldı.
+  Project #2 alanları bu ortamdan güncellenemedi; Emirhan eşlemesi bekliyor.
+- Entegrasyon CI'sında AI testleri bulunduğunda ayrı koşacak adım hazırlandı.
+  Belge bağlantıları ve diff kontrolü doğrulanacak; commit, push ve son PR
+  kanıtı gerçekleşene kadar `main` aktarımı bekliyor.
+
+**25 Ekim teslim eki:** PM/CI belgeleri yalnız bu akışa ait yedi dosyayla
+`ee79a1a` commit'ine alındı; `origin/docs/weekly-pm-control` aynı SHA'ya
+normal push ile ulaştı. Değişen altı belgede göreli bağlantılar için **0 kırık**,
+`git diff --check fe7a612 HEAD` **PASS**, CI YAML ayrıştırması **PASS**.
+[Entegrasyon PR #32](https://github.com/bufubro-1/HireTrack/pull/32) açıldı;
+Kaan, Oğuzhan, Barkın, Umut ve Emirhan'dan review istendi, henüz review sonucu
+yok. [CI run 40212602477](https://github.com/bufubro-1/HireTrack/actions/runs/40212602477)
+`ee79a1a` için başarılı; backend temel ve frontend test/lint/build geçti,
+`tests/ai` entegrasyon bazında bulunmadığından AI adımı **SKIPPED**. Bu PR
+`main`e alınmadı; ayrı son PM onayı ve güncel head CI/review kapısı açık.
+
+**25 Ekim PR #23 PM kararı ve entegrasyon:** PM bu çalışma konuşmasında
+PR #23'ün kaynak `80c040f` commit'ini kabul edip bu kişi PR'ı için insan
+review'unu atlayacağını açıkça bildirdi. Bu sohbet izni GitHub review kaydı
+değildir; PR #32 için son `main` onayı da değildir. Entegrasyon baz `62493d4`
+ile birleşik içerikte Python 3.12 **100 PASS**, tam pytest **100 PASS/12 FAIL**
+(önceden bulunan eksik endpointler), frontend **44 PASS**, lint/build **PASS**
+elde edildi. [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) GitHub
+üzerinden yalnız entegrasyon dalına merge commit
+[`751b456`](https://github.com/bufubro-1/HireTrack/commit/751b456c4c0fe80168662380c59074c9cfc67d79)
+ile alındı; `main` `fe7a612` kaldı. Merge commitinde yerel 100 backend testi,
+44 frontend testi, lint ve build geçti. [CI run 40213163912](https://github.com/bufubro-1/HireTrack/actions/runs/40213163912)
+backend temel, **AI/PDF** ve frontend işlerinde başarılıdır. Audit serbest
+metin riski açık bırakıldı; [W4-04](https://github.com/bufubro-1/HireTrack/issues/27)
+ve ortak karar kuyruğunda takip edilir. GitHub Project güncellemesi yoktur.
+
+**25 Ekim PR #32 son kapı kararı:** Entegrasyon `0ec779d` için
+[CI run 40213447741](https://github.com/bufubro-1/HireTrack/actions/runs/40213447741)
+backend temel, AI/PDF ve frontend işlerinde başarılıdır. PM, bu çalışma
+konuşmasında **review bekle; main'e alma** kararını verdi. Beş ekip üyesinden
+istenen [PR #32](https://github.com/bufubro-1/HireTrack/pull/32) review'ları
+henüz tamamlanmadı. Bu karar PR #23'e özel insan review muafiyetini PR #32'ye
+genişletmez ve son main merge onayı değildir. `origin/main` `fe7a612` kaldı.

@@ -8,10 +8,10 @@ Bu dizin, ders teslimlerini, ürün sözleşmelerini ve haftalık çalışma kan
 |---|---|---|
 | Ders teslimi ve kapsam | [CMPE 331 syllabus](CMPE331/syllabus.md), [Charter](CMPE331/CHARTER.md) | [Gereksinim belirtimi](planning/REQUIREMENTS_SPECIFICATION.md) |
 | Ürün davranışı ve yetki | [Gereksinimler](REQUIREMENTS.md), [use case'ler](requirements/USE_CASES.md) | [Analiz](ANALYSIS.md), [OpenAPI](../api/openapi.yaml) |
-| Sahiplik ve haftalık hedef | [Personel planı](PERSONEL_PLAN.md), [3. hafta planı](WEEK_03_PLAN.md) | [WBS](planning/WBS.md) |
+| Sahiplik ve haftalık hedef | [Personel planı](PERSONEL_PLAN.md), [4. hafta planı](reports/weekly_plan/WEEK_04_PLAN.md) | [WBS](planning/WBS.md) |
 | Ortak karar ve PR incelemesi | [Açık karar ve inceleme kuyruğu](decisions.md) | [Haftalık rapor şablonu](reports/WEEKLY_REPORT_TEMPLATE.md) |
 | Tarihler ve bağımlılıklar | [PERT ağı](CMPE331/pert_chart.plantuml), [Gantt çizelgesi](CMPE331/gantt_chart.plantuml) | [Proje planı karar özeti](PROJECT_PLAN.md) |
-| Son durum ve devreden işler | [2. hafta kapanışı](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) | [2. hafta ekip durumunun tarihsel kaydı](reports/WEEK_02_TEAM_STATUS_2026-10-16.md) |
+| Son durum ve devreden işler | [3. hafta kapanışı](reports/closure/WEEK_03_CLOSURE_2026-10-25.md) | [2. hafta kapanışı](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) |
 
 Takvim için `CMPE331/pert_chart.plantuml` ve `CMPE331/gantt_chart.plantuml`
 esas alınır. `PROJECT_PLAN.md`, önceki çizelgeden bu karara geçişi açıklar.
@@ -45,16 +45,15 @@ bağımlılık ve GitHub kanıtlarını taşır. Kişisel raporlar için
 | Dönem | Plan ve sahip kayıtları | Kapanış / test kanıtı |
 |---|---|---|
 | 1. hafta | [Backlog](reports/backlog/WEEK_01_BACKLOG.md), [workflow kapsamı](reports/oguzhan/WEEK_01_SCOPE.md) | [Kapanış](reports/closure/WEEK_01_CLOSURE_REPORT.md), [QA raporu](reports/umut/WeekOneReport.md) |
-| 2. hafta | [Efe](reports/efe/WEEK_02_EFE.md), [Barkın](reports/barkin/WEEK_02_BARKIN.md), [Oğuzhan](reports/oguzhan/WEEK_02_WORKFLOW.md), [Kaan](reports/kaan/WEEK_02_DECISIONS.md), [Emirhan](reports/emirhan/EMIRHAN_WEEK_02.md) | [16 Ekim ekip durumu](reports/WEEK_02_TEAM_STATUS_2026-10-16.md), [18 Ekim kapanış](reports/closure/WEEK_02_CLOSURE_2026-10-18.md), [QA izlenebilirliği](reports/umut/WeekTwoTraceability.md) |
-| 3. hafta | [Başlama ve kabul planı](WEEK_03_PLAN.md) | Kanıtlar işlendikçe tarihli kayıtlara eklenir. |
+| 2. hafta | [Efe](reports/efe/WEEK_02_EFE.md), [Barkın](reports/barkin/WEEK_02_BARKIN.md), [Oğuzhan](reports/oguzhan/WEEK_02_WORKFLOW.md), [Kaan](reports/kaan/WEEK_02_DECISIONS.md), [Emirhan](reports/emirhan/EMIRHAN_WEEK_02.md) | [16 Ekim ekip durumu](reports/backlog/WEEK_02_TEAM_STATUS_2026-10-16.md), [18 Ekim kapanış](reports/closure/WEEK_02_CLOSURE_2026-10-18.md), [QA izlenebilirliği](reports/umut/WeekTwoTraceability.md) |
+| 3. hafta | [Başlama ve kabul planı](reports/weekly_plan/WEEK_03_PLAN.md), [Efe](reports/efe/WEEK_03_REPORT.md), [Oğuzhan](reports/oguzhan/WEEK_03_REPORT.md), [Barkın](reports/barkin/WEEK_03_REPORT.md), [Kaan](reports/kaan/WEEK_03_REPORT.md), [Umut QA](reports/umut/WeekThreeQAReport.md) | [25 Ekim kapanışı](reports/closure/WEEK_03_CLOSURE_2026-10-25.md); Kaan raporu entegrasyonda, main aktarımı bekliyor; Emirhan 3. hafta raporu doğrulanamadı. |
+| 4. hafta | [Ekip planı](reports/weekly_plan/WEEK_04_PLAN.md), [backlog](reports/backlog/WEEK_04_BACKLOG.md) | 1 Kasım kontrolünde gerçek kanıtla güncellenecek. |
 
 Her ekip üyesi haftalık planını işe başlamadan önce
 `reports/<isim>/WEEK_XX_REPORT.md` altında açar ve çalıştıkça günceller.
 [Rapor şablonunu](reports/WEEKLY_REPORT_TEMPLATE.md) kullanın; klasör adları
-ve zorunlu kanıt alanları kök [AGENTS.md](../AGENTS.md) dosyasındadır. İlk
-kişi bazlı 3. hafta kaydı:
-[Efe raporu](reports/efe/WEEK_03_REPORT.md). Önceki haftaların konu bazlı
-raporları tarihsel kanıt olarak kalır.
+ve zorunlu kanıt alanları kök [AGENTS.md](../AGENTS.md) dosyasındadır. Önceki
+haftaların konu bazlı raporları tarihsel kanıt olarak kalır.
 
 ## Uygulama başvuruları
 
