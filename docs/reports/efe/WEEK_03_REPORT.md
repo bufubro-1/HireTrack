@@ -141,3 +141,26 @@ tespit edilmedi. PR, güncel head için CI, reviewer isteği ve gerçek `main`
 birleşme kanıtı teslim sırasında bu kayda veya bağlantılı PR'a eklenecek.
 GitHub insan review'u, Project güncellemesi, gerçek staging/Atlas doğrulaması
 ve diğer üyelerin haftalık kabulü bu hazırlık kontrolleriyle sağlanmış sayılmaz.
+
+### 25 Ekim — doğrudan main aktarımı
+
+PM bu kayıttan sonra aynı çalışma konuşmasında **PR açılmasına gerek
+olmadığını** belirtti ve doğrudan birleşmeyi istedi. Bu aktarım normal PR
+kuralına açık PM istisnasıyla yapıldı; GitHub review'u veya reviewer isteği
+oluşturulmadı. Bu karar gelecekteki haftalık kontrollerin genel PR/onay
+kuralını değiştirmez.
+
+- Hazırlık commit'i: `0c3634ae89afd7027752502316a1e844d8190f0d`.
+  `origin/main` (`5c7c244`) entegrasyon dalında zaten mevcut olduğundan
+  `git merge --no-edit origin/main` sonucu **Already up to date** oldu.
+- Yerel `main` önce `5966676` → `5c7c244` hızlı ileri alındı; ardından
+  `docs/weekly-pm-control`, **çakışmasız** merge commit
+  [`ef42322`](https://github.com/bufubro-1/HireTrack/commit/ef423223715428725d3078b46eb1c23a7401b1c1)
+  ile `main`e alındı. `git diff --check 5c7c244 HEAD` **PASS**.
+- Önceki 17 bağlantı ve YAML kontrolleri bu belgeler/CI değişikliği için
+  geçerlidir. Yerel backend/frontend test bağımlılıkları kurulu olmadığından
+  uygulama testleri bu oturumda yeniden çalıştırılmadı. GitHub Actions sonucu
+  ayrıca doğrulanmadan PASS iddia edilmeyecek.
+- Uzak `main`e normal push ve entegrasyon dalını yeni `main`e eşitleme bu
+  kanıt commit'iyle tamamlanacak; son uzak SHA'lar ayrıca doğrulanır.
+  Önceden var olan ekip raporu taşıması commit kapsamına alınmadı ve korunuyor.
