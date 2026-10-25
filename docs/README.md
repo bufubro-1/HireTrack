@@ -26,6 +26,22 @@ Kabul ve dış teslim kanıtı için ilgili tarihli rapora bakın.
 
 ## Haftalık çalışma ve kanıt
 
+PM, pazar entegrasyonu ve haftalık değerlendirme için kök
+[KONTROL.md](../KONTROL.md) talimatını **“KONTROL.md'yi uygula”** diyerek
+çalıştırabilir. PR ve kişi dalları önce `docs/weekly-pm-control` entegrasyon
+dalında toplanır; kontroller, kapanış raporu, gelecek hafta planı ve backlog
+bu dalda hazırlanır. Sonuç PM'nin açık son onayından sonra PR ile `main`e
+alınır; entegrasyon dalı korunur.
+Issue/Project güncellemeleri ve ekip içi reviewer istekleri bu akışa dahildir;
+açık kişi PR'larının entegrasyon dalına merge'i PM'nin PR bazındaki kararını,
+`main`e aktarım ise ayrı toplu onayını bekler.
+
+Gelecek haftanın görevlerini [haftalık backlog şablonuyla](reports/WEEKLY_BACKLOG_TEMPLATE.md)
+`reports/backlog/WEEK_XX_BACKLOG.md` altında tutun. PM ekip planı hedef ve
+öncelikleri, backlog ise aynı görev ID'leriyle kabul/test ayrıntıları, efor,
+bağımlılık ve GitHub kanıtlarını taşır. Kişisel raporlar için
+[haftalık rapor şablonunu](reports/WEEKLY_REPORT_TEMPLATE.md) kullanın.
+
 | Dönem | Plan ve sahip kayıtları | Kapanış / test kanıtı |
 |---|---|---|
 | 1. hafta | [Backlog](reports/backlog/WEEK_01_BACKLOG.md), [workflow kapsamı](reports/oguzhan/WEEK_01_SCOPE.md) | [Kapanış](reports/closure/WEEK_01_CLOSURE_REPORT.md), [QA raporu](reports/umut/WeekOneReport.md) |
