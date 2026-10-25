@@ -28,6 +28,8 @@ Kaynaklar: [personel planı](../../PERSONEL_PLAN.md), [3. hafta planı](../weekl
 - `fe7a612` frontend: `pnpm test` **44 PASS**, `pnpm lint` **PASS**, `pnpm build` **PASS**. Bu sonuçlar demo UI'ı doğrular; sunucu RBAC'ini değil. Bağımlılıklar yerel kurulu ortamda çalıştı.
 - CI akışı entegrasyon hedefine tetiklenir, ancak başlangıç halinde `tests/ai` çalıştırmaz. AI işi için ayrı CI adımı entegrasyon değişikliğinde hazırlanmıştır; yeni head CI sonucu ayrı doğrulanacaktır. Başka committeki yeşil CI bu değişikliğin kanıtı değildir.
 
+**25 Ekim entegrasyon eki:** İlk belge/CI commit'i `ee79a1a39a55d9e9c96356f86dded2b973a810a5`, uzak entegrasyon dalına normal push ile doğrulandı. [Entegrasyon PR #32](https://github.com/bufubro-1/HireTrack/pull/32) `main` hedefli açıldı; Kaan, Oğuzhan, Barkın, Umut ve Emirhan'dan review istendi. Henüz insan review'u ve son PM onayı yok. [CI run 40212602477](https://github.com/bufubro-1/HireTrack/actions/runs/40212602477) `ee79a1a` için başarılı: backend temel ve frontend test/lint/build işleri PASS; `tests/ai` bu baz committe bulunmadığından AI adımı **SKIPPED**. Bu sonuç PR #23'ün birleşik AI test kanıtı değildir. Sonraki kayıt commit'i PR head'ini değiştireceği için onun CI durumu ayrıca PR'da doğrulanır. Main hâlâ `fe7a612`; aktarım bekliyor.
+
 ## Açık kararlar ve teslim
 
 W2-D01/R08, W2-O02, W2-D02/D03, W2-D04/D05, R-02, R-04 ve DEP-01 [karar kuyruğunda](../../decisions.md) açık kalır. Kaan'ın W2-D10 sahibi kararı, Efe/Emirhan/Umut entegrasyon kabulü değildir. Efe'nin 18 Ekim analiz PDF/Learn teslim beyanı [önceki kapanışta](WEEK_02_CLOSURE_2026-10-18.md) korunur; bağımsız makbuz burada görülmedi. 15 Kasım tasarım raporu sonraki ders kapısıdır; bu haftanın yeni dış teslimi yoktur.

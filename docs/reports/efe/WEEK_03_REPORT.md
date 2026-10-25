@@ -197,3 +197,14 @@ kuralını değiştirmez.
 - Entegrasyon CI'sında AI testleri bulunduğunda ayrı koşacak adım hazırlandı.
   Belge bağlantıları ve diff kontrolü doğrulanacak; commit, push ve son PR
   kanıtı gerçekleşene kadar `main` aktarımı bekliyor.
+
+**25 Ekim teslim eki:** PM/CI belgeleri yalnız bu akışa ait yedi dosyayla
+`ee79a1a` commit'ine alındı; `origin/docs/weekly-pm-control` aynı SHA'ya
+normal push ile ulaştı. Değişen altı belgede göreli bağlantılar için **0 kırık**,
+`git diff --check fe7a612 HEAD` **PASS**, CI YAML ayrıştırması **PASS**.
+[Entegrasyon PR #32](https://github.com/bufubro-1/HireTrack/pull/32) açıldı;
+Kaan, Oğuzhan, Barkın, Umut ve Emirhan'dan review istendi, henüz review sonucu
+yok. [CI run 40212602477](https://github.com/bufubro-1/HireTrack/actions/runs/40212602477)
+`ee79a1a` için başarılı; backend temel ve frontend test/lint/build geçti,
+`tests/ai` entegrasyon bazında bulunmadığından AI adımı **SKIPPED**. Bu PR
+`main`e alınmadı; ayrı son PM onayı ve güncel head CI/review kapısı açık.
