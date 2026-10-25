@@ -223,3 +223,11 @@ ile alındı; `main` `fe7a612` kaldı. Merge commitinde yerel 100 backend testi,
 backend temel, **AI/PDF** ve frontend işlerinde başarılıdır. Audit serbest
 metin riski açık bırakıldı; [W4-04](https://github.com/bufubro-1/HireTrack/issues/27)
 ve ortak karar kuyruğunda takip edilir. GitHub Project güncellemesi yoktur.
+
+**25 Ekim PR #32 son kapı kararı:** Entegrasyon `0ec779d` için
+[CI run 40213447741](https://github.com/bufubro-1/HireTrack/actions/runs/40213447741)
+backend temel, AI/PDF ve frontend işlerinde başarılıdır. PM, bu çalışma
+konuşmasında **review bekle; main'e alma** kararını verdi. Beş ekip üyesinden
+istenen [PR #32](https://github.com/bufubro-1/HireTrack/pull/32) review'ları
+henüz tamamlanmadı. Bu karar PR #23'e özel insan review muafiyetini PR #32'ye
+genişletmez ve son main merge onayı değildir. `origin/main` `fe7a612` kaldı.
