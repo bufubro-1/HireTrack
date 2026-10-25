@@ -1,0 +1,51 @@
+import pytest
+
+from app.ai.anomalies import AnomalyCode
+from app.ai.audit import build_ai_audit_event
+from app.ai.masking import mask_identifiers
+from app.ai.pdf_extraction import extract_text
+from app.ai.provider import MockProvider, RealDataNotAllowed, ensure_provider_allowed
+from tests.ai.synthetic_pdf import LONG_EN, make_pdf
+
+
+def test_mock_provider_is_blocked_for_real_data_but_allowed_for_synthetic():
+    ensure_provider_allowed(MockProvider(), real_data=False)
+    with pytest.raises(RealDataNotAllowed):
+        ensure_provider_allowed(MockProvider(), real_data=True)
+
+
+def test_masked_text_reaches_provider_without_identifiers():
+    text = LONG_EN + " Contact: ayse@example.com +90 532 000 00 00"
+    extracted = extract_text(make_pdf([text]))
+    masked = mask_identifiers(extracted.text)
+    provider = MockProvider()
+    provider.extract_profile(masked.text)
+    sent = provider.received_texts[0]
+    assert "@" not in sent
+    assert "532" not in sent
+    assert masked.counts == {"email": 1, "phone": 1}
+
+
+def test_audit_event_has_service_name_versions_counts_and_no_content():
+    event = build_ai_audit_event(
+        action="ai.text_extraction.failed",
+        entity_id="app-1",
+        model_version="mock-1",
+        input_reference="resume_metadata/abc",
+        anomaly_code=AnomalyCode.PDF_NO_TEXT,
+        masked_counts={"email": 1},
+    )
+    assert event["service_name"] == "ai-pipeline"
+    assert event["actor_type"] == "service"
+    assert event["anomaly_code"] == "PDF_NO_TEXT"
+    assert event["masked_counts"] == {"email": 1}
+    assert "text" not in event and "prompt" not in event and "response" not in event
+
+
+def test_audit_builder_rejects_human_view_event_and_bad_mask_keys():
+    with pytest.raises(ValueError):
+        build_ai_audit_event(action="ai.assessment.viewed", entity_id="a")
+    with pytest.raises(ValueError):
+        build_ai_audit_event(
+            action="ai.profile.generated", entity_id="a", masked_counts={"name": 1}
+        )
