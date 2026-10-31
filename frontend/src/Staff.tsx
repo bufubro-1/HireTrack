@@ -54,8 +54,70 @@ function RecruitmentWorkspace() {
   const logout = useAuth(state => state.logout);
   return <div className="workspace">
     <aside className="staff-sidebar"><p className="eyebrow">HireTrack</p><h2>{t.panel}</h2><nav aria-label={t.panel}><NavLink end to="/staff"><ClipboardList size={18}/>{t.overview}</NavLink><NavLink to="/staff/jobs"><BriefcaseBusiness size={18}/>{t.jobs}</NavLink><NavLink to="/staff/applications"><Users size={18}/>{t.applications}</NavLink></nav><div className="staff-user"><p>{session.user.display_name || session.user.email}</p><Button secondary onClick={logout}><LogOut size={15}/>{t.logout}</Button></div></aside>
-    <section className="staff-content">{session.demo ? <><Notice>{t.synthetic}</Notice><Routes><Route index element={<RecruitmentOverview/>}/><Route path="applications" element={<ApplicationsTable/>}/><Route path="applications/:id" element={<CandidateDetail/>}/><Route path="jobs" element={<JobManagement/>}/><Route path="jobs/new" element={<JobEditor/>}/><Route path="jobs/:id/edit" element={<JobEditor/>}/><Route path="*" element={<Navigate to="/staff" replace/>}/></Routes></> : <><h1>{t.panel}</h1><Notice role="status">{t.pending}</Notice></>}<p className="advisory-note">{t.advisory}</p></section>
+    <section className="staff-content">{session.demo ? <><Notice>{t.synthetic}</Notice><Routes><Route index element={<RecruitmentOverview/>}/><Route path="applications" element={<ApplicationsTable/>}/><Route path="applications/:id" element={<CandidateDetail/>}/><Route path="jobs" element={<JobManagement/>}/><Route path="jobs/new" element={<JobEditor/>}/><Route path="jobs/:id/edit" element={<JobEditor/>}/><Route path="*" element={<Navigate to="/staff" replace/>}/></Routes></> : <Routes><Route path="jobs" element={<LiveRequisitions/>}/><Route path="*" element={<><h1>{t.panel}</h1><Notice role="status">{t.pending}</Notice></>}/></Routes>}<p className="advisory-note">{t.advisory}</p></section>
   </div>;
+}
+
+function LiveRequisitions() {
+  const language = useLanguage(state => state.language);
+  const token = useAuth(state => state.session?.token);
+  const [jobs, setJobs] = useState<{id: string; title: string; status: string}[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'forbidden' | 'error'>('loading');
+  const [revision, setRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setState('loading');
+    async function load() {
+      const items: {id: string; title: string; status: string}[] = [];
+      const seen = new Set<string>();
+      let cursor: string | null | undefined;
+      do {
+        const response = await axios.get<{items: {id: string; title: string; status: string}[]; next_cursor?: string | null}>(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1'}/requisitions`, {signal: controller.signal, headers: {Authorization: `Bearer ${token}`}, params: cursor ? {cursor} : undefined});
+        items.push(...response.data.items);
+        cursor = response.data.next_cursor;
+        if (cursor && seen.has(cursor)) throw new Error('Repeated pagination cursor');
+        if (cursor) seen.add(cursor);
+      } while (cursor);
+      return items;
+    }
+    load()
+      .then(items => { if (!controller.signal.aborted) { setJobs(items); setState('ready'); } })
+      .catch(error => { if (!controller.signal.aborted) setState(axios.isAxiosError(error) && error.response?.status === 403 ? 'forbidden' : 'error'); });
+    return () => controller.abort();
+  }, [token, revision]);
+  async function createDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const value = (key: string) => String(data.get(key) || '').trim();
+    const qualifications = (key: string) => value(key).split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+    setSaving(true); setSaveError(false);
+    try {
+      await axios.post(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1'}/requisitions`, {title: value('title'), description: value('description'), location: value('location'), employment_type: value('employment_type'), qualifications: {required: qualifications('required'), preferred: qualifications('preferred')}}, {headers: {Authorization: `Bearer ${token}`}});
+      form.reset(); setRevision(current => current + 1);
+    } catch { setSaveError(true); } finally { setSaving(false); }
+  }
+  async function publishDraft(id: string) {
+    if (saving) return;
+    setSaving(true); setSaveError(false);
+    try {
+      await axios.post(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1'}/requisitions/${encodeURIComponent(id)}/publish`, {}, {headers: {Authorization: `Bearer ${token}`}});
+      setRevision(current => current + 1);
+    } catch { setSaveError(true); } finally { setSaving(false); }
+  }
+  const tr = language === 'tr';
+  return <><h1>{staffCopy[language].jobs}</h1>{state === 'loading' && <StatePanel kind="loading" message={tr ? 'İlanlar yükleniyor…' : 'Loading jobs…'}/>} {state === 'forbidden' && <StatePanel kind="error" message={staffCopy[language].forbidden}/>} {state === 'error' && <StatePanel kind="error" message={staffCopy[language].unavailable}/>} {state === 'ready' && <>{jobs.length ? <ul>{jobs.map(job => <li key={job.id}>{job.title} — {job.status} {job.status === 'draft' && <Button secondary disabled={saving} onClick={() => publishDraft(job.id)}>{tr ? `${job.title} yayınla` : `Publish ${job.title}`}</Button>}</li>)}</ul> : <StatePanel kind="empty" message={tr ? 'Henüz ilan yok.' : 'No job openings yet.'}/>}<h2>{tr ? 'Taslak ilan oluştur' : 'Create draft job'}</h2><form className="application-form" onSubmit={createDraft}>
+    <label>{tr ? 'İlan başlığı' : 'Job title'}<input name="title" required minLength={3} maxLength={160}/></label>
+    <label>{tr ? 'İlan açıklaması' : 'Job description'}<textarea name="description" required minLength={20} maxLength={20000}/></label>
+    <label>{tr ? 'Konum' : 'Location'}<input name="location" required minLength={2} maxLength={160}/></label>
+    <label>{tr ? 'İstihdam türü' : 'Employment type'}<input name="employment_type" required minLength={2} maxLength={80}/></label>
+    <label>{tr ? 'Gerekli nitelikler (satır başına bir)' : 'Required qualifications (one per line)'}<textarea name="required"/></label>
+    <label>{tr ? 'Tercih edilen nitelikler (satır başına bir)' : 'Preferred qualifications (one per line)'}<textarea name="preferred"/></label>
+    {saveError && <p role="alert">{tr ? 'İşlem tamamlanamadı; alanları ve erişimini kontrol et.' : 'Could not complete the action; check the fields and your access.'}</p>}<Button type="submit" disabled={saving}>{tr ? 'Taslağı kaydet' : 'Save draft'}</Button>
+  </form></>}</>;
 }
 
 function RecruitmentOverview() {

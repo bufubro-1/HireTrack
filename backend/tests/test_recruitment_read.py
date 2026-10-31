@@ -1,0 +1,128 @@
+"""Synthetic authentication and protected MongoDB read scenarios."""
+
+from datetime import UTC, datetime, timedelta
+
+import bcrypt
+import jwt
+import mongomock
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from app.config import Settings
+from app.main import create_app
+
+SECRET = "synthetic-test-only-signing-key-000000000"
+PASSWORD = "synthetic-password-123"
+
+
+def make_client(monkeypatch, role="recruiter"):
+    mongo = mongomock.MongoClient()
+    db = mongo["hiretrack_test"]
+    user_id = db.internal_users.insert_one({"email": "staff@example.com", "password_hash": bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode(), "roles": [role], "active": True}).inserted_id
+    db.job_requisitions.insert_one({"title": "Synthetic opening", "status": "draft", "description": "Synthetic description only", "location": "Remote", "employment_type": "Full-time", "qualifications": {}, "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC), "private_field": "must-not-be-exposed"})
+    monkeypatch.setattr("app.main.MongoClient", lambda *args, **kwargs: mongo)
+    app = create_app(Settings(mongodb_uri=SecretStr("mongodb://localhost"), mongodb_database="hiretrack_test", jwt_secret=SecretStr(SECRET)))
+    return TestClient(app), db, user_id
+
+
+def test_login_and_protected_requisition_read(monkeypatch):
+    client, db, _ = make_client(monkeypatch)
+    with client:
+        assert client.get("/v1/requisitions").status_code == 401
+        invalid = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": "short"})
+        assert invalid.status_code == 422 and "short" not in invalid.text
+        invalid_email = client.post("/v1/auth/login", json={"email": "invalid-email", "password": PASSWORD})
+        assert invalid_email.status_code == 422 and PASSWORD not in invalid_email.text
+        response = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD})
+        assert response.status_code == 200
+        token = response.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        profile = client.get("/v1/auth/me", headers=headers)
+        assert profile.status_code == 200
+        assert "password_hash" not in profile.json()
+        result = client.get("/v1/requisitions", headers=headers)
+        assert result.status_code == 200
+        assert result.json()["items"][0]["title"] == "Synthetic opening"
+        assert "private_field" not in result.text
+        assert db.job_requisitions.count_documents({}) == 1
+
+
+def test_denies_wrong_password_expired_token_and_inactive_user(monkeypatch):
+    client, db, user_id = make_client(monkeypatch)
+    with client:
+        assert client.post("/v1/auth/login", json={"email": "staff@example.com", "password": "wrong-password-123"}).status_code == 401
+        now = datetime.now(UTC)
+        expired = jwt.encode({"sub": str(user_id), "iat": now - timedelta(hours=1), "exp": now - timedelta(minutes=1)}, SECRET, algorithm="HS256")
+        assert client.get("/v1/auth/me", headers={"Authorization": f"Bearer {expired}"}).status_code == 401
+        bad_subject = jwt.encode({"sub": "invalid-id", "iat": now, "exp": now + timedelta(minutes=1)}, SECRET, algorithm="HS256")
+        assert client.get("/v1/auth/me", headers={"Authorization": f"Bearer {bad_subject}"}).status_code == 401
+        token = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD}).json()["access_token"]
+        db.internal_users.update_one({"_id": user_id}, {"$set": {"active": False}})
+        assert client.get("/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_wrong_role_is_forbidden(monkeypatch):
+    client, _, _ = make_client(monkeypatch, "interviewer")
+    with client:
+        token = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD}).json()["access_token"]
+        assert client.get("/v1/requisitions", headers={"Authorization": f"Bearer {token}"}).status_code == 403
+
+
+def test_requisition_pagination_and_invalid_cursor(monkeypatch):
+    client, db, _ = make_client(monkeypatch)
+    db.job_requisitions.insert_one({"title": "Second synthetic opening"})
+    with client:
+        token = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD}).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        first = client.get("/v1/requisitions?limit=1", headers=headers).json()
+        second = client.get("/v1/requisitions", params={"limit": 1, "cursor": first["next_cursor"]}, headers=headers).json()
+        assert len(first["items"]) == len(second["items"]) == 1
+        assert first["items"][0]["id"] != second["items"][0]["id"]
+        assert second["next_cursor"] is None
+        assert client.get("/v1/requisitions?cursor=invalid", headers=headers).status_code == 422
+
+
+def test_missing_signing_key_fails_closed(monkeypatch):
+    mongo = mongomock.MongoClient()
+    monkeypatch.setattr("app.main.MongoClient", lambda *args, **kwargs: mongo)
+    app = create_app(Settings(mongodb_uri=SecretStr("mongodb://localhost"), jwt_secret=None))
+    with TestClient(app) as client:
+        assert client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD}).status_code == 503
+
+
+def test_create_requisition_requires_role_validates_and_records_actor(monkeypatch):
+    client, db, user_id = make_client(monkeypatch)
+    payload = {"title": "Synthetic role", "description": "A synthetic job description for testing.", "location": "Remote", "employment_type": "Full-time", "qualifications": {"required": ["Python"], "preferred": []}}
+    with client:
+        assert client.post("/v1/requisitions", json=payload).status_code == 401
+        token = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD}).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        assert client.post("/v1/requisitions", headers=headers, json={**payload, "title": ""}).status_code == 422
+        assert db.job_requisitions.count_documents({}) == 1
+        result = client.post("/v1/requisitions", headers=headers, json=payload)
+        assert result.status_code == 201
+        assert result.json()["status"] == "draft" and "_audit" not in result.json()
+        assert client.get("/v1/jobs").json()["items"] == []
+        job_id = result.json()["id"]
+        assert client.post(f"/v1/requisitions/{job_id}/publish").status_code == 401
+        published = client.post(f"/v1/requisitions/{job_id}/publish", headers=headers)
+        assert published.status_code == 200 and published.json()["status"] == "published"
+        assert [item["id"] for item in client.get("/v1/jobs").json()["items"]] == [job_id]
+        assert client.post(f"/v1/requisitions/{job_id}/publish", headers=headers).status_code == 422
+        stored = db.job_requisitions.find_one({"title": "Synthetic role"})
+        assert stored["_audit"][0]["actor_id"] == str(user_id)
+        assert stored["_audit"][0]["action"] == "requisition.created"
+        assert stored["_audit"][1]["action"] == "requisition.published"
+        db.internal_users.update_one({"_id": user_id}, {"$set": {"roles": ["interviewer"]}})
+        assert client.post("/v1/requisitions", headers=headers, json=payload).status_code == 403
+        assert db.job_requisitions.count_documents({}) == 2
+
+
+def test_publish_rejects_malformed_legacy_draft(monkeypatch):
+    client, db, _ = make_client(monkeypatch)
+    job_id = db.job_requisitions.insert_one({"title": "Incomplete", "status": "draft"}).inserted_id
+    with client:
+        token = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD}).json()["access_token"]
+        result = client.post(f"/v1/requisitions/{job_id}/publish", headers={"Authorization": f"Bearer {token}"})
+        assert result.status_code == 422
+        assert db.job_requisitions.find_one({"_id": job_id})["status"] == "draft"

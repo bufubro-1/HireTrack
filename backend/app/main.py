@@ -4,6 +4,9 @@ from contextlib import asynccontextmanager
 from typing import AsyncIterator, Literal
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -12,6 +15,7 @@ from pymongo.database import Database
 from pymongo.errors import PyMongoError
 
 from app.config import Settings, get_settings
+from app.recruitment import router as recruitment_router
 
 
 class DatabaseHealth(BaseModel):
@@ -82,6 +86,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "PUT", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    app.include_router(recruitment_router, prefix=runtime_settings.api_prefix)
+
+    @app.exception_handler(RequestValidationError)
+    async def safe_validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path == f"{runtime_settings.api_prefix}/auth/login":
+            return JSONResponse(status_code=422, content={"detail": "Invalid login request"})
+        return await request_validation_exception_handler(request, exc)
 
     @app.get(f"{runtime_settings.api_prefix}/health", response_model=HealthResponse)
     async def health(request: Request) -> HealthResponse:
