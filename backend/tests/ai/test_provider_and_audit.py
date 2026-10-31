@@ -49,3 +49,32 @@ def test_audit_builder_rejects_human_view_event_and_bad_mask_keys():
         build_ai_audit_event(
             action="ai.profile.generated", entity_id="a", masked_counts={"name": 1}
         )
+
+
+@pytest.mark.parametrize(
+    "sensitive_text",
+    ["candidate@example.test", "Synthetic resume: private experience", "provider response: secret"],
+)
+def test_audit_builder_rejects_free_text_without_echoing_it(sensitive_text):
+    with pytest.raises(ValueError) as exc:
+        build_ai_audit_event(
+            action="ai.profile.failed",
+            entity_id="synthetic-application",
+            anomaly_code=AnomalyCode.PROVIDER_ERROR,
+            anomaly=sensitive_text,
+        )
+    assert sensitive_text not in str(exc.value)
+
+
+def test_audit_builder_rejects_untrusted_action_and_count_key_without_echoing():
+    marker = "sensitive@example.test"
+    for values in ({"action": f"ai.{marker}"}, {"action": "ai.profile.failed", "masked_counts": {marker: 1}}):
+        with pytest.raises(ValueError) as exc:
+            build_ai_audit_event(entity_id="synthetic-application", **values)
+        assert marker not in str(exc.value)
+
+
+@pytest.mark.parametrize("bad_count", [-1, True, 1.5, "1"])
+def test_audit_builder_rejects_invalid_mask_counts(bad_count):
+    with pytest.raises(ValueError):
+        build_ai_audit_event(action="ai.profile.failed", entity_id="synthetic-application", masked_counts={"email": bad_count})
