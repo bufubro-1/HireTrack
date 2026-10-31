@@ -1,0 +1,3 @@
+# Proposed code ownership
+
+Owners and repository permissions require verification by the team before adding CODEOWNERS entries. Nominate responsible reviewers for backend (`/backend/`), frontend (`/frontend/`), API contracts (`/api/`), CI and infrastructure (`/.github/workflows/` and deployment configuration), documentation (`/docs/`), and security-sensitive authentication, authorization and AI/privacy changes. Confirm overlapping ownership and escalation with the team. CODEOWNERS requests reviewers but does not itself require approval; repository rules and eligible owner permissions are required for enforcement.
