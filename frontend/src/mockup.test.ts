@@ -25,6 +25,21 @@ it('renders every documented screen and an accessible active navigation item', (
     expect(doc.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe(`#${name}`);
   }
 });
+it('illustrates authentication and publication states without premature mutations', () => {
+  const { doc, navigate } = prototype('login');
+  change(doc, '#state-control', 'Session expired');
+  expect(doc.querySelector('[role="alert"]')?.textContent).toContain('Sign in again');
+  change(doc, '#state-control', 'Signing in');
+  expect(doc.querySelector<HTMLButtonElement>('#auth-state button')?.disabled).toBe(true);
+  navigate('requisitions');
+  expect(doc.querySelector('#requisition-state')?.textContent).not.toContain('Publish job');
+  change(doc, '#state-control', 'Draft saved');
+  expect(doc.querySelector('#requisition-state')?.textContent).toContain('Publish job');
+  change(doc, '#state-control', 'Access denied');
+  expect(doc.querySelector('#requisition-state button')).toBeNull();
+  change(doc, '#state-control', 'Service error');
+  expect(doc.querySelector('[role="alert"]')?.textContent).toContain('previous request may have reached the server');
+});
 it('separates application, review, and confirmation without premature success', () => {
   const { doc, navigate } = prototype('application');
   expect(doc.querySelector('a[href="#application-review"]')).not.toBeNull();
