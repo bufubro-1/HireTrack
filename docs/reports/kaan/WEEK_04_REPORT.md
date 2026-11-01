@@ -59,7 +59,7 @@ Bu bölüm planı gösterir; tamamlanma veya kabul kanıtı değildir.
 
 | Konu | Sahip | Sonraki adım / hedef tarih | Kaynak veya kanıt |
 |---|---|---|---|
-| PR açılması ve Efe/Emirhan/Umut review'u | Kaan | Hafta başı | issue #27 |
+| Efe/Emirhan/Umut review'u ve main birleşmesi ([PR #50](https://github.com/bufubro-1/HireTrack/pull/50)) | Kaan + inceleyiciler | Review sonrası | issue #27 |
 | Deneme kayıtlarının MongoDB'ye yazılması ve `BackgroundTasks` bağlanması | Kaan + Efe | 5. hafta | W2-D06, [OpenAPI](../../../api/openapi.yaml) |
 | Gemini adapter'ı, model adı, hız limiti doğrulaması | Kaan | 5. hafta | W2-D08 |
 | Embedding aşaması ve Atlas Vector Search | Kaan + Efe | 6. hafta | W2-D04c, G-12 |
@@ -68,7 +68,7 @@ Bu bölüm planı gösterir; tamamlanma veya kabul kanıtı değildir.
 
 ## Hafta sonu PR ve main birleşmesi
 
-**PR:** henüz açılmadı<br/>
+**PR:** [#50](https://github.com/bufubro-1/HireTrack/pull/50), `feature/27-ai-job-record` → `main`<br/>
 **İstenecek inceleyiciler:** Efe (API/veri), Emirhan (güvenlik), Umut (test)<br/>
 **İnsan incelemesi ve kontroller:** henüz yok<br/>
 **Main'e alınan commit:** henüz birleşmedi
