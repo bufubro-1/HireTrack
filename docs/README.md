@@ -4,6 +4,8 @@ Bu dizin, ders teslimlerini, ürün sözleşmelerini ve haftalık çalışma kan
 
 ## Önce buradan başlayın
 
+Frontend agent continuation: [Frontend handoff](frontend/FRONTEND_HANDOFF.md) records Barkın's scope, current branch/PRs, verification and remaining integration gates. Recheck its dated snapshot before acting. [UI Spec Lite draft PDF](../output/pdf/UI_SPEC_LITE.pdf) is an export; the Markdown source remains authoritative.
+
 | Konu | Ana kaynak | Yardımcı kaynak |
 |---|---|---|
 | Ders teslimi ve kapsam | [CMPE 331 syllabus](CMPE331/syllabus.md), [Charter](CMPE331/CHARTER.md) | [Gereksinim belirtimi](planning/REQUIREMENTS_SPECIFICATION.md) |
