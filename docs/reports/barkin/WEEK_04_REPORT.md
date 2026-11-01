@@ -39,7 +39,7 @@ At `45c4134`, P2 findings in `frontend/src/Staff.tsx`: list failure handling ret
 - Efe/Emirhan: login rate limits, provisioning, password byte-limit compatibility and staging gates remain open.
 - Efe/Oğuzhan: manager resource-scope decision remains open; live requisition mutations are limited to recruiter/administrator in this increment, consistent with the draft backend. No hiring decisions.
 - Human review and Project linkage with Emirhan pending. No external message, Project update or PR approval sent.
-- PR/main: not created/merged for this task. Remote actions require separate authorization under the new repository guide.
+- PR/main: [PR #51](https://github.com/bufubro-1/HireTrack/pull/51) opened on 1 November after explicit user authorization for commit/push/PR and review handoff. Main not merged.
 
 ## Final local design checks — 1 November
 
@@ -51,7 +51,7 @@ Final verification caught unsupported `exact` options in two Testing Library log
 
 ### Remaining handoff
 
-1. Authorize task commit/push and PR creation for this reviewable frontend increment. No remote write performed in this task.
+1. Completed with user authorization on 1 November: implementation commit `b15be0b` pushed to `feature/30-frontend-auth-requisitions`; PR #51 opened into main. Review requested successfully from Efe (`bufubro-1`) and Umut (`umuterginkaya`). Review requests are not approvals; CI at final head remains to be checked. Project not updated.
 2. Efe and Barkın reconcile overlapping Staff routes in PR #35: retain this extracted LiveRequisitions/requisitions client/shared JobForm, remove the inline LiveRequisitions proposed by #35. Backend/CI changes are not included here and remain with Efe. Do not merge both inline and extracted implementations blindly.
 3. Run approved backend with synthetic staff account and test data, then validate login → draft → publish → public listing, revocation/expiry and denied roles with Umut; review live UI in EN/TR and narrow/desktop sizes. No actual credential or data should be added to this report.
 4. Independent human review, CI at the final combined head and Emirhan's Project/staging evidence are required before formal closure. No automatic merge or review approval.
