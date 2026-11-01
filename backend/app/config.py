@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/v1"
     mongodb_uri: SecretStr | None = Field(default=None, repr=False)
     mongodb_database: str = "hiretrack"
+    jwt_secret: SecretStr | None = Field(default=None, repr=False)
     cors_origins: str = "http://localhost:5173"
 
     @property
