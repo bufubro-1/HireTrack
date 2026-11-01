@@ -78,3 +78,33 @@ def test_audit_builder_rejects_untrusted_action_and_count_key_without_echoing():
 def test_audit_builder_rejects_invalid_mask_counts(bad_count):
     with pytest.raises(ValueError):
         build_ai_audit_event(action="ai.profile.failed", entity_id="synthetic-application", masked_counts={"email": bad_count})
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["entity_id", "input_reference", "output_reference", "model_version",
+     "prompt_version", "schema_version", "embedding_model_version"],
+)
+@pytest.mark.parametrize(
+    "bad_value",
+    ["candidate@example.test", "free text with spaces", "Ayşe Yılmaz resume text", "a" * 600],
+)
+def test_audit_builder_rejects_free_text_in_remaining_string_fields(field, bad_value):
+    values = {"action": "ai.profile.failed", "entity_id": "synthetic-application"}
+    values[field] = bad_value
+    with pytest.raises(ValueError) as exc:
+        build_ai_audit_event(**values)
+    assert bad_value not in str(exc.value)
+
+
+def test_audit_builder_accepts_token_like_references_and_versions():
+    event = build_ai_audit_event(
+        action="ai.assessment.generated",
+        entity_id="6720a0e2c9e77b0012ab3411",
+        input_reference="ai_processing/6720a1b8c9e77b0012ab3420#profile",
+        output_reference="ai_assessments/6720a1f2c9e77b0012ab3433",
+        model_version="gemini-2.5-flash-lite",
+        prompt_version="prompt-v1",
+        schema_version="schema-1",
+    )
+    assert event["model_version"] == "gemini-2.5-flash-lite"
