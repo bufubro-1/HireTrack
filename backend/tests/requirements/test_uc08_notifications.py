@@ -1,9 +1,13 @@
 """Acceptance test for UC-08: candidate-safe status notifications."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+
+
+pytestmark = pytest.mark.pending_endpoint
 
 
 def test_uc08_status_change_creates_a_candidate_safe_notification_event() -> None:
