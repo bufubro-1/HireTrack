@@ -5,9 +5,19 @@
 **Status:** AWS provider direction confirmed by the user; service selection open;
 AWS resources and deployment **UNVERIFIED**. Documentation change only.
 
+**AWS-PLAN-02 scheduling update (6 November):** The user targets completing AWS
+setup **today, 6 November**, and reports implementation underway. AWS-01 covers
+setup and staging of the currently deployable API/frontend; AWS-02 covers
+upload/runtime integration through **13 November**, followed by AWS-03 live
+quality checks (16–20 November), AWS-04 demo/rollback/freeze (23–27 November)
+and AWS-05 release evidence (30 November). The [project plan](../PROJECT_PLAN.md)
+defines owners, dependencies and acceptance. These are targets, not completed
+work. Service choices must be recorded by Efe/Emirhan before today's setup;
+this documentation task does not execute cloud or application changes.
+
 ## Decision and sources
 
-The user requested the urgent move from GCP to AWS and confirmed that service
+The original AWS-DOC-01 request covered the urgent move from GCP to AWS and confirmed that service
 selection should remain open. Management and technical documents are included;
 application code and CI changes are separate work. This conversation is the
 decision source; no direct conversation permalink is available. It is not a
@@ -90,6 +100,13 @@ changed by AWS-DOC-01. No upload implementation or client compatibility is
 claimed. Current data/DFD models describe provider-independent capabilities;
 their labels do not replace the wire contract.
 
+AWS-PLAN-02 now schedules that adaptation and implementation as AWS-02
+(6–13 November). Existing GCP contract details remain the recorded draft until
+the implementers update and review the API/client contract with actual tests;
+today's AWS-01 environment acceptance does not require claiming those future
+features already work. Local/synthetic API/UI/AI development and CI continue
+in parallel.
+
 Efe owns the subsequent contract adaptation, with Emirhan's security, Kaan's
 PDF/AI and Umut's test review. It must preserve application-scoped authorization,
 create-only upload, verified byte identity through extraction, 5,000,000-byte
@@ -119,15 +136,15 @@ AWS configuration or proof.
 
 | Open decision / risk | Owner and review | Required evidence before AWS acceptance |
 |---|---|---|
-| Account/admin access, region and service availability | Emirhan; Efe coordinates | Authorized access confirmation and region selection; no account secrets in reports |
-| Budget and cost exposure | Efe + Emirhan | Expected compute, storage, network and logging costs; agreed budget/alerts. GCP credits and the historical ₺500 alert do not establish an AWS budget |
-| API/frontend/secrets/logging/image services | Emirhan proposes; Efe coordinates, Barkın reviews frontend | Recorded choices and rationale, deployment/rollback plan and ownership |
-| Atlas connectivity / DEP-01 | Efe + Emirhan | Scoped DB identity, selected network path, runtime secret injection and connected health; no default global allowlist |
-| Upload adaptation / R-01, R-06, W2-D02/D03 | Efe + Emirhan; Kaan/Barkın/Umut review | Reviewed API/client contract, least-privilege private storage and synthetic success/failure tests |
-| Retention, deletion and migration need / R-02 | Efe + Emirhan; Kaan reviews AI data | Inventory and owner-approved policy; any required transfer or deletion needs separate authorization and verification |
-| Interrupted PDF/AI work | Efe + Kaan; Emirhan/Umut review | Persistent state and tested recovery/idempotency; changing host or using BackgroundTasks alone is insufficient |
+| Account/admin access, region and service availability | Emirhan; Efe coordinates | AWS-01, 6 November: authorized access confirmation and region selection; no account secrets in reports |
+| Budget and cost exposure | Efe + Emirhan | AWS-01, before today's setup: expected compute, storage, network and logging costs; agreed budget/alerts. GCP credits and the historical ₺500 alert do not establish an AWS budget |
+| API/frontend/secrets/logging/image services | Emirhan proposes; Efe coordinates, Barkın reviews frontend | AWS-01, 6 November: recorded choices and rationale, deployment/rollback plan and ownership |
+| Atlas connectivity / DEP-01 | Efe + Emirhan | AWS-01, 6 November: scoped DB identity, selected network path, runtime secret injection and connected health; no default global allowlist |
+| Upload adaptation / R-01, R-06, W2-D02/D03 | Efe + Emirhan; Kaan/Barkın/Umut review | AWS-02, 13 November staging checkpoint: reviewed API/client contract, least-privilege private storage and synthetic/live success/failure tests |
+| Retention, deletion and migration need / R-02 | Efe + Emirhan; Kaan reviews AI data | Inventory during AWS-01; policy before AWS-02 live upload acceptance. Any required transfer or deletion needs separate authorization and verification |
+| Interrupted PDF/AI work | Efe + Kaan; Emirhan/Umut review | AWS-02 implementation and AWS-03 live failure checks: persistent state and tested recovery/idempotency; changing host or using BackgroundTasks alone is insufficient |
 | Cutover and old GCP resources | Efe + Emirhan | Verified AWS acceptance, explicit traffic/rollback decision, preserved evidence and separate approval for shutdown/deletion |
-| Schedule impact | Efe; estimates from owners | Re-estimate against PERT/Gantt before committing new dates; impact currently unmeasured |
+| Schedule impact | Efe; actual effort/blockers from owners | AWS-01 target today and AWS-02 staging checkpoint 13 November are now scheduled in PERT/Gantt. If either slips, record the effect on design/live tests that day; actual effort and capacity remain unverified |
 
 For future AWS CI, require short-lived OIDC credentials, least-privilege deploy
 and runtime identities, no cloud access for PR jobs, and an explicitly reviewed

@@ -12,6 +12,16 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 ## Açık ortak kararlar
 
+### AWS-PLAN-02 — Bugün kurulum ve 5–9. hafta uygulama takibi — 6 Kasım 2026
+
+**Kullanıcı yönlendirmesi:** AWS kurulumunun bugün tamamlanması hedefleniyor; implementasyon sürüyor. İstenen çıktı plan dosyalarında görev/bağımlılık boşluğu kalmaması. Bu, kurulumun tamamlandığı veya servislerin seçildiği beyanı değildir; bu belge işi bulut/kod/CI değişikliği çalıştırmaz.
+
+**Takvim ve takip:** [Güncel proje planı](PROJECT_PLAN.md) AWS-01'i **6 Kasım bugün** (Emirhan), AWS-02 upload/runtime entegrasyonunu **6–13 Kasım** (Efe), AWS-03 canlı kalite kapısını **16–20 Kasım**, test raporunu **22 Kasım** (Umut), AWS-04 demo/geri dönüş/freeze'i **23–27 Kasım**, kabulü **29 Kasım** (Emirhan; Efe koordinasyon), AWS-05 teslimi **30 Kasım** (Efe) olarak izler. Personel/WBS/PERT/Gantt aynı ID ve kapılara bağlanır; önceki haftalar korunur. Hafta 5'in API geliştirme, yerel/sentetik test ve CI teslimleri devam eder.
+
+**Karar kapısı:** Efe/Emirhan servis, bölge, erişim ve bütçeyi bugün kurulum öncesinde kaydeder; Barkın frontend/API, Kaan PDF/AI, Umut test etkisini inceler. AWS-01 mevcut çalışan sürümün altyapı/health/erişim kabulüdür; AWS-02 gerçek upload entegrasyonu ve AWS-03 tüm ürünün canlı kabulünden ayrıdır. Geçersiz veya eksik kanıt başarı sayılmaz. Bugünkü kurulum veya 13 Kasım ara teslimi kaçarsa Efe/Emirhan blokaj ve sonraki haftaya etkiyi aynı gün kaydeder; yeni saat eforu/kapasite uydurulmaz. Gerçek uygulama/karar/test kanıtları ilgili görev ve aynı haftalık rapora bağlanır; GCP kapatma/veri taşıma ayrı yetkilendirme bekler.
+
+**Doğrudan main gönderim yetkisi — 6 Kasım:** Kullanıcı bu konuşmada AWS-PLAN-02 kapsamındaki dokuz plan dosyasının tek commit olarak doğrudan `main`e gönderilmesini açıkça istedi. Bu görev için PR akışı yerine normal fast-forward gönderim kullanılacak; bu talimat GitHub review kaydı veya genel ekip süreç değişikliği değildir. Uygulama/CI, gerçek AWS kaynakları ve mevcut remediation değişiklikleri kapsam dışındadır; force-push veya koruma bypass'ı yapılmaz. Doğrudan sohbet permalink'i yoktur; kaynak commit bu tarihli talimatı ve belge kontrol kanıtını taşır.
+
 ### AWS-DOC-01 — AWS'ye geçiş kararı ve açık servis seçimleri — 6 Kasım 2026
 
 **Kaynak:** Kullanıcı bu görev konuşmasında acil GCP → AWS geçişini istedi; servis seçiminin açık kalmasını ve yönetim ile teknik belgelerin birlikte güncellenmesini seçti, ardından planın uygulanmasını istedi. Doğrudan sohbet permalink'i yoktur. Bu beyan sağlayıcı yönünü belirler; ekip review'u veya belirli AWS servislerinin onayı değildir.
@@ -22,7 +32,7 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 **Bağımlılıklar:** W4-06 / [Issue #26](https://github.com/bufubro-1/HireTrack/issues/26), DEP-01, R-01/R-02/R-06 ve W2-D02/D03 açık kalır. Aşağıdaki eski kuyruk satırlarındaki GCS/Secret Manager ifadeleri mevcut sözleşme veya önceki sağlayıcı bağımlılığıdır; AWS eşdeğeri uygulanmış sayılmaz. OpenAPI hâlâ GCS başlığı/generation kullanır; sözleşme uyarlaması ayrı API/güvenlik incelemesi ve test ister.
 
-**Kapsam ve kabul:** Bu iş yalnız belgeleri günceller. Kod, CI, cloud/GitHub ayarları, veriler ve remediation kutuları değiştirilmez. Mevcut GCP workflow'u manuel kalır ve çalıştırılmaz. AWS erişim/dağıtım **UNVERIFIED**; takvim etkisi ölçülmedi. Canlı kabul için aynı commit'in API/frontend dağıtımı, `ok/connected` sağlık, negatif yetki/upload, kesinti toparlanması, sanitizasyon ve geri dönüş kanıtı gerekir. Veri taşıma ve GCP kapatma ayrıca yetkilendirilir. Review kanıtı bu kayda, yetki verildiğinde ilgili Issue/Project'e ve sahiplerin güncel haftalık raporuna bağlanır.
+**AWS-DOC-01 kapsamı ve kabulü (ilk belge güncellemesi):** Bu iş yalnız belgeleri güncelledi; kod, CI, cloud/GitHub ayarları, veriler ve remediation kutularını değiştirmedi, dağıtım çalıştırmadı. AWS erişim/dağıtımı o kontrolde **UNVERIFIED** idi; bu kayıt canlı kabul değildir. Uygulama takvimi artık yukarıdaki AWS-PLAN-02 ve güncel proje planındadır; gerçek kurulum/test kanıtı ayrıca beklenir. Canlı kabul için aynı commit'in API/frontend dağıtımı, `ok/connected` sağlık, negatif yetki/upload, kesinti toparlanması, sanitizasyon ve geri dönüş kanıtı gerekir. Veri taşıma ve GCP kapatma ayrıca yetkilendirilir. Review kanıtı bu kayda, yetki verildiğinde ilgili Issue/Project'e ve sahiplerin güncel haftalık raporuna bağlanır.
 
 ### 4. hafta PR entegrasyon kararı — 6 Kasım 2026
 

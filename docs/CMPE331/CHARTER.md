@@ -101,6 +101,8 @@ Key users of the system include:
 
 **AWS transition decision (6 November 2026 — AWS-DOC-01):** The user directed the move from GCP to AWS and confirmed that individual AWS service choices remain open. The [AWS transition record](../architecture/AWS_TRANSITION.md) defines ownership, options, risks and acceptance gates. Efe coordinates; Emirhan prepares cloud/security and cost proposals, with the relevant API, frontend, AI and QA owners reviewing the impact. MongoDB Atlas, AI/email provider decisions, product scope and human hiring authority remain unchanged. The existing manual GCP workflow and GCS-specific OpenAPI upload draft are retained dependencies, not evidence of AWS readiness. Code, CI, live resources, data migration and GCP shutdown are separate work. This decision does not claim team review, deployment or product acceptance.
 
+**Execution schedule update (6 November 2026 — AWS-PLAN-02):** The user targets AWS setup completion today and reports implementation underway. The [project plan](../PROJECT_PLAN.md) now schedules AWS-01 setup/current-version staging for 6 November, AWS-02 upload integration through 13 November and AWS-03–05 testing, demo/rollback and final delivery through 30 November. PERT/Gantt and the personnel/WBS plans reference the same tasks. These are delivery targets, not completed deployment or product acceptance; service choices still require Efe/Emirhan's recorded decisions. Course deadlines and product scope remain unchanged.
+
 ## 5. Project Milestones
 
 | Deliverable | Deadline |
