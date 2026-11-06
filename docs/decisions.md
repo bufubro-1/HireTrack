@@ -12,6 +12,75 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 ## Açık ortak kararlar
 
+### AWS-TEAM-01 — Ortak AWS entegrasyon kararları — 6 Kasım 2026
+
+**Durum: Proposed / ilgili sahiplerin görüşü bekleniyor.** Kullanıcı, Emirhan'ın
+[PR #54](https://github.com/bufubro-1/HireTrack/pull/54) hazırlığındaki ortak
+kararların diğer ekip üyeleriyle ayrı bir PR üzerinden ele alınmasını istedi.
+Bu kayıt soruları ve önerileri incelemeye açar; teknik seçim, test istisnası,
+dağıtım veya ekip onayı vermez. Tarihsel kararlar ve bireysel sahiplik korunur.
+
+**İnceleme bazı:** PR #54 head'i `f03f0148fd44478b8e47440b5d46817d2bf3c9b4`;
+güncel `main` plan bazı `37462eca5b7ab635210ee8a681a473c7ff4fbcd6`.
+[PR #54 raporu](https://github.com/bufubro-1/HireTrack/blob/f03f0148fd44478b8e47440b5d46817d2bf3c9b4/docs/architecture/AWS_TRANSITION.md#L28)
+`eu-north-1`, Lambda/HTTP API/ECR, CloudFront/özel S3 ve sentetik ilk staging
+tasarımını kaydediyor; bunlar PR'daki öneri/karar beyanlarıdır, ortak kabul veya
+oluşturulmuş kaynak kanıtı değildir. İlk aşama IAM korumalı tek health rotası
+ve mock frontend içerir; Atlas ve OIDC ertelenmiştir. [AWS-01 planı](PROJECT_PLAN.md)
+ise IAM/OIDC ve Atlas `ok/connected` kabulü ister. Bu kapsam farkı aşağıdaki
+AWS-SHARED-01/02/08 ile açıkça çözülecek; smoke başarısı tam kabul sayılmayacak.
+
+#### Karar tablosu
+
+Tüm satırların mevcut durumu **Proposed / onay bekliyor**. Tek takip sorumlusu
+görüşleri toplar; ortak karar sahiplerinin yerine onay vermez. Sayısal sınırlar
+ancak ilgili sahip tarafından gerekçesiyle kararlaştırılır; boş alanlara
+uydurulmuş varsayılan değer atanmaz.
+
+| ID / bağlantı | Karar sorusu ve mevcut durum | Seçenek / inceleme önerisi (onay değil) | Tek takip sorumlusu; gerekli karar/inceleme sahipleri | Hedef / kapı | Kabul ve yanıt kanıtı |
+|---|---|---|---|---|---|
+| **AWS-SHARED-01** / AWS-01, W4-06, #26, [#53](https://github.com/bufubro-1/HireTrack/pull/53) | Sekiz mevcut 404 test hatası varken ilk sentetik dağıtımın kapısı nedir? PR #54, tam backend test kapısını açık tutuyor. | Seçenekler: bütün kapılar sağlanana kadar dağıtımı bekletmek veya yalnız IAM-health/mock smoke için açıkça kaydedilmiş dar kapsamlı istisna. Öneri: smoke istisnası ancak Efe/Umut kararıyla; tam AWS-01/ürün kabulü ve asıl test beklentileri korunur. | **Efe**; Umut QA ve Emirhan deploy incelemesi. İstisna Efe/Umut kararı bekler. | **6 Kasım, ilk dağıtım öncesi** | Seçilen kapı, gerekçe, tam komut/commit ve gerçek PASS/FAIL/SKIP/PENDING; istisna varsa kapsamı/süresi/onay bağlantısı. #53'ün merge'i tek başına hata çözümü veya dağıtım izni değildir. |
+| **AWS-SHARED-02** / DEP-01, AWS-01 | Lambda'dan Atlas'a hangi ağ ve secret aktarımıyla bağlanılacak? İlk smoke DB bağlantısını içermiyor. | Emirhan uygulanabilir ağ/egress seçeneklerini maliyetleriyle karşılaştırsın; Efe ile TLS, sınırlı DB kullanıcısı ve Secrets Manager/runtime sürüm erişimi belirlensin. Öneri: global allowlist açmadan doğrulanabilir bağlantı; uygun yol yoksa DEP-01 açık kalsın. | **Emirhan**; Efe API/veri kararı, Umut negatif erişim testi. | **6 Kasım öneri/plan kaydı; tam AWS-01 kabulü öncesi doğrulama** | Ağ yolu ve maliyet gerekçesi, secret erişim/rotasyon yaklaşımı, deploy/runtime yetki ayrımı, `ok/connected` ve yetkisiz erişim reddi. URI/parola/token kayda yazılmaz. |
+| **AWS-SHARED-03** / AWS-02, FR-16, NFR-04 | Mock frontend hangi API rotaları, JWT akışı ve origin'lerle canlı moda geçecek? İlk HTTP API yalnız IAM-health sunuyor. | Öneri: incelenmiş canlı uçlar hazır olana kadar mock modu korunur; mevcut FastAPI JWT/server RBAC sınırı korunarak gerekli rotalar ve açık CORS origin'leri tanımlanır. Tarayıcıya kalıcı AWS kimliği verilmez; IAM-health login yerine geçmez. | **Barkın**; Efe API/auth, Emirhan gateway/CORS, Umut kabul testi. | **AWS-02 canlı entegrasyonu öncesi; 13 Kasım ara teslimi** | Rota/origin/build ayarı listesi ve karar; login, 401/403, rol/kaynak reddi ve SPA deep-link testi; aynı kaynak SHA'sı, sır içermeyen frontend yapılandırması. |
+| **AWS-SHARED-04** / R-01, R-06, W2-D02/D03, AWS-02 | S3 upload/completion, GCS başlık/generation sözleşmesinin güvenlik garantilerini nasıl koruyacak? URL/token süreleri ve retry/abuse sınırları açık. | İnceleme önerisi: imzalı koşullu create-only yükleme ve doğrulanmış nesne sürümüne bağlı completion/çıkarım; eşdeğer alternatif varsa garantisi ve testleriyle karşılaştırılsın. Efe/Emirhan başlık, sürüm bağlama, süre/retry sınırlarını kararlaştırsın; 5.000.000 bayt ve MIME/PDF imzası/SHA-256 koşulları korunur. | **Efe**; Emirhan güvenlik, Kaan PDF/AI, Barkın istemci, Umut negatif/tekrar testleri. | **AWS-02 sözleşme ve canlı upload kabulü öncesi; 13 Kasım** | İncelenmiş OpenAPI/istemci değişikliği, açık sayısal süre/sınırlar; expired/tampered grant, başka başvuru, overwrite, geçersiz/büyük PDF, checksum ve yinelenen completion testleri. Bu PR mevcut API şemasını değiştirmez. |
+| **AWS-SHARED-05** / R-02, AWS-02 | PDF ve tüm nesne sürümleri, profil/embedding, audit ve erişim kayıtları ne kadar tutulacak; silme kim tarafından nasıl doğrulanacak? | Öneri: veri türü/ortam bazında gerekçeli süre, silme/anonimleştirme akışı ve sorumlu kaydedilsin; onaylanana kadar sentetik veri sınırı korunsun. GCS'nin boş snapshot'ı veya CloudWatch'un yedi günlük ayarı tüm veriler için retention kararı değildir. | **Efe**; Emirhan depolama/güvenlik, Kaan AI verisi; ilgili veri sahibi onayı ve Umut silme testi. | **Canlı upload kabulü ve gerçek veri kullanımından önce; AWS-02 karar takibi 13 Kasım** | Veri türü/sürüm bazlı süre tablosu, silme yetkisi ve doğrulama kanıtı; kişisel veri veya ham sağlayıcı içeriği karar kaydına eklenmez. |
+| **AWS-SHARED-06** / NFR-06, AWS-02/03 | Lambda'da PDF/AI işi timeout, response sonrası durma ve yeniden denemede nasıl korunacak? İlk template yalnız 15 saniyelik health smoke hedefliyor. | Seçenekler: sınırları ölçülmüş istek içi yürütme veya kalıcı iş kaydıyla dayanıklı asenkron yürütme. Öneri: uzun PDF/AI işleri için kalıcı durum ve toparlanabilir yürütme; kuyruk/worker servisi ve sayısal timeout/retry sınırları Kaan/Efe/Emirhan incelemesi olmadan kesinleştirilmez. | **Kaan**; Efe veri/API, Emirhan runtime/maliyet, Umut hata testleri. | **AWS-02 tasarımı/uygulaması 13 Kasım; AWS-03 canlı hata testleri 16–20 Kasım** | Seçilen yürütme yaklaşımı, gerekçe ve sınırlar; kesintide başvurunun korunması, görünür hata/yeniden işleme ve duplicate run üretmeme kanıtı. `BackgroundTasks` tek başına dayanıklılık kanıtı değildir. |
+| **AWS-SHARED-07** / R-04, FR-09/10/15/18, AWS-02/03 | Yeniden deneme/kesinti, insan geçişinin audit ve bildirim yan etkilerini nasıl etkiler? | Öneri: yetkili insan geçişi ve kalıcı audit/bildirim olayı için tekrar güvenli yaklaşım; outbox/dedup seçeneği ve eşzamanlılık davranışı Oğuzhan/Efe/Emirhan tarafından kararlaştırılsın. AI'nın Offer/Rejected veya başka geçiş başlatamaması korunur; bildirim sağlayıcısı yalnız AWS'ye geçildiği için değiştirilmez. | **Oğuzhan**; Efe API/veri, Emirhan yürütme/bildirim altyapısı, Umut kabul testi. | **13 Kasım entegrasyon kararı; 16–20 Kasım canlı workflow kabulü** | Karar ve sözleşme bağlantısı; tek başarılı geçiş/tek uygun olay, eşzamanlı/tekrar istekleri, teslim hatasının görünürlüğü ve AI içeriği sızdırmayan mesaj testi. |
+| **AWS-SHARED-08** / AWS-01–05, AWS-PLAN-02 | Yeni staging seçimi, maliyet ve eksik kabul maddeleri ortak takvime nasıl bağlanacak? Free plan/pozitif kredi beyanı bütçe/uyarı onayı değildir. | Öneri: Emirhan kapsam/maliyet/uyarı ve kredi tükenmesi önerisini sunar; Efe etkilenen sahiplerle AWS-01 kalanlarını ve AWS-02/03 etkisini planlara işler. Seçilmiş staging servisleri ve daha geniş uygulama hedefi ayrı belirtilir. Ücretli plana geçiş, GCP kapatma ve veri taşıma otomatik onaylanmaz. | **Efe**; Emirhan bulut/maliyet, Barkın/Kaan/Oğuzhan/Umut kendi teslim etkileri. | **6 Kasım kapsam/maliyet kararı; ilk kaynak/dağıtım öncesi ilgili onay; 13 Kasım ara teslimi izlenir** | Bütçe/izleme önerisi ve onay bağlantısı; kalan iş için sorumlu/tarih/kanıt, güncel Charter/personel/proje/WBS/PERT/Gantt uyumu. Beklenen tarihler tamamlanma beyanı değildir. |
+
+#### Kişi bazlı beklenen görüş
+
+- **Efe:** ürün/API/veri ve takvim koordinasyonu; AWS-SHARED-01/04/05/08 için karar/öneri, diğer ortak maddeler için alan görüşü. PR yazarı hesabından kendi PR'sine approval verilmez; Efe'nin insan kararı tarihli beyan/yorum olarak kaydedilir.
+- **Emirhan (`Emoli22`):** AWS-SHARED-02 başta olmak üzere IAM/OIDC, ağ, secret, upload güvenliği, runtime/maliyet ve GCP geri dönüş/ayrı kapatma kararına teknik öneri. Kendi alanındaki seçimleri gerekçesiyle, ortak seçimleri gerekli sahiplerin yanıtıyla kaydeder.
+- **Barkın (`magicontroll`):** AWS-SHARED-03 ve 04 için canlı UI/API, CORS, imzalı başlıklar ve kullanıcıya gösterilen hata davranışı.
+- **Kaan (`kaant7`):** AWS-SHARED-06 ve 04/05 için PDF/AI yürütme, doğrulanmış nesne, veri minimizasyonu ve saklama etkisi.
+- **Oğuzhan (`OuzhanYldrtan`):** AWS-SHARED-07 için durum/audit/bildirim yan etkileri ve insan karar sınırı.
+- **Umut (`umuterginkaya`):** AWS-SHARED-01 başta olmak üzere test kapısı, tüm ilgili negatif/tekrar/kesinti senaryoları ve gerçek sonuç/kabul ayrımı.
+
+Hesapların repo reviewer erişimi bu hazırlıkta doğrulandı; reviewer isteği
+görüş veya onay değildir. Her kişi yalnız kendi alanındaki maddeleri
+yanıtlayabilir; tek bir genel Approve tüm ortak kararları kapanmış yapmaz.
+
+#### Yanıt ve kapanış biçimi
+
+Her yanıt şu alanları içerir: **karar ID'si; seçilen seçenek veya karşı öneri;
+gerekçe; etkilenen API/kod/plan/test; takip sorumlusu ve tarih; gerekli diğer
+sahiplerin görüşü; karar/review/test bağlantısı**. Yanıt gelmeyen madde açık
+kalır; bir öneri başka üyenin onayı gibi aktarılmaz. Çelişkiler ilgili karar
+sahiplerine geri taşınır.
+
+Kayıt ancak gerekli sahiplerin tarihli kararı ve ilgili sözleşme/plan/test
+güncellemesiyle kabul edilmiş olarak işaretlenir; gerçek uygulama ve canlı
+test kabulü ayrıca kanıtlanır. Bir madde reddedilirse gerekçesi ve sonraki
+adımı korunur. PR'nin merge'i tek başına karar veya ürün kabulü değildir.
+
+**Bu PR'nin kabul sınırı:** Sekiz başlığın tek kayıtta, sahip/tarih/kanıt
+beklentisiyle görüşe açılması ve ilgili reviewer isteklerinin kaydıdır. Bu PR
+uygulama, altyapı, CI, OpenAPI veya haftalık gerçekleşme raporu değiştirmez;
+remediation kutuları ve mevcut yerel değişiklikler kapsam dışıdır. Kaynak
+gereksinimler: FR-04/05/09/10/15/16/18, NFR-04/05/06/07/09; görevler W4-06/#26,
+DEP-01 ve AWS-01–05. Canlı AWS ayarları/dağıtım bu çalışmada incelenmedi.
+
 ### AWS-PLAN-02 — Bugün kurulum ve 5–9. hafta uygulama takibi — 6 Kasım 2026
 
 **Kullanıcı yönlendirmesi:** AWS kurulumunun bugün tamamlanması hedefleniyor; implementasyon sürüyor. İstenen çıktı plan dosyalarında görev/bağımlılık boşluğu kalmaması. Bu, kurulumun tamamlandığı veya servislerin seçildiği beyanı değildir; bu belge işi bulut/kod/CI değişikliği çalıştırmaz.
