@@ -22,19 +22,22 @@ export class ApplicationError extends Error {
 }
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1', timeout: 10000 });
+const HostUint8Array = new TextEncoder().encode('').constructor as Uint8ArrayConstructor;
 
 export function isValidResumeFile(file: File | null): file is File {
   return !!file && /^.+\.pdf$/i.test(file.name) && file.name.length >= 5 && file.name.length <= 255 && file.size > 0 && file.size <= MAX_RESUME_BYTES && (!file.type || file.type === 'application/pdf');
 }
 
 async function readBytes(file: File): Promise<ArrayBuffer> {
-  if (typeof file.arrayBuffer === 'function') return file.arrayBuffer();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as ArrayBuffer);
-    reader.onerror = () => reject(reader.error || new Error('File read failed'));
-    reader.readAsArrayBuffer(file);
-  });
+  const raw = typeof file.arrayBuffer === 'function'
+    ? await file.arrayBuffer()
+    : await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error || new Error('File read failed'));
+      reader.readAsArrayBuffer(file);
+    });
+  return new HostUint8Array(new Uint8Array(raw)).buffer;
 }
 
 export async function computeResumeSha256(file: File): Promise<string> {
