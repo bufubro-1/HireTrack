@@ -23,13 +23,18 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements.lock
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -r requirements.txt
-      - run: python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py -q
+      - run: python -m pip install --require-hashes -r requirements.lock
+      - name: Backend syntax and undefined-name checks
+        run: python -m ruff check --select E9,F63,F7,F82 app tests
+      - run: python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py tests/test_recruitment_read.py -q
+      - name: Implemented requirements
+        run: python -m pytest tests/requirements/test_uc01_requisitions.py tests/requirements/test_nfr02_input_validation.py tests/requirements/test_nfr03_authentication.py tests/requirements/test_uc07_administration.py -q
       - name: AI/PDF prototype tests
-        if: hashFiles('backend/tests/ai/**') != ''
         run: python -m pytest tests/ai -q
+      - name: Implemented BDD scenarios (pending scenarios tracked separately)
+        run: python -m behave tests/bdd/features --tags @automated --format progress --no-snippets
 
   frontend-quality:
     name: Frontend test, lint and build

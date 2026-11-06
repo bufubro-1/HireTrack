@@ -12,6 +12,28 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 ## Açık ortak kararlar
 
+### 4. hafta PR entegrasyon kararı — 6 Kasım 2026
+
+Kullanıcı bu görev konuşmasında #34, #35, #36, #48, #49, #50 ve #51'in
+mevcut PR kayıtları ve yazar geçmişi korunarak sıralı merge commit'leriyle
+`main`e alınmasını onayladı. Yalnız bu yedi PR için bağımsız insan review
+koşuluna açık muafiyet verdi. Bu beyan GitHub review'u veya ürün kabulü
+değildir; ilgili testler, güncel PR head kontrolleri ve GitHub koruma
+kuralları geçerlidir. Force-push, rebase, dal silme ve koruma bypass'ı
+onaylanmadı. Sohbet için doğrudan permalink mevcut değildir.
+
+Onaylanan sıra: **#48 → #34 → #50 → #35 → #49 → #51 → #36**.
+#49'un genişletilmiş backend davranışları ile #35'in CI/BDD/entegrasyon
+katkıları korunacak; nihai canlı ilan arayüzü #51'in ayrı bileşeni olacaktır.
+#50, #34'ün audit düzeltmesini zaten içerir; iki PR'ın katkısı korunur.
+
+Kullanıcı ayrıca staging dağıtımının manuel kalmasını açıkça onayladı.
+`deploy-staging.yml` yalnız `workflow_dispatch` ile çalışır; OIDC, IAM ve
+ortam kontrolleri değiştirilmez. Bu görev dağıtım başlatmaz. İlk yönetici,
+giriş hız sınırlaması, #46/#47, staging ve ürün kabulü açık kalır.
+Issue/Project kapatma veya remediation kutucuklarını işaretleme yetkisi
+verilmedi; mevcut tarihsel test raporları yeni sonuçlar gibi sunulmaz.
+
 ### Phase 0 çalışma anlaşması önerileri — 28 Ekim 2026
 
 Bu maddeler öneridir; mevcut katkı ve haftalık dal kuralları geçerliliğini korur. Kanıt ve dal tablosu: [Phase 0 envanteri](reports/efe/PHASE_0_BASELINE_2026-10-28.md).
@@ -47,6 +69,19 @@ doğrulanmadı; kaynak aramasında builder çağrıları yalnız testlerde gör�
 sınırını ayrıca belirlemek. Kaan karar sahibi; Efe veri/API, Emirhan güvenlik,
 Umut sentetik negatif testler için inceler. Saklama süresi R-02 kapsamında
 açıktır. Bu öneri ekip onayı değildir; W3-K01 açık kalır.
+
+**1 Kasım 2026 — Kaan kararı:** Kaan, Efe'nin `fix/27-ai-audit-boundary`
+(`1668065`) düzeltme yaklaşımını **kabul etti**: serbest `anomaly` metni
+reddedilir, servis olaylarında yalnız `anomaly_code` kullanılır; `action` yalnız
+`AiAuditAction` servis listesinden gelir. Kaan'ın yönergesiyle sınır, kalan
+serbest string alanlara genişletildi: `entity_id`, `input_reference`,
+`output_reference` ve sürüm alanları yalnız boşluksuz, token benzeri karakterlerle
+(uzunluk sınırlı) kabul edilir; reddedilen değer hata metninde tekrarlanmaz.
+Bu desenler cümle, e-posta ve yapıştırılmış CV metnini engeller, ancak tek bir
+düz kelimeyi engelleyemez; kimlik ve sürüm değerlerini yalnız sistemin üretmesi
+çağıranın sorumluluğunda kalır. Bu **Kaan'ın sahip kararıdır**; Efe API/veri,
+Emirhan güvenlik ve Umut test incelemeleri ile insan PR review'u hâlâ
+gereklidir. Uygulama `feature/27-ai-job-record` dalındadır (henüz push/PR yok).
 
 **31 Ekim uygulama notu:** Kullanıcı düzeltme istediği için audit builder'da
 serbest `anomaly` metni güvenli hata ile reddedildi; `anomaly_code` korunur.
@@ -97,6 +132,11 @@ açıktır; bu uygulama ortak onay veya tamamlanmış review değildir.
 | ID | Karar / yapılacak iş | Mevcut öneri veya açık seçenek | Sorumlu ve gerekli katılım | Hedef | Durum ve kaynak |
 |---|---|---|---|---|---|
 | W2-D01 / W2-R08 | İnsan geçişleri, ilgili hiring manager'ın ilan/başvuru kapsamı ve atama API sınırı birlikte kararlaştırılacak; AI `Offer` veya `Rejected` başlatamaz. | Oğuzhan'ın altı ileri geçiş önerisi kayıtlı; manager kapsamı ve ortak API kabulü açık. | Efe + Oğuzhan; Umut yetki/ret testlerini inceler. | 3. hafta kontrolü, 25 Ekim | **Açık;** ortak kabul ve kaynak kapsamı kanıtı yok. [Efe'nin açık iş kaydı](reports/efe/WEEK_03_REPORT.md), [workflow kaydı](reports/oguzhan/WEEK_02_WORKFLOW.md). |
+| W2-D01 / W2-R08 — 1 Kasım ek kayıt | Hiring manager okuma kapsamı ve aday eşleştirme | Efe bu konuşmada manager'ın kuruluşundaki tüm ilanları ve başvuruları görmesini ve anahtar kelimelerle aday eşleştirmesini istedi. Geçiş yetkisi ve eşleştirme ayrıntıları kararlaştırılmadı. | Efe + Oğuzhan; Umut test incelemesi. | Ortak API kabulünden önce | **Kısmi;** Oğuzhan/QA incelemesi ve kuruluş sınırının teknik temsili açık. UC-04 ilgili başvuru kapsamını şart koşar; etkisi ortak incelemeye sunulmalıdır. |
+| W2-D01 / W2-R08 — tek kuruluş | İlk sürümde kuruluş kapsamı | Efe bu konuşmada kuruluş sınırının bir olarak kalmasını istedi; mevcut kurulum tek kuruluş kabul edilir. Hiring manager tüm ilanları ve başvuruları okuyabilir; bu karar yazma veya durum geçişi yetkisi vermez. | Efe; Oğuzhan workflow ve Umut QA incelemesi. | Ortak API kabulünden önce | **Ürün kararı kaydedildi;** başvuru okuma uygulaması ve ekip incelemesi açık. Çok kuruluş desteği gerekecekse ayrı tasarım ve güvenlik incelemesi gerekir. |
+| W4-01 kullanıcı tekilliği ve ilk yönetici | Normalize e-posta için unique index'in dağıtımda hazırlanması ve ilk yöneticinin güvenli sağlanması | Yerel taslak kullanıcı oluştururken `uq_internal_users_email` indeksini doğrular/oluşturur; var olan yinelenen veri veya eksik indeks yetkisi işlemi engeller. Üretim bootstrap yöntemi belirlenmedi. | Efe + Emirhan; Umut test incelemesi. | Staging öncesi | **Açık;** indeks hazırlama yetkisi, mevcut veri kontrolü ve ilk yönetici sağlama yöntemi ekipçe kararlaştırılmalı; sırlar kayda yazılmaz. |
+
+Takip: [Hiring Manager kapsamı ve eşleştirme #46](https://github.com/bufubro-1/HireTrack/issues/46), [ilk yönetici ve e-posta indeksi #47](https://github.com/bufubro-1/HireTrack/issues/47). Bu issue'lar ekip kabulü anlamına gelmez.
 | W3-O01 / W2-D01 | Altı insan geçişi, 19 ret çifti ve geçişin audit/bildirim yan etkisi API kabulüne bağlanacak. | Oğuzhan'ın 25 çiftlik matrisi ve yedi sentetik kabul örneği [3. hafta raporunda](reports/oguzhan/WEEK_03_REPORT.md) inceleme önerisidir; çalışan transition endpointi yok. | Efe ürün/API ve manager kaynak ilişkisi; Oğuzhan workflow; Umut QA. | 3. hafta kontrolü, 25 Ekim | **Açık;** Efe/QA onayı, OpenAPI hizalaması ve API-level test kanıtı bekleniyor. |
 | W2-O02 / W2-O-D07 | Interviewer atama yetkisi, scorecard puan şeması ve düzeltme yaşam döngüsü kararlaştırılacak. | Oğuzhan yalnız recruiter ataması ve kriter başına 1–5 tam sayı + boş olmayan yazılı gerekçe tercih etti; [PR #21](https://github.com/bufubro-1/HireTrack/pull/21) kapalı ve birleşmemiş. Kriter adları/sayısı, ayrı gerekçe, düzeltme ve saklama açık. `ANALYSIS.md` manager/administrator atamasına da izin veriyor; UC-05 yalnız recruiter diyor. | Efe ortak ürün/API/veri kararı; Oğuzhan workflow; Barkın UI ve Umut test incelemesi. | 4. hafta sözleşmesinden önce | **Açık;** Oğuzhan tercihi ortak onay veya çalışan özellik değildir. [3. hafta raporu](reports/oguzhan/WEEK_03_REPORT.md). |
 | W2-D04/D05 | PDF için 5 MB bayt yorumu, sayfa/karakter aşımında `uncertain` ve `422` ayrımı, audit `service_name` alanı kararlaştırılacak. | Efe'nin 5 MB = 5.000.000 bayt yorumu taslak; Kaan'ın diğer alanları incelemesi açık. | Kaan karar sahibi; Efe API/veri, Emirhan güvenlik, Umut test incelemesi. | 3. hafta kontrolü, 25 Ekim | **Açık;** Efe'nin sözleşme taslağı Kaan/Emirhan incelemesi bekliyor. [Efe kaydı](reports/efe/WEEK_03_REPORT.md), [Kaan kararları](reports/kaan/WEEK_02_DECISIONS.md). |
@@ -104,7 +144,7 @@ açıktır; bu uygulama ortak onay veya tamamlanmış review değildir.
 | W2-D02/D03 | Upload/completion sırrının ömrü, yeniden deneme ve kötüye kullanım sınırları, GCS generation ve imzalı URL politikası kararlaştırılacak. | API taslağı mevcut; güvenlik parametreleri ve hata testleri açık. | Emirhan güvenlik incelemesi; Efe API, Kaan PDF, Umut hata testleri. | 3. hafta kontrolü, 25 Ekim | **Açık;** sözleşme taslağı ve güvenlik incelemesi ayrı. [Efe kaydı](reports/efe/WEEK_03_REPORT.md). |
 | R-04 | Bildirim sağlayıcısı, retry/outbox ve hata/tekrar davranışı kararlaştırılacak. | Oğuzhan altı izinli geçişin her birinde tek aday durum bildirim olayı tercih etti; [PR #21](https://github.com/bufubro-1/HireTrack/pull/21) birleşmedi. Sağlayıcı, retry/backoff, dedup/outbox ve teslim/saklama politikası ortak karara bağlanmadı. | Oğuzhan + Emirhan; Efe API, Umut test incelemesi. | 3. hafta kontrolü, 25 Ekim | **Açık;** [3. hafta planı](reports/weekly_plan/WEEK_03_PLAN.md), [3. hafta workflow önerisi](reports/oguzhan/WEEK_03_REPORT.md). |
 | DEP-01 | Yeni Atlas kimliğinin staging Secret Manager aktarımı, ağ erişimi ve bağlı sağlık kanıtı tamamlanacak; sır bu dosyaya yazılmayacak. | Secret Manager aktarımı ve staging health doğrulaması planlı; canlı kanıt açık. | Efe + Emirhan. | 3. hafta kontrolü, 25 Ekim | **Açık;** gerçek staging `ok/connected` doğrulanmadı. [Efe kaydı](reports/efe/WEEK_03_REPORT.md). |
-| W3-K01 / PR #23 | AI audit kurucusundaki serbest `anomaly` metninin ham CV/sağlayıcı yanıtı taşımasını önleyen sınır. | `anomaly` parametresi sınırsız metin kabul ediyor; güvenli sabit/şablon yaklaşımı öneridir. | Kaan düzeltme; Efe API/veri, Emirhan güvenlik, Umut test incelemesi. | W4-04 kabulü, 1 Kasım | **Açık risk;** 25 Ekim ilk taramasında PR #23'te review ve PM kararı yoktu. Ardından PM bu konuşmada `80c040f` için kabul verip yalnız bu PR'ın insan review'unu atladı; [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) entegrasyona `751b456` ile alındı ve [AI CI](https://github.com/bufubro-1/HireTrack/actions/runs/40213163912) geçti. Sohbet izni GitHub review'u değildir; risk kapanmadı. [Kapanış](reports/closure/WEEK_03_CLOSURE_2026-10-25.md), [W4-04](reports/backlog/WEEK_04_BACKLOG.md). |
+| W3-K01 / PR #23 | AI audit kurucusundaki serbest `anomaly` metninin ham CV/sağlayıcı yanıtı taşımasını önleyen sınır. | `anomaly` parametresi sınırsız metin kabul ediyor; güvenli sabit/şablon yaklaşımı öneridir. | Kaan düzeltme; Efe API/veri, Emirhan güvenlik, Umut test incelemesi. | W4-04 kabulü, 1 Kasım | **Kaan kararı verildi (1 Kasım), uygulama dalda; review açık.** Önceki durum: **Açık risk;** 25 Ekim ilk taramasında PR #23'te review ve PM kararı yoktu. Ardından PM bu konuşmada `80c040f` için kabul verip yalnız bu PR'ın insan review'unu atladı; [PR #23](https://github.com/bufubro-1/HireTrack/pull/23) entegrasyona `751b456` ile alındı ve [AI CI](https://github.com/bufubro-1/HireTrack/actions/runs/40213163912) geçti. Sohbet izni GitHub review'u değildir; risk kapanmadı. [Kapanış](reports/closure/WEEK_03_CLOSURE_2026-10-25.md), [W4-04](reports/backlog/WEEK_04_BACKLOG.md). |
 
 ## Öncelikli PR incelemesi ve erişim işi
 

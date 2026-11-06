@@ -1,11 +1,6 @@
 name: Deploy staging
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "backend/**"
-      - ".github/workflows/deploy-staging.yml"
   workflow_dispatch:
 
 permissions:

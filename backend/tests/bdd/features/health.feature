@@ -3,6 +3,7 @@ Feature: API health monitoring
   I want to verify the API health endpoint
   So that I can confirm the service responds safely
 
+  @automated
   Scenario: Health endpoint responds without exposing secrets
     Given the HireTrack API is available
     When I request the API health status
