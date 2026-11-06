@@ -1,7 +1,9 @@
 """Audit-record builder for AI service events (W2-D04e, W2-D05, W2-D09b).
 
-Only references, versions, anomaly codes and masked-item counts are recorded.
-Resume text, prompts and provider responses never enter an audit record.
+Only references, versions, anomaly codes and masked-item counts are intended.
+Callers must not pass sensitive content in the remaining string fields.
+The anomaly argument is retained for compatibility but free-form values are
+rejected; callers must use anomaly_code for service events.
 """
 
 from __future__ import annotations
@@ -13,6 +15,12 @@ from app.ai.anomalies import AnomalyCode
 
 SERVICE_NAME = "ai-pipeline"
 _MASK_KEYS = {"email", "phone", "url", "national_id", "iban"}
+_SERVICE_ACTIONS = frozenset({
+    "ai.text_extraction.completed", "ai.text_extraction.failed",
+    "ai.profile.generated", "ai.profile.failed",
+    "ai.assessment.generated", "ai.assessment.failed",
+    "ai.embedding.generated", "ai.embedding.failed",
+})
 
 
 def build_ai_audit_event(
@@ -30,11 +38,15 @@ def build_ai_audit_event(
     masked_counts: dict[str, int] | None = None,
     occurred_at: datetime | None = None,
 ) -> dict[str, Any]:
-    if not action.startswith("ai.") or action == "ai.assessment.viewed":
+    if action not in _SERVICE_ACTIONS:
         raise ValueError("Use this builder only for AI service events")
+    if anomaly is not None:
+        raise ValueError("Free-form anomaly text is not allowed; use anomaly_code")
     unknown = set(masked_counts or {}) - _MASK_KEYS
     if unknown:
-        raise ValueError(f"Unsupported masked_counts keys: {sorted(unknown)}")
+        raise ValueError("Unsupported masked_counts keys")
+    if any(type(count) is not int or count < 0 for count in (masked_counts or {}).values()):
+        raise ValueError("masked_counts values must be non-negative integers")
 
     event: dict[str, Any] = {
         "actor_type": "service",
@@ -52,7 +64,6 @@ def build_ai_audit_event(
         "input_reference": input_reference,
         "output_reference": output_reference,
         "anomaly_code": anomaly_code.value if anomaly_code else None,
-        "anomaly": anomaly,
         "masked_counts": dict(masked_counts) if masked_counts else None,
     }
     event.update({key: value for key, value in optional.items() if value is not None})
