@@ -12,6 +12,28 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 ## Açık ortak kararlar
 
+### 4. hafta PR entegrasyon kararı — 6 Kasım 2026
+
+Kullanıcı bu görev konuşmasında #34, #35, #36, #48, #49, #50 ve #51'in
+mevcut PR kayıtları ve yazar geçmişi korunarak sıralı merge commit'leriyle
+`main`e alınmasını onayladı. Yalnız bu yedi PR için bağımsız insan review
+koşuluna açık muafiyet verdi. Bu beyan GitHub review'u veya ürün kabulü
+değildir; ilgili testler, güncel PR head kontrolleri ve GitHub koruma
+kuralları geçerlidir. Force-push, rebase, dal silme ve koruma bypass'ı
+onaylanmadı. Sohbet için doğrudan permalink mevcut değildir.
+
+Onaylanan sıra: **#48 → #34 → #50 → #35 → #49 → #51 → #36**.
+#49'un genişletilmiş backend davranışları ile #35'in CI/BDD/entegrasyon
+katkıları korunacak; nihai canlı ilan arayüzü #51'in ayrı bileşeni olacaktır.
+#50, #34'ün audit düzeltmesini zaten içerir; iki PR'ın katkısı korunur.
+
+Kullanıcı ayrıca staging dağıtımının manuel kalmasını açıkça onayladı.
+`deploy-staging.yml` yalnız `workflow_dispatch` ile çalışır; OIDC, IAM ve
+ortam kontrolleri değiştirilmez. Bu görev dağıtım başlatmaz. İlk yönetici,
+giriş hız sınırlaması, #46/#47, staging ve ürün kabulü açık kalır.
+Issue/Project kapatma veya remediation kutucuklarını işaretleme yetkisi
+verilmedi; mevcut tarihsel test raporları yeni sonuçlar gibi sunulmaz.
+
 ### Phase 0 çalışma anlaşması önerileri — 28 Ekim 2026
 
 Bu maddeler öneridir; mevcut katkı ve haftalık dal kuralları geçerliliğini korur. Kanıt ve dal tablosu: [Phase 0 envanteri](reports/efe/PHASE_0_BASELINE_2026-10-28.md).
