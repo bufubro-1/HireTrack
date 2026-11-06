@@ -1,163 +1,105 @@
-# HireTrack Contribution Guide
+# HireTrack — Agent Contribution Guide
 
-## Project boundary
+This file defines the default operating rules for coding assistants working in HireTrack. It does **not** grant permission to act on GitHub or to override a human team decision. Follow the actual user task and applicable higher-priority instructions. Apply directory-specific `AGENTS.md` files only when they exist and are relevant; report contradictory instructions rather than silently choosing one.
 
-HireTrack is an AI-assisted applicant tracking system. AI assessments support
-recruiters; they must never make hiring, rejection, or offer decisions. Keep
-candidate data minimal, protect secrets, validate API input, and enforce RBAC
-on protected operations. Show uncertainty and parsing failures to users; retain
-minimal structured inputs and outputs or references, versions, and anomalies
-needed to audit AI results without storing unnecessary personal data.
+## 1. Project principles and safety
 
-## Start every task with current context
+HireTrack is an AI-assisted applicant tracking system. AI assessments assist recruiters; they must **never** autonomously decide whether to hire, reject, or make an offer. Never initiate `Offer` or `Rejected` transitions through AI automation.
 
-1. Check the working tree before changing files. Fetch `origin` when available,
-   compare the task branch with `origin/main`, and inspect recent commits and
-   diffs relevant to the task. Preserve another person's uncommitted work.
-2. Find the current owner, weekly outcome, carried-over work, acceptance
-   evidence, and blockers in [PERSONEL_PLAN.md](docs/PERSONEL_PLAN.md) and the
-   relevant backlog. A commit, merged branch, or file's presence alone does not
-   prove that a task met its acceptance criteria.
-3. Read the applicable course requirement in
-   [syllabus.md](docs/CMPE331/syllabus.md), then check the sources below before
-   proposing an implementation. Read the relevant sections for this task; do
-   not copy every document into a new report.
+- Minimize candidate personal data; use **synthetic** fixtures and examples. Never commit resumes, actual candidate/production records, credentials, tokens, private keys, `.env` files, or raw AI prompts/provider responses containing sensitive data.
+- Validate API inputs and enforce authorization and role-based access control (RBAC) **server-side** on protected operations. Frontend role checks are not a security boundary.
+- Expose uncertainty and parsing failures rather than fabricating AI results. Retain only the minimum structured audit metadata, references, model/prompt versions, and sanitized anomalies needed for accountability. Do not log uncontrolled free-form candidate content.
+- Preserve the product scope and human decision boundaries in the [charter](docs/CMPE331/CHARTER.md) and [requirements](docs/REQUIREMENTS.md).
 
-## Source guide
+## 2. Agent authority and operation modes
 
-The [documentation index](docs/README.md) lists the current document locations.
+**A request to analyze, audit, or plan is read-only by default.** Follow [AUDIT.md](AUDIT.md) for remediation audits; its stricter read-only rules take precedence for those tasks. In audit mode, do not `git fetch`, switch branches, write reports into the repository, run mutating tests, install dependencies, or edit TO-DO checkboxes unless the human explicitly starts a separate authorized implementation task.
 
-| Question | Read first |
+For implementation tasks:
+
+| Action | Default agent behavior |
 |---|---|
-| Course deliverable, deadline, review, or evidence | [Syllabus](docs/CMPE331/syllabus.md), then [charter](docs/CMPE331/CHARTER.md) |
-| Product scope, human decision rule, or acceptance | [Requirements](docs/REQUIREMENTS.md), [use cases](docs/requirements/USE_CASES.md), [requirements specification](docs/planning/REQUIREMENTS_SPECIFICATION.md) |
-| Owner, current week, dependency, or unfinished work | [Personnel plan](docs/PERSONEL_PLAN.md), [week-one backlog](docs/reports/backlog/WEEK_01_BACKLOG.md), [week-one closure](docs/reports/closure/WEEK_01_CLOSURE_REPORT.md) when relevant |
-| Data, roles, workflow, or API contract | [Analysis](docs/ANALYSIS.md), [OpenAPI](api/openapi.yaml) |
-| Frontend integration | [Frontend integration](docs/frontend/FRONTEND_API_INTEGRATION.md), [frontend README](frontend/README.md) |
-| Frontend flows or design | [User flows](docs/frontend/FRONTEND_USER_FLOWS.md), [mockup brief](docs/frontend/MOCKUP_BRIEF.md), [UI Spec Lite](docs/frontend/UI_SPEC_LITE.md) |
-| AI and PDF processing | [AI/PDF boundaries](docs/ai/AI_PDF_BOUNDARIES.md), [Kaan's decision record](docs/reports/kaan/WEEK_02_DECISIONS.md), then the relevant requirements and API contract |
-| Workflow or QA evidence | [Oğuzhan's workflow record](docs/reports/oguzhan/WEEK_02_WORKFLOW.md), [Umut's QA traceability](docs/reports/umut/WeekTwoTraceability.md) |
-| Schedule or release dependency | [PERT network](docs/CMPE331/pert_chart.plantuml), [Gantt chart](docs/CMPE331/gantt_chart.plantuml), then the relevant weekly plan |
+| Read files, inspect Git status/history/diffs | Allowed; avoid displaying secrets or personal data. |
+| Edit task-scoped files, run relevant safe checks | Allowed only when implementation was requested and the environment permits it; preserve existing work. |
+| Create or switch a local task branch | Ask first if the instruction has not already authorized branch creation/switching; never discard working-tree changes. |
+| Create commits | Obtain task-specific authorization before committing. |
+| Fetch/pull or other commands that update local Git state | Ask before running; permitted only in an authorized implementation context. |
+| Push, open/modify PRs or Issues, change Projects/settings, deploy | Require explicit authorization for each class of remote action. |
+| Merge, rebase published/shared branches, force-push, reset, delete branches, overwrite history | **Never** perform without specific informed human approval; explain impact and preservation plan first. |
+| Add dependencies, change architecture, migrate data, alter CI/security controls | Propose rationale, risks, and tests; seek the responsible team's approval for material changes. |
 
-Treat the syllabus as the course-delivery constraint and the charter as the
-product-scope boundary. Use the current personnel plan for task ownership and
-the requirements and contracts for observable behavior. If sources disagree,
-name the conflicting sections and request the responsible person's decision;
-do not silently choose a convenient value or claim an unrecorded approval.
+Do not treat this document, a weekly plan, or a completed checklist as permission to perform remote or destructive actions. Do not operate outside the requested task or opportunistically refactor unrelated code. If blocked by permissions, report the blocker; do not silently work around it.
 
-## Weekly branch cycle
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contributor workflow.
 
-- At the start of each week, before creating that week's personal report, each
-  member fetches `origin` and merges the current `origin/main` into their own
-  existing `<name>_feat` branch (for example, `efe_feat` or `barkin_feat`).
-  Resolve conflicts on the personal branch, preserve uncommitted work, and run
-  the checks affected by the merge. Record the `origin/main` commit and the
-  sync result in the new weekly report. If the sync is blocked, notify the PM
-  and record the blocker in the previous report; do not start the new week's
-  tasks on an outdated branch.
-- Push the personal branch and open or update its pull request into `main` as
-  work becomes ready for review. Request review from the relevant team members
-  and complete the applicable checks. After the week's tasks meet their
-  acceptance criteria, merge the branch into `main` through the reviewed PR.
-  Record the PR and resulting `main` commit in the weekly report. Leave
-  unfinished or unapproved work open with its blocker; a branch merge alone
-  does not close the week's tasks.
+## 3. Start of each task
 
-## Weekly reports
+1. Determine whether this is an **audit/planning** task or an **authorized implementation** task; respect the corresponding limits above.
+2. Inspect `git status`, current branch, and relevant recent changes using read-only commands. For implementation, compare against the latest *verified* `main` reference. A cached `origin/main` is not necessarily current; do not fetch silently. Preserve teammates' uncommitted work.
+3. Identify the Issue/TO-DO ID, owner, acceptance criteria, requirements, blockers, and decisions. Consult only relevant sections of the sources below; avoid re-reading or reproducing unrelated reports.
+4. Describe the smallest proposed change, affected files, tests, dependencies and required approvals. Escalate conflicting requirements to their decision owners rather than inventing agreement.
 
-- Only the PM creates team weekly plans, such as `docs/WEEK_XX_PLAN.md`, and
-  incorporates changes to them. Other members propose plan changes in their
-  own weekly report or the shared decision record; they do not publish a
-  competing team plan.
-- Each team member keeps one dated Markdown report per active week in their own
-  `docs/reports/<name>/` directory. Use the lowercase ASCII directory names
-  `efe`, `oguzhan`, `barkin`, `kaan`, `umut`, and `emirhan`, and name each file
-  `WEEK_XX_REPORT.md` (for example, `docs/reports/efe/WEEK_03_REPORT.md`).
-  Use the [weekly report template](docs/reports/WEEKLY_REPORT_TEMPLATE.md)
-  for the required fields.
-  The member directories are already present. Before starting that week's
-  tasks, each member writes a detailed plan in their own report: owner, period,
-  task breakdown, expected outputs, acceptance criteria, dependencies,
-  decisions needed, and planned checks. Label this work as planned. As work
-  proceeds, update the same report with dated completed work, carried-over
-  tasks, blockers, test commands and actual results, and PR/Project acceptance
-  evidence or the reason it is unavailable. Do not prefill another person's
-  accomplishments or mark planned work complete without evidence. Preserve
-  earlier weekly reports as historical records and put later evidence in the
-  current report with a date and source link.
+## 4. Source of truth and navigation
 
-## Shared decisions and reviews
+The [documentation index](docs/README.md) is the starting point for document locations. Relevant sources:
 
-- When work needs a decision from more than one member, update the
-  [shared decision queue](docs/decisions.md). Record the question, affected task or requirement,
-  proposal or options, members whose approval is needed, owner, due date,
-  current status, and the final decision with dated approval evidence when
-  available. Keep proposed choices distinct from approved decisions. Review
-  open shared decisions before starting routine weekly tasks and prioritize
-  resolving decisions that block dependent work. Do not implement an
-  unresolved shared choice as if it were approved.
-- When a change needs review, open a pull request and request review from the
-  relevant team members. Only the six members named above may be requested as
-  reviewers; select the members affected by the change. Give open review
-  requests priority alongside shared decisions before starting routine new
-  work. Record the PR, requested reviewers, review outcome, and any access
-  blocker in the relevant weekly report. Do not claim review or approval until
-  it is recorded in the PR.
+| Need | Primary source |
+|---|---|
+| Course deliverables and deadlines | [CMPE331 syllabus](docs/CMPE331/syllabus.md) |
+| Project boundaries and features | [Charter](docs/CMPE331/CHARTER.md), [requirements](docs/REQUIREMENTS.md), [use cases](docs/requirements/USE_CASES.md), [specification](docs/planning/REQUIREMENTS_SPECIFICATION.md) |
+| Roles, ownership, weekly status and decisions | [Personnel plan](docs/PERSONEL_PLAN.md), current [backlog](docs/reports/backlog/), [decision queue](docs/decisions.md) |
+| Architecture, workflows, endpoints | [Analysis](docs/ANALYSIS.md), [OpenAPI contract](api/openapi.yaml) |
+| Frontend/API integration and design | [Integration guide](docs/frontend/FRONTEND_API_INTEGRATION.md), [frontend README](frontend/README.md), [user flows](docs/frontend/FRONTEND_USER_FLOWS.md), [UI spec](docs/frontend/UI_SPEC_LITE.md) |
+| AI/PDF boundaries | [AI/PDF boundaries](docs/ai/AI_PDF_BOUNDARIES.md), relevant owner decisions and API contract |
+| QA, release and planning evidence | Relevant current reports in `docs/reports/`, [PERT](docs/CMPE331/pert_chart.plantuml), [Gantt](docs/CMPE331/gantt_chart.plantuml) |
+| Remediation tasks and verification | [Remediation TO-DO](HireTrack_CMPE331_REMEDIATION_TODO.md), [AUDIT.md](AUDIT.md) |
 
-## Document locations and cleanup
+Treat the syllabus as the course-delivery constraint and charter as the product-scope boundary. Requirements and API contracts specify intended behavior; **do not claim they are implemented without runtime/code evidence**. Source documents may be historical. If two current sources disagree, cite both and seek the accountable human decision.
 
-- Keep files under `docs/` whose filenames contain a team member's name in
-  that member's `docs/reports/<name>/` directory, including named plans,
-  runbooks, and diagram sources. Use the lowercase ASCII directory names above
-  for matching. Preserve historical filenames when moving existing files and
-  update all relative links and path references to their new locations.
-- Put weekly member status, decision, QA, and workflow records with an
-  explicit owner in that member's `docs/reports/<name>/` directory, even when
-  the filename omits the name. Keep frontend flow and design deliverables,
-  integration guidance, and the UI specification guide in `docs/frontend/`;
-  the member's personal weekly report stays in their own report directory.
-  Keep the requirements specification in `docs/planning/`, the requirements
-  analysis report in `docs/CMPE331/`, shared team status reports in
-  `docs/reports/`, backlog records in `docs/reports/backlog/`, closure reports
-  in `docs/reports/closure/`, and analysis model sources in `docs/analysis/`.
-  Preserve historical report content and update links when relocating
-  documents.
-- Before deleting a document, check whether it is a current source, an
-  instructor guide, or historical acceptance, review, decision, or test
-  evidence. Age alone does not make a document redundant. Remove only files
-  confirmed to be unnecessary or duplicated, and update the documentation
-  index and incoming links. After moving or deleting documents, check local
-  links and run `git diff --check`.
+## 5. GitHub Flow — team strategy
 
-## Delivery and evidence
+**The team has approved GitHub Flow; this is not authorization to migrate existing branches.** The existing `<name>_feat` branches and PM integration branch may hold unique work. Preserve them until the owners inventory them, the team records its decision, and any migration is explicitly approved.
 
-- Keep changes focused. For normal team work, use a feature branch and a pull
-  request into `main` with human review, as the syllabus requires. Record the
-  related task or requirement, owner, source documents, and any blocker.
-- Keep requirements, use cases, API behavior, and tests aligned. Add or update
-  automated tests for behavior changes and run the relevant tests and linters.
-  A planned failing acceptance test is not evidence that the feature works.
-- For the relevant course phase, check the syllabus deliverables before review:
-  Markdown report and diagrams where required, functional tests tied to the
-  specification, applicable non-functional cases, and review evidence. The
-  human owner handles PDF conversion and external course submission unless
-  that work is explicitly assigned and authorized.
-- Record test commands and results, decisions, open risks, and failed or
-  unavailable checks. Do not mark work complete on prose alone. Preserve
-  historical week reports; put new evidence or carried-over work in the
-  current plan or report with a clear date and owner.
-- Link acceptance and test evidence to the GitHub Project item when access is
-  available. If Project access is blocked, record the blocker and notify the
-  owner named in the personnel plan; do not claim the item was updated.
-- Do not commit resumes, real candidate or production data, credentials,
-  tokens, `.env` files, or raw AI prompts and provider responses. Use synthetic
-  test data. Never let AI initiate `Offer` or `Rejected` transitions.
+For newly authorized work:
 
-## Review handoff
+1. Create or identify one clearly scoped GitHub Issue (or explicitly tracked task); define owner, acceptance criteria and related requirement.
+2. Start a short-lived task branch from verified current `main`: `feature/<issue>-<slug>`, `fix/<issue>-<slug>`, or `docs/<issue>-<slug>` (e.g. `feature/42-jwt-auth`). If no Issue number exists, use a descriptive task slug and record the tracking reference.
+3. Implement only that task, add appropriate tests, and keep commits reviewable. Do not combine unrelated work for a weekly deadline.
+4. With authorization, push the task branch and open a PR into `main` linking the Issue, requirements, checks, risks and evidence.
+5. Require an independent human reviewer and applicable passing checks before a human-approved merge. Failing, skipped, or unavailable checks must be disclosed; exceptions require a recorded accountable decision. Do not bypass protection rules.
+6. Record the merged commit/PR and acceptance evidence in the Issue/Project and weekly report. A merge is **not** proof of acceptance. Retire a branch only when its owner confirms unique work is preserved and deletion is explicitly approved.
 
-Before requesting review, confirm the change fits the charter, the applicable
-syllabus requirements, and the current task's acceptance criteria. Use a clear
-commit message. Summarize behavior, linked requirements, documentation,
-validation results, known limitations, and any migration or deployment impact
-in the pull request. Keep evidence of important AI-generated errors that human
-review or tests caught when it is relevant to the course presentation.
+Do not create a permanent `develop` branch or repeat weekly main-to-personal-branch merges by default. Coordinate with the team if branch protection, course instructions, or release constraints require a different process.
+
+## 6. Task delivery, validation and review
+
+- Keep implementation consistent with requirements, use cases, OpenAPI, and architecture; explicitly flag contract-to-code gaps. Add/update tests for changed behavior, including negative authorization/privacy cases when relevant.
+- Run the smallest relevant test, lint, build, or link validation set available. State **exact commands**, outcomes and limitations. Never describe historical or planned tests as fresh passing results; a green subset of CI does not prove end-to-end acceptance.
+- Review diffs for accidental secrets, candidate data, unrelated edits, changed dependencies and deployment implications. Preserve existing user changes.
+- Handoff for human review: task/Issue, scope, files changed, behavioral changes, actual checks, residual failures, requirements evidence, security impact, open decisions, and suggested PR text.
+- External LMS submissions, PDFs and deployment are human responsibilities unless separately assigned and authorized. Retain meaningful examples of human correction of AI output for the CMPE331 AI-process presentation, without leaking sensitive inputs.
+
+## 7. Team ownership, weekly evidence and decisions
+
+- The PM owns shared team weekly plans (e.g. `docs/reports/weekly_plan/WEEK_XX_PLAN.md`); other members propose changes through their reports or [decision queue](docs/decisions.md). Do not silently revise the PM's plan.
+- Each active member maintains a dated `docs/reports/<name>/WEEK_XX_REPORT.md` with the existing [template](docs/reports/WEEKLY_REPORT_TEMPLATE.md). Supported member directories are `efe`, `oguzhan`, `barkin`, `kaan`, `umut`, `emirhan`. Keep reports focused on assigned Issue IDs, outcomes, decisions, blockers, actual checks and acceptance links. Update the same week's report as evidence arrives, instead of duplicating issue-level details.
+- Preserve prior weekly reports as **historical records**. Do not retroactively rewrite decisions or invent another member's progress. If facts change, add dated corrections and references in current reporting.
+- For cross-team decisions, record options, decision owner(s), approvals and evidence in [docs/decisions.md](docs/decisions.md). A proposal does not equal approval. Request relevant teammates as reviewers and rely on the PR's recorded review state rather than assuming consent.
+- Keep GitHub Project status and Issue → branch → PR → checks/review → acceptance links up to date **when authorized and accessible**. Otherwise record `UNVERIFIED`/blocked and notify the relevant owner.
+
+## 8. Documentation organization and changes
+
+- Prefer existing locations and [docs/README.md](docs/README.md). Shared product/frontend/design/requirements artifacts stay in their established topic directories; personal weekly evidence stays in `docs/reports/<name>/`; backlog and closure records stay under `docs/reports/backlog/` and `docs/reports/closure/`.
+- Do **not** relocate files simply because their names contain a teammate's name. Do not reorganize documentation as incidental cleanup. Propose a separate migration task with link and history preservation if restructuring is actually needed.
+- Before authorized deletion or relocation, confirm the file is not a source of course deliverable, acceptance, review, QA or decision evidence. Preserve historical records, repair inbound links, update the index, and verify the diff (e.g. `git diff --check`).
+
+## 9. Remediation and recurring audits
+
+- The [remediation TO-DO](HireTrack_CMPE331_REMEDIATION_TODO.md) is the task tracker; [AUDIT.md](AUDIT.md) defines the separate **read-only verification** protocol for original findings F01–F11 and new regressions.
+- Select one approved, appropriately scoped task at a time. Never interpret the remediation roadmap as blanket authority to implement every item. Keep its checkbox unchanged unless verification and human acceptance are explicitly authorized.
+- After a remediation change, request or perform a **separate read-only audit**. Report `RESOLVED`, `PARTIAL`, `OPEN`, `UNVERIFIED` or `REGRESSION` with concrete evidence. Audit results alone do not automatically close an Issue, change a checkbox or approve a PR.
+- Distinguish static evidence, historical test reports, live external settings and freshly executed tests. Inaccessible GitHub settings or cloud resources remain **UNVERIFIED**, not presumed missing or working.
+
+## 10. Completion and handoff
+
+Before presenting any task as ready for acceptance, state: **what changed; what did not change; source requirement and Issue; tests/checks actually run; security/privacy/authorization impact; remaining risks; human approvals needed; and where the review evidence belongs.** A code change, merge, PR, or audit statement is not by itself a completed course deliverable.
