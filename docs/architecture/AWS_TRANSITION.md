@@ -2,8 +2,9 @@
 
 **Tracking:** AWS-DOC-01 · **Date:** 6 November 2026<br/>
 **Coordination:** Efe Emin Uzundemir · **Cloud/security:** Emirhan Sandal<br/>
-**Status:** AWS provider direction confirmed by the user; service selection open;
-AWS resources and deployment **UNVERIFIED**. Documentation change only.
+**Status:** AWS provider and staging project/region confirmed. The first
+synthetic staging design is recorded below; implementation, team acceptance
+and cutover remain open.
 
 ## Decision and sources
 
@@ -24,11 +25,77 @@ Related delivery work: **W4-06 / [Issue #26](https://github.com/bufubro-1/HireTr
 DEP-01, R-01/R-02/R-06 and W2-D02/D03. This record does not close them or change
 their acceptance status. No new GitHub Issue or Project update is claimed.
 
-## Target capabilities and unresolved service choices
+## Synthetic staging decisions — 6 November 2026
 
-AWS is the target cloud, not evidence of a working deployment. Every AWS service
-below is an **option, not an accepted selection**. Efe coordinates the decision;
-Emirhan prepares feasibility, security, operating effort and cost evidence.
+The user authorized continuing the migration in the renamed HireTrack project
+and requested that open decisions be addressed before inventorying GCS. The
+CLI confirmed `HireTrack`, profile `hiretrack`, selected Region `eu-north-1`
+and an active Free plan. These choices apply to synthetic staging. The initial
+options table below is retained as the baseline for this follow-up.
+
+| Area | Staging design decision | Remaining gate |
+|---|---|---|
+| Project, region and cost scope | Use HireTrack in `eu-north-1` under the existing Free plan. Avoid a plan upgrade, fixed idle capacity and cross-region resources. CloudFront is global. | Check remaining credits in AWS Settings before deployment. No paid budget or alert threshold has been approved. |
+| FastAPI and container images | Use on-demand AWS Lambda with the AWS Lambda Web Adapter, API Gateway HTTP API and private ECR. Use an image digest tied to the source SHA. The synthetic smoke-test API requires IAM invocation. | Prove packaging, deployment, auth and rollback. Browser-to-live-API auth and reliable PDF/AI processing require separate design and acceptance. |
+| React/Vite frontend | Use CloudFront with origin access control and a private S3 origin. The first frontend build uses synthetic demo data. | Prove HTTPS, deep links and same-SHA build. Enable live API mode only after auth and CORS checks. |
+| Resume storage | Use a separate private, versioned S3 bucket when the upload implementation is ready. | R-01/R-06 and W2-D02/D03 remain open until the conditional-write and verified-object contract is reviewed and tested. |
+| Secrets and logs | Use Secrets Manager for runtime credentials and CloudWatch Logs with sanitized fields and bounded retention. Use a scoped runtime role. | Confirm secret delivery, log retention and negative access tests before acceptance. |
+| Deployment and Atlas | Use manual CLI deployment for the first staging validation. Future CI uses GitHub OIDC with a separate deploy role. Keep MongoDB Atlas; initially omit the DB connection for synthetic smoke tests. | W4-06 and DEP-01 remain open. Atlas needs a scoped user, approved network route without a global allowlist, runtime secret injection and `ok/connected` evidence. |
+
+On-demand Lambda avoids continuously running staging capacity. HTTP API
+provides the HTTPS entry point and throttling needed for smoke tests without
+the additional management features and request cost of REST API.
+[Free plan services](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html),
+[API Gateway API types](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html),
+[AWS Lambda Web Adapter](https://github.com/aws/aws-lambda-web-adapter).
+
+GCP remains the rollback baseline. The existing authenticated Cloud Run health
+check returned `degraded/not_configured`; Atlas connectivity has no verified
+staging baseline. The design choices above do not record independent
+Efe/Barkın/Kaan/Umut approval or live AWS acceptance.
+
+### GCS inventory and copy decision — 6 November 2026
+
+The authenticated Cloud Storage JSON API metadata inventory for
+`hiretrack-hiretrack-staging-resumes` in `europe-west3` found zero live objects,
+zero objects across all non-soft-deleted generations, and zero soft-deleted
+objects. All three listings totaled zero bytes. The API projection requested
+only object sizes and pagination tokens. Object names and contents were not
+retrieved. Bucket metadata shows that public access prevention is enforced,
+uniform bucket-level access is enabled, and soft-delete retention is seven days.
+[Cloud Storage object-list API](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/list).
+
+Skip GCS-to-S3 object copying for this inventory snapshot. Recheck before
+cutover if any uploads may have occurred since the inventory. Keep the source
+bucket and existing GCP staging available. R-02 retention and deletion policy,
+GCP shutdown and schedule re-estimation still require their own decisions.
+
+For the first synthetic deployment procedure, see the
+[AWS staging runbook](../../infra/aws/README.md).
+
+### Synthetic staging verification — 6 November 2026
+
+The application source baseline is `28fa3d15d28a183a09030af15c396b4ae732a53c`.
+The Lambda container built for `linux/amd64` with the backend lockfile and
+the pinned Web Adapter. Uvicorn returned HTTP 200 and
+`degraded/not_configured` in the local container smoke test. The frontend
+demo build, lint and all 56 frontend tests passed. Backend CI scope passed
+with 189 pytest tests and six automated BDD scenarios. The full pytest run
+returned 189 passed, two skipped and
+eight failures on unimplemented endpoints (HTTP 404). The same eight failed
+when run from a clean archive of the source baseline.
+
+The ECR and staging templates passed cfn-lint, the repository's scoped
+cfn-guard checks and AWS CloudFormation `validate-template`. Seven local
+viewer-request cases passed, including the deep link and missing-asset paths.
+Change-set execution, live IAM behavior and staging acceptance remain to be
+verified. The first AWS deployment is held at the backend test gate.
+
+## Original capabilities and service options
+
+The table records the original options, before the staging choices above.
+Efe coordinates the decision; Emirhan prepares feasibility, security,
+operating effort and cost evidence.
 
 | Capability | GCP baseline / retained dependency | AWS options to evaluate | Decision evidence needed |
 |---|---|---|---|
@@ -98,7 +165,7 @@ Rejected or unavailable uploads must not start extraction; processing failures
 preserve the application. Secret expiry, retry/abuse limits and retention remain
 owner decisions, not invented defaults.
 
-If S3 is selected, a presigned URL alone does not provide create-only or
+For the selected S3 staging design, a presigned URL alone does not provide create-only or
 single-use semantics. AWS documents that a URL may be reused while valid and
 can replace an existing object. Keep signed URLs out of logs and persisted
 client state. [S3 presigned URL behavior](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)

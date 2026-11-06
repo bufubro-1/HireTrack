@@ -16,13 +16,17 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 **Kaynak:** Kullanıcı bu görev konuşmasında acil GCP → AWS geçişini istedi; servis seçiminin açık kalmasını ve yönetim ile teknik belgelerin birlikte güncellenmesini seçti, ardından planın uygulanmasını istedi. Doğrudan sohbet permalink'i yoktur. Bu beyan sağlayıcı yönünü belirler; ekip review'u veya belirli AWS servislerinin onayı değildir.
 
-**Güncel karar:** AWS hedef sağlayıcıdır. 18 Ekim Cloud Run ve W2-D03 GCS seçimleri gelecekteki dağıtım planlaması için önceki bazdır; tarihsel karar/kanıtları korunur. Güncel kaynak: [AWS geçiş kaydı](architecture/AWS_TRANSITION.md). EC2/ECS, frontend/depolama/secret/log servisleri, hesap/bölge, bütçe ve ağ seçimi açıktır. MongoDB Atlas, AI/email kararları ve ürün kapsamı korunur.
+**İlk karar:** AWS hedef sağlayıcıdır. 18 Ekim Cloud Run ve W2-D03 GCS seçimleri gelecekteki dağıtım planlaması için önceki bazdır; tarihsel karar/kanıtları korunur. İlk AWS-DOC-01 kaydı servisleri, hesap/bölgeyi, bütçeyi ve ağı açık bırakmıştı. Güncel staging kapsamı aşağıdaki tarihli kayıttadır. MongoDB Atlas, AI/email kararları ve ürün kapsamı korunur.
 
 **Sahiplik:** Efe koordinasyon/API/veri/takvim; Emirhan servis, IAM/OIDC, ağ ve maliyet önerisi; Barkın frontend entegrasyonu; Kaan PDF/AI toparlanması; Umut sentetik kabul senaryoları. Gerekli incelemeler kaydedilmeden öneriler ortak onay sayılmaz.
 
 **Bağımlılıklar:** W4-06 / [Issue #26](https://github.com/bufubro-1/HireTrack/issues/26), DEP-01, R-01/R-02/R-06 ve W2-D02/D03 açık kalır. Aşağıdaki eski kuyruk satırlarındaki GCS/Secret Manager ifadeleri mevcut sözleşme veya önceki sağlayıcı bağımlılığıdır; AWS eşdeğeri uygulanmış sayılmaz. OpenAPI hâlâ GCS başlığı/generation kullanır; sözleşme uyarlaması ayrı API/güvenlik incelemesi ve test ister.
 
 **Kapsam ve kabul:** Bu iş yalnız belgeleri günceller. Kod, CI, cloud/GitHub ayarları, veriler ve remediation kutuları değiştirilmez. Mevcut GCP workflow'u manuel kalır ve çalıştırılmaz. AWS erişim/dağıtım **UNVERIFIED**; takvim etkisi ölçülmedi. Canlı kabul için aynı commit'in API/frontend dağıtımı, `ok/connected` sağlık, negatif yetki/upload, kesinti toparlanması, sanitizasyon ve geri dönüş kanıtı gerekir. Veri taşıma ve GCP kapatma ayrıca yetkilendirilir. Review kanıtı bu kayda, yetki verildiğinde ilgili Issue/Project'e ve sahiplerin güncel haftalık raporuna bağlanır.
+
+**6 Kasım 2026 — staging kararı:** CLI, `HireTrack` projesini, `eu-north-1` profil bölgesini ve aktif Free planı doğruladı. İlk sentetik staging için Lambda/API Gateway HTTP API/ECR, CloudFront/özel S3, Secrets Manager ve CloudWatch Logs seçildi. İlk dağıtım manuel CLI üzerinden planlanır; canlı upload ve Atlas bağlantısı ayrı kabul adımlarına bağlıdır. [Seçimler ve kalan kapılar](architecture/AWS_TRANSITION.md#synthetic-staging-decisions--6-november-2026) ilgili sahiplerin incelemesine açılır. W4-06 / #26, DEP-01 ve upload/saklama kararları uygulama ve kabul kanıtı gelene kadar açık kalır.
+
+**6 Kasım 2026 — GCS kopyalama kararı:** [Salt okunur envanter](architecture/AWS_TRANSITION.md#gcs-inventory-and-copy-decision--6-november-2026) staging bucket'ında canlı, eski sürüm veya soft-delete nesnesi bulmadı. Bu anlık envanter için GCS → S3 nesne kopyalama adımı atlanır. Yeni yükleme ihtimali varsa cutover öncesi kontrol tekrarlanır. GCP kaynağının kapatılması veya silinmesi ve R-02 saklama politikası bu kararla kapanmaz.
 
 ### 4. hafta PR entegrasyon kararı — 6 Kasım 2026
 
