@@ -4,6 +4,15 @@
 
 **Status:** Integrated analysis draft with rendered DFD/data models and UI wireframes; human review and PDF submission pending
 
+> **6 November 2026 — AWS-DOC-01 addendum:** This report and its rendered images
+> preserve the October GCS analysis snapshot and historical checks. AWS is now
+> the target cloud, with service selection open. Current editable model sources
+> use a private-object-storage capability; their labels and the target diagram
+> in the [AWS transition record](../architecture/AWS_TRANSITION.md) do not replace
+> the retained GCS OpenAPI contract. The embedded SVGs/PDF exports have not been
+> regenerated here. Review and regenerate current exports before a new course
+> submission; no AWS deployment, new test pass or owner acceptance is implied.
+
 **Course deliverable:** Requirements Analysis Artifacts, due 18 October 2026, 23:59
 
 **Baseline:** [Requirements Definition Report](../REQUIREMENTS.md) v1.0.3 analysis draft, [use-case definitions](../requirements/USE_CASES.md), [requirements specification](../planning/REQUIREMENTS_SPECIFICATION.md), [Efe decisions](../reports/efe/WEEK_02_EFE.md), [Kaan decisions](../reports/kaan/WEEK_02_DECISIONS.md), and [Oğuzhan workflow review](../reports/oguzhan/WEEK_02_WORKFLOW.md)

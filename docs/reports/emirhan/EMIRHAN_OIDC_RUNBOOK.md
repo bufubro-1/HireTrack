@@ -5,6 +5,15 @@
 **Durum:** 16 Ekim 2026'da GCP kimliği ve en az yetkili rol bağlantıları
 oluşturuldu; GitHub Actions deploy workflow'u inceleme için PR'dadır.
 
+> **6 Kasım 2026 — AWS-DOC-01:** Bu, tarihsel GCP WIF kurulum kaydıdır;
+> AWS IAM/STS kurulum yönergesi değildir. Güncel [AWS geçiş kaydı](../../architecture/AWS_TRANSITION.md)
+> kısa ömürlü OIDC, repo/environment güven sınırı ve ayrı deploy/runtime
+> rollerinin inceleme gereksinimlerini tanımlar; AWS izinleri **UNVERIFIED**.
+> Aşağıdaki workflow tetikleme açıklaması tarihsel kalır: mevcut
+> [deploy-staging.yml](../../../.github/workflows/deploy-staging.yml) yalnız
+> `workflow_dispatch` ile manuel çalışır ve hâlâ GCP'ye yöneliktir. Bu görev
+> workflow'u/kimlikleri değiştirmez veya dağıtım başlatmaz.
+
 ## Amaç ve sınır
 
 GitHub Actions, GCP service-account JSON anahtarı kullanmadan Workload Identity

@@ -12,6 +12,18 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 ## Açık ortak kararlar
 
+### AWS-DOC-01 — AWS'ye geçiş kararı ve açık servis seçimleri — 6 Kasım 2026
+
+**Kaynak:** Kullanıcı bu görev konuşmasında acil GCP → AWS geçişini istedi; servis seçiminin açık kalmasını ve yönetim ile teknik belgelerin birlikte güncellenmesini seçti, ardından planın uygulanmasını istedi. Doğrudan sohbet permalink'i yoktur. Bu beyan sağlayıcı yönünü belirler; ekip review'u veya belirli AWS servislerinin onayı değildir.
+
+**Güncel karar:** AWS hedef sağlayıcıdır. 18 Ekim Cloud Run ve W2-D03 GCS seçimleri gelecekteki dağıtım planlaması için önceki bazdır; tarihsel karar/kanıtları korunur. Güncel kaynak: [AWS geçiş kaydı](architecture/AWS_TRANSITION.md). EC2/ECS, frontend/depolama/secret/log servisleri, hesap/bölge, bütçe ve ağ seçimi açıktır. MongoDB Atlas, AI/email kararları ve ürün kapsamı korunur.
+
+**Sahiplik:** Efe koordinasyon/API/veri/takvim; Emirhan servis, IAM/OIDC, ağ ve maliyet önerisi; Barkın frontend entegrasyonu; Kaan PDF/AI toparlanması; Umut sentetik kabul senaryoları. Gerekli incelemeler kaydedilmeden öneriler ortak onay sayılmaz.
+
+**Bağımlılıklar:** W4-06 / [Issue #26](https://github.com/bufubro-1/HireTrack/issues/26), DEP-01, R-01/R-02/R-06 ve W2-D02/D03 açık kalır. Aşağıdaki eski kuyruk satırlarındaki GCS/Secret Manager ifadeleri mevcut sözleşme veya önceki sağlayıcı bağımlılığıdır; AWS eşdeğeri uygulanmış sayılmaz. OpenAPI hâlâ GCS başlığı/generation kullanır; sözleşme uyarlaması ayrı API/güvenlik incelemesi ve test ister.
+
+**Kapsam ve kabul:** Bu iş yalnız belgeleri günceller. Kod, CI, cloud/GitHub ayarları, veriler ve remediation kutuları değiştirilmez. Mevcut GCP workflow'u manuel kalır ve çalıştırılmaz. AWS erişim/dağıtım **UNVERIFIED**; takvim etkisi ölçülmedi. Canlı kabul için aynı commit'in API/frontend dağıtımı, `ok/connected` sağlık, negatif yetki/upload, kesinti toparlanması, sanitizasyon ve geri dönüş kanıtı gerekir. Veri taşıma ve GCP kapatma ayrıca yetkilendirilir. Review kanıtı bu kayda, yetki verildiğinde ilgili Issue/Project'e ve sahiplerin güncel haftalık raporuna bağlanır.
+
 ### 4. hafta PR entegrasyon kararı — 6 Kasım 2026
 
 Kullanıcı bu görev konuşmasında #34, #35, #36, #48, #49, #50 ve #51'in

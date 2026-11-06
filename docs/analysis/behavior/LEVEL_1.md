@@ -2,6 +2,11 @@
 
 Process 0 is decomposed into processes 1.0–8.0 in **two readable panels**. Together they preserve every external entity and exchange in the [context DFD](CONTEXT.md). D1–D10 correspond exactly to the ten planned MongoDB collections in [Section 3.2](../../ANALYSIS.md). The eight [UC-specific diagrams](../README.md) supply lower-level store reads, audit writes, and validation flows omitted from these overview panels.
 
+**6 November 2026 — AWS-DOC-01:** The object-store label is a capability, with
+AWS service selection open. The [transition record](../../architecture/AWS_TRANSITION.md)
+tracks separate adaptation of the current GCS wire contract. No deployment or
+API change is asserted; existing rendered exports retain the October snapshot.
+
 ## Panel A — Jobs, applications, assessment, and transitions
 
 ```plantuml
@@ -11,7 +16,7 @@ top to bottom direction
 rectangle "Candidate" as candidate
 rectangle "Recruiter" as recruiter
 rectangle "Hiring manager" as manager
-rectangle "GCS" as gcs
+rectangle "Private object storage\nAWS service OPEN" as objects
 rectangle "AI provider" as ai
 rectangle "Email provider" as email
 usecase "1.0 Manage jobs" as p1
@@ -39,8 +44,8 @@ p2 --> d4 : verified resume metadata
 p2 --> d5 : access-grant hashes
 p2 --> d6 : extraction status
 p2 --> d10 : application / processing audit
-p2 --> gcs : authorized upload target
-gcs --> p2 : received object reference / bytes
+p2 --> objects : authorized upload target
+objects --> p2 : received object reference / bytes
 p2 --> email : one-time code
 d2 --> p3 : qualifications
 d6 --> p3 : extraction status
@@ -111,4 +116,4 @@ p8 --> d10 : delivery audit
 @enduml
 ```
 
-The panels are **data-flow views**, not sequential stages. A process number maps to the corresponding UC model. Only process 4.0 accepts a human transition request; there is no AI-to-transition data flow. Direct candidate-to-GCS upload and email-provider-to-candidate delivery are outside the HireTrack process boundary and are omitted as external-to-external flows.
+The panels are **data-flow views**, not sequential stages. A process number maps to the corresponding UC model. Only process 4.0 accepts a human transition request; there is no AI-to-transition data flow. Direct candidate-to-object-store upload and email-provider-to-candidate delivery are outside the HireTrack process boundary and are omitted as external-to-external flows.

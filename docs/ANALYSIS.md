@@ -5,6 +5,13 @@ onayladığı v1.0 baz commit'i `3ca0ed0` (01 Ekim 2026). Bu analiz yeni ürün
 kapsamı eklemez; uygulanacak tasarım kararlarını, sınırları ve açık
 parametreleri kaydeder.
 
+**6 Kasım 2026 — AWS-DOC-01:** Güncel bulut hedefi AWS'dir; servisler açık
+karardır. [Geçiş kaydı](architecture/AWS_TRANSITION.md) sahiplik ve kabul
+kapılarını tanımlar. Aşağıdaki veri modelleri özel nesne depolama yeteneğini
+esas alır; endpoint tablosundaki GCS/generation ifadeleri korunan OpenAPI
+taslağının bağımlılıklarıdır, AWS uygulaması değildir. Upload sözleşmesi
+uyarlaması Efe/Emirhan ve ilgili AI/frontend/QA incelemesini bekler.
+
 ## 1. Varlıklar ve ilişkiler
 
 ```mermaid
@@ -31,7 +38,7 @@ gömülüdür; her deneme ayrı assessment veya ayrı profil kaydı yaratmaz.
 | Internal user / role | kullanıcı kimliği, e-posta, bcrypt parola özeti, aktiflik; çoktan çoğa roller | Aday hesabı değildir; parola veya JWT audit'e yazılmaz. |
 | Job requisition | başlık, açıklama, konum, istihdam bilgisi, gerekli/tercih edilen nitelikler, yayın durumu | İlan sahibi/işlem yapan insan audit edilir. |
 | Candidate / application | adayın gerekli iletişim bilgisi ve hedef ilan; pipeline durumu | Başvuru bir ilan içindir; başlangıç durumu `Applied`dir. |
-| Resume metadata | application ID, doğrulanmış GCS nesne anahtarı ve generation, MIME, gerçek boyut, SHA-256, doğrulama/işlem durumu | PDF baytı MongoDB'ye konmaz; doğrulanmamış nesne başvuruya bağlanmaz. |
+| Resume metadata | application ID, doğrulanmış nesne referansı, MIME, gerçek boyut, SHA-256, doğrulama/işlem durumu | PDF baytı MongoDB'ye konmaz; doğrulanmamış nesne başvuruya bağlanmaz. AWS nesne sürüm/bütünlük bağlama biçimi açık; GCS generation mevcut API taslağına aittir. |
 | AI processing / assessment | aşama başına deneme/durum, sürümler, zaman ve anomali; assessment içine gömülü asgari profil, kriter sonuçları, kodla hesaplanmış fit/gap ve belirsizlik | Sonuç tavsiyedir; karar veya geçiş yetkisi yoktur. |
 | Scorecard | application, atanmış interviewer, dereceler, geri bildirim, gönderim zamanı | Yalnız atanmış interviewer oluşturur/okur; yetkili recruiter/manager inceler. |
 | Notification event | alıcı, tetikleyen geçiş, teslim durumu, zaman | AI promptu, ham çıktı veya iç gerekçe içermez. |
@@ -39,9 +46,11 @@ gömülüdür; her deneme ayrı assessment veya ayrı profil kaydı yaratmaz.
 
 ## 2. Veri minimizasyonu ve saklama sınırları
 
-- PDF resume yalnızca Google Cloud Storage'da saklanır. MongoDB'deki
-  `resume_metadata` GCS nesne anahtarı, boyut, MIME türü, checksum ve işlem
-  durumu gibi metadata taşır; PDF içeriği veya base64 kopyası taşımaz.
+- PDF resume yalnızca özel nesne deposunda tutulur; AWS depolama servisi
+  henüz seçilmedi (S3 seçenek). MongoDB'deki `resume_metadata` doğrulanmış
+  nesne referansı, boyut, MIME türü, checksum ve işlem durumu gibi metadata
+  taşır; PDF içeriği veya base64 kopyası taşımaz. Bu hedef, mevcut GCS
+  sözleşmesinin AWS'de uygulandığı anlamına gelmez.
 - Başvuru formu yalnızca FR-03'ü karşılayan iletişim verisini ister. İş ilanı
   eşleştirmesi için gereksiz profil verisi toplanmaz.
 - Audit, yeniden üretilebilirlik için sürüm, zaman, actor/service, referans ve
@@ -52,7 +61,7 @@ gömülüdür; her deneme ayrı assessment veya ayrı profil kaydı yaratmaz.
   ırk/etnik köken, din, sendika, cinsel yönelim gibi özel nitelikli veri,
   parolalar, JWT veya sağlayıcı anahtarları konmaz. Test/demo yalnız sentetik
   veri kullanır.
-- Saklama süreleri, silme/anonimleştirme akışı, GCS bölgesi ve erişim günlükleri
+- Saklama süreleri, silme/anonimleştirme akışı, AWS bölgesi ve erişim günlükleri
   NFR-04/NFR-05'i koruyacak biçimde operasyon tasarımında kararlaştırılacaktır.
 - Kaan'ın W2-D08 kararı gereği Gemini API ücretsiz kotası yalnız sentetik
   veride kullanılır; gerçek aday verisi bu sağlayıcı yapılandırmasına
@@ -61,7 +70,7 @@ gömülüdür; her deneme ayrı assessment veya ayrı profil kaydı yaratmaz.
 
 ## 3. Audit ve AI işlem akışı
 
-Başvuruya bağlı upload sırrı → GCS hedefi ve nesneye bağlı completion token →
+Başvuruya bağlı upload sırrı → özel nesne deposu hedefi ve nesneye bağlı completion token →
 doğrudan yükleme → tamamlama endpoint'inde gerçek bayt/MIME/imza/SHA-256
 doğrulaması → `resume_metadata` bağlantısı → asenkron metin çıkarımı →
 yapılandırılmış profil → advisory assessment/gap → yetkili iç kullanıcı
@@ -117,7 +126,7 @@ içinde saklanır. Böylece gereksiz aday kopyaları ve rol belgeleri üretilmez
 | `internal_users` | `_id`, normalize `email`, `display_name`, `password_hash`, `roles[]`, `active`, oluşturma/güncelleme zamanı | Yalnız iç kullanıcı; parola özeti API veya audit yanıtına çıkmaz. |
 | `job_requisitions` | `_id`, başlık, açıklama, konum, istihdam türü, gerekli/tercih edilen nitelikler, `status`, zamanlar | Kamu sorgusu yalnız `published` kayıtları döndürür. |
 | `applications` | `_id`, `job_id`, gömülü asgari `candidate` iletişimi, `state`, zamanlar; görüşmeci atama referansı | `job_id` ilanı gösterir. Aday iletişimi tüm listeleme/okuma yollarında kaynak kapsamında korunur. Atama biçimi Oğuzhan'ın workflow kararıyla kesinleşir. |
-| `resume_metadata` | `_id`, `application_id`, doğrulanmış GCS nesne anahtarı ve generation, gerçek MIME/boyut/SHA-256, doğrulama/işlem durumu, zamanlar | PDF baytları yalnız GCS'dedir; gerçek bayt doğrulamasından önce metadata kabul edilmiş sayılmaz. Nesne anahtarı yetkisiz kullanıcıya verilmez. Bölge/erişim ayarları Emirhan incelemesini bekler. |
+| `resume_metadata` | `_id`, `application_id`, doğrulanmış nesne referansı, gerçek MIME/boyut/SHA-256, doğrulama/işlem durumu, zamanlar | PDF baytları yalnız özel nesne deposundadır; gerçek bayt doğrulamasından önce metadata kabul edilmiş sayılmaz. Nesne anahtarı yetkisiz kullanıcıya verilmez. AWS servis/bölge/erişim ve nesne sürüm bağlama biçimi açık; GCS anahtar/generation mevcut sözleşme taslağıdır. |
 | `candidate_access` | `_id`, `application_id`, amaç, belirteç özeti, son geçerlilik ve kullanım zamanı; upload completion için nesne anahtarı, beklenen boyut/SHA-256 ve durum | İlk upload sırrı, nesneye bağlı completion token ve doğrulanmış e-posta okuma belirteci ayrı amaç/kapsam taşır; ham belirteç saklanmaz, audit/log'a yazılmaz. Süre/yenileme ayarları Emirhan incelemesini bekler. |
 | `ai_processing` | `_id`, `application_id`, `run_id`, `stage`, `attempt`, `status`, model/prompt/schema sürümü, `anomaly_code`, zamanlar | Her aşama denemesi ayrı değişmez terminal kayıttır; retry yeni attempt açar. Ham metin, prompt ve sağlayıcı yanıtı kalıcı saklanmaz; hata başvuruyu silmez. |
 | `ai_assessments` | `_id`, `application_id`, `run_id`, gömülü asgari `CandidateProfile`, kriter sonuçları, `fit_rating`, `rating_basis`, gap, belirsizlik, `anomaly_code`, sürümler, zaman | Efe'nin 16 Ekim MVP saklama kararı: profil aynı run'ın assessment belgesine gömülür; ayrı `candidate_profiles` koleksiyonu açılmaz. Yalnız yetkili iç kullanıcı okur; `Offer`/`Rejected` üretmez. |
@@ -242,12 +251,12 @@ sözleşmesinin ayrılmaz parçasıdır.
 
 | ID | Parametre / risk | Sahip | Karar zamanı | Azaltım / kabul ölçütü |
 |---|---|---|---|---|
-| R-01 | PDF boyutu kararlaştırıldı; gerçek GCS baytlarının doğrulaması henüz uygulanmadı | Kaan; Efe API incelemesi | Upload uygulaması öncesi | 5 MB/MIME/imza/SHA-256 sözleşmesi ve completion endpoint'i yazıldı; sentetik dosya, tekrar ve hata testleri gerekir. 10 sayfa/~30.000 karakter sınırı Kaan prototipinde doğrulanır. |
-| R-02 | Resume/audit saklama süresi ve silme politikası açık | Efe / Emirhan | Dağıtım tasarımı | Veri sahibi/onay gereksinimiyle süre belirlenir; GCS ve Mongo için doğrulanabilir silme akışı yazılır. |
+| R-01 | PDF boyutu kararlaştırıldı; gerçek nesne baytlarının doğrulaması ve AWS sözleşme uyarlaması açık | Kaan; Efe API ve Emirhan güvenlik incelemesi | Upload uygulaması öncesi | 5 MB/MIME/imza/SHA-256 ve idempotent completion korunur; AWS'de aynı doğrulanmış nesnenin çıkarıma alınması, sentetik tekrar/üzerine yazma/hata testleri gerekir. 10 sayfa/~30.000 karakter sınırı Kaan prototipinde doğrulanır. |
+| R-02 | Resume/audit saklama süresi ve silme politikası açık | Efe / Emirhan | Dağıtım tasarımı | Veri sahibi/onay gereksinimiyle süre belirlenir; seçilecek AWS nesne deposu ve Mongo için doğrulanabilir silme akışı yazılır. Eski GCP verisi/kaynakları için envanter ve ayrı taşıma/silme kararı gerekir. |
 | R-03 | Gemini API ücretsiz kota yalnız sentetik veri için seçildi; gerçek veriye geçiş kapıları açık | Kaan; Efe veri ve Emirhan güvenlik incelemesi | AI tasarımı | Model sürümü ve gerçek veri kapıları ayrıca doğrulanır; ücretsiz kotaya gerçek aday verisi gönderilmez. Audit'e ham prompt/yanıt yazılmaz. |
 | R-04 | Notification sağlayıcısı/teslim politikası açık | Oğuzhan / Emirhan | Workflow tasarımı | Event outbox, teslim durumu ve AI içeriği sızdırmayan şablon kabul edilir. |
 | R-05 | Sayısal performans hedefleri açık | Umut / Emirhan | Kalite kapısı | Kritik akışlar için k6 eşiği ve ölçüm ortamı belgelenir. |
-| R-06 | GCS erişim/bölge ve imzalı yükleme URL'si ayrıntısı açık | Emirhan | Mimari haftası | En az ayrıcalık, kısa ömürlü URL, TLS ve erişim audit'i tasarlanır. |
+| R-06 | AWS servis/bölge, IAM ve imzalı yükleme sözleşmesi açık; GCS taslağı henüz uyarlanmadı | Emirhan; Efe API, Kaan/Barkın/Umut incelemesi | AWS uygulaması öncesi | Özel depolama, en az ayrıcalık, kısa ömürlü URL, create-only davranış, TLS ve güvenli audit; AWS-DOC-01 geçiş kapıları doğrulanır. |
 
 Hafta 2'de bu risklerin durumu, etkisi, kanıtı ve çelişkili kararlar
 [Efe'nin çalışma kaydında](reports/efe/WEEK_02_EFE.md) izlenir. Açık parametreler
