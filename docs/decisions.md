@@ -81,6 +81,42 @@ remediation kutuları ve mevcut yerel değişiklikler kapsam dışıdır. Kaynak
 gereksinimler: FR-04/05/09/10/15/16/18, NFR-04/05/06/07/09; görevler W4-06/#26,
 DEP-01 ve AWS-01–05. Canlı AWS ayarları/dağıtım bu çalışmada incelenmedi.
 
+##### Barkın Yılmaz (`magicontroll`) yanıtı — 6 Kasım 2026
+
+Bu bölüm yalnız frontend alanı (`AWS-SHARED-03` takip sahipliği, `AWS-SHARED-04` istemci incelemesi ve `AWS-SHARED-08` frontend teslim etkisi) için Barkın Yılmaz'ın tarihli görüşünü kaydeder; diğer sahiplerin (Efe, Emirhan, Kaan, Oğuzhan, Umut) karar veya onaylarının yerine geçmez.
+
+- **AWS-SHARED-03 (Canlı UI/API rotaları, JWT akışı, CORS ve build ayarları):**
+  - **Seçilen seçenek / öneri:** İncelenmiş canlı uçlar staging'de doğrulanana kadar ilk sentetik smoke aşamasında `VITE_USE_MOCKS=true` korunur; canlı entegrasyon modunda (`VITE_USE_MOCKS=false`) mevcut FastAPI JWT bearer (`Authorization: Bearer <access_token>`, yalnız bellek içi/RAM) ve sunucu tarafı RBAC sınırı korunarak tanımlı `/v1` rotaları açılır. Tarayıcıya hiçbir kalıcı AWS kimliği verilmez; IAM-health rotası kullanıcı girişi yerine geçmez.
+  - **Gerekçe:** Frontend istemcisi (`frontend/src/auth.ts`, `jobs.ts`, `requisitions.ts`, `applications.ts`) zaten `VITE_API_BASE_URL` (varsayılan `/v1`) üzerinden çalışmaktadır. Canlı modun çalışması için API Gateway / FastAPI katmanında şu 10 uç ve CORS başlıkları açılmalıdır:
+    - Açık/aday uçları: `GET /v1/jobs`, `GET /v1/jobs/{job_id}`, `POST /v1/applications`, `POST /v1/applications/{application_id}/resume-upload-initiation`, `POST /v1/applications/{application_id}/resume-upload-completion`.
+    - Personel uçları: `POST /v1/auth/login`, `POST /v1/auth/logout`, `GET /v1/requisitions`, `POST /v1/requisitions`, `PATCH /v1/requisitions/{requisition_id}`.
+    - API CORS: Frontend origin'i (`http://127.0.0.1:5173` ve CloudFront/Amplify staging origin'i) için `GET, POST, PATCH, OPTIONS` ve `Authorization, Content-Type, X-Application-Upload-Secret, X-Upload-Completion-Token` istek başlıklarına izin verilmelidir.
+    - CloudFront/Amplify SPA yönlendirmesi: `/jobs/:id`, `/jobs/:id/apply` ve `/staff` derin bağlantıları (deep-link) için 404/403 yanıtları `/index.html` (`200 OK`) olarak dönmelidir.
+  - **Etkilenen API/kod/plan/test:** `frontend/src/auth.ts`, `frontend/src/jobs.ts`, `frontend/src/requisitions.ts`, `frontend/src/applications.ts`, `frontend/src/Application.tsx`, `frontend/src/LiveRequisitions.test.tsx`, `frontend/src/LiveApplication.test.tsx`, `docs/frontend/FRONTEND_HANDOFF.md`.
+  - **Takip sorumlusu ve tarih:** Barkın Yılmaz (`magicontroll`), 6 Kasım 2026 (istemci hazırlığı tamamlandı; AWS-02 canlı staging doğrulaması hedefi: 13 Kasım 2026).
+  - **Gerekli diğer sahiplerin görüşü:** Efe (API/auth rota onayı), Emirhan (API Gateway/CloudFront/CORS yapılandırması), Umut (canlı 401/403, rol/kaynak reddi ve SPA deep-link kabul testi) — **bekleniyor**.
+  - **Karar/review/test bağlantısı:** Hafta 4 PR [#51](https://github.com/bufubro-1/HireTrack/pull/51) (`cdf1b26`) ve Hafta 5 dalı `origin/feature/w5-candidate-application-upload` (`39b181a`, Vitest `62/62 PASS`).
+
+- **AWS-SHARED-04 (S3 imzalı yükleme başlıkları, create-only/sürüm bağlama ve istemci hata/retry davranışı):**
+  - **Seçilen seçenek / istemci inceleme görüşü:** İstemci tarafında sağlayıcıdan bağımsız (provider-agnostic) başlık iletimi ve yalnızca bellek içi (in-memory) secret/token saklama modeli seçildi ve uygulandı.
+  - **Gerekçe:**
+    - `frontend/src/applications.ts` içindeki 3 adımlı istemci, `POST /v1/applications/{application_id}/resume-upload-initiation` yanıtındaki `upload_headers` sözlüğünü doğrudan imzalı `PUT` isteğine iletir (`Content-Type: application/pdf` varsayılanıyla birleştirerek). Böylece backend GCS (`x-goog-if-generation-match: 0`) yerine S3 imzalı koşullu başlıkları (`If-None-Match: *`, `x-amz-checksum-sha256` veya `x-amz-meta-*`) döndürdüğünde frontend kod değişikliği gerekmez; yalnızca S3 bucket CORS kuralının frontend origin'inden `PUT` metoduna ve imzalı `upload_headers` başlıklarına izin vermesi gerekir.
+    - İstemci gönderim öncesi `application/pdf`, `0 < size <= 5_000_000` bayt ve Web Crypto `SHA-256` (`computeResumeSha256`) doğrulamasını uygular.
+    - `upload_secret` ve `completion_token` yalnızca bileşen belleğinde (`useRef`) tutulur (`localStorage`/`sessionStorage` yazımı sıfırdır).
+    - Depolama (`PUT` `503`/ağ hatası) veya tamamlama (`401`/`409`/`422`/`503`) hatasında `Application.tsx` yeni bir `POST /v1/applications` çağrısı yapmaz (mükerrer başvuruyu önler); `Edit details` düğmesini gizleyip yalnızca `Retry resume upload` (`Özgeçmiş yüklemeyi tekrar dene`) sunar ve `401` durumunda bellek içi `upload_secret` ile yeni imzalı URL ister. Kullanıcıya yalnızca güvenli hata mesajı (`detail` / `error.message`) gösterilir; imzalı URL veya iç hata izleri ekrana yansıtılmaz.
+  - **Etkilenen API/kod/plan/test:** `frontend/src/applications.ts`, `frontend/src/Application.tsx`, `frontend/src/LiveApplication.test.tsx` (6 kontrat testi: 201→PUT→202, 503 retry, 401 token yenileme, >5 MB ve 422 TR hata gösterimi, AbortController iptali).
+  - **Takip sorumlusu ve tarih:** Takip sorumlusu Efe; frontend istemci incelemesi: Barkın Yılmaz (`magicontroll`), 6 Kasım 2026 (AWS-02 hedefi: 13 Kasım 2026).
+  - **Gerekli diğer sahiplerin görüşü:** Efe (OpenAPI S3 başlık/sürüm sözleşmesi ve süre/retry sınırları), Emirhan (S3 bucket policy/CORS ve imzalı URL güvenliği), Kaan (doğrulanmış S3 nesne sürümü üzerinden PDF/AI okuma), Umut (negatif/tekrar kabul testleri) — **bekleniyor**.
+  - **Karar/review/test bağlantısı:** `origin/feature/w5-candidate-application-upload` (`39b181a`, `frontend/src/LiveApplication.test.tsx`, `62/62 PASS`).
+
+- **AWS-SHARED-08 (Ortak takvim, maliyet ve 5–9. hafta frontend teslim etkisi):**
+  - **Seçilen seçenek / teslim etkisi görüşü:** AWS-PLAN-02 takvimi (`AWS-01` 6 Kasım, `AWS-02` 13 Kasım, `AWS-03` 16–20 Kasım, `AWS-04` 23–27 Kasım, `AWS-05` 30 Kasım) frontend açısından ek efor veya takvim kayması yaratmadan uygulanabilir durumdadır.
+  - **Gerekçe:** Hafta 4 personel auth/requisitions (`#51` / `cdf1b26`) ve Hafta 5 canlı aday başvuru + imzalı PDF yükleme istemcisi (`39b181a`) tamamlanmıştır. Hafta 6–7 canlı personel aday listeleme, aşama geçişi (`POST /v1/applications/{id}/stage-transitions`), mülakat/analitik ve karar kapısı ekranları mevcut API sözleşmesi üzerinden ilerleyecek olup AWS-02/03 kapılarıyla uyumludur.
+  - **Etkilenen API/kod/plan/test:** `docs/PROJECT_PLAN.md`, `docs/PERSONEL_PLAN.md`, `docs/planning/WBS.md`, `docs/frontend/FRONTEND_HANDOFF.md`.
+  - **Takip sorumlusu ve tarih:** Takip sorumlusu Efe; frontend teslim etkisi onayı: Barkın Yılmaz (`magicontroll`), 6 Kasım 2026.
+  - **Gerekli diğer sahiplerin görüşü:** Efe, Emirhan, Kaan, Oğuzhan, Umut — **kendi alanları için bekleniyor**.
+  - **Karar/review/test bağlantısı:** `origin/feature/w5-candidate-application-upload` (`39b181a`, `docs/reports/barkin/WEEK_05_REPORT.md`).
+
 ### AWS-PLAN-02 — Bugün kurulum ve 5–9. hafta uygulama takibi — 6 Kasım 2026
 
 **Kullanıcı yönlendirmesi:** AWS kurulumunun bugün tamamlanması hedefleniyor; implementasyon sürüyor. İstenen çıktı plan dosyalarında görev/bağımlılık boşluğu kalmaması. Bu, kurulumun tamamlandığı veya servislerin seçildiği beyanı değildir; bu belge işi bulut/kod/CI değişikliği çalıştırmaz.
