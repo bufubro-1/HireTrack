@@ -4,6 +4,13 @@ Bu rehber, React/Vite istemcisinin HireTrack FastAPI backend'ine güvenli ve
 tutarlı biçimde bağlanması içindir. Frontend **MongoDB Atlas'a doğrudan
 bağlanmaz**; tüm veri erişimi FastAPI endpoint'leri üzerinden yapılır.
 
+**6 Kasım 2026 — AWS-DOC-01:** Güncel bulut hedefi AWS; frontend/API
+barındırma servisleri ve origin'leri henüz seçilmedi. [Geçiş kaydı](../architecture/AWS_TRANSITION.md)
+ana kaynaktır. Gelecekte HTTPS, SPA deep-link yönlendirmesi ve açık CORS
+origin'leri aynı kaynak commit'iyle doğrulanacak. `VITE_API_BASE_URL` build
+ayarına seçilmiş API adresi girilir; `VITE_*` alanlarına AWS anahtarı veya
+sunucu sırrı konmaz. Yerel çalışma adımları değişmez; canlı AWS kabulü yoktur.
+
 ```text
 React / Vite → Axios → FastAPI (http://localhost:8000/v1) → MongoDB Atlas
 ```
@@ -155,6 +162,13 @@ istemciye gelen `202` yalnız kabul edilen işlem durumudur. Upload sırrı,
 completion token ve imzalı URL kalıcı depolamaya veya loga yazılmaz.
 `candidate-view` yalnız başvuru durumunu gösterir; AI assessment yetkili iç
 kullanıcı ekranına aittir.
+
+**Upload geçiş bağımlılığı:** Yukarıdaki GCS PUT akışı korunan API taslağıdır;
+AWS'de çalışır bir yükleme tarifi değildir. `x-goog-if-generation-match` ve
+GCS generation doğrulaması AWS başlığı/nesne sürümüyle yalnız ad değiştirilerek
+eşleştirilmez. Efe/Emirhan'ın sözleşme uyarlaması, Kaan/Barkın/Umut incelemesi,
+imzalı zorunlu başlık/CORS ve negatif upload testleri tamamlanmadan canlı
+upload açılmaz. İstemci AWS kalıcı kimlik bilgisi almaz.
 
 ## 7. İnsan kontrolü kuralı
 

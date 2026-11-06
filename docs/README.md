@@ -4,6 +4,8 @@ Bu dizin, ders teslimlerini, ürün sözleşmelerini ve haftalık çalışma kan
 
 ## Önce buradan başlayın
 
+**6 Kasım 2026 — AWS-DOC-01:** Güncel bulut hedefi AWS'dir; servis seçimi açıktır. [AWS geçiş kaydı](architecture/AWS_TRANSITION.md) servis seçenekleri, sahipler, riskler ve kabul kapılarının ana kaynağıdır. Tarihli GCP raporları geçmiş kanıttır; manuel GCP workflow'u ve GCS upload sözleşmesi henüz AWS'ye uyarlanmadı. AWS dağıtımı doğrulanmış değildir.
+
 Frontend agent continuation: [Frontend handoff](frontend/FRONTEND_HANDOFF.md) records Barkın's scope, current branch/PRs, verification and remaining integration gates. Recheck its dated snapshot before acting. [UI Spec Lite draft PDF](../output/pdf/UI_SPEC_LITE.pdf) is an export; the Markdown source remains authoritative.
 
 | Konu | Ana kaynak | Yardımcı kaynak |
@@ -12,6 +14,7 @@ Frontend agent continuation: [Frontend handoff](frontend/FRONTEND_HANDOFF.md) re
 | Ürün davranışı ve yetki | [Gereksinimler](REQUIREMENTS.md), [use case'ler](requirements/USE_CASES.md) | [Analiz](ANALYSIS.md), [OpenAPI](../api/openapi.yaml) |
 | Sahiplik ve haftalık hedef | [Personel planı](PERSONEL_PLAN.md), [4. hafta planı](reports/weekly_plan/WEEK_04_PLAN.md) | [WBS](planning/WBS.md) |
 | Ortak karar ve PR incelemesi | [Açık karar ve inceleme kuyruğu](decisions.md) | [Haftalık rapor şablonu](reports/WEEKLY_REPORT_TEMPLATE.md) |
+| AWS geçişi ve açık servis kararları | [AWS geçiş kaydı](architecture/AWS_TRANSITION.md) | [Charter](CMPE331/CHARTER.md), [personel planı](PERSONEL_PLAN.md) |
 | Tarihler ve bağımlılıklar | [PERT ağı](CMPE331/pert_chart.plantuml), [Gantt çizelgesi](CMPE331/gantt_chart.plantuml) | [Proje planı karar özeti](PROJECT_PLAN.md) |
 | Son durum ve devreden işler | [3. hafta kapanışı](reports/closure/WEEK_03_CLOSURE_2026-10-25.md) | [2. hafta kapanışı](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) |
 
@@ -24,7 +27,7 @@ Kabul ve dış teslim kanıtı için ilgili tarihli rapora bakın.
 - **Gereksinim tanımı:** [Gereksinimler](REQUIREMENTS.md), [use case tanımları](requirements/USE_CASES.md), [use case diyagramı](requirements/USE_CASE_DIAGRAM.puml), [gereksinim belirtimi](planning/REQUIREMENTS_SPECIFICATION.md) ve [gereksinim mühendisliği planı](planning/REQUIREMENTS_ENGINEERING_PLAN.md).
 - **Analiz girdileri:** [Veri, rol ve API analizi](ANALYSIS.md), [workflow kapsamı](reports/oguzhan/WEEK_01_SCOPE.md), [2. hafta workflow analizi](reports/oguzhan/WEEK_02_WORKFLOW.md), [frontend kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [mockup açıklaması](frontend/MOCKUP_BRIEF.md) ve [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **Analiz raporu:** [Gereksinim analiz raporu](CMPE331/REQUIREMENTS_ANALYSIS_REPORT.md) ve [model kaynakları](analysis/) bu çalışma ağacındadır. 18 Ekim [kapanış raporu](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) o tarihteki dal durumunu kaydeder; güncel dal ve kabul durumu ayrıca doğrulanır.
-- **Ders planı diyagramları:** [PERT](CMPE331/pert_chart.plantuml), [Gantt](CMPE331/gantt_chart.plantuml) ve [bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.puml).
+- **Ders planı diyagramları:** [PERT](CMPE331/pert_chart.plantuml) ve [Gantt](CMPE331/gantt_chart.plantuml) takvim bazı olarak korunur. Güncel hedef [AWS yetenek diyagramıdır](architecture/AWS_TRANSITION.md#capability-diagram--target-only); [GCP bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.puml) tarihsel tasarımdır. Önceden üretilmiş analiz SVG/PDF çıktıları AWS geçişini yansıtmaz; güncel model kaynakları için [analiz indeksi](analysis/README.md) okunur.
 
 ## Haftalık çalışma ve kanıt
 

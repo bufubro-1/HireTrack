@@ -1,5 +1,13 @@
 # HireTrack frontend
 
+**6 November 2026 — AWS-DOC-01:** AWS is the target cloud; frontend/API hosting
+services and origins remain open. See the [AWS transition record](../docs/architecture/AWS_TRANSITION.md).
+The GCS upload flow described below is the retained contract draft, not an
+AWS-ready integration. Its provider-specific headers/object verification need
+separate review and tests. HTTPS, SPA deep links, explicit CORS and build-time
+API configuration must be verified on the chosen host; no AWS deployment is
+claimed. Local commands and in-memory secret handling are unchanged.
+
 For continuation by another agent, start with [FRONTEND_HANDOFF.md](../docs/frontend/FRONTEND_HANDOFF.md), then verify the current Git/PR state. The [draft UI specification PDF](../output/pdf/UI_SPEC_LITE.pdf) is exported from the Markdown source using `python frontend/scripts/export_ui_spec.py` from the repository root (ReportLab and Windows Arial fonts required). It is a design proposal, not live integration acceptance.
 
 Candidate portal foundation: published role list, title/skill search, location filter, role detail, demo application form/review, and English/Turkish interface. English is the default. Job content is supplied by the employer and is not automatically translated.

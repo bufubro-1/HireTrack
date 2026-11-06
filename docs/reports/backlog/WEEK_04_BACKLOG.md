@@ -4,6 +4,12 @@
 **Baz:** [4. hafta ekip planı](../weekly_plan/WEEK_04_PLAN.md), [3. hafta kapanışı](../closure/WEEK_03_CLOSURE_2026-10-25.md), [personel planı](../../PERSONEL_PLAN.md), [karar kuyruğu](../../decisions.md).<br/>
 **Durum:** Entegrasyon dalında planlandı; **main'e aktarım bekliyor**. Issue'lar açıldı; Project #2 alanlarına bu ortamdan erişilip güncelleme yapılmadı.
 
+> **6 Kasım 2026 — tarihli AWS-DOC-01 eki:** Bu backlog'un özgün GCP hedefleri,
+> eforları ve durumları tarihsel kayıttır. Yeni hedef AWS'dir; servisler açık.
+> W4-06 / Issue #26, DEP-01 ve upload/güvenlik bağımlılıkları kapanmaz; güncel
+> seçenekler ve kabul kapıları [AWS geçiş kaydındadır](../../architecture/AWS_TRANSITION.md).
+> GitHub Issue/Project güncellemesi veya AWS dağıtım kanıtı iddia edilmez.
+
 ## 1. Haftanın görev listesi
 
 | Görev ID / başlık | Gereksinim / UC | PERT | Sorumlu | Katkı / inceleme | Öncelik | Tahmini efor | Hedef | Bağımlılık / karar | Durum | Issue / Project |

@@ -1,6 +1,7 @@
 # HireTrack — Work Breakdown Structure
 
-**Version:** 1.0  
+**Version:** 1.1 (6 November 2026 AWS transition addendum)
+
 **Source:** [Requirements Engineering Plan](REQUIREMENTS_ENGINEERING_PLAN.md)
 
 The WBS decomposes the requirements-delivery work into reviewable work packages.
@@ -45,3 +46,15 @@ mindmap
 | 3. Implementation | Working, human-controlled ATS capabilities | All engineering roles |
 | 4. Quality assurance | Functional/NFR evidence, security and performance results | QA, DevOps, all engineers |
 | 5. Release | Deployable MVP, documentation, demo evidence | Project Manager, DevOps, all engineers |
+
+## AWS transition — AWS-DOC-01
+
+The [AWS transition record](../architecture/AWS_TRANSITION.md) applies to packages
+2 (service/IAM/network and upload-contract review), 3 (separately authorized
+implementation), 4 (synthetic authorization/upload/recovery checks) and 5
+(manual deployment, connected health, frontend routing and rollback evidence).
+Efe coordinates; Emirhan proposes cloud/security/cost choices; Barkın, Kaan and
+Umut review their integration, processing and test responsibilities. AWS is the
+provider direction; individual services remain open. This does not create a
+new product feature, rebaseline PERT/Gantt, close W4-06 / Issue #26 or establish
+deployment acceptance.

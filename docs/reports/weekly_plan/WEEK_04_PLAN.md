@@ -5,6 +5,13 @@
 **Baz:** [personel planı](../../PERSONEL_PLAN.md), [3. hafta kapanışı](../closure/WEEK_03_CLOSURE_2026-10-25.md), [karar kuyruğu](../../decisions.md), [PERT](../../CMPE331/pert_chart.plantuml) ve [Gantt](../../CMPE331/gantt_chart.plantuml)<br/>
 **Teslim:** Entegrasyon dalında planlandı; **main'e aktarım bekliyor**. Bu plan diğer üyelerin kişisel haftalık raporu veya tamamlanma beyanı değildir.
 
+> **6 Kasım 2026 — tarihli AWS-DOC-01 eki:** Aşağıdaki hedefler, efor ve durumlar
+> 26 Ekim–1 Kasım planının tarihsel kaydıdır. Yeni bulut hedefi AWS, servis
+> seçimi açıktır. W4-06 / Issue #26 ve DEP-01'in güncel teknik kapıları
+> [AWS geçiş kaydında](../../architecture/AWS_TRANSITION.md) izlenir. Eski GCP
+> kabul ifadeleri AWS kabulü değildir; efor/takvim etkisi yeniden ölçülecek.
+> Bu ek görevleri kapatmaz, geçmiş durumları yeniden yazmaz.
+
 ## Haftalık amaç ve teslim kapıları
 
 4. hafta Core ATS'nin auth/RBAC ve ilan temelini başlatır. Önce açık insan kararları, PR #23'ten devreden audit güvenliği ve Project erişimi ele alınır. İlk API sözleşmesi ve yetki retleri netleşmeden canlı frontend/QA kabulü yapılmaz. Staging kabulü aynı commit'in API, Secret Manager/Atlas ve Firebase kanıtına dayanır. 15 Kasım tasarım raporu için mimari, arayüz ve karar kanıtları biriktirilir; PDF dönüşümü ve Learn teslimi insan sahibindedir.

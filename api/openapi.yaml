@@ -1,3 +1,6 @@
+# AWS-DOC-01 (2026-11-06): AWS is the target; service/contract choices remain open.
+# This draft retains GCS-specific upload headers and generation verification.
+# See docs/architecture/AWS_TRANSITION.md; this is not an AWS-ready upload contract.
 openapi: 3.1.0
 info:
   title: HireTrack API
