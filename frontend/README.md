@@ -57,3 +57,13 @@ Reusable fields, buttons, notices, badges, steps, panels, and state messages liv
 With `VITE_USE_MOCKS=false` and `VITE_API_BASE_URL` pointing to a compatible `/v1` backend, staff login leads to `/staff/jobs`; recruiters/administrators can list requisitions, create a draft at `/staff/jobs/new`, and publish drafts. Requests use the in-memory bearer token; a server 401 signs out, 403 denies management, and 422 preserves invalid form input. Requests are cancelled on navigation; cancellation cannot guarantee server rollback. Inspect the list before retrying an uncertain mutation outcome. English and Turkish messages are supported. Demo mode remains the default.
 
 This supersedes the earlier pending staff-screen description for these routes only. Current main backend has no auth/requisition endpoints; draft [PR #35](https://github.com/bufubro-1/HireTrack/pull/35) supplies a proposed backend and overlapping initial UI. This frontend task does not merge that branch. No production readiness, server RBAC, end-to-end or staging verification is claimed. Live editing/closing, candidate upload and scorecard submission remain unavailable. See [Week 4 report](../docs/reports/barkin/WEEK_04_REPORT.md) for actual checks and dependencies.
+
+## Week 5 candidate application and signed upload client
+
+In live mode (`VITE_USE_MOCKS=false`), published role details offer **Start application** (`/jobs/:id/apply`). The candidate form validates contact fields and a non-empty `.pdf` up to `5,000,000` bytes (5 MB), computes its SHA-256 digest in the browser, and executes the three-step OpenAPI flow via `src/applications.ts`:
+
+1. `POST /applications` creates the application in the `Applied` stage and returns a one-time `upload_secret` held only in component memory.
+2. `POST /applications/{id}/resume-upload-initiation` (with `X-Application-Upload-Secret`) returns the signed `upload_url`, dynamic `upload_headers`, and `completion_token`, followed by a direct `PUT` forwarding all returned `upload_headers` unchanged.
+3. `POST /applications/{id}/resume-upload-completion` (with `X-Upload-Completion-Token`) requests server-side byte verification (`202 Accepted`).
+
+If the upload or completion step fails after the application is created, the review screen offers **Retry resume upload** without calling `POST /applications` a second time, preventing duplicate applications. A `401` on upload/completion clears the expired target so retry re-initiates using the in-memory `upload_secret`. Secrets and signed URLs are never written to browser storage or the DOM. Backend `/v1/applications*` endpoints and AWS S3 signed-header adaptation (`AWS-02`) remain pending backend/cloud implementation; see [Week 5 report](../docs/reports/barkin/WEEK_05_REPORT.md).

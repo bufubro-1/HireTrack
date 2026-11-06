@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+const client = vi.hoisted(() => {
+  import.meta.env.VITE_USE_MOCKS = 'false';
+  return { get: vi.fn(), post: vi.fn(), put: vi.fn() };
+});
+vi.mock('axios', async importOriginal => { const actual = await importOriginal<typeof import('axios')>(); return { default: { ...actual.default, create: () => client } }; });
+import App from './App';
+import { useLanguage } from './i18n';
+import { getJob } from './jobs';
+
+const publishedJob = {
+  id: '507f1f77bcf86cd799439011', title: 'Live Frontend Engineer', location: 'Remote', employment_type: 'Full-time',
+  description: 'Build reliable candidate and recruiter workflows.', qualifications: { required: ['React', 'TypeScript'], preferred: ['Testing'] },
+  status: 'published' as const, created_at: '2026-11-06T09:00:00Z', updated_at: '2026-11-06T09:00:00Z',
+};
+const uploadTarget = {
+  object_key: 'resumes/507f1f77bcf86cd799439012/sample.pdf',
+  upload_url: 'https://storage.example.test/signed-put',
+  upload_headers: { 'Content-Type': 'application/pdf', 'x-amz-meta-application': '507f1f77bcf86cd799439012' },
+  expires_at: '2026-11-06T10:15:00Z',
+  completion_token: 'secret-completion-token-xyz',
+  completion_expires_at: '2026-11-06T10:15:00Z',
+};
+const httpError = (status: number) => ({ isAxiosError: true, response: { status } });
+const samplePdf = () => new File(['%PDF-1.4 synthetic live resume'], 'candidate.pdf', { type: 'application/pdf' });
+
+beforeEach(() => {
+  client.get.mockReset(); client.post.mockReset(); client.put.mockReset();
+  client.get.mockResolvedValue({ data: { items: [publishedJob], next_cursor: null } });
+});
+afterEach(() => { cleanup(); useLanguage.setState({ language: 'en' }); vi.restoreAllMocks(); });
+
+async function openAndFillReview() {
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={[`/jobs/${publishedJob.id}`]}><App /></MemoryRouter>);
+  await user.click(await screen.findByRole('link', { name: 'Start application' }));
+  await user.type(await screen.findByLabelText('Full name'), 'Synthetic Candidate');
+  await user.type(screen.getByLabelText('Email address'), 'candidate@example.test');
+  await user.type(screen.getByLabelText('Phone number (optional)'), '+905551112233');
+  await user.upload(screen.getByLabelText('Choose a PDF resume'), samplePdf());
+  await user.click(screen.getByRole('button', { name: 'Review application' }));
+  return user;
+}
+
+it('submits an application, uploads the PDF with signed headers, completes verification, and stores no secrets', async () => {
+  const storage = vi.spyOn(Storage.prototype, 'setItem');
+  client.post
+    .mockResolvedValueOnce({ data: { application: { id: '507f1f77bcf86cd799439012', state: 'Applied' }, upload_secret: 'secret-upload-grant-123' } })
+    .mockResolvedValueOnce({ data: uploadTarget })
+    .mockResolvedValueOnce({ data: { application_id: '507f1f77bcf86cd799439012', processing_status: 'pending' } });
+  client.put.mockResolvedValueOnce({ status: 200 });
+
+  const user = await openAndFillReview();
+  await user.click(screen.getByRole('button', { name: 'Submit application' }));
+
+  expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
+  expect(screen.getByText('Applied')).toBeTruthy();
+  expect(document.body.textContent).not.toContain('secret-upload-grant-123');
+  expect(document.body.textContent).not.toContain('secret-completion-token-xyz');
+  expect(storage).not.toHaveBeenCalled();
+
+  expect(client.post).toHaveBeenNthCalledWith(1, '/applications', {
+    job_id: publishedJob.id,
+    candidate: { full_name: 'Synthetic Candidate', email: 'candidate@example.test', phone: '+905551112233' },
+  }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+
+  expect(client.post).toHaveBeenNthCalledWith(2, '/applications/507f1f77bcf86cd799439012/resume-upload-initiation', {
+    filename: 'candidate.pdf',
+    content_type: 'application/pdf',
+    size_bytes: 30,
+    sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+  }, expect.objectContaining({ headers: { 'X-Application-Upload-Secret': 'secret-upload-grant-123' } }));
+
+  expect(client.put).toHaveBeenCalledWith(
+    uploadTarget.upload_url,
+    expect.anything(),
+    expect.objectContaining({ baseURL: '', headers: uploadTarget.upload_headers }),
+  );
+  expect((client.put.mock.calls[0][1] as ArrayBuffer).byteLength).toBe(30);
+
+  expect(client.post).toHaveBeenNthCalledWith(3, '/applications/507f1f77bcf86cd799439012/resume-upload-completion', {}, expect.objectContaining({
+    headers: { 'X-Upload-Completion-Token': 'secret-completion-token-xyz' },
+  }));
+});
+
+it('retries only the resume upload without creating a duplicate application when upload or completion fails', async () => {
+  client.post
+    .mockResolvedValueOnce({ data: { application: { id: '507f1f77bcf86cd799439012', state: 'Applied' }, upload_secret: 'secret-upload-grant-123' } })
+    .mockResolvedValueOnce({ data: uploadTarget })
+    .mockRejectedValueOnce(httpError(503))
+    .mockResolvedValueOnce({ data: { application_id: '507f1f77bcf86cd799439012', processing_status: 'processing' } });
+  client.put.mockResolvedValueOnce({ status: 200 });
+
+  const user = await openAndFillReview();
+  await user.click(screen.getByRole('button', { name: 'Submit application' }));
+
+  expect(await screen.findByText(/Your application was recorded, but the PDF upload did not complete/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Edit details' })).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: 'Retry resume upload' }));
+  expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
+
+  const createCalls = client.post.mock.calls.filter(call => call[0] === '/applications');
+  expect(createCalls).toHaveLength(1);
+  expect(client.put).toHaveBeenCalledTimes(1);
+});
+
+it('re-initiates upload target on 401 completion expiry without creating a second application', async () => {
+  client.post
+    .mockResolvedValueOnce({ data: { application: { id: '507f1f77bcf86cd799439012', state: 'Applied' }, upload_secret: 'secret-upload-grant-123' } })
+    .mockResolvedValueOnce({ data: uploadTarget })
+    .mockRejectedValueOnce(httpError(401))
+    .mockResolvedValueOnce({ data: { ...uploadTarget, completion_token: 'renewed-completion-token' } })
+    .mockResolvedValueOnce({ data: { application_id: '507f1f77bcf86cd799439012', processing_status: 'pending' } });
+  client.put.mockResolvedValue({ status: 200 });
+
+  const user = await openAndFillReview();
+  await user.click(screen.getByRole('button', { name: 'Submit application' }));
+  await screen.findByRole('alert');
+
+  await user.click(screen.getByRole('button', { name: 'Retry resume upload' }));
+  expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
+  expect(client.post.mock.calls.filter(call => call[0] === '/applications')).toHaveLength(1);
+  expect(client.put).toHaveBeenCalledTimes(2);
+});
+
+it('rejects oversized PDFs and displays Turkish server validation errors', async () => {
+  useLanguage.setState({ language: 'tr' });
+  client.post.mockRejectedValueOnce(httpError(422));
+  const user = userEvent.setup({ applyAccept: false });
+  render(<MemoryRouter initialEntries={[`/jobs/${publishedJob.id}/apply`]}><App /></MemoryRouter>);
+
+  const input = await screen.findByLabelText('PDF özgeçmiş seç');
+  const oversized = new File([new Uint8Array(5_000_001)], 'oversized.pdf', { type: 'application/pdf' });
+  await user.upload(input, oversized);
+  expect(screen.getByText(/en fazla 5 MB boyutunda/)).toBeTruthy();
+
+  await user.type(screen.getByLabelText('Ad soyad'), 'Sentetik Aday');
+  await user.type(screen.getByLabelText('E-posta adresi'), 'aday@example.test');
+  await user.upload(input, samplePdf());
+  await user.click(screen.getByRole('button', { name: 'Başvuruyu gözden geçir' }));
+  await user.click(screen.getByRole('button', { name: 'Başvuruyu gönder' }));
+
+  expect(await screen.findByText(/Sunucu başvuru veya PDF bilgilerini reddetti/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Bilgileri düzenle' })).toBeTruthy();
+});
+
+it('aborts an in-flight application request when navigating back to the role', async () => {
+  client.post.mockImplementation(() => new Promise(() => {}));
+  const user = await openAndFillReview();
+  await user.click(screen.getByRole('button', { name: 'Submit application' }));
+  const signal = client.post.mock.calls[0][2].signal as AbortSignal;
+  await user.click(screen.getByRole('link', { name: 'Back to role' }));
+  expect(signal.aborted).toBe(true);
+});
+
+it('fetches a single published job via getJob and rejects non-published records', async () => {
+  client.get.mockResolvedValueOnce({ data: publishedJob }).mockResolvedValueOnce({ data: { ...publishedJob, status: 'closed' } });
+  const job = await getJob(publishedJob.id, new AbortController().signal);
+  expect(job.title).toBe('Live Frontend Engineer');
+  await expect(getJob(publishedJob.id, new AbortController().signal)).rejects.toThrow('Job not found');
+});
