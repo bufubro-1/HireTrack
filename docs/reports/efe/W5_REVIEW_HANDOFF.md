@@ -2,12 +2,18 @@
 
 **Hazırlık tarihi:** 8 Kasım 2026<br/>
 **Sahip:** Efe Emin Uzundemir<br/>
-**Durum:** Yerel inceleme paketi hazır; bağımsız insan review'u ve uzak CI açık.<br/>
+**Durum:** [Taslak PR #57](https://github.com/bufubro-1/HireTrack/pull/57) açık;
+kaynak commit CI'ı başarılı, bağımsız insan review'u açık.<br/>
 **Yerel inceleme bazı:** `docs/aws-shared-decisions` / `d2c9705`.<br/>
 **Teslim bazı:** Fetch ile doğrulanan `origin/main` `37462eca5b7ab635210ee8a681a473c7ff4fbcd6`;
 teslim dalı `feature/w5-application-intake`.
 Özgün çalışma ağacı korunur; [ayrı AWS önerisi PR #55](https://github.com/bufubro-1/HireTrack/pull/55)
 metni bu teslimin dışında tutulur.
+
+**Kaynak commit:** [`19d3ee7`](https://github.com/bufubro-1/HireTrack/commit/19d3ee73bbcb73e121e59c906a37c22976de216c).<br/>
+**Uzak kaynak CI:** [run `42512296202`](https://github.com/bufubro-1/HireTrack/actions/runs/42512296202)
+backend ve frontend işleri SUCCESS. Dokümantasyon güncellemeleri
+sonrasındaki head kontrolü PR üzerinden ayrıca doğrulanır.
 
 [Haftalık rapor](WEEK_05_REPORT.md) ürün kabul beyanlarını ve önceki
 ortam sonuçlarını korur. Bu belge güncel inceleme kapsamını ve önerilen
@@ -123,7 +129,9 @@ Token/ham PDF metni kalıcı tutulmaz; AI pipeline geçişi başlatmaz.
 
 [W5 raporu](WEEK_05_REPORT.md) ve bu inceleme paketi gerçek komutları,
 kullanıcının 42 PASS çıktısını ve E01–03 ürün davranışı kabullerini içerir.
-Review ve uzak CI bağlantıları PR oluşturulduktan sonra eklenecektir.
+[Taslak PR #57](https://github.com/bufubro-1/HireTrack/pull/57) ve
+[kaynak CI sonucu](https://github.com/bufubro-1/HireTrack/actions/runs/42512296202)
+mevcuttur; bağımsız insan review'u bekleniyor.
 
 ### AI-assisted development
 

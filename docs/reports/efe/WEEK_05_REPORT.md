@@ -19,7 +19,13 @@ olarak doğrulandı. Teslim dalı `feature/w5-application-intake`,
 çalışma ağacı `/tmp/hiretrack-w5-delivery`.
 Özgün çalışma ağacı ve kullanıcı TO-DO değişikliği korunur. W5 değişiklikleri
 yalnız bu görev dalına taşınır; ayrı [AWS önerisi PR #55](https://github.com/bufubro-1/HireTrack/pull/55)
-metni bu PR'a alınmaz. Commit/PR/CI bağlantıları teslim kaydına eklenecektir.
+metni bu PR'a alınmaz. Kaynak commit
+[`19d3ee7`](https://github.com/bufubro-1/HireTrack/commit/19d3ee73bbcb73e121e59c906a37c22976de216c)
+görev dalına gönderildi ve [taslak PR #57](https://github.com/bufubro-1/HireTrack/pull/57)
+`main` hedefiyle açıldı. Kaynak commit'in
+[CI run `42512296202`](https://github.com/bufubro-1/HireTrack/actions/runs/42512296202)
+backend ve frontend işleri **SUCCESS** döndürdü. Bu, yalnız o kaynak
+commit'in CI kapsamına aittir; tüm ürün/canlı kabulü veya insan review'u değildir.
 
 Kaynaklar: [personel planı](../../PERSONEL_PLAN.md),
 [AWS-02 takvimi](../../PROJECT_PLAN.md),
@@ -242,9 +248,14 @@ uydurulmadı. AI hiçbir durum geçişi başlatmaz.
 
 ## Hafta sonu PR ve main birleşmesi
 
-**PR / Project:** Bu görevde uzak yazma yetkisi kullanılmadı; yeni bağlantı yok.<br/>
+**PR:** [#57 — taslak, açık](https://github.com/bufubro-1/HireTrack/pull/57);
+`main ← feature/w5-application-intake`. Project değişikliği yapılmadı.<br/>
+**Kaynak commit:** [`19d3ee7`](https://github.com/bufubro-1/HireTrack/commit/19d3ee73bbcb73e121e59c906a37c22976de216c).<br/>
+**Kaynak CI:** [`42512296202`](https://github.com/bufubro-1/HireTrack/actions/runs/42512296202):
+backend foundation ve frontend test/lint/build **SUCCESS**. Sonraki dokümantasyon
+commit'lerinin head kontrolleri PR üzerinde ayrıca izlenir.<br/>
 **İnsan incelemesi:** W5-E01–03 ürün davranışları kullanıcı tarafından uygun bulundu; bağımsız teknik inceleme bekliyor.<br/>
-**Main'e alınan commit:** Bu çalışma henüz commit edilmedi/birleşmedi.<br/>
+**Main'e alınan commit:** Henüz birleşmedi; kaynak commit yalnız görev dalındadır.<br/>
 **Kabul:** W5-E01–03 yerel test kanıtı ve ürün davranışı kabulü mevcut; bağımsız teknik incelemeleri açık. W5-E04 kısmi,
 W5-E05 canlı kabulü `UNVERIFIED`, W5-E06 yerel raporlama mevcut.
 
