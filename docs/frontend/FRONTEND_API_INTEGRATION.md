@@ -155,20 +155,40 @@ uygulamalıdır.
 
 Canlı PDF yükleme akışında istemci dosyanın SHA-256 değerini hesaplar, 5 MB
 (API taslağında 5.000.000 bayt) sınırını kontrol eder ve upload başlatma
-yanıtındaki imzalı URL ile **tüm** `upload_headers` değerlerini GCS PUT isteğine
+yanıtındaki imzalı URL ile **tüm** `upload_headers` değerlerini nesne deposuna PUT isteğine
 gönderir. Ardından `X-Upload-Completion-Token` ile tamamlama endpoint'ini
-çağırır. Backend gerçek GCS baytlarını doğrulamadan çıkarım başlamaz;
+çağırır. Backend gerçek nesne sürümünün baytlarını doğrulamadan çıkarım başlamaz;
 istemciye gelen `202` yalnız kabul edilen işlem durumudur. Upload sırrı,
 completion token ve imzalı URL kalıcı depolamaya veya loga yazılmaz.
 `candidate-view` yalnız başvuru durumunu gösterir; AI assessment yetkili iç
 kullanıcı ekranına aittir.
 
-**Upload geçiş bağımlılığı:** Yukarıdaki GCS PUT akışı korunan API taslağıdır;
-AWS'de çalışır bir yükleme tarifi değildir. `x-goog-if-generation-match` ve
-GCS generation doğrulaması AWS başlığı/nesne sürümüyle yalnız ad değiştirilerek
-eşleştirilmez. Efe/Emirhan'ın sözleşme uyarlaması, Kaan/Barkın/Umut incelemesi,
-imzalı zorunlu başlık/CORS ve negatif upload testleri tamamlanmadan canlı
-upload açılmaz. İstemci AWS kalıcı kimlik bilgisi almaz.
+**8 Kasım 2026 — W5-E01–04:** Yerel API ve AWS-02 S3 adaptör taslağı eklendi.
+S3 taslağı `Content-Type`, `If-None-Match: *` ve Base64
+`x-amz-checksum-sha256` başlıklarını imzalar. İstemci bunları değiştirmeden
+iletir; checksum girişindeki hex SHA-256 ile imzalı başlıktaki Base64 değeri
+aynı kodlama değildir. API CORS her iki upload credential başlığına izin verir;
+S3 bucket CORS ve API Gateway ayarları ayrıca doğrulanacaktır.
+
+Completion `202` yanıtının `processing_status` alanı tekrar çağrıda
+`completed`, `uncertain` veya `failed` de olabilir; aynı işlem tekrar
+başlatılmaz. Upload hatasında mevcut başvuru korunur; `401` veya `422`
+sonrasında yeni upload intent alınır. `409` kabul edilmiş resume/eşzamanlı
+değişim, `429` yapılandırılmış deneme sınırıdır. Başvuru tekrar oluşturulmaz.
+İmzalı PUT'tan `403` gelirse hedef yenilenebilir. Önceki PUT yanıtı
+kaybolup retry `412` döndürürse istemci completion'a geçer; mevcut
+nesneye ancak backend'in sürüm ve byte doğrulaması başarılı olursa kabul verilir.
+
+`frontend/src/applications.ts`, Barkın'ın önceden alınmış `d238d28` istemcisi
+temelinde bu sözleşmeye uyarlandı. Bu daldaki aday formu hâlâ demo akışını
+kullanır; Barkın'ın ayrı W5 UI dalıyla birleşme ve gerçek tarayıcı kabulü açık.
+Personel başvuru okumaları güvenli `processing_status` ve varsa
+`processing_anomaly_code` döndürür; token/nesne anahtarı döndürmez.
+
+**Canlı açılış kapısı:** Efe/Emirhan güvenlik süreleri, saklama ve gerçek
+SDK/runtime bileşimini; Kaan iş yürütme/toparlanmasını; Barkın/Umut canlı
+başlık/CORS/tekrar akışını doğrular. Bu kararlar ve staging kanıtı gelmeden
+varsayılan backend upload için `503` döndürür. İstemci AWS kimliği almaz.
 
 ## 7. İnsan kontrolü kuralı
 

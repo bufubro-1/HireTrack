@@ -33,6 +33,8 @@ jobs:
         run: python -m pytest tests/requirements/test_uc01_requisitions.py tests/requirements/test_nfr02_input_validation.py tests/requirements/test_nfr03_authentication.py tests/requirements/test_uc07_administration.py -q
       - name: AI/PDF prototype tests
         run: python -m pytest tests/ai -q
+      - name: Application and verified resume intake
+        run: python -m pytest tests/requirements/test_uc02_applications.py tests/requirements/test_nfr06_processing_resilience.py tests/requirements/test_uc06_application_filters.py tests/test_resume_storage.py -q
       - name: Implemented BDD scenarios (pending scenarios tracked separately)
         run: python -m behave tests/bdd/features --tags @automated --format progress --no-snippets
 

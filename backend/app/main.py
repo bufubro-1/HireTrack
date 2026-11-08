@@ -16,6 +16,8 @@ from pymongo.errors import PyMongoError
 
 from app.config import Settings, get_settings
 from app.recruitment import router as recruitment_router
+from app.applications import router as applications_router
+from app.resume_storage import ResumeStore
 
 
 class DatabaseHealth(BaseModel):
@@ -39,7 +41,7 @@ def get_database(request: Request) -> Database:
     return database
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | None = None) -> FastAPI:
     """Build the app without making a database connection at import time."""
 
     runtime_settings = settings or get_settings()
@@ -47,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = runtime_settings
+        app.state.resume_store = resume_store
         app.state.mongo_client = None
         app.state.mongo_database = None
 
@@ -84,13 +87,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=runtime_settings.cors_origin_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Application-Upload-Secret", "X-Upload-Completion-Token"],
     )
     app.include_router(recruitment_router, prefix=runtime_settings.api_prefix)
+    app.include_router(applications_router, prefix=runtime_settings.api_prefix)
+
+    @app.exception_handler(PyMongoError)
+    async def safe_database_error(request: Request, exc: PyMongoError):
+        return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
 
     @app.exception_handler(RequestValidationError)
     async def safe_validation_error(request: Request, exc: RequestValidationError):
-        if request.url.path in {f"{runtime_settings.api_prefix}/auth/login", f"{runtime_settings.api_prefix}/users"}:
+        if (request.url.path in {f"{runtime_settings.api_prefix}/auth/login", f"{runtime_settings.api_prefix}/users"}
+                or request.url.path.startswith(f"{runtime_settings.api_prefix}/applications")):
             return JSONResponse(status_code=422, content={"detail": "Invalid request"})
         return await request_validation_exception_handler(request, exc)
 
