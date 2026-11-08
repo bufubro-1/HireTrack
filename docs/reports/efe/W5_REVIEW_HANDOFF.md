@@ -1,5 +1,17 @@
 # W5-E01–03 — inceleme ve PR paketi
 
+**WF-API-01 güncellemesi:** Kullanıcı, dört eksik acceptance API/testinin
+de çözülmesini istedi. Bu genişleme aşağıdaki ilk W5 tesliminin üzerine
+eklenir: mevcut assessment/run okuması, yetkili insan geçişleri,
+immutable scorecard ve güvenli notification-event okuması.
+Son tam backend **283 PASS, 2 SKIP**, BDD **14 PASS, 31 SKIP**.
+Önceki dört FAIL kaydı o eski doğrulama anına aittir.
+İki puan (1–5), zorunlu feedback/tek gönderim ve başvuruya özel manager
+yazma yetkisi kullanıcı tercihi olarak kaydedildi; assignment/delivery
+yönetimi ve diğer sahiplerin teknik kabulü açık.
+AWS konuları [Emirhan review PR #58'de](https://github.com/bufubro-1/HireTrack/pull/58)
+ayrıca ele alınır.
+
 **Hazırlık tarihi:** 8 Kasım 2026<br/>
 **Sahip:** Efe Emin Uzundemir<br/>
 **Durum:** [Taslak PR #57](https://github.com/bufubro-1/HireTrack/pull/57) açık;

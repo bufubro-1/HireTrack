@@ -412,6 +412,49 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Application state or write authorization changed concurrently; reload before retrying. }
+  /applications/{application_id}/scorecards:
+    post:
+      tags: [Applications]
+      summary: Submit one immutable scorecard as an assigned interviewer
+      description: Human interviewer JWT and server-side assignment are required. Application must be in Technical Interview. Scores are strict integers 1–5; feedback is required. Actor identity is read from the authenticated user. This operation never transitions the application or sends a notification.
+      operationId: submitScorecard
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardInput' } } }
+      responses:
+        '201': { description: Immutable scorecard created, content: { application/json: { schema: { $ref: '#/components/schemas/Scorecard' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Scorecard already submitted or application changed concurrently. }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [Applications]
+      summary: Read scoped scorecards
+      description: Recruiter and single-organization hiring manager can review scorecards; an assigned interviewer sees only their own. Administrator reads are audited.
+      operationId: listScorecards
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      responses:
+        '200': { description: Scoped scorecards, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Scorecard' } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{application_id}/notification-events:
+    get:
+      tags: [Applications]
+      summary: Read candidate-safe status notification events
+      description: Authorization follows application read scope. Events are committed with successful human transitions. Pending means recorded, not delivered; provider selection and delivery remain separate. Recipient details, human rationale and AI-only material are excluded.
+      operationId: listNotificationEvents
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      responses:
+        '200': { description: Candidate-safe notification metadata, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/NotificationEvent' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -683,7 +726,7 @@ components:
         criterion: { type: string, minLength: 1, maxLength: 200, description: Exact requisition qualification text. }
         type: { type: string, enum: [required, preferred] }
         result: { type: string, enum: [met, partially_met, not_met, unknown] }
-        evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\\[\\d+\\]$' } }
+        evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\[\d+\]$' } }
         note: { type: string, maxLength: 300, description: Short rationale without raw resume excerpts or personal identifiers. }
     Assessment:
       type: object
@@ -699,6 +742,7 @@ components:
         assessment.
       properties:
         application_id: { $ref: '#/components/schemas/EntityId' }
+        job_id: { $ref: '#/components/schemas/EntityId' }
         run_id: { type: string, minLength: 1, maxLength: 128, description: Opaque processing run identifier shared with ai_processing attempts. }
         processing_status: { type: string, enum: [pending, processing, completed, failed, uncertain] }
         advisory_only: { type: boolean, const: true }
@@ -725,6 +769,34 @@ components:
         target_state: { $ref: '#/components/schemas/PipelineState' }
         reason: { type: string, minLength: 1, maxLength: 2000 }
       description: Offer and Rejected are accepted only for an authorized authenticated human role; no AI actor is valid.
+    ScorecardInput:
+      type: object
+      additionalProperties: false
+      required: [technical_score, communication_score, feedback]
+      properties:
+        technical_score: { type: integer, minimum: 1, maximum: 5 }
+        communication_score: { type: integer, minimum: 1, maximum: 5 }
+        feedback: { type: string, minLength: 1, maxLength: 2000 }
+    Scorecard:
+      type: object
+      required: [id, application_id, interviewer_id, technical_score, communication_score, feedback, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/EntityId' }
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        interviewer_id: { $ref: '#/components/schemas/EntityId' }
+        technical_score: { type: integer, minimum: 1, maximum: 5 }
+        communication_score: { type: integer, minimum: 1, maximum: 5 }
+        feedback: { type: string, minLength: 1, maxLength: 2000 }
+        created_at: { type: string, format: date-time }
+    NotificationEvent:
+      type: object
+      required: [id, application_id, transition, delivery_status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/EntityId' }
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        transition: { $ref: '#/components/schemas/PipelineState' }
+        delivery_status: { type: string, enum: [pending, sent, failed] }
+        created_at: { type: string, format: date-time }
     AuditRecord:
       type: object
       required: [id, actor_type, action, entity_type, entity_id, occurred_at]

@@ -95,6 +95,13 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 
 **Acceptance criteria:** Only an assigned interviewer can submit; reviewers see the interviewer, time, ratings, and feedback.
 
+**8 November implementation proposal (WF-API-01):** At the user's request,
+`technical_score` and `communication_score` are strict integers 1–5 and
+`feedback` is required (1–2000 characters). Each assigned interviewer has
+one immutable submission; a second submission returns `409`. Submission
+requires `Technical Interview` and never changes the pipeline state.
+Assignment management remains a separate owner-review item.
+
 ## UC-06 — Filter applications within an authorised scope
 
 | Field | Definition |

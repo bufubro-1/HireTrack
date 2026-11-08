@@ -12,6 +12,38 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 ## Açık ortak kararlar
 
+### WF-API-01 — Dört eksik API/test kapsamı — 8 Kasım 2026
+
+Kullanıcı, W5 PR #57 sonrasında açık kalan assessment, pipeline,
+scorecard ve notification testlerinin çözülmesini istedi.
+Bu ayrı kapsam genişlemesidir; aşağıdaki tarihsel W5 doğrulama kayıtlarını
+veya diğer üyelerin ilerlemesini geriye dönük değiştirmez.
+
+- **Kullanıcı tercihi — scorecard:** Testteki `technical_score` ve
+  `communication_score` için 1–5 tam sayı, zorunlu `feedback` ve tek,
+  değiştirilemez gönderim uygulanması seçildi; ürün önerisi incelemeye sunulur.
+- **Kullanıcı tercihi — manager:** Recruiter geçiş yapabilir; manager
+  yalnız başvuruya açıkça yetkiliyse yapabilir. Okuma yetkisi yazma
+  yetkisi vermez. Yerel temsil `transition_manager_ids` ObjectId listesidir;
+  atama yönetimi API'si bu işte eklenmedi ve ayrıca incelemeye sunulur.
+- **Geçiş uygulaması:** Oğuzhan'ın altı ileri geçişlik matrisine göre
+  state/audit referansı/aday-güvenli notification olayı tek Mongo
+  güncellemesinde yazılır. Yarışta `409`, geçersiz çiftte `422`;
+  tekrar geçiş ikinci olay üretmez. Administrator ve servis aktörü reddedilir.
+  İç insan gerekçesi özel karar kaydındadır; audit ve bildirimde ham metin yoktur.
+- **Assessment:** Yalnız mevcut run'ın minimize edilmiş yapılandırılmış
+  kaydı okunur; skor mevcut `score_v1` koduyla hesaplanır.
+  Eksik/bozuk/unknown kanıt başarılı sonuç gibi gösterilmez.
+  Yeni model çağrısı veya otomatik işe alım kararı eklenmedi.
+- **Bildirim sınırı:** Kalıcı `pending` olay ve güvenli okuma API'si var;
+  sağlayıcı seçimi, teslim, outbox worker ve retry/retention kararı
+  Oğuzhan/Emirhan incelemesinde kalır. `pending`, gönderildi demek değildir.
+
+Kullanıcı seçimleri teknik model/atama veya diğer üyelerin review'u
+olarak yorumlanmaz. Efe/Oğuzhan/Kaan/Emirhan/Umut ilgili alanlarını
+PR #57 üzerinden inceler. AWS başlıkları Emirhan'a ayrılan
+[PR #58'de](https://github.com/bufubro-1/HireTrack/pull/58) takip edilir.
+
 ### W5-E01–06 — Yerel uygulama ve canlı kabul kapıları — 8 Kasım 2026
 
 AWS-SHARED referansları ayrı [AWS karar önerisi PR #55](https://github.com/bufubro-1/HireTrack/pull/55)

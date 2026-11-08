@@ -5,6 +5,42 @@
 **İlk plan / son güncelleme:** 8 Kasım 2026<br/>
 **Durum:** Yerel uygulama incelemeye hazır; canlı AWS kabulü açık.
 
+**Güncel kapsam genişlemesi — WF-API-01:** Kullanıcının dört eksik testin
+çözülmesi isteğiyle assessment, insan geçişi, scorecard ve güvenli
+notification-event API'leri eklendi. Son yerel tam paket **283 PASS,
+0 FAIL, 2 SKIP**; BDD **14 PASS, 31 SKIP**. Aşağıdaki önceki
+231 PASS / 4 FAIL tabloları o aşamanın tarihli kanıtıdır.
+AWS konuları için [PR #58](https://github.com/bufubro-1/HireTrack/pull/58)
+açıldı; reviewer `Emoli22`, iki CI işi SUCCESS, teknik görüş bekleniyor.
+
+WF-API-01'de sabit sahte token/ID kullanan dört test, gerçek imzalı JWT
+ve sentetik DB kayıtlarıyla çalışacak şekilde düzeltildi. Başarı ve
+ret beklentileri gevşetilmedi; testler skip/xfail yapılmadı.
+Ek testler 25 durum çiftini eski bağımsız QA fixture'ına karşı,
+manager yazma kapsamını, servis/admin reddini, immutable puanları,
+eşzamanlı geçişi, DB kesintisinde atomikliği ve rating/privacy sınırını doğrular.
+
+Uygulama sınırları: assessment yalnız mevcut run'ın kayıtlı verisini okur;
+eksik kanıt `pending/uncertain` olarak görünür ve skor uydurulmaz.
+İnsan geçişi audit referansı ve `pending` notification olayını atomik
+yazar. İnsan gerekçesi özel decision kaydında kalır. Assignment yönetimi
+ve gerçek bildirim teslimi bu kapsamda uygulanmadı; AI otomasyonu yoktur.
+Kullanıcının 1–5 iki puan/feedback/tek gönderim ve açık manager yazma
+yetkisi tercihleri [karar kaydına](../../decisions.md) eklendi.
+
+Son komutlar (`backend/`, temiz Python 3.12.16/lockfile ortamı):
+
+- `/tmp/hiretrack-w5-review-venv/bin/python -m pytest tests -q --tb=short`:
+  **283 PASS, 2 SKIP**, bir Starlette/httpx deprecation warning.
+- `/tmp/hiretrack-w5-review-venv/bin/python -m behave tests/bdd/features --tags @automated --format progress --no-snippets`:
+  **14 senaryo PASS, 31 SKIP**.
+- `/tmp/hiretrack-w5-review-venv/bin/python -m ruff check --select E9,F63,F7,F82 app tests`:
+  **PASS**; yeni workflow dosyaları için ilave lint de **PASS**.
+
+İki SKIP mevcut opt-in gerçek MongoDB ve browser testidir.
+Gerçek AWS, e-posta sağlayıcısı veya yeni bir model çağrısı test edilmedi.
+Bu yeni kapsamın uzak CI'ı ve bağımsız insan review'u PR #57'de izlenir.
+
 **Başlangıç ve dal:** `docs/aws-shared-decisions`, HEAD `d2c9705`;
 önceden alınmış `main`/`origin/main` bazı `37462ec`. İlk yerel aşamada fetch,
 dal değiştirme/oluşturma, commit, push, PR veya deployment yapılmadı;

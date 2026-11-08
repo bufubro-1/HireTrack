@@ -35,6 +35,8 @@ jobs:
         run: python -m pytest tests/ai -q
       - name: Application and verified resume intake
         run: python -m pytest tests/requirements/test_uc02_applications.py tests/requirements/test_nfr06_processing_resilience.py tests/requirements/test_uc06_application_filters.py tests/test_resume_storage.py -q
+      - name: Assessment and human workflow requirements
+        run: python -m pytest tests/requirements/test_uc03_assessments.py tests/requirements/test_uc04_pipeline.py tests/requirements/test_uc05_scorecards.py tests/requirements/test_uc08_notifications.py tests/test_application_workflow.py -q
       - name: Implemented BDD scenarios (pending scenarios tracked separately)
         run: python -m behave tests/bdd/features --tags @automated --format progress --no-snippets
 
