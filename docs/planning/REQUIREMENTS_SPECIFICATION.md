@@ -4,6 +4,15 @@
 **Date:** 10 October 2026
 **Status:** Baseline — implementation-ready acceptance specification
 
+**6 November 2026 — AWS-DOC-01 addendum:** The cloud target is AWS; service
+selection remains open. See the [transition record](../architecture/AWS_TRANSITION.md).
+The GCS decisions in the dated October addenda below are historical provider
+choices, superseded for future deployment planning. The retained OpenAPI draft
+still requires GCS-specific upload headers and generation verification; its AWS
+adaptation and related security/client tests remain separate work. The existing
+upload/authorization/privacy requirements still apply. No AWS implementation,
+new owner approval or change to the historical test table is claimed.
+
 ## 1. Purpose and product boundary
 
 HireTrack is an AI-assisted applicant tracking system for job requisitions, candidate applications, interview feedback, and a controlled recruitment pipeline. AI may produce structured resume information and job-fit assessments, but these are advisory only. An AI service must never autonomously reject an applicant, issue an offer, or make a hiring decision.

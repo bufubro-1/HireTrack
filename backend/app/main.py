@@ -90,8 +90,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def safe_validation_error(request: Request, exc: RequestValidationError):
-        if request.url.path == f"{runtime_settings.api_prefix}/auth/login":
-            return JSONResponse(status_code=422, content={"detail": "Invalid login request"})
+        if request.url.path in {f"{runtime_settings.api_prefix}/auth/login", f"{runtime_settings.api_prefix}/users"}:
+            return JSONResponse(status_code=422, content={"detail": "Invalid request"})
         return await request_validation_exception_handler(request, exc)
 
     @app.get(f"{runtime_settings.api_prefix}/health", response_model=HealthResponse)

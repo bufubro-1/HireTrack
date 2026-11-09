@@ -1,3 +1,6 @@
+# AWS-DOC-01 (2026-11-06): AWS is the target; service/contract choices remain open.
+# This draft retains GCS-specific upload headers and generation verification.
+# See docs/architecture/AWS_TRANSITION.md; this is not an AWS-ready upload contract.
 openapi: 3.1.0
 info:
   title: HireTrack API
@@ -75,7 +78,7 @@ paths:
     post:
       tags: [Users and roles]
       summary: Create internal user
-      description: 'Required role: administrator. Creation is audit logged.'
+      description: 'Required role: administrator. Creation is audit logged; passwords are limited to 72 UTF-8 bytes. A unique normalized email index must be available.'
       operationId: createUser
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -85,6 +88,7 @@ paths:
         '201': { description: User created, content: { application/json: { schema: { $ref: '#/components/schemas/InternalUser' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: User cannot be created }
         '422': { $ref: '#/components/responses/ValidationError' }
   /roles:
     get:
@@ -146,7 +150,7 @@ paths:
     get:
       tags: [Requisitions]
       summary: List managed requisitions
-      description: 'Required role: recruiter or administrator.'
+      description: 'Required role: recruiter, hiring_manager, or administrator. The current deployment is limited to one organization.'
       operationId: listRequisitions
       security: [{ bearerAuth: [] }]
       parameters:
@@ -179,7 +183,7 @@ paths:
     patch:
       tags: [Requisitions]
       summary: Update job requisition
-      description: 'Required role: recruiter or administrator; action is audit logged.'
+      description: 'Required role: recruiter or administrator. Only draft requisitions may be updated; minimal update audit metadata is stored atomically.'
       operationId: updateRequisition
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/RequisitionId' }]
@@ -210,7 +214,7 @@ paths:
     post:
       tags: [Requisitions]
       summary: Close a requisition
-      description: 'Required role: recruiter or administrator; action is audit logged and removes it from public listing.'
+      description: 'Required role: recruiter or administrator. Only published requisitions may be closed; minimal audit metadata is stored atomically and the job is removed from public listing.'
       operationId: closeRequisition
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/RequisitionId' }]

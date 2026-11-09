@@ -1,5 +1,15 @@
 # HireTrack frontend
 
+**6 November 2026 — AWS-DOC-01:** AWS is the target cloud; frontend/API hosting
+services and origins remain open. See the [AWS transition record](../docs/architecture/AWS_TRANSITION.md).
+The GCS upload flow described below is the retained contract draft, not an
+AWS-ready integration. Its provider-specific headers/object verification need
+separate review and tests. HTTPS, SPA deep links, explicit CORS and build-time
+API configuration must be verified on the chosen host; no AWS deployment is
+claimed. Local commands and in-memory secret handling are unchanged.
+
+For continuation by another agent, start with [FRONTEND_HANDOFF.md](../docs/frontend/FRONTEND_HANDOFF.md), then verify the current Git/PR state. The [draft UI specification PDF](../output/pdf/UI_SPEC_LITE.pdf) is exported from the Markdown source using `python frontend/scripts/export_ui_spec.py` from the repository root (ReportLab and Windows Arial fonts required). It is a design proposal, not live integration acceptance.
+
 Candidate portal foundation: published role list, title/skill search, location filter, role detail, demo application form/review, and English/Turkish interface. English is the default. Job content is supplied by the employer and is not automatically translated.
 
 ## Local development
@@ -41,3 +51,9 @@ The English [UI_SPEC_LITE.md](../docs/frontend/UI_SPEC_LITE.md) follows the inst
 ## Week 3 shared screens
 
 Reusable fields, buttons, notices, badges, steps, panels, and state messages live in src/components/ui.tsx. Recruiter application rows link to /staff/applications/:id for advisory-only synthetic assessment details, including uncertainty, processing failure, missing record, loading, and retry states. Candidate screens never show AI scores. These local route checks do not demonstrate backend RBAC. Live auth, upload, scorecard submission, pipeline transitions, and persistence remain pending. See [Week 3 report](../docs/reports/barkin/WEEK_03_REPORT.md) for checks and acceptance boundaries.
+
+## Week 4 API preparation (Issue #30)
+
+With `VITE_USE_MOCKS=false` and `VITE_API_BASE_URL` pointing to a compatible `/v1` backend, staff login leads to `/staff/jobs`; recruiters/administrators can list requisitions, create a draft at `/staff/jobs/new`, and publish drafts. Requests use the in-memory bearer token; a server 401 signs out, 403 denies management, and 422 preserves invalid form input. Requests are cancelled on navigation; cancellation cannot guarantee server rollback. Inspect the list before retrying an uncertain mutation outcome. English and Turkish messages are supported. Demo mode remains the default.
+
+This supersedes the earlier pending staff-screen description for these routes only. Current main backend has no auth/requisition endpoints; draft [PR #35](https://github.com/bufubro-1/HireTrack/pull/35) supplies a proposed backend and overlapping initial UI. This frontend task does not merge that branch. No production readiness, server RBAC, end-to-end or staging verification is claimed. Live editing/closing, candidate upload and scorecard submission remain unavailable. See [Week 4 report](../docs/reports/barkin/WEEK_04_REPORT.md) for actual checks and dependencies.

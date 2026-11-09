@@ -1,4 +1,5 @@
 @startuml
+!pragma layout smetana
 title HireTrack — PERT Ağı ve Kritik Yol
 
 left to right direction
@@ -16,9 +17,11 @@ rectangle "C — Mimari tasarım ve\ngeliştirme/CI temeli\n5,0 iş günü | 19�
 rectangle "D — Core ATS: auth, RBAC,\nilan ve başvuru temeli\n10,0 iş günü | 26 Ekim–6 Kasım" as D #FEE2E2
 rectangle "E — PDF, AI değerlendirme,\nembedding ve audit\n9,2 iş günü | 2–13 Kasım" as E
 rectangle "F — Workflow, pipeline, scorecard\nve bildirim\n10,0 iş günü | 9–20 Kasım" as F #FEE2E2
-rectangle "G — Entegrasyon, BDD, güvenlik\nve performans kalite kapısı\n5,0 iş günü | 16–20 Kasım" as G
-rectangle "H — Stabilizasyon, demo dağıtımı\nve code freeze\n5,0 iş günü | 23–27 Kasım" as H #FEE2E2
-rectangle "I — Kod tabanı teslimi ve kapanış\n1,0 iş günü | 30 Kasım" as I #FEE2E2
+rectangle "G / AWS-03 — Entegrasyon, BDD, güvenlik\nve performans kalite kapısı\n5,0 iş günü | 16–20 Kasım" as G
+rectangle "H / AWS-04 — Stabilizasyon, demo dağıtımı,\ngeri dönüş ve code freeze\n5,0 iş günü | 23–27 Kasım" as H #FEE2E2
+rectangle "I / AWS-05 — Kod tabanı teslimi ve kapanış\n1,0 iş günü | 30 Kasım" as I #FEE2E2
+rectangle "AWS-01 — AWS kurulum, IAM/OIDC,\nsecret/Atlas ve mevcut sürüm staging\nHedef: 6 Kasım | Emirhan" as AWS1 #DBEAFE
+rectangle "AWS-02 — Upload sözleşmesi ve\nAPI/UI/PDF canlı AWS entegrasyonu\nHedef: 6–13 Kasım | Efe" as AWS2 #DBEAFE
 
 A --> B
 B --> C
@@ -31,15 +34,25 @@ F ..> G : F başladıktan\n5 iş günü sonra
 F --> H
 G --> H
 H --> I
+C --> AWS1
+AWS1 --> AWS2 : canlı ortam
+D --> AWS2 : başvuru API\nara teslimi
+AWS2 --> G : 13 Kasım staging\nara teslimi
 
 legend right
   |= Renk |= Anlam |
-  |<#FEE2E2>| Kritik yol faaliyeti |
+  |<#FEE2E2>| Baz kritik yol faaliyeti |
   |<#F8FAFC>| Kritik olmayan faaliyet |
+  |<#DBEAFE>| AWS-PLAN-02 hedef faaliyeti |
 endlegend
 
 note bottom
-  Kritik yol: A → B → C → D → F → H → I (41 iş günü).
+  Baz kritik yol: A → B → C → D → F → H → I (41 iş günü).
   G, E tamamlandıktan ve F başladıktan beş iş günü sonra başlar.
+  G canlı kabulü ayrıca AWS-02 staging ara teslimine bağlıdır.
+  AWS-01 bugün (6 Kasım) hedefidir; tamamlanma kanıtı değildir.
+  AWS faaliyet tarihleri hedef penceresidir; efor ölçülmedi.
+  Yerel/sentetik geliştirme, test ve CI paralel devam eder.
+  Gecikmede PM takvim etkisini yeniden değerlendirir (PROJECT_PLAN.md).
 end note
 @enduml

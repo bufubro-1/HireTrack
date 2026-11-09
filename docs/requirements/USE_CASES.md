@@ -5,6 +5,14 @@
 **Source:** [Requirements Definition Report](../REQUIREMENTS.md)
 **Diagram:** [Use-case diagram](USE_CASE_DIAGRAM.puml)
 
+**6 November 2026 — AWS-DOC-01:** The target cloud is AWS, with individual
+services open. UC-02 below retains the GCS-specific upload draft until a
+reviewed AWS contract replaces it; it must not be implemented by renaming GCS
+headers. The [transition record](../architecture/AWS_TRANSITION.md) requires
+create-only upload, verified byte identity, scoped grants and idempotent
+completion to survive that adaptation. Use-case IDs and human decision
+boundaries are unchanged; no working AWS upload is claimed.
+
 AI output is advisory only. No use case allows an AI service to reject an applicant, issue an offer, or make a hiring decision without an authorised human actor.
 
 ## UC-01 — Create and publish a job requisition

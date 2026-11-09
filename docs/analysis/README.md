@@ -1,5 +1,14 @@
 # Requirements Analysis Models
 
+**6 November 2026 — AWS-DOC-01:** Updated data/DFD sources describe private
+object storage as a capability; AWS service selection and upload-contract
+adaptation remain open in the [transition record](../architecture/AWS_TRANSITION.md).
+The existing rendered SVGs and the dated analysis report retain the October
+GCS snapshot and have not been regenerated for this documentation change.
+Do not use them as current AWS architecture or deployment evidence. Regenerate
+and visually review exports before a new course submission; historical course
+records are preserved.
+
 The [Requirement Analysis Report](../CMPE331/REQUIREMENTS_ANALYSIS_REPORT.md) gathers the English-language analysis deliverable and embeds rendered SVG diagrams and UI wireframes. Editable PlantUML blocks in the model files and [Salt wireframe source](frontend/UI_WIREFRAMES.puml) are the source of truth; [render_diagrams.sh](render_diagrams.sh) regenerates the SVGs with `PLANTUML_JAR=/path/to/plantuml.jar bash docs/analysis/render_diagrams.sh`. The jar is a local build tool, not committed.
 
 ## Data models

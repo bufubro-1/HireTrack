@@ -8,6 +8,14 @@
 
 **Source:** [Project Charter](CMPE331/CHARTER.md)
 
+**6 November 2026 — AWS-DOC-01:** AWS replaces GCP as the target cloud;
+individual services remain open. The [transition record](architecture/AWS_TRANSITION.md)
+defines deployment, privacy, upload-contract and recovery gates for
+FR-04/05/16/18 and NFR-04/05/06/09. Requirement IDs, product scope, MongoDB Atlas,
+AI/email decisions and human-only hiring authority are unchanged. The GCS
+upload draft and manual GCP workflow remain migration dependencies, not AWS
+implementation evidence; historical baseline dates and approvals below stand.
+
 The approved 1.0 baseline is preserved at commit `3ca0ed0`. This clarification
 records application ownership, transition authority, and Kaan's AI/PDF decisions
 from PR #7. The candidate can read only their own application status, never the

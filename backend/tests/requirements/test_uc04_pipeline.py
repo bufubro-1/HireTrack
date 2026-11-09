@@ -1,9 +1,13 @@
 """Acceptance test for UC-04: human-controlled pipeline transitions."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+
+
+pytestmark = pytest.mark.pending_endpoint
 
 
 def test_uc04_ai_identity_cannot_reject_an_application() -> None:

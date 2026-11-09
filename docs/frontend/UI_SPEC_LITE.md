@@ -21,7 +21,7 @@ Style:
 - English design copy. The product retains English-default and Turkish-language support; employer-authored content is not automatically translated.
 - No unrelated candidate data, raw prompts, credentials, or hidden AI decisions.
 
-Owner: Barkın Yılmaz — Frontend Engineer. Date: 16 October 2026. Status: UI specification prepared; shared contract and formal team acceptance remain pending.
+Owner: Barkın Yılmaz — Frontend Engineer. Original date: 16 October 2026. Week 4 alignment: 1 November 2026. Status: UI specification prepared; shared contract and formal team acceptance remain pending.
 
 References: [Requirements](../REQUIREMENTS.md), [use cases](../requirements/USE_CASES.md), [analysis](../ANALYSIS.md), [API contract](../../api/openapi.yaml), [design brief](MOCKUP_BRIEF.md), and [weekly delivery summary](../reports/barkin/WEEK_02_BARKIN.md).
 
@@ -200,7 +200,7 @@ Single Column with a centered login Card. The design-review Sidebar remains sepa
 ## Components
 - Header and short introduction.
 - Work-email Textbox and password Textbox.
-- Sign-in action Button, represented by Preview recruiter workspace in the mockup.
+- Preview job-management and assigned-interviewer navigation Buttons; authentication-state selector.
 - Internal-account guidance Label.
 
 ## Actions
@@ -214,7 +214,7 @@ Staff entry → Staff sign in → authorized role workspace. Interviewer navigat
 Open staff entry → enter credentials → submit → wait for authentication → enter the authorized workspace or correct an error.
 
 ## Notes
-FR-16; NFR-03. Fragment: `#login`. The mockup does not authenticate; do not enter real passwords. No public signup or password-reset flow is invented. Invalid-credential, busy, and service-error behavior belongs to the live login implementation and is not fully illustrated on this mockup screen.
+FR-16; NFR-03. Fragment: `#login`. The mockup does not authenticate; do not enter real passwords. No public signup or password-reset flow is invented. The selector illustrates default, signing-in, invalid-credential, expired-session, access-denied and service-error states. React live login routes recruiter/administrator to job management. The intended overview remains a later live integration; demo overview is available.
 
 ---
 
@@ -260,7 +260,7 @@ Sidebar and Two Columns. Requisition form Panel on the left; publication-checkli
 - Header.
 - Textboxes for title, location, and employment type.
 - Multiline Textboxes for description and required/preferred qualifications.
-- Save draft and Publish opening Buttons.
+- Save draft Button in the form; separate Publish job action in the Draft saved preview.
 - Publication-checklist Labels showing Draft → Published → Closed.
 
 ## Actions
@@ -272,10 +272,10 @@ Sidebar and Two Columns. Requisition form Panel on the left; publication-checkli
 Recruiter overview → Job management. Review Sidebar returns to Overview or Applications.
 
 ## User Flow
-Enter role details → separate required and preferred qualifications → check the content → save draft or explicitly publish.
+Enter role details → separate required and preferred qualifications → check the content → save draft → inspect saved draft → explicitly publish.
 
 ## Notes
-FR-01–FR-02; UC-01. Fragment: `#requisitions`. Prototype Buttons display notices only. Hiring managers review rather than mutate openings. Draft/published/closed listing, editing, and closing exist in the separate React demo but are not all illustrated on this single mockup canvas; do not mistake the canvas for full feature coverage. Backend validation and permission enforcement remain required.
+FR-01–FR-02; UC-01. Fragment: `#requisitions`. Prototype Buttons display notices only. A state selector illustrates draft form, loading, empty, saved draft, published, session expiry, access denial, validation rejection and uncertain network outcome. No automatic mutation retry occurs. Current live API slice limits management to recruiter/administrator; hiring-manager resource access remains subject to shared review. Draft/published/closed listing, editing, and closing exist in the separate React demo but are not all illustrated on this single mockup canvas; do not mistake the canvas for full feature coverage. Live editing/closing are not exposed in the Week 4 frontend increment. A 401 ends the React session, 403 hides management controls, and 422 preserves entered form values. Cancellation does not guarantee server rollback. Backend validation and permission enforcement remain required.
 
 ---
 

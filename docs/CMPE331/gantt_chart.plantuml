@@ -24,24 +24,40 @@ sunday are closed
 [Workflow, scorecard ve bildirim] starts at 2026-11-09
 [Workflow, scorecard ve bildirim] lasts 10 days
 
+-- AWS Geçişi (AWS-PLAN-02 hedefleri) --
+[AWS-01 Kurulum ve mevcut sürüm staging] starts at 2026-11-06
+[AWS-01 Kurulum ve mevcut sürüm staging] lasts 1 day
+[AWS-02 Upload ve canlı AWS entegrasyonu] starts at 2026-11-06
+[AWS-02 Upload ve canlı AWS entegrasyonu] lasts 6 days
+[AWS-02 Staging ara teslimi] happens at 2026-11-13
+
 -- Kalite ve Teslim --
-[Entegrasyon, BDD, güvenlik ve k6] starts at 2026-11-16
-[Entegrasyon, BDD, güvenlik ve k6] lasts 5 days
+[AWS-03 Entegrasyon, BDD, güvenlik ve k6] starts at 2026-11-16
+[AWS-03 Entegrasyon, BDD, güvenlik ve k6] lasts 5 days
 [Test raporu] happens at 2026-11-22
-[Stabilizasyon, demo ve code freeze] starts at 2026-11-23
-[Stabilizasyon, demo ve code freeze] lasts 5 days
-[Kod tabanı teslimi] happens at 2026-11-30
+[AWS-04 Stabilizasyon, demo, geri dönüş ve code freeze] starts at 2026-11-23
+[AWS-04 Stabilizasyon, demo, geri dönüş ve code freeze] lasts 5 days
+[Code freeze] happens at 2026-11-27
+[Demo kabul kontrolü] happens at 2026-11-29
+[AWS-05 Kod tabanı teslimi] happens at 2026-11-30
 
 [Gereksinimler ve backlog] is colored in #FECACA
 [Analiz ve workflow kuralları] is colored in #FECACA
 [Mimari, API/UI ve CI temeli] is colored in #FECACA
 [Core ATS] is colored in #FECACA
 [Workflow, scorecard ve bildirim] is colored in #FECACA
-[Stabilizasyon, demo ve code freeze] is colored in #FECACA
-[Kod tabanı teslimi] is colored in #FECACA
+[AWS-04 Stabilizasyon, demo, geri dönüş ve code freeze] is colored in #FECACA
+[AWS-05 Kod tabanı teslimi] is colored in #FECACA
+[AWS-01 Kurulum ve mevcut sürüm staging] is colored in #DBEAFE
+[AWS-02 Upload ve canlı AWS entegrasyonu] is colored in #DBEAFE
 
 legend right
   |= Renk |= Anlam |
-  |<#FECACA>| Kritik yol faaliyeti |
+  |<#FECACA>| Baz kritik yol faaliyeti |
+  |<#DBEAFE>| AWS hedef takvim penceresi; kişi-gün eforu değil |
+  | AWS-01 | 6 Kasım bugün hedef; gerçek kabul kanıtla |
+  | AWS-02 | Canlı kontrol AWS-01'e bağlı; yerel çalışma paralel |
+  | Kalite kapısı | 16 Kasım canlı başlangıç için 13 Kasım staging ara teslimi |
+  | AWS-03 / AWS-04 / AWS-05 | Kalite / demo-geri dönüş / 30 Kasım teslimi |
 endlegend
 @endgantt
