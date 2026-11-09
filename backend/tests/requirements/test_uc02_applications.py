@@ -1,9 +1,13 @@
 """Acceptance tests for UC-02 application and upload-initiation contracts."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+
+
+pytestmark = pytest.mark.pending_endpoint
 
 
 def test_uc02_candidate_can_apply_and_initiate_pdf_upload() -> None:

@@ -1,9 +1,13 @@
 """Acceptance test for UC-05: assigned interviewer scorecards."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+
+
+pytestmark = pytest.mark.pending_endpoint
 
 
 def test_uc05_assigned_interviewer_can_submit_a_structured_scorecard() -> None:
