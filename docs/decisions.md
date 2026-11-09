@@ -85,13 +85,20 @@ DEP-01 ve AWS-01–05. Canlı AWS ayarları/dağıtım bu çalışmada incelenme
 
 Bu bölüm yalnız frontend alanı (`AWS-SHARED-03` takip sahipliği, `AWS-SHARED-04` istemci incelemesi ve `AWS-SHARED-08` frontend teslim etkisi) için Barkın Yılmaz'ın tarihli görüşünü kaydeder; diğer sahiplerin (Efe, Emirhan, Kaan, Oğuzhan, Umut) karar veya onaylarının yerine geçmez.
 
+**9 Kasım 2026 — PR #55 teknik düzeltmesi:** Aşağıdaki AWS-SHARED-03
+base URL, rota ve fallback açıklamaları Emirhan'ın review'u doğrultusunda
+güncellendi; bu düzeltme Barkın veya diğer sahipler adına yeni onay değildir.
+[6 Kasım yanıtının özgün kaydı](https://github.com/bufubro-1/HireTrack/blob/8d60c1b18f7299dee83493cde70adafb53569010/docs/decisions.md)
+korunur. Kabul senaryoları aşağıdaki tarihli ek kayıttadır.
+
 - **AWS-SHARED-03 (Canlı UI/API rotaları, JWT akışı, CORS ve build ayarları):**
   - **Seçilen seçenek / öneri:** İncelenmiş canlı uçlar staging'de doğrulanana kadar ilk sentetik smoke aşamasında `VITE_USE_MOCKS=true` korunur; canlı entegrasyon modunda (`VITE_USE_MOCKS=false`) mevcut FastAPI JWT bearer (`Authorization: Bearer <access_token>`, yalnız bellek içi/RAM) ve sunucu tarafı RBAC sınırı korunarak tanımlı `/v1` rotaları açılır. Tarayıcıya hiçbir kalıcı AWS kimliği verilmez; IAM-health rotası kullanıcı girişi yerine geçmez.
-  - **Gerekçe:** Frontend istemcisi (`frontend/src/auth.ts`, `jobs.ts`, `requisitions.ts`, `applications.ts`) zaten `VITE_API_BASE_URL` (varsayılan `/v1`) üzerinden çalışmaktadır. Canlı modun çalışması için API Gateway / FastAPI katmanında şu 10 uç ve CORS başlıkları açılmalıdır:
+  - **Gerekçe:** Frontend istemcileri (`frontend/src/auth.ts`, `jobs.ts`, `requisitions.ts`, `applications.ts`) `VITE_API_BASE_URL` verilmezse `http://localhost:8000/v1` kullanır; `/v1` API yol önekidir. Canlı staging build'inde `VITE_USE_MOCKS=false` ile birlikte `/v1` ile biten gerçek HTTPS API base URL'si açıkça verilmelidir; localhost varsayılanı staging ayarı değildir. API Gateway / FastAPI katmanında istemcinin çağırdığı şu **10 uç** ve CORS başlıkları açılmalıdır:
     - Açık/aday uçları: `GET /v1/jobs`, `GET /v1/jobs/{job_id}`, `POST /v1/applications`, `POST /v1/applications/{application_id}/resume-upload-initiation`, `POST /v1/applications/{application_id}/resume-upload-completion`.
-    - Personel uçları: `POST /v1/auth/login`, `POST /v1/auth/logout`, `GET /v1/requisitions`, `POST /v1/requisitions`, `PATCH /v1/requisitions/{requisition_id}`.
+    - Personel uçları: `POST /v1/auth/login`, `GET /v1/auth/me`, `GET /v1/requisitions`, `POST /v1/requisitions`, `POST /v1/requisitions/{requisition_id}/publish`. Login sonrasında `/auth/me` başarılı olmadan oturum kurulmaz; logout istemci belleğindeki oturumu temizler, HTTP logout çağrısı yapmaz.
+    - Sözleşme ayrımı: Önceki listedeki `PATCH /v1/requisitions/{requisition_id}` mevcut istemcinin çağrısı değildir. OpenAPI'deki bu ek uç gateway kapsamına alınırsa **10 istemci ucu + 1 sözleşme ucu = 11 uç** olarak ayrıca kaydedilir; istemci smoke testinin 10 uçluk kapsamına dahil edilmez.
     - API CORS: Frontend origin'i (`http://127.0.0.1:5173` ve CloudFront/Amplify staging origin'i) için `GET, POST, PATCH, OPTIONS` ve `Authorization, Content-Type, X-Application-Upload-Secret, X-Upload-Completion-Token` istek başlıklarına izin verilmelidir.
-    - CloudFront/Amplify SPA yönlendirmesi: `/jobs/:id`, `/jobs/:id/apply` ve `/staff` derin bağlantıları (deep-link) için 404/403 yanıtları `/index.html` (`200 OK`) olarak dönmelidir.
+    - CloudFront/Amplify SPA yönlendirmesi: Yalnız bilinen istemci rotalarının `GET/HEAD` navigasyonları `/index.html` (`200 OK`, `text/html`) olarak çözülmelidir; `/jobs/:id`, `/jobs/:id/apply` ve `/staff` deep-link örnekleridir. Dağıtım genelinde 403/404 → 200 HTML dönüşümü yapılmaz; `/v1/*` API yanıtları, eksik JS/CSS/diğer asset'ler, bilinmeyen yollar ve erişim reddi yanıtları fallback dışında kalır. Dinamik rota eşleştirmesi dosya/asset yollarını kapsamamalıdır.
   - **Etkilenen API/kod/plan/test:** `frontend/src/auth.ts`, `frontend/src/jobs.ts`, `frontend/src/requisitions.ts`, `frontend/src/applications.ts`, `frontend/src/Application.tsx`, `frontend/src/LiveRequisitions.test.tsx`, `frontend/src/LiveApplication.test.tsx`, `docs/frontend/FRONTEND_HANDOFF.md`.
   - **Takip sorumlusu ve tarih:** Barkın Yılmaz (`magicontroll`), 6 Kasım 2026 (istemci hazırlığı tamamlandı; AWS-02 canlı staging doğrulaması hedefi: 13 Kasım 2026).
   - **Gerekli diğer sahiplerin görüşü:** Efe (API/auth rota onayı), Emirhan (API Gateway/CloudFront/CORS yapılandırması), Umut (canlı 401/403, rol/kaynak reddi ve SPA deep-link kabul testi) — **bekleniyor**.
@@ -116,6 +123,38 @@ Bu bölüm yalnız frontend alanı (`AWS-SHARED-03` takip sahipliği, `AWS-SHARE
   - **Takip sorumlusu ve tarih:** Takip sorumlusu Efe; frontend teslim etkisi onayı: Barkın Yılmaz (`magicontroll`), 6 Kasım 2026.
   - **Gerekli diğer sahiplerin görüşü:** Efe, Emirhan, Kaan, Oğuzhan, Umut — **kendi alanları için bekleniyor**.
   - **Karar/review/test bağlantısı:** `origin/feature/w5-candidate-application-upload` (`39b181a`, `docs/reports/barkin/WEEK_05_REPORT.md`).
+
+##### AWS-SHARED-03 — Review kabul senaryoları — 9 Kasım 2026
+
+[Base URL](https://github.com/bufubro-1/HireTrack/pull/55#discussion_r4515049171),
+[rota listesi](https://github.com/bufubro-1/HireTrack/pull/55#discussion_r4515049183)
+ve [SPA fallback](https://github.com/bufubro-1/HireTrack/pull/55#discussion_r4515049194)
+yorumları için güncel kabul beklentileri:
+
+1. **Build ve rota envanteri:** Barkın/Efe, aynı kaynak SHA'daki dört Axios
+   istemcisiyle yukarıdaki 10 çağrıyı eşleştirir; Emirhan gateway eşlemesini
+   kaydeder. Staging build'inin gerçek HTTPS base URL'si `/v1` ile biter;
+   tarayıcı istekleri localhost'a gitmez. Ek PATCH rotası açılırsa ayrı
+   sözleşme kapsamı ve yetki testi kaydedilir.
+2. **Login ve yayımlama smoke:** Sentetik yetkili personelle
+   `POST /v1/auth/login` → Bearer token ile `GET /v1/auth/me` →
+   `POST /v1/requisitions` → `POST /v1/requisitions/{requisition_id}/publish`
+   → açık `GET /v1/jobs/{job_id}` akışı doğrulanır. `/auth/me` başarısızsa
+   oturum kurulmaz; eksik/geçersiz token 401, yetkisiz rol 403 üretir ve
+   reddedilen yayımlama ilanı değiştirmez. JWT yalnız RAM'de tutulur.
+3. **Deep-link pozitif testi:** Bilinen `/jobs/:id`, `/jobs/:id/apply` ve
+   `/staff` rotalarının doğrudan açılması/yenilenmesi HTML ve 200 döndürür;
+   GET gövdesi uygulamayı yükler, HEAD HTML içerik türünü gövdesiz döndürür.
+4. **Fallback negatif testi:** Var olmayan bir JS ve CSS asset'i 403/404
+   döndürür; index HTML ile 200 dönmez. Bilinmeyen yol, yetkisiz kaynak,
+   API 401/403/404 yanıtı ve istemci yoluna POST da HTML fallback'e girmez.
+
+**Takip:** Barkın istemci/build; Efe API/auth; Emirhan gateway/CORS/fallback;
+Umut negatif ve smoke kabulü. **Hedef:** AWS-02 canlı entegrasyonu öncesi,
+13 Kasım. Bu senaryolar **PENDING**; canlı AWS testi bu düzeltmede
+çalıştırılmadı. Ortam, kaynak SHA, komut ve gerçek sonuçlar PR #55'e ve
+ilgili sahibin güncel haftalık raporuna bağlanacak. Düzeltme diğer ortak
+AWS kararlarını onaylamaz ve dağıtım izni vermez.
 
 ### AWS-PLAN-02 — Bugün kurulum ve 5–9. hafta uygulama takibi — 6 Kasım 2026
 
