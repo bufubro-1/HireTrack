@@ -21,6 +21,13 @@ from tests.fixture_data import (
 )
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers",
+        "pending_endpoint: acceptance test for an API route not implemented yet",
+    )
+
+
 # -----------------------------
 # FASTAPI TEST FIXTURES
 # -----------------------------

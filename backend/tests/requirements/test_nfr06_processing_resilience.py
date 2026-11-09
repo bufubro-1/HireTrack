@@ -1,9 +1,13 @@
 """Acceptance test for NFR-06: failed resume processing is recoverable and auditable."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+
+
+pytestmark = pytest.mark.pending_endpoint
 
 
 def test_nfr06_failed_resume_processing_preserves_application_and_records_anomaly() -> None:
