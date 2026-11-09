@@ -58,7 +58,10 @@ Ad, e-posta, telefon, adres, doğum tarihi/yaşı, cinsiyet, medeni durum, uyruk
 fotoğraf, din, sağlık/engellilik, sendika, cinsel yönelim; ayrıca işveren
 adı, kurum adı ve **mezuniyet yılı**. İşveren ve kurum adı eşleştirme için
 gerekli olmadığından minimizasyon gereği tutulmaz; recruiter gerektiğinde
-GCS'deki PDF'i açabilir.
+özel nesne deposundaki PDF'i yetkili erişimle açabilir. AWS depolama servisi
+henüz seçilmedi; mevcut API'nin GCS upload sözleşmesi ayrı uyarlama bekler
+([AWS-DOC-01](../architecture/AWS_TRANSITION.md)). Profil/assessment şeması ve
+AI sağlayıcı kararı bu bulut geçişiyle değişmez.
 
 ### 2.2 Yıl bilgisi ve yaş çıkarımı riski
 

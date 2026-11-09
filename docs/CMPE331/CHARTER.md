@@ -65,8 +65,10 @@ Key users of the system include:
 * **Web Framework:** FastAPI
 * **Database:** MongoDB Atlas
 * **Authentication & Authorization:** JWT, Passlib/Bcrypt, Role-Based Access Control (RBAC)
-* **Object Storage:** Google Cloud Storage (GCS)
-* **API Hosting:** Google Cloud Run
+* **Cloud Provider:** Amazon Web Services (AWS); provider decision dated 6 November 2026
+* **Object Storage:** Private object storage on AWS; S3 is an option pending service and upload-contract review
+* **API Hosting:** AWS; EC2 or ECS with Fargate remains an open service decision
+* **Secrets & Operational Logs:** AWS capabilities required; specific services, region, IAM design and budget remain open
 * **Email Service:** Resend / SendGrid
 * **Testing:** Pytest and Behave
 * **Static Code Quality:** SonarCloud
@@ -82,6 +84,7 @@ Key users of the system include:
 * **State Management:** Zustand
 * **Kanban Drag-and-Drop:** @hello-pangea/dnd
 * **HTTP Client:** Axios
+* **Frontend Hosting:** AWS; hosting service, HTTPS and SPA routing configuration remain open
 
 ### AI Stack
 
@@ -94,7 +97,11 @@ Key users of the system include:
 * **AI-Assisted Code Review:** AI tools may assist developers in identifying possible bugs, duplicated logic, maintainability issues, and common security problems. All AI-generated suggestions will be manually reviewed before being incorporated into the project.
 * **Responsible AI Usage:** AI-generated code will not be accepted without developer review and testing. Developers remain responsible for understanding the code they commit, and sensitive information such as passwords, API keys, credentials, and private user data will not be intentionally shared with public AI services.
 
-**Hosting decision (18 October 2026):** Efe Emin Uzundemir approved Cloud Run as the API hosting baseline in the Week 3 planning review. This aligns the charter with the [personnel plan](../PERSONEL_PLAN.md), [PERT network](pert_chart.plantuml), [Gantt chart](gantt_chart.plantuml), and existing staging workflow. The decision records platform choice; it does not prove a connected Atlas deployment or acceptance of the staging service.
+**Historical hosting decision (18 October 2026; superseded for future planning on 6 November):** Efe Emin Uzundemir approved Cloud Run as the API hosting baseline in the Week 3 planning review. This records the prior platform choice, not a connected Atlas deployment or staging acceptance.
+
+**AWS transition decision (6 November 2026 — AWS-DOC-01):** The user directed the move from GCP to AWS and confirmed that individual AWS service choices remain open. The [AWS transition record](../architecture/AWS_TRANSITION.md) defines ownership, options, risks and acceptance gates. Efe coordinates; Emirhan prepares cloud/security and cost proposals, with the relevant API, frontend, AI and QA owners reviewing the impact. MongoDB Atlas, AI/email provider decisions, product scope and human hiring authority remain unchanged. The existing manual GCP workflow and GCS-specific OpenAPI upload draft are retained dependencies, not evidence of AWS readiness. Code, CI, live resources, data migration and GCP shutdown are separate work. This decision does not claim team review, deployment or product acceptance.
+
+**Execution schedule update (6 November 2026 — AWS-PLAN-02):** The user targets AWS setup completion today and reports implementation underway. The [project plan](../PROJECT_PLAN.md) now schedules AWS-01 setup/current-version staging for 6 November, AWS-02 upload integration through 13 November and AWS-03–05 testing, demo/rollback and final delivery through 30 November. PERT/Gantt and the personnel/WBS plans reference the same tasks. These are delivery targets, not completed deployment or product acceptance; service choices still require Efe/Emirhan's recorded decisions. Course deadlines and product scope remain unchanged.
 
 ## 5. Project Milestones
 

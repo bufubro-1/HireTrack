@@ -4,6 +4,14 @@
 **Durum:** 16 Ekimde temel staging kaynakları oluşturuldu; canlı servis ve
 secret/Atlas bağımlılıkları bekliyor.
 
+> **6 Kasım 2026 — AWS-DOC-01 güncel yönlendirme:** Bu belge ve bağlı GCP
+> diyagramı Ekim ayının tarihsel tasarım/kurulum kaydıdır. Aşağıdaki sağlayıcı
+> uyuşmazlığı ve durum ifadeleri o tarihe aittir; güncel cloud hedefi AWS,
+> servis seçimi açıktır. Yeni mimari seçenekleri, IAM/ağ/bütçe kararları ve
+> kabul kapıları [AWS geçiş kaydındadır](../../architecture/AWS_TRANSITION.md).
+> GCP kaynak, billing ve izin kanıtı AWS'ye aktarılmış veya AWS'de doğrulanmış
+> sayılmaz. Bu ek önceki raporu ya da GCP kaynaklarını değiştirmez.
+
 ## Kaynak ve karar sınırı
 
 [Personel planı](../../PERSONEL_PLAN.md) Cloud Run, Firebase Hosting, GCS ve

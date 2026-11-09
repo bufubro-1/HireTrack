@@ -3,6 +3,13 @@
 **Sahip:** Emirhan Sandal · **Tarih:** 14 Ekim 2026
 **Durum:** CI workflow'u 16 Ekimde eklendi; OIDC/deploy kimliği ve staging dağıtımı sonraki uygulama adımlarındadır.
 
+> **6 Kasım 2026 — AWS-DOC-01:** Aşağıdaki GCP/Artifact Registry/Cloud Run ve
+> Firebase teslimat adımları tarihsel plandır. Güncel hedef AWS'dir; servisler
+> açıktır. [AWS geçiş kaydı](../../architecture/AWS_TRANSITION.md) gelecekteki
+> OIDC/IAM, aynı commit'in API/frontend kanıtı, bağlı health ve geri dönüş
+> kapılarını tanımlar. Mevcut staging workflow'u manuel ve GCP'ye özgü kalır;
+> bu belge güncellemesi CI, güvenlik kontrolleri veya dağıtım değiştirmez.
+
 Kaynaklar: [Personel planı](../../PERSONEL_PLAN.md),
 [gereksinimler NFR-05–NFR-09](../../REQUIREMENTS.md),
 [QA kapanışı](../closure/WEEK_01_CLOSURE_REPORT.md) ve

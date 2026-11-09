@@ -4,17 +4,24 @@ Bu dizin, ders teslimlerini, ürün sözleşmelerini ve haftalık çalışma kan
 
 ## Önce buradan başlayın
 
+**6 Kasım 2026 — AWS-DOC-01:** Güncel bulut hedefi AWS'dir; servis seçimi açıktır. [AWS geçiş kaydı](architecture/AWS_TRANSITION.md) servis seçenekleri, sahipler, riskler ve kabul kapılarının ana kaynağıdır. Tarihli GCP raporları geçmiş kanıttır; manuel GCP workflow'u ve GCS upload sözleşmesi henüz AWS'ye uyarlanmadı. AWS dağıtımı doğrulanmış değildir.
+
+**AWS-PLAN-02 — güncel çalışma hedefi:** Kullanıcı AWS kurulumunu **6 Kasım bugün** tamamlamayı hedefliyor; implementasyon sürüyor. [Proje planı](PROJECT_PLAN.md) AWS-01–05 görevlerinin 5–9. hafta tarih, sorumlu, bağımlılık ve kabul kaydıdır; personel planı, WBS ve PERT/Gantt bu takvime bağlıdır. Gerçek servis seçimleri/kurulum/test kanıtı kaydedilmeden hedefler tamamlandı sayılmaz.
+
+Frontend agent continuation: [Frontend handoff](frontend/FRONTEND_HANDOFF.md) records Barkın's scope, current branch/PRs, verification and remaining integration gates. Recheck its dated snapshot before acting. [UI Spec Lite draft PDF](../output/pdf/UI_SPEC_LITE.pdf) is an export; the Markdown source remains authoritative.
+
 | Konu | Ana kaynak | Yardımcı kaynak |
 |---|---|---|
 | Ders teslimi ve kapsam | [CMPE 331 syllabus](CMPE331/syllabus.md), [Charter](CMPE331/CHARTER.md) | [Gereksinim belirtimi](planning/REQUIREMENTS_SPECIFICATION.md) |
 | Ürün davranışı ve yetki | [Gereksinimler](REQUIREMENTS.md), [use case'ler](requirements/USE_CASES.md) | [Analiz](ANALYSIS.md), [OpenAPI](../api/openapi.yaml) |
-| Sahiplik ve haftalık hedef | [Personel planı](PERSONEL_PLAN.md), [4. hafta planı](reports/weekly_plan/WEEK_04_PLAN.md) | [WBS](planning/WBS.md) |
+| Sahiplik ve haftalık hedef | [Personel planı](PERSONEL_PLAN.md), [güncel AWS görev ve hafta planı](PROJECT_PLAN.md) | [WBS](planning/WBS.md); [tarihsel 4. hafta planı](reports/weekly_plan/WEEK_04_PLAN.md) |
 | Ortak karar ve PR incelemesi | [Açık karar ve inceleme kuyruğu](decisions.md) | [Haftalık rapor şablonu](reports/WEEKLY_REPORT_TEMPLATE.md) |
+| AWS geçişi ve açık servis kararları | [AWS geçiş kaydı](architecture/AWS_TRANSITION.md) | [Charter](CMPE331/CHARTER.md), [personel planı](PERSONEL_PLAN.md) |
 | Tarihler ve bağımlılıklar | [PERT ağı](CMPE331/pert_chart.plantuml), [Gantt çizelgesi](CMPE331/gantt_chart.plantuml) | [Proje planı karar özeti](PROJECT_PLAN.md) |
 | Son durum ve devreden işler | [3. hafta kapanışı](reports/closure/WEEK_03_CLOSURE_2026-10-25.md) | [2. hafta kapanışı](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) |
 
 Takvim için `CMPE331/pert_chart.plantuml` ve `CMPE331/gantt_chart.plantuml`
-esas alınır. `PROJECT_PLAN.md`, önceki çizelgeden bu karara geçişi açıklar.
+esas alınır. `PROJECT_PLAN.md`, AWS-01–05 tarih/önkoşul/kabul tablosunu ve önceki takvim kararını açıklar.
 Kabul ve dış teslim kanıtı için ilgili tarihli rapora bakın.
 
 ## Ders çıktıları ve analiz
@@ -22,7 +29,7 @@ Kabul ve dış teslim kanıtı için ilgili tarihli rapora bakın.
 - **Gereksinim tanımı:** [Gereksinimler](REQUIREMENTS.md), [use case tanımları](requirements/USE_CASES.md), [use case diyagramı](requirements/USE_CASE_DIAGRAM.puml), [gereksinim belirtimi](planning/REQUIREMENTS_SPECIFICATION.md) ve [gereksinim mühendisliği planı](planning/REQUIREMENTS_ENGINEERING_PLAN.md).
 - **Analiz girdileri:** [Veri, rol ve API analizi](ANALYSIS.md), [workflow kapsamı](reports/oguzhan/WEEK_01_SCOPE.md), [2. hafta workflow analizi](reports/oguzhan/WEEK_02_WORKFLOW.md), [frontend kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [mockup açıklaması](frontend/MOCKUP_BRIEF.md) ve [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **Analiz raporu:** [Gereksinim analiz raporu](CMPE331/REQUIREMENTS_ANALYSIS_REPORT.md) ve [model kaynakları](analysis/) bu çalışma ağacındadır. 18 Ekim [kapanış raporu](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) o tarihteki dal durumunu kaydeder; güncel dal ve kabul durumu ayrıca doğrulanır.
-- **Ders planı diyagramları:** [PERT](CMPE331/pert_chart.plantuml), [Gantt](CMPE331/gantt_chart.plantuml) ve [bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.puml).
+- **Ders planı diyagramları:** [PERT](CMPE331/pert_chart.plantuml) ve [Gantt](CMPE331/gantt_chart.plantuml) takvim bazı olarak korunur. Güncel hedef [AWS yetenek diyagramıdır](architecture/AWS_TRANSITION.md#capability-diagram--target-only); [GCP bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.puml) tarihsel tasarımdır. Önceden üretilmiş analiz SVG/PDF çıktıları AWS geçişini yansıtmaz; güncel model kaynakları için [analiz indeksi](analysis/README.md) okunur.
 
 ## Haftalık çalışma ve kanıt
 
@@ -48,6 +55,7 @@ bağımlılık ve GitHub kanıtlarını taşır. Kişisel raporlar için
 | 2. hafta | [Efe](reports/efe/WEEK_02_EFE.md), [Barkın](reports/barkin/WEEK_02_BARKIN.md), [Oğuzhan](reports/oguzhan/WEEK_02_WORKFLOW.md), [Kaan](reports/kaan/WEEK_02_DECISIONS.md), [Emirhan](reports/emirhan/EMIRHAN_WEEK_02.md) | [16 Ekim ekip durumu](reports/backlog/WEEK_02_TEAM_STATUS_2026-10-16.md), [18 Ekim kapanış](reports/closure/WEEK_02_CLOSURE_2026-10-18.md), [QA izlenebilirliği](reports/umut/WeekTwoTraceability.md) |
 | 3. hafta | [Başlama ve kabul planı](reports/weekly_plan/WEEK_03_PLAN.md), [Efe](reports/efe/WEEK_03_REPORT.md), [Oğuzhan](reports/oguzhan/WEEK_03_REPORT.md), [Barkın](reports/barkin/WEEK_03_REPORT.md), [Kaan](reports/kaan/WEEK_03_REPORT.md), [Umut QA](reports/umut/WeekThreeQAReport.md) | [25 Ekim kapanışı](reports/closure/WEEK_03_CLOSURE_2026-10-25.md); Kaan raporu entegrasyonda, main aktarımı bekliyor; Emirhan 3. hafta raporu doğrulanamadı. |
 | 4. hafta | [Ekip planı](reports/weekly_plan/WEEK_04_PLAN.md), [backlog](reports/backlog/WEEK_04_BACKLOG.md) | 1 Kasım kontrolünde gerçek kanıtla güncellenecek. |
+| 5–9. hafta | [Güncel proje/AWS görev planı](PROJECT_PLAN.md), [personel hedefleri](PERSONEL_PLAN.md) | AWS-01 bugün kurulum hedefi; sonraki haftalar AWS-02–05 ile izlenir. Gerçek kişi/hafta kabul kanıtı ilgili sahibin raporunda beklenir. |
 
 Her ekip üyesi haftalık planını işe başlamadan önce
 `reports/<isim>/WEEK_XX_REPORT.md` altında açar ve çalıştıkça günceller.

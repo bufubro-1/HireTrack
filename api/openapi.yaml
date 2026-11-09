@@ -1,3 +1,6 @@
+# AWS-DOC-01 (2026-11-06): AWS is the target; service/contract choices remain open.
+# This draft retains GCS-specific upload headers and generation verification.
+# See docs/architecture/AWS_TRANSITION.md; this is not an AWS-ready upload contract.
 openapi: 3.1.0
 info:
   title: HireTrack API
@@ -75,7 +78,7 @@ paths:
     post:
       tags: [Users and roles]
       summary: Create internal user
-      description: 'Required role: administrator. Creation is audit logged.'
+      description: 'Required role: administrator. Creation is audit logged; passwords are limited to 72 UTF-8 bytes. A unique normalized email index must be available.'
       operationId: createUser
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -85,6 +88,7 @@ paths:
         '201': { description: User created, content: { application/json: { schema: { $ref: '#/components/schemas/InternalUser' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: User cannot be created }
         '422': { $ref: '#/components/responses/ValidationError' }
   /roles:
     get:
@@ -146,17 +150,25 @@ paths:
     get:
       tags: [Requisitions]
       summary: List managed requisitions
-      description: 'Required role: recruiter or administrator.'
+      description: 'Required role: recruiter, hiring_manager, or administrator. The current deployment is limited to one organization.'
       operationId: listRequisitions
       security: [{ bearerAuth: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 24 }
       responses:
         '200': { description: Requisitions, content: { application/json: { schema: { $ref: '#/components/schemas/JobList' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     post:
       tags: [Requisitions]
       summary: Create job requisition
-      description: 'Required role: recruiter or administrator; action is audit logged.'
+      description: 'Required role: recruiter or administrator. Unexpected input fields are rejected. The draft and its minimal creation audit metadata are stored atomically in the requisition document; retrieval through the general audit API is not yet implemented.'
       operationId: createRequisition
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -171,7 +183,7 @@ paths:
     patch:
       tags: [Requisitions]
       summary: Update job requisition
-      description: 'Required role: recruiter or administrator; action is audit logged.'
+      description: 'Required role: recruiter or administrator. Only draft requisitions may be updated; minimal update audit metadata is stored atomically.'
       operationId: updateRequisition
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/RequisitionId' }]
@@ -188,7 +200,7 @@ paths:
     post:
       tags: [Requisitions]
       summary: Publish a requisition
-      description: 'Required role: recruiter or administrator. Required fields must be valid; action is audit logged.'
+      description: 'Required role: recruiter or administrator. Required fields must be valid; minimal publication audit metadata is stored atomically in the requisition document.'
       operationId: publishRequisition
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/RequisitionId' }]
@@ -202,7 +214,7 @@ paths:
     post:
       tags: [Requisitions]
       summary: Close a requisition
-      description: 'Required role: recruiter or administrator; action is audit logged and removes it from public listing.'
+      description: 'Required role: recruiter or administrator. Only published requisitions may be closed; minimal audit metadata is stored atomically and the job is removed from public listing.'
       operationId: closeRequisition
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/RequisitionId' }]
@@ -488,6 +500,7 @@ components:
       properties: { roles: { type: array, minItems: 1, uniqueItems: true, items: { $ref: '#/components/schemas/RoleName' } } }
     QualificationSet:
       type: object
+      additionalProperties: false
       properties:
         required: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 200 } }
         preferred: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 200 } }

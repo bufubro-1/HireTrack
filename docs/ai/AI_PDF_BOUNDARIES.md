@@ -7,6 +7,13 @@ minimizasyonunu ve audit gereksinimlerini tanımlar.
 **İlgili iş:** W1-03 — Veri varlıkları ve minimizasyon analizi (Efe / Kaan)
 **Durum:** Hafta 1 çıktısı (tarihsel kayıt). **Güncel kararlar** [Hafta 2 karar kaydındadır](../reports/kaan/WEEK_02_DECISIONS.md) ve [profil/assessment şemasındadır](PROFILE_ASSESSMENT_SCHEMA.md); bu belgedeki "öneri" ifadeleri ile çelişen yerde karar kaydı geçerlidir. Efe/veri ve Emirhan/güvenlik incelemesi ayrıca kaydedilir.
 
+> **6 Kasım 2026 — AWS-DOC-01:** Bu tarihsel belgede GCS, önceki nesne deposu
+> seçimini gösterir. Güncel bulut hedefi AWS; depolama servisi ve upload
+> sözleşme uyarlaması açıktır. [Geçiş kaydı](../architecture/AWS_TRANSITION.md)
+> gerçek bayt doğrulaması, aynı doğrulanmış nesnenin işlenmesi ve kesinti
+> toparlanması için sahipleri/kabul kapılarını tanımlar. PDF/AI sınırları,
+> aday AI erişim yasağı ve sağlayıcı kararları bu geçişle değişmez.
+
 Bu belge yeni ürün kapsamı eklemez. [Charter](../CMPE331/CHARTER.md) ve
 [Requirements](../REQUIREMENTS.md) kapsamındaki AI/PDF akışının uygulanabilir
 sınırlarını tanımlar; [ANALYSIS.md](../ANALYSIS.md) ve

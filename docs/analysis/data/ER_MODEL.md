@@ -2,6 +2,12 @@
 
 **Status:** Draft logical document-relationship model; not a SQL schema or implemented Atlas collection set. **Source of truth:** [MongoDB collection design](../../ANALYSIS.md), Section 3.2. Each entity box below represents **one planned collection**. An `application_id`, `job_id`, or `interviewer_id` is an application-validated reference, not a MongoDB foreign key.
 
+**6 November 2026 — AWS-DOC-01:** Object references below are logical, not a new
+API field or approved AWS version format. AWS service and verified-object
+binding decisions remain open; the retained OpenAPI draft still uses GCS.
+See the [transition record](../../architecture/AWS_TRANSITION.md). Existing
+rendered exports retain the October snapshot.
+
 ```plantuml
 @startuml ER_MODEL
 !pragma layout smetana
@@ -34,7 +40,7 @@ entity "resume_metadata" as resumes {
   * _id : ObjectId
   --
   application_id : reference
-  object_key : GCS reference
+  object_key : private object reference
   MIME, size, SHA-256, validation_status
 }
 entity "candidate_access" as grants {
@@ -102,7 +108,7 @@ users ||--o{ scorecards : interviewer_id
 | AI profile | Kaan's [minimal structured schema](../../ai/PROFILE_ASSESSMENT_SCHEMA.md) is embedded in `ai_assessments` under the chosen ten-collection data draft. No `candidate_profiles` collection is introduced. |
 | Interview assignment | Reference on `applications` in the approved draft; exact Oğuzhan-owned shape remains open. There is no approved assignment collection. |
 | Pipeline transition | Current state on `applications`, actor/action/time in append-only `audit_records`; notification trigger in `notification_events`. No transition collection is approved. |
-| Resume PDF | Bytes live only in GCS. `resume_metadata.object_key` is a protected external reference, not a MongoDB blob or another entity. |
+| Resume PDF | Bytes live only in private object storage; AWS service selection is open. `resume_metadata.object_key` is a protected external reference, not a MongoDB blob or another entity. Verified-object identity must survive the separately reviewed upload-contract adaptation. |
 
 The diagram draws direct references where the collection design names them. Audit references are polymorphic (`entity_type`/`entity_id`) and intentionally not drawn as fixed foreign-key edges. A single application may have zero or more historical processing attempts, assessments, access grants, and notification events; any uniqueness or retention rule requires owner review. MongoDB does not enforce these relationships automatically. No raw secret, prompt, provider response, or PDF bytes are persisted in the modeled collections.
 
