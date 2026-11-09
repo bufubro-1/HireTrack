@@ -103,3 +103,24 @@ Do not create a permanent `develop` branch or repeat weekly main-to-personal-bra
 ## 10. Completion and handoff
 
 Before presenting any task as ready for acceptance, state: **what changed; what did not change; source requirement and Issue; tests/checks actually run; security/privacy/authorization impact; remaining risks; human approvals needed; and where the review evidence belongs.** A code change, merge, PR, or audit statement is not by itself a completed course deliverable.
+
+## 11. Superpowers compatibility
+
+Superpowers skills are optional workflow helpers. They never override this AGENTS.md, [CONTRIBUTING.md](CONTRIBUTING.md), [AUDIT.md](AUDIT.md), human decision boundaries, task ownership, or task-specific authorization. Report conflicts rather than silently applying skill defaults.
+
+- Use applicable installed skills: `using-superpowers` for skill selection, `brainstorming` for design, `writing-plans` for implementation planning, `using-git-worktrees` for authorized isolation, and `verification-before-completion` for evidence-based handoff.
+- Analysis, audits, and planning remain read-only by default. Present designs and plans in chat unless file writes are explicitly authorized; skill instructions to save or commit them grant no permission.
+- Obtain explicit authorization before creating or switching branches or creating worktrees. Preserve existing team branches, uncommitted changes, task ownership, and historical evidence. If required isolation is unavailable, report the blocker rather than silently editing the original checkout.
+- All restricted operations remain subject to Section 2: commits, push, PR creation or modification, merge, branch/worktree deletion, fetch/pull, dependency installation, deployment, and other restricted actions require the applicable explicit authorization. Skill setup, execution, and finishing instructions do not supply it.
+- For behavior changes, use test-first development; for defects, use systematic debugging before proposing fixes. Use synthetic fixtures and sanitized diagnostics, preserving Section 1's privacy and human decision boundaries.
+- Agent code reviews supplement independent human review and never replace required human approval. Before claiming completion, inspect the diff, run proportionate authorized checks, and report exact commands, results, limitations, and remaining approvals.
+
+## 12. Project language
+
+English is the official language of HireTrack. This policy applies to all contributors and AI agents, including those not using Superpowers.
+
+- All project documentation, technical reports, weekly reports, audit reports, test reports, implementation plans, code review findings, and verification reports MUST be written in English.
+- Source comments, docstrings, commit messages, GitHub Issue descriptions, and PR descriptions MUST be written in English.
+- AI agents MUST produce project-related written deliverables in English regardless of the language of the user's prompt.
+- Existing Turkish documents MUST NOT be automatically translated without separate authorization.
+- Application UI localization MUST follow approved product requirements.
