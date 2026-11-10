@@ -2,8 +2,59 @@
 
 **Tracking:** AWS-DOC-01 · **Date:** 6 November 2026<br/>
 **Coordination:** Efe Emin Uzundemir · **Cloud/security:** Emirhan Sandal<br/>
-**Status:** AWS provider direction confirmed by the user; service selection open;
-AWS resources and deployment **UNVERIFIED**. Documentation change only.
+**Current status — 10 November 2026:** AWS-MVP-01 records user-approved
+course-demo service choices below. AWS resources, credits and deployment remain
+**UNVERIFIED**. Documentation change only; the dated 6 November records are
+preserved as history.
+
+**Subsequent SDD-D01 acceptance — 10 November:** The user also approved ECR,
+CloudWatch Logs (14 days), SES sandbox for verified demo email identities,
+version-bound S3 upload, scoped grant durations and MongoDB outbox/worker
+behavior. See the [current behavior/data decision](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
+and [report](../CMPE331/SOFTWARE_DESIGN_REPORT.md). These choices supersede the
+corresponding open details in the AWS-MVP-01 snapshot below. Nothing is deployed.
+
+## AWS-MVP-01 — Accepted course-demo design — 10 November 2026
+
+The user accepted the revised recommendations after reporting USD 160 in AWS
+credits, classroom/demo-only use and an existing MongoDB Atlas cluster on
+GCP Belgium (`europe-west1`). The user subsequently confirmed AWS public-IP
+self-hosting. [Decision source and ownership](../decisions.md#aws-mvp-01--accepted-course-demo-deployment-design--10-november-2026)
+are recorded separately from implementation or team review.
+
+| Capability | User-approved design | Rationale / remaining acceptance |
+|---|---|---|
+| API compute | One EC2 host, Dockerized FastAPI; Frankfurt `eu-central-1` | Limit setup for intermittent course use. Start with a 2 vCPU / 4 GiB candidate; exact SKU, rehearsal capacity, cost and availability need confirmation. No high-availability or continuous-service promise. |
+| Frontend | Built React/Vite files on the same host, `/`; API under `/v1` | Self-hosted same-origin delivery replaces Amplify/S3+CloudFront options for this demo. Verify SPA deep links and actual frontend API-base configuration. |
+| Public access | AWS public IP with publicly trusted HTTPS; no purchased domain required | Stable address is needed for access, certificate and Atlas allowlisting. Exact allocation and reverse proxy/ACME tooling remain to be configured and tested. |
+| PDF storage | Private Amazon S3 bucket | Preserve direct upload, create-only semantics, byte verification and exact-object identity. S3 selection does not complete the GCS contract adaptation. |
+| Runtime secrets | Systems Manager Parameter Store `SecureString` | Small demo secret set; use scoped runtime identity. Key/IAM access, secure runtime delivery and rotation procedure require review. |
+| Background work | Durable MongoDB job records; a separate worker process/container on the same EC2 host | Avoid adding a queue service for this scale. Atomic job registration/claiming, lease/reclaim behavior and idempotency still require implementation and interruption tests. |
+| Database | Keep Atlas on GCP Belgium `europe-west1`; TLS, scoped DB user and server-IP allowlist | No cluster migration. AWS-to-GCP latency and any tier-dependent transfer costs need verification; ordinary cross-cloud VPC peering is not assumed. |
+| Release | GitHub Actions, OIDC and version-identifiable container images | Separate deployment/runtime permissions, same source revision for frontend/backend and a known rollback version. Image registry and actual workflow adaptation remain pending. |
+| Operation / funds | Open the host for rehearsals/classes; user reports USD 160 AWS credit | Credit balance, expiry and covered services are not independently verified. Estimate compute, storage, IP, transfer and logging charges; stopping EC2 does not remove retained-resource charges. |
+
+Accepted design does not mean implemented or accepted in staging. Account/IAM
+access, exact instance/IP, certificate renewal, cost alarms, image registry,
+operational log service/retention, data deletion dates and grant lifetimes remain
+owner details. The earlier 10-minute URL / 14-day log suggestions are not adopted
+as policy by this record. Existing AI/email provider decisions, privacy and
+human-controlled hiring boundaries remain unchanged.
+
+Public-IP certificates are available from Let's Encrypt, but require a compatible
+ACME client and automated short-lived renewal. A reverse proxy's default local
+CA/self-signed IP certificate is not equivalent to browser-trusted HTTPS.
+[IP certificate availability](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability),
+[Caddy IP/local certificate defaults](https://caddyserver.com/docs/automatic-https).
+Verify cold-start reachability and certificate renewal for an intermittently
+running host before a demo; no live certificate is claimed.
+
+The [current deployment model](../design/arch/TARGET_DEPLOYMENT.puml) and
+[Software Design Report](../CMPE331/SOFTWARE_DESIGN_REPORT.md) reflect this
+decision. The approved implementation direction is separate from permission to
+create resources, deploy, migrate data or change application/API/CI behavior.
+
+## Historical schedule update — 6 November 2026
 
 **AWS-PLAN-02 scheduling update (6 November):** The user targets completing AWS
 setup **today, 6 November**, and reports implementation underway. AWS-01 covers
@@ -15,7 +66,9 @@ defines owners, dependencies and acceptance. These are targets, not completed
 work. Service choices must be recorded by Efe/Emirhan before today's setup;
 this documentation task does not execute cloud or application changes.
 
-## Decision and sources
+<a id="decision-and-sources"></a>
+
+## Historical provider decision and sources — 6 November 2026
 
 The original AWS-DOC-01 request covered the urgent move from GCP to AWS and confirmed that service
 selection should remain open. Management and technical documents are included;
@@ -34,10 +87,13 @@ Related delivery work: **W4-06 / [Issue #26](https://github.com/bufubro-1/HireTr
 DEP-01, R-01/R-02/R-06 and W2-D02/D03. This record does not close them or change
 their acceptance status. No new GitHub Issue or Project update is claimed.
 
-## Target capabilities and unresolved service choices
+<a id="target-capabilities-and-unresolved-service-choices"></a>
 
-AWS is the target cloud, not evidence of a working deployment. Every AWS service
-below is an **option, not an accepted selection**. Efe coordinates the decision;
+## Historical service options — 6 November 2026
+
+The table below preserves the 6 November options; AWS-MVP-01 above supersedes
+hosting, region, storage, secrets, worker and access choices. At that earlier
+date every service below was an **option, not an accepted selection**. Efe coordinates the decision;
 Emirhan prepares feasibility, security, operating effort and cost evidence.
 
 | Capability | GCP baseline / retained dependency | AWS options to evaluate | Decision evidence needed |
@@ -55,7 +111,9 @@ Database provider, application framework, AI/embedding provider decisions and
 email provider choices are unchanged. Moving hosting to AWS does not select
 Bedrock, DocumentDB, SES or a new queue, nor authorize an Atlas migration.
 
-### Capability diagram — target only
+<a id="capability-diagram--target-only"></a>
+
+### Historical capability diagram — 6 November, target only
 
 ```plantuml
 @startuml AWS_TRANSITION
@@ -91,6 +149,11 @@ end note
 ```
 
 ## Contract and implementation boundary
+
+**10 November clarification:** AWS-MVP-01 selects S3 and the MongoDB-backed
+worker, but does not approve replacement wire schemas or complete integration.
+The earlier conditional-write discussion below remains a mechanism to review,
+not a silently implemented API contract.
 
 The [OpenAPI draft](../../api/openapi.yaml) still specifies signed GCS PUT,
 `x-goog-if-generation-match: 0`, and verification of an exact GCS object
@@ -132,7 +195,14 @@ by this change. Legacy cloud architecture, OIDC and CI plans remain historical
 guides; GCP resource names, IAM roles and billing evidence cannot be reused as
 AWS configuration or proof.
 
-## Decision owners, risks and delivery gates
+<a id="decision-owners-risks-and-delivery-gates"></a>
+
+## Historical decision gates and schedule — 6 November 2026
+
+The table preserves the earlier targets and ownership. AWS-MVP-01 now records
+the selected demo direction; account/service setup, operational policy and live
+acceptance still require the listed owners' evidence. Past target dates are not
+new completion claims or automatically rescheduled commitments.
 
 | Open decision / risk | Owner and review | Required evidence before AWS acceptance |
 |---|---|---|

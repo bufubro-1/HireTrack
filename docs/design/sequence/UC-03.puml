@@ -1,0 +1,47 @@
+@startuml UC-03
+title UC-03 — View advisory assessment (target API; AI modules exist)
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+autonumber
+actor Recruiter
+boundary "Web client" as Web
+control "Assessment API\nTarget" as API
+control "Server authorization\nTarget resource scope" as Auth
+database "Applications / processing / assessments" as DB
+database "Audit persistence\nTarget" as Audit
+Recruiter -> Web : open application assessment
+Web -> API : GET /v1/applications/{id}/assessment + JWT
+API -> Auth : verify internal human identity and role
+break missing / invalid internal credentials
+  API --> Web : 401; candidate token is not staff access
+end
+Auth -> DB : resolve application and authorized read scope
+break disallowed role / out-of-scope / absent application
+  API --> Web : 403 / 404; no assessment disclosed
+end
+API -> DB : read last successful assessment with date/version\nand latest run status separately
+DB --> API : processing summaries / structured result
+alt pending or processing
+  API -> API : show latest-run status + dated last-successful result if present
+else latest run failed
+  API -> API : show latest failure; retain dated last successful result if present
+else completed or uncertain
+  API -> API : attach structured profile, evidence, gaps,\nadvisory label and uncertainty
+  note right of API
+    No fabricated rating when profile is absent
+    or all criteria are unknown.
+    Existing score_criteria computes ratings;
+    the read does not ask an LLM to invent a score.
+  end note
+end
+API -> Audit : ai.assessment.viewed + human / entity / time
+API --> Web : 200 advisory assessment or processing status
+Web --> Recruiter : show status, evidence and uncertainty
+note over API, Audit
+  SDD-D01: every reanalysis creates a new run/version; no old result shown as new.
+  This read never initiates a pipeline transition.
+  Hosted provider, persistent stage storage and read endpoint integration
+  are not established by the existing pure Python processing modules.
+end note
+@enduml

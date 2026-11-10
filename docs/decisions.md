@@ -10,6 +10,82 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## SDD-D01 — Accepted behavior and data design — 10 November 2026
+
+**Source / authority:** The user explicitly accepted the ten recommendations
+from the final design discussion, following AWS-MVP-01. This is user approval
+of the report's target design, not a claim of independent owner review, working
+code, changed OpenAPI, configured providers or deployment. No conversation
+permalink is available. Earlier dated alternatives and decisions remain below;
+this record resolves the selected report-level questions prospectively.
+
+| Area | Accepted target design | Rationale / boundary |
+|---|---|---|
+| Pipeline | `Applied -> Screened/Rejected`; `Screened -> Technical Interview/Rejected`; `Technical Interview -> Offer/Rejected`; no exits from `Offer`/`Rejected` | Six forward human transitions, no skipping/reopening. Replay of the same operation creates no additional effects; a competing state change returns target `409`, an invalid state pair `422`. AI and scorecards never initiate transitions. |
+| Roles | Recruiter manages organization jobs/applications and alone assigns interviewers. Hiring manager reads the single organization's applications but transitions only applications for jobs explicitly assigned to that manager. Interviewer access is assignment-scoped, with own scorecard submission. Administrator has identity/role management and audited administrative reads, no pipeline transitions. Candidate has verified own-status access, no AI results. | Separate read scope from decision authority. Relevant-job assignment is checked server-side. This resolves the earlier UC-05 assignment conflict for the target report; source contracts still need later alignment. |
+| Scorecard | Fixed criteria: technical knowledge, problem solving, solution reasoning and technical communication; integer 1–5 plus short written justification per criterion. Draft editable; submitted version immutable. Recruiter-authorized reopening creates a new version and preserves the old. | Predictable demo/review schema. No automatic hiring threshold or newly invented aggregate score. |
+| Upload | Direct private S3 upload; unique object key, signed create-only condition and S3 versioning. Verify actual size/MIME/PDF signature/SHA-256 and persist the exact verified VersionId for worker reads. Upload-start secret 30 minutes from application creation; URL 10 minutes and completion token 15 minutes from initiation. | Grants are application/object-scoped and stored as hashes. URL reuse is not single-use authorization. Existing GCS wire fields remain unchanged pending a separate implementation task. |
+| Durable work / outbox | Persist the verified reference and pending work intent atomically in the owning application document. Worker uses a renewable time-bound claim and rejects stale ownership. Transition state and audit/notification intents share an atomic owning-document write; dispatchers materialize canonical records using stable event IDs. | Single-document atomicity without adding a queue service. Interrupted work is reclaimed; repeated work must not create duplicate results/events. Lease timing and executable schema remain implementation details. |
+| Notifications | One event per successful allowed human transition. Use SES sandbox with verified sender and demo recipients. Message contains status and safe tracking information only. At most two retries after an initial attempt, only when failure is known; ambiguous acceptance is visible and held for human reconciliation. | No domain purchase required for verified email identities. Sandbox is a restricted demo boundary, not unrestricted applicant delivery. Provider failure never reverses a human transition. |
+| Retention / candidate access | Delete synthetic application data 30 days after the final course demo, including PDFs/versions, profile, embedding, scorecards and related notification/audit data. Keep course documentation and sanitized test evidence separately. Own-status email code: 10 minutes, at most 5 incorrect attempts; own-read token: 15 minutes. | Record the final-demo date before scheduling deletion. Real-candidate policy is not approved. Codes/tokens are hashed, scoped, never logged; application ID alone grants no access. |
+| Audit | Separate append-only `audit_records` is the target canonical query source; embedded outbox entries are delivery intents. Preserve existing embedded `_audit` history; do not silently rewrite it. | Actor/action/time/entity/safe references and AI versions only. Normal operations cannot edit audit; authorized retention deletion is separate. |
+| AI / result versions | Target `gemini-3.6-flash` and text embedding `gemini-embedding-001`, retaining synthetic-only use. Every reanalysis creates a new run/assessment version. Default display is the last successful assessment with date/version and separate visible status of any newer failed/pending run. | No silent stale-result presentation. Account quota/access and TR/EN adequacy remain untested. Deterministic `score_v1`, advisory output and uncertainty rules are preserved. |
+| Delivery / quality | ECR image registry; CloudWatch Logs with 14-day retention; first administrator through a one-time management command, no public signup/default password. Metadata API performance target: p95 <= 1 second with 10 concurrent users for 5 minutes; AI processing measured separately. | Accepted design choices/targets, not installed services, executed commands or achieved measurements. |
+
+**Owner reviews / follow-up:** Efe coordinates product/API/data; Oğuzhan reviews
+roles/workflow/scorecards, Kaan AI/worker/versions, Emirhan cloud/security/cost,
+Barkın UI states and Umut negative/failure/acceptance scenarios. Their review is
+not inferred from this conversation. The [Software Design Report](CMPE331/SOFTWARE_DESIGN_REPORT.md)
+and [design models](design/README.md) carry the current design. Numeric limits
+and SES/ECR/CloudWatch choices here supersede the corresponding open items in
+AWS-MVP-01 for this report. Existing requirements, OpenAPI, historical personal
+reports and remediation checkboxes are unchanged; contract alignment and all
+implementation/live acceptance remain separate work.
+
+## AWS-MVP-01 — Accepted course-demo deployment design — 10 November 2026
+
+**Later design resolution:** SDD-D01 above supplies the subsequently approved
+provider/registry/logging choices and behavior/security policies. The following
+record preserves what was accepted at the earlier AWS-only discussion.
+
+**Decision source:** The user reported **USD 160 in AWS credits**, confirmed
+classroom/demo-only operation, and identified the existing Atlas location as
+**GCP / Belgium (`europe-west1`)**. The user then accepted the revised deployment
+recommendations and explicitly confirmed **self-hosting through an AWS public
+IP address**. These are user-approved design choices, not independent team
+review, verified credit eligibility, resource provisioning or live acceptance.
+No direct conversation permalink is available.
+
+**Accepted target:** One AWS EC2 host runs the Dockerized FastAPI API, built
+React frontend and a separate PDF/AI worker. Frontend `/` and API `/v1` share
+one public-IP HTTPS origin; purchasing a domain is unnecessary. Frankfurt
+(`eu-central-1`) is selected, with a **2 vCPU / 4 GiB RAM starting candidate**
+subject to rehearsal measurements, account availability and a cost estimate.
+Use private S3 for PDFs, Parameter Store `SecureString` for runtime secrets,
+MongoDB-backed durable job records for the separate worker, and GitHub Actions
+with OIDC and version-identifiable container images. Retain Atlas in GCP Belgium;
+connect using TLS, a scoped database user and an explicitly allowed stable
+server egress IP. There is no Atlas migration or cross-cloud VPC peering decision.
+
+**Operating boundary:** Run the host for rehearsals/classes rather than promise
+continuous availability. A single host is an accepted demo tradeoff; persisted
+jobs must survive restarts and be safely reclaimed without duplicate runs.
+Public-IP HTTPS requires a publicly trusted IP certificate and automated
+renewal. The reverse proxy/ACME client, exact IP allocation, instance SKU,
+budget/credit expiry and eligibility, image registry, log service/retention,
+grant lifetimes and operational limits still need implementation detail or
+owner confirmation. Earlier numeric suggestions are not automatically policy.
+The existing GCS API draft and deployment workflow still need reviewed AWS
+adaptation; no current endpoint, header or CI behavior is changed here.
+
+**Ownership / next evidence:** Efe coordinates/API/data; Emirhan owns cloud,
+security and cost feasibility; Barkın reviews same-origin frontend; Kaan
+reviews worker/PDF integrity; Umut verifies negative paths and interruption
+recovery. Record their reviews and live acceptance separately. Current details,
+tradeoffs and acceptance gates are in the [AWS transition record](architecture/AWS_TRANSITION.md)
+and [Software Design Report](CMPE331/SOFTWARE_DESIGN_REPORT.md). SDD-01 records
+this decision without closing AWS-01/02, DEP-01 or remediation checkboxes.
+
 ## Açık ortak kararlar
 
 ### AWS-PLAN-02 — Bugün kurulum ve 5–9. hafta uygulama takibi — 6 Kasım 2026
