@@ -1,0 +1,40 @@
+@startuml UC-05
+title UC-05 — Assign interviewer and submit scorecard (target)
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+autonumber
+actor Recruiter
+actor "Assigned interviewer" as Interviewer
+actor "Recruiter / hiring manager" as Reviewer
+control "Interview operations\nTarget; HTTP contract OPEN" as API
+database "Application / assignment / scorecard / audit\nTarget" as DB
+Recruiter -> API : request interviewer assignment + internal credentials
+API -> API : verify identity and assignment permission
+API -> DB : read application state and interviewer identity
+break unauthorized actor / not Technical Interview
+  API --> Recruiter : deny; do not create assignment
+end
+API -> DB : save assignment and human audit reference
+API --> Recruiter : assignment result
+Interviewer -> API : submit ratings and written feedback + credentials
+API -> DB : verify current assignment and application scope
+break not assigned or unauthorized
+  API --> Interviewer : 401 / 403; no scorecard write
+end
+API -> API : validate agreed ratings / feedback schema
+break invalid ratings or missing feedback
+  API --> Interviewer : 422; no scorecard write
+end
+API -> DB : save scorecard linked to interviewer / application\nand sanitized audit metadata
+API --> Interviewer : submission result
+Reviewer -> API : request scorecard review + credentials
+API -> DB : authorize reviewer scope; retrieve scorecard
+API --> Reviewer : interviewer, timestamp, ratings and feedback
+note over API, DB
+  Recruiter assignment follows UC-05; broader assignment permission
+  conflicts with the requirements role matrix and needs owner resolution.
+  Endpoints, rating criteria, editing lifecycle and response schemas are OPEN.
+  No HTTP success code is invented. Scorecards never auto-transition state.
+end note
+@enduml

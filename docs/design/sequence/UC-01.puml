@@ -1,0 +1,45 @@
+@startuml UC-01
+title UC-01 — Create and publish a job requisition (implemented API slice)
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+autonumber
+actor Recruiter as Human
+boundary "Web client" as Web
+control "FastAPI recruitment.py" as API
+control "JWT / DB role dependencies" as Auth
+database "MongoDB" as DB
+Human -> Web : enter requisition and qualifications
+Web -> API : POST /v1/requisitions + bearer JWT
+API -> Auth : current_user; require_manager
+Auth -> DB : find active internal user
+break missing / invalid JWT or disallowed role
+  API --> Web : 401 / 403; no job write
+end
+API -> API : validate RequisitionInput
+break invalid fields
+  API --> Web : 422; no job write
+end
+API -> DB : insert draft with embedded _audit
+DB --> API : inserted requisition
+API --> Web : 201 draft
+Human -> Web : publish saved draft
+Web -> API : POST /v1/requisitions/{id}/publish + JWT
+API -> Auth : authenticate and authorize again
+API -> DB : read requisition; check draft / required fields
+break unavailable record / invalid publication
+  API --> Web : 404 / 422; no publication
+end
+API -> DB : conditional draft update + embedded audit
+DB --> API : published record
+API --> Web : 200 published requisition
+Web -> API : GET /v1/jobs
+API -> DB : query published jobs only
+API --> Web : 200 published job list
+note over API, DB
+  DB failures return 503. A failed conditional publication returns 422.
+  Publication repeats the same 401 / 403 authorization checks as creation.
+  Administrator also passes current requisition-management policy.
+  Existing embedded _audit is not a dedicated audit_records implementation.
+end note
+@enduml

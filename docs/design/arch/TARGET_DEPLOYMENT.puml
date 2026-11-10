@@ -1,0 +1,34 @@
+@startuml TARGET_DEPLOYMENT
+!pragma layout smetana
+left to right direction
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+title Target deployment — AWS direction recorded; resource acceptance unverified
+actor "Candidate / staff browser" as Browser
+cloud "AWS — exact services / region OPEN" {
+  node "Static frontend hosting\nReact / Vite" as Web
+  node "API hosting\nFastAPI /v1; server-side RBAC\nDurable processing integration OPEN" as API
+  storage "Private PDF storage\nScoped create-only upload; byte identity\nAWS upload adaptation pending" as Store
+  component "Runtime secrets capability\nScoped runtime identity" as Secrets
+  component "Sanitized logging capability\nRetention / access policy OPEN" as Logs
+}
+database "MongoDB Atlas\nTLS; scoped database identity\nNetwork path requires acceptance" as Atlas
+component "AI / embedding and email providers\nExisting decisions / open integration gates" as Providers
+component "GitHub Actions\nPR CI exists\nAWS OIDC deployment planned" as CI
+Browser --> Web : HTTPS; SPA routes
+Browser --> API : HTTPS /v1; configured origin
+Browser --> Store : short-lived scoped upload; target
+API --> Store : authorize / verify / exact-object read
+API -down-> Atlas : TLS; metadata / processing / audit
+API --> Secrets : runtime secret retrieval
+API --> Logs : safe codes / references only
+API --> Providers : minimized payload / candidate-safe mail
+CI ..> API : planned manual deployment; least privilege
+CI ..> Web : same reviewed source commit
+note bottom of CI
+  Existing deploy-staging.yml is GCP-specific.
+  AWS IAM/OIDC, HTTPS, health, rollback and logs
+  require live verification; none is asserted here.
+end note
+@enduml

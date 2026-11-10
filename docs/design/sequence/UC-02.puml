@@ -1,0 +1,64 @@
+@startuml UC-02
+title UC-02 — Application and verified PDF upload (target integration)
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+autonumber
+actor Candidate
+boundary "Web client" as Web
+control "Application / upload API\nTarget" as API
+database "MongoDB\nTarget application records" as DB
+participant "Private object storage\nAWS adaptation OPEN" as Store
+control "PDF processing integration\nTarget wiring" as PDF
+Candidate -> Web : minimum contact, published job, synthetic PDF
+Web -> API : POST /v1/applications
+API -> API : validate application input
+API -> DB : check target job is published
+break invalid input / unpublished job
+  API --> Web : 422 / 404; no accepted application
+end
+API -> DB : create Applied application and\nhashed application-scoped upload grant
+API --> Web : 201 application ID + one-time upload secret
+Web -> Web : compute PDF size / MIME / SHA-256
+Web -> API : POST /applications/{id}/resume-upload-initiation\n/v1 prefix; upload secret + declared metadata
+API -> DB : validate grant scope / hash / expiry
+API -> API : validate declared PDF MIME, size and checksum
+break invalid / expired grant, wrong application or metadata
+  API --> Web : 401 / 404 / 422; no upload target
+end
+API --> Web : 201 create-only target + headers + completion token
+Web -> Store : direct upload using exact returned headers
+Store --> Web : upload outcome
+break upload failed
+  Web --> Candidate : display failure; do not complete upload
+end
+Web -> API : POST /applications/{id}/resume-upload-completion\n/v1 prefix; scoped completion token
+API -> DB : validate completion token and object binding
+break missing / expired token or wrong application
+  API --> Web : 401 / 404; no processing
+end
+API -> Store : read exact uploaded object identity
+break storage verification unavailable
+  API --> Web : 503; no processing
+end
+API -> API : verify actual size <= 5,000,000; MIME;\n%PDF- signature; SHA-256
+alt bytes fail verification
+  API -> Store : remove rejected upload per retained contract
+  API --> Web : 422; no accepted resume link or extraction
+else verified object already completed
+  API -> DB : read existing run reference
+  API --> Web : 202 {application_id, processing_status}\nno second extraction
+else first verified completion
+  API -> DB : link verified metadata; register one processing run
+  API -> PDF : schedule extraction of that same verified object
+  API --> Web : 202 {application_id, processing_status}
+  PDF -> PDF : extract_text; limits / failure / uncertainty
+  PDF -> DB : target stage status + sanitized anomaly
+end
+note over API, PDF
+  Application survives parsing / processing failure.
+  Durable scheduling and atomic completion registration remain OPEN.
+  Current OpenAPI uses GCS generations; AWS identity and headers are pending.
+  Secrets / signed URLs stay out of logs and persistent browser storage.
+end note
+@enduml

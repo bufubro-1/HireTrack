@@ -1,0 +1,43 @@
+@startuml UC-08
+title UC-08 — Candidate-safe status notification (target)
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+autonumber
+participant "Authorized human transition\nUC-04" as Transition
+database "Notification events / audit\nTarget" as DB
+control "Notification operation\nTarget; delivery mechanism OPEN" as Notify
+participant "Email provider\nChoice OPEN" as Email
+actor Candidate
+Transition -> DB : preserve eligible event after human state change\nrecipient / transition reference / pending status / time
+note over Transition, DB
+  Eligibility and exactly-once event registration need owner approval.
+  No event is triggered solely by AI output or failed PDF processing.
+end note
+Notify -> DB : obtain eligible undelivered event
+DB --> Notify : safe event reference and recipient
+Notify -> Notify : build status message without AI rationale,\nprompts, raw output or interview feedback
+Notify -> Email : dispatch candidate-safe message
+alt provider accepts request
+  Email --> Notify : provider acceptance / safe delivery reference
+  Notify -> DB : record accepted status / reference / timestamp
+  opt delivery confirmed by chosen provider mechanism
+    Email -> Candidate : deliver status message
+    Email --> Notify : delivery confirmation
+    Notify -> DB : record delivered status / timestamp
+  end
+else provider failure / timeout
+  Email --> Notify : failure signal
+  Notify -> DB : record failed / retryable outcome + safe anomaly
+  note right of Notify
+    Completed human transition remains committed.
+    Retry schedule, ambiguous acceptance handling,
+    deduplication and retention are OPEN.
+  end note
+end
+note over Notify, Email
+  Provider acceptance is not proof of delivery.
+  This is a logical responsibility, not a new approved worker / queue.
+  No public notification endpoint or retry policy is invented.
+end note
+@enduml
