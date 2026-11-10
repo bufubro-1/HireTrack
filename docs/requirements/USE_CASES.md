@@ -5,6 +5,14 @@
 **Source:** [Requirements Definition Report](../REQUIREMENTS.md)
 **Diagram:** [Use-case diagram](USE_CASE_DIAGRAM.puml)
 
+**6 November 2026 — AWS-DOC-01:** The target cloud is AWS, with individual
+services open. UC-02 below retains the GCS-specific upload draft until a
+reviewed AWS contract replaces it; it must not be implemented by renaming GCS
+headers. The [transition record](../architecture/AWS_TRANSITION.md) requires
+create-only upload, verified byte identity, scoped grants and idempotent
+completion to survive that adaptation. Use-case IDs and human decision
+boundaries are unchanged; no working AWS upload is claimed.
+
 AI output is advisory only. No use case allows an AI service to reject an applicant, issue an offer, or make a hiring decision without an authorised human actor.
 
 ## UC-01 — Create and publish a job requisition
@@ -31,11 +39,11 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-03, FR-04, FR-05, FR-18 |
 | Preconditions | The target job is published. |
 
-**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns a one-time, application-scoped upload secret. The candidate uses that secret to request a GCS upload target; the system validates MIME type and size, stores a secure file reference, and records processing/audit events. The upload secret is never returned again or stored in plaintext.
+**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns a one-time, application-scoped upload secret. The candidate presents it with PDF metadata (including SHA-256) to request a GCS upload target and a short-lived completion token. After direct upload, the candidate calls the completion endpoint. The backend checks the stored object's actual size (at most 5 MB), MIME type, `%PDF-` signature and SHA-256 before linking it to the application and starting text extraction. The upload and completion secrets are stored only as hashes, never logged, and bound to this application and upload intent.
 
-**Alternates:** An unpublished job returns `404`; a non-PDF or oversized file returns `422` after Kaan defines the numeric limit. Missing/expired upload secret returns `401`, and a valid secret for another application returns `404`. Text-extraction failure preserves the application and records a visible anomaly.
+**Alternates:** An unpublished job returns `404`; a non-PDF, oversized file, or post-upload byte/checksum mismatch returns `422` and no extraction starts. Missing/expired upload or completion secret returns `401`, and a valid secret for another application returns `404`. Repeated completion for the same verified object does not start another run. Text-extraction failure preserves the application and records a visible anomaly. The first 10 pages and at most approximately 30,000 extracted characters are processed; truncation is shown as `uncertain` with `PDF_TEXT_TRUNCATED`, subject to Kaan's prototype check.
 
-**Acceptance criteria:** Application ID alone cannot initiate upload; only a valid PDF is linked, the initial state is `Applied`, and processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; it does not expose an AI assessment while Kaan's visibility decision is open.
+**Acceptance criteria:** Application ID alone cannot initiate or complete upload; the backend validates actual GCS bytes before linking a PDF, and completion creates at most one extraction run. The initial state is `Applied`, and processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; it never exposes an AI assessment (Kaan W2-D04a).
 
 ## UC-03 — View an AI-assisted assessment
 
@@ -46,11 +54,11 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-06, FR-07, FR-08, FR-18, NFR-06 |
 | Preconditions | The application has a resume-processing record. |
 
-**Main flow:** The system returns the structured profile, fit assessment, qualification gaps, processing metadata, and uncertainty/anomaly information. It labels the result `AI-assisted — advisory only` and audits the access.
+**Main flow:** For an authorized internal reader, the system returns the structured profile, per-qualification results, a code-computed advisory `fit_rating` where evidence permits, qualification gaps, processing stage summaries, and uncertainty/anomaly information. It labels the result `AI-assisted — advisory only` and records `ai.assessment.viewed` with the human actor; candidates have no access to this operation.
 
-**Alternates:** Incomplete processing returns `pending`; failed processing returns `failed` with an anomaly. An AI response cannot start a pipeline change.
+**Alternates:** Incomplete processing returns `pending` or `processing`; failed processing returns `failed` with an anomaly. A low-confidence result is marked `uncertain`. A missing candidate profile or all-unknown criteria never produce a fabricated score. An AI response cannot start a pipeline change.
 
-**Acceptance criteria:** The result includes advisory labelling, application/job links, gaps, and uncertainty without retaining raw prompts or credentials.
+**Acceptance criteria:** The result includes advisory labelling, application/job links, criterion evidence references, gaps, stage status, and uncertainty without retaining raw prompts or credentials. Access is RBAC-scoped and audited; the candidate own-status response contains none of these AI fields.
 
 ## UC-04 — Perform a human-controlled pipeline transition
 

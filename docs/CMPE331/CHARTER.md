@@ -10,8 +10,8 @@ AI will assist recruiters by extracting candidate qualifications and generating 
 
 * **Product Owner:** Efe Emin Uzundemir
 * **Software Engineering Team:**
-    * **Oğuzhan Yıldırtan:** Project Manager & Workflow Engineer — Responsible for project coordination, applicant workflow and state transitions, and event-driven notification mechanisms.
-    * **Efe Emin Uzundemir:** Backend & Data Architect — Responsible for RESTful API architecture, MongoDB data modeling, aggregation pipelines, authentication, authorization, and Role-Based Access Control (RBAC).
+    * **Oğuzhan Yıldırtan:** Workflow Engineer — Responsible for applicant workflow and state transitions, scorecard assignment rules, and event-driven notification mechanisms.
+    * **Efe Emin Uzundemir:** Project Manager & Backend/Data Architect — Responsible for project coordination, RESTful API architecture, MongoDB data modeling, aggregation pipelines, authentication, authorization, and Role-Based Access Control (RBAC).
     * **Barkın Yılmaz:** Frontend Engineer — Responsible for the candidate application portal, HR recruitment board, interviewer evaluation interfaces, and client-side state management.
     * **Kaan Efe Taş:** AI Pipeline Engineer — Responsible for PDF resume processing, LLM-assisted candidate analysis, job-matching and scoring mechanisms, asynchronous AI processing, and AI output audit logging.
     * **Umut Ergin Kaya:** QA & Test Automation Engineer — Responsible for automated unit and integration testing, BDD functional test suites, test coverage monitoring, and mock service infrastructure.
@@ -19,6 +19,8 @@ AI will assist recruiters by extracting candidate qualifications and generating 
 * **GH Repo/Project URL:** https://github.com/bufubro-1/HireTrack
 
 All team members will be added to the repository as contributors using their individual GitHub accounts. Where possible, GitHub usernames will clearly correspond to real names. If a username does not clearly identify a contributor, the mapping between the GitHub username and the team member's real name will be documented in the repository README.
+
+**Role decision (18 October 2026):** Efe Emin Uzundemir confirmed that he owns project management and Oğuzhan Yıldırtan owns workflow engineering. This aligns the charter with the [personnel plan](../PERSONEL_PLAN.md).
 
 ## 3. Project Scope
 
@@ -63,8 +65,10 @@ Key users of the system include:
 * **Web Framework:** FastAPI
 * **Database:** MongoDB Atlas
 * **Authentication & Authorization:** JWT, Passlib/Bcrypt, Role-Based Access Control (RBAC)
-* **Object Storage:** Google Cloud Storage (GCS)
-* **API Hosting:** Render / AWS App Runner
+* **Cloud Provider:** Amazon Web Services (AWS); provider decision dated 6 November 2026
+* **Object Storage:** Private object storage on AWS; S3 is an option pending service and upload-contract review
+* **API Hosting:** AWS; EC2 or ECS with Fargate remains an open service decision
+* **Secrets & Operational Logs:** AWS capabilities required; specific services, region, IAM design and budget remain open
 * **Email Service:** Resend / SendGrid
 * **Testing:** Pytest and Behave
 * **Static Code Quality:** SonarCloud
@@ -80,6 +84,7 @@ Key users of the system include:
 * **State Management:** Zustand
 * **Kanban Drag-and-Drop:** @hello-pangea/dnd
 * **HTTP Client:** Axios
+* **Frontend Hosting:** AWS; hosting service, HTTPS and SPA routing configuration remain open
 
 ### AI Stack
 
@@ -91,6 +96,12 @@ Key users of the system include:
 * **AI-Assisted Testing:** Generative AI tools may be used to propose unit tests, BDD scenarios, mock data, edge cases, and test cases based on the system requirements.
 * **AI-Assisted Code Review:** AI tools may assist developers in identifying possible bugs, duplicated logic, maintainability issues, and common security problems. All AI-generated suggestions will be manually reviewed before being incorporated into the project.
 * **Responsible AI Usage:** AI-generated code will not be accepted without developer review and testing. Developers remain responsible for understanding the code they commit, and sensitive information such as passwords, API keys, credentials, and private user data will not be intentionally shared with public AI services.
+
+**Historical hosting decision (18 October 2026; superseded for future planning on 6 November):** Efe Emin Uzundemir approved Cloud Run as the API hosting baseline in the Week 3 planning review. This records the prior platform choice, not a connected Atlas deployment or staging acceptance.
+
+**AWS transition decision (6 November 2026 — AWS-DOC-01):** The user directed the move from GCP to AWS and confirmed that individual AWS service choices remain open. The [AWS transition record](../architecture/AWS_TRANSITION.md) defines ownership, options, risks and acceptance gates. Efe coordinates; Emirhan prepares cloud/security and cost proposals, with the relevant API, frontend, AI and QA owners reviewing the impact. MongoDB Atlas, AI/email provider decisions, product scope and human hiring authority remain unchanged. The existing manual GCP workflow and GCS-specific OpenAPI upload draft are retained dependencies, not evidence of AWS readiness. Code, CI, live resources, data migration and GCP shutdown are separate work. This decision does not claim team review, deployment or product acceptance.
+
+**Execution schedule update (6 November 2026 — AWS-PLAN-02):** The user targets AWS setup completion today and reports implementation underway. The [project plan](../PROJECT_PLAN.md) now schedules AWS-01 setup/current-version staging for 6 November, AWS-02 upload integration through 13 November and AWS-03–05 testing, demo/rollback and final delivery through 30 November. PERT/Gantt and the personnel/WBS plans reference the same tasks. These are delivery targets, not completed deployment or product acceptance; service choices still require Efe/Emirhan's recorded decisions. Course deadlines and product scope remain unchanged.
 
 ## 5. Project Milestones
 

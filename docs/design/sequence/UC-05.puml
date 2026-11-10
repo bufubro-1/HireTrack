@@ -1,0 +1,63 @@
+@startuml UC-05
+title UC-05 — Accepted assignment and versioned scorecards (target)
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+autonumber
+actor Recruiter
+actor "Assigned interviewer" as Interviewer
+actor "Recruiter / hiring manager" as Reviewer
+control "Interview operations\nTarget; future HTTP alignment" as API
+database "Application / assignment / scorecard / audit" as DB
+Recruiter -> API : request interviewer assignment + credentials
+API -> API : authenticate; require recruiter assignment role
+API -> DB : read application; require Technical Interview state
+break unauthorized actor / wrong stage
+  API --> Recruiter : deny; no assignment
+end
+API -> DB : persist assignment + durable audit intent
+API --> Recruiter : assignment result
+Interviewer -> API : save/edit draft + credentials
+API -> API : authenticate draft request; require interviewer role
+API -> DB : verify assignment and own scorecard scope
+break invalid identity / unassigned interviewer
+  API --> Interviewer : 401 / 403; no scorecard write
+end
+API -> DB : save editable draft
+Interviewer -> API : submit four ratings + justifications
+API -> API : authenticate submission request again
+API -> DB : verify current assignment, own draft and editable version
+break invalid identity / unassigned / not own editable draft
+  API --> Interviewer : deny; no submitted version
+end
+API -> API : each fixed criterion: integer 1-5 + short justification
+break missing / invalid required criterion
+  API --> Interviewer : 422; no submitted version
+end
+API -> DB : persist immutable submitted version + audit intent
+API --> Interviewer : submitted version
+Reviewer -> API : request review + credentials
+API -> API : authenticate review request and current reviewer role
+API -> DB : authorize scope; read submitted version
+break reviewer identity / scope invalid
+  API --> Reviewer : deny; no scorecard disclosed
+end
+API --> Reviewer : interviewer / time / ratings / justifications / version
+opt correction required
+  Recruiter -> API : authorize reopening
+  API -> API : authenticate reopening request; require recruiter role
+  API -> DB : verify authorized application and submitted version
+  break invalid identity / role / scope / version
+    API --> Recruiter : deny; no new draft
+  end
+  API -> DB : create new editable version; retain old submitted version
+  API --> Interviewer : revised draft available to assigned author
+end
+note over API, DB
+  Criteria: technical knowledge, problem solving,
+  solution reasoning, technical communication.
+  Hiring managers read organization applications; only recruiter assigns/reopens.
+  No automatic aggregate hiring threshold or pipeline transition.
+  Schemas/routes require later contract alignment; this is accepted target design.
+end note
+@enduml

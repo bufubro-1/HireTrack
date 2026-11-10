@@ -1,5 +1,15 @@
 # HireTrack frontend
 
+**6 November 2026 — AWS-DOC-01:** AWS is the target cloud; frontend/API hosting
+services and origins remain open. See the [AWS transition record](../docs/architecture/AWS_TRANSITION.md).
+The GCS upload flow described below is the retained contract draft, not an
+AWS-ready integration. Its provider-specific headers/object verification need
+separate review and tests. HTTPS, SPA deep links, explicit CORS and build-time
+API configuration must be verified on the chosen host; no AWS deployment is
+claimed. Local commands and in-memory secret handling are unchanged.
+
+For continuation by another agent, start with [FRONTEND_HANDOFF.md](../docs/frontend/FRONTEND_HANDOFF.md), then verify the current Git/PR state. The [draft UI specification PDF](../output/pdf/UI_SPEC_LITE.pdf) is exported from the Markdown source using `python frontend/scripts/export_ui_spec.py` from the repository root (ReportLab and Windows Arial fonts required). It is a design proposal, not live integration acceptance.
+
 Candidate portal foundation: published role list, title/skill search, location filter, role detail, demo application form/review, and English/Turkish interface. English is the default. Job content is supplied by the employer and is not automatically translated.
 
 ## Local development
@@ -20,14 +30,30 @@ Copy `.env.example` to `.env.local` if configuration is needed. Default mode use
 
 From a role detail, select **Preview application**, enter fictional contact details, and select a sample PDF. Review the details, edit them, or finish the demo. Contact details and file selection exist only in component memory; nothing is transmitted or persisted. Completing the demo clears them. Navigating away discards the draft.
 
-Contact fields follow the CandidateContact schema (full name, email, optional phone). File selection checks extension, MIME when available, nonzero size, and filename length. These are client-side usability checks, not secure PDF validation; authoritative validation belongs on the backend. No maximum file size is invented while R-01 is pending. The UI does not read or parse the PDF. Application creation, signed upload, upload finalization, candidate authorization, and the real size limit must be agreed with backend/AI/DevOps before enabling live submission. In live API mode the demo form is unavailable, preventing real roles from appearing to accept applications.
+Contact fields follow the CandidateContact schema (full name, email, optional phone). File selection checks extension, MIME when available, nonzero size, and filename length. These are client-side usability checks, not secure PDF validation; authoritative validation belongs on the backend. Kaan's week-two decision sets a 5 MB limit, and the API draft uses 5,000,000 bytes. The future live flow computes a SHA-256 digest, requests a signed GCS target, uploads with its required headers, then calls the upload-completion endpoint; the backend verifies actual bytes before starting extraction. Upload and completion secrets stay out of logs and persistent browser storage. The current demo UI does not read or parse the PDF. Live application/upload and candidate authorization remain unimplemented and need backend/AI/DevOps review before activation. In live API mode the demo form is unavailable, preventing real roles from appearing to accept applications.
 
 ## Staff workspace
 
-Select **Staff sign in** in the header. Preview mode offers **Explore recruiter demo**, with no password entry. Its overview, role list, and application filters use fixed fictional data, independently of the candidate form. Sign out clears the session. Interviewer-only users cannot access this recruiter workspace; their evaluation interface is future work. Sessions expire and do not survive reloads.
+Select **Staff sign in** in the header. Preview mode offers **Explore recruiter demo**, with no password entry. Its overview, role list, and application filters use fixed fictional data, independently of the candidate form. Sign out clears the session. Interviewer-only users cannot access this recruiter workspace. **Explore interviewer demo** opens `/interviews`, showing only assigned synthetic candidates. `/interviews/:id/scorecard` supports written feedback, review/edit, and a clearly labeled demo completion that clears feedback without submission or stage changes. Criteria and rating scales remain placeholders pending the shared contract. Sessions expire and do not survive reloads.
 
 Live mode exposes the internal login form and uses `POST /auth/login` followed by `GET /auth/me` as specified in OpenAPI. It rejects inactive profiles and invalid token responses. Tokens stay in Zustand memory, never browser storage, and passwords are cleared after a request. This integration is not verified against a running authentication backend, as those endpoints are not yet implemented. The live workspace displays a pending-integration message rather than demo candidate records. Frontend route checks support the UI; backend RBAC must enforce actual data access. No public registration, live job mutations, or hiring decisions are implemented.
 
-In the demo workspace, recruiters and administrators can create/edit drafts, publish, and close openings. Hiring managers have read-only access. Fields follow the requisition schema; qualifications use one item per line. Published changes appear immediately in the public demo portal. Drafts and closed jobs do not appear there. All changes reset on sign out, reload, or a new demo session; no job information is transmitted or saved to browser storage. Week 1 flows and screen inventory are recorded in [FRONTEND_USER_FLOWS.md](../docs/FRONTEND_USER_FLOWS.md).
+In the demo workspace, recruiters and administrators can create/edit drafts, publish, and close openings. Hiring managers have read-only access. Fields follow the requisition schema; qualifications use one item per line. Published changes appear immediately in the public demo portal. Drafts and closed jobs do not appear there. All changes reset on sign out, reload, or a new demo session; no job information is transmitted or saved to browser storage. Week 1 flows and screen inventory are recorded in [FRONTEND_USER_FLOWS.md](../docs/frontend/FRONTEND_USER_FLOWS.md).
 
 The API client follows `../api/openapi.yaml`. No database credentials or server secrets belong in Vite environment variables. Language state is held in Zustand; it resets to English on reload. Hosting must rewrite client routes to `index.html`.
+
+## Week 2 design mockup
+
+Open `/mockups/index.html` on the Vite development server for the separate English design prototype, covering candidate, recruiter, AI/pipeline review, and interviewer/scorecard layouts. Its inputs and actions never send or save data. Proposed scorecard criteria and workflow details require team review. See [MOCKUP_BRIEF.md](../docs/frontend/MOCKUP_BRIEF.md) for the instructor request, screen/requirement mapping, open decisions, and validation evidence.
+
+The English [UI_SPEC_LITE.md](../docs/frontend/UI_SPEC_LITE.md) follows the instructor's Markdown standard: application metadata and Purpose, Layout, Components, Actions, Navigation, User Flow, and Notes for every mockup screen. Use it as a portable design input; it distinguishes intended product actions from the prototype's illustrative interactions.
+
+## Week 3 shared screens
+
+Reusable fields, buttons, notices, badges, steps, panels, and state messages live in src/components/ui.tsx. Recruiter application rows link to /staff/applications/:id for advisory-only synthetic assessment details, including uncertainty, processing failure, missing record, loading, and retry states. Candidate screens never show AI scores. These local route checks do not demonstrate backend RBAC. Live auth, upload, scorecard submission, pipeline transitions, and persistence remain pending. See [Week 3 report](../docs/reports/barkin/WEEK_03_REPORT.md) for checks and acceptance boundaries.
+
+## Week 4 API preparation (Issue #30)
+
+With `VITE_USE_MOCKS=false` and `VITE_API_BASE_URL` pointing to a compatible `/v1` backend, staff login leads to `/staff/jobs`; recruiters/administrators can list requisitions, create a draft at `/staff/jobs/new`, and publish drafts. Requests use the in-memory bearer token; a server 401 signs out, 403 denies management, and 422 preserves invalid form input. Requests are cancelled on navigation; cancellation cannot guarantee server rollback. Inspect the list before retrying an uncertain mutation outcome. English and Turkish messages are supported. Demo mode remains the default.
+
+This supersedes the earlier pending staff-screen description for these routes only. Current main backend has no auth/requisition endpoints; draft [PR #35](https://github.com/bufubro-1/HireTrack/pull/35) supplies a proposed backend and overlapping initial UI. This frontend task does not merge that branch. No production readiness, server RBAC, end-to-end or staging verification is claimed. Live editing/closing, candidate upload and scorecard submission remain unavailable. See [Week 4 report](../docs/reports/barkin/WEEK_04_REPORT.md) for actual checks and dependencies.

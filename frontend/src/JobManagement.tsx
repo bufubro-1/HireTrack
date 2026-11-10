@@ -4,6 +4,7 @@ import { useAuth } from './auth';
 import { changeDemoJobStatus, saveDemoJob, useDemoJobs, type Job } from './jobs';
 import { useLanguage } from './i18n';
 import { jobEditorCopy } from './job-editor-copy';
+import { Button, TextAreaField, TextField } from './components/ui';
 
 function useCanManageJobs() {
   return useAuth(state => !!state.session?.user.active && !!state.session.user.roles.some(role => role === 'recruiter' || role === 'administrator'));
@@ -39,9 +40,10 @@ export function JobEditor() {
   if (id && !job) return <h1>{t.missing}</h1>;
   return <JobForm key={id || 'new'} job={job}/>;
 }
+export type JobInput = Omit<Job, 'id' | 'status' | 'created_at' | 'updated_at'>;
 type Fields = { title: string; description: string; location: string; employment: string; required: string; preferred: string };
 type ErrorKey = keyof Fields;
-function JobForm({ job }: { job?: Job }) {
+export function JobForm({ job, onSave, busy = false }: { job?: Job; onSave?: (input: JobInput) => Promise<void>; busy?: boolean }) {
   const t = jobEditorCopy[useLanguage(state => state.language)];
   const navigate = useNavigate();
   const canManage = useCanManageJobs();
@@ -49,9 +51,9 @@ function JobForm({ job }: { job?: Job }) {
   const [values, setValues] = useState<Fields>({ title: job?.title || '', description: job?.description || '', location: job?.location || '', employment: job?.employment_type || '', required: job?.qualifications.required?.join('\n') || '', preferred: job?.qualifications.preferred?.join('\n') || '' });
   const [errors, setErrors] = useState<ErrorKey[]>([]);
   const parse = (text: string) => text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  function save(event: FormEvent<HTMLFormElement>) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canManage) return;
+    if (!canManage || busy) return;
     const limits = { title: [3, 160], description: [20, 20000], location: [2, 160], employment: [2, 80] };
     const invalid: ErrorKey[] = [];
     for (const key of ['title', 'description', 'location', 'employment'] as const) {
@@ -64,15 +66,19 @@ function JobForm({ job }: { job?: Job }) {
     }
     setErrors(invalid);
     if (invalid.length) { formRef.current?.querySelector<HTMLElement>(`#job-${invalid[0]}`)?.focus(); return; }
-    saveDemoJob({ title: values.title.trim(), description: values.description.trim(), location: values.location.trim(), employment_type: values.employment.trim(), qualifications: { required: parse(values.required), preferred: parse(values.preferred) } }, job?.id);
+    const input = { title: values.title.trim(), description: values.description.trim(), location: values.location.trim(), employment_type: values.employment.trim(), qualifications: { required: parse(values.required), preferred: parse(values.preferred) } };
+    if (onSave) { await onSave(input); return; }
+    saveDemoJob(input, job?.id);
     navigate('/staff/jobs');
   }
-  return <><h1>{job ? t.edit : t.create}</h1><p className="notice">{t.demo}</p><form ref={formRef} className="application-form" onSubmit={save} noValidate>
+  return <><h1>{job ? t.edit : t.create}</h1>{!onSave && <p className="notice">{t.demo}</p>}<form ref={formRef} className="application-form" onSubmit={save} noValidate aria-busy={busy}>
     {(['title', 'description', 'location', 'employment', 'required', 'preferred'] as const).map(key => {
       const qualification = key === 'required' || key === 'preferred';
       const inputProps = { id: `job-${key}`, value: values[key], onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setValues(previous => ({ ...previous, [key]: event.target.value })), 'aria-invalid': errors.includes(key), 'aria-describedby': `${qualification ? `${key}-help ` : ''}${errors.includes(key) ? `${key}-error` : ''}`.trim() || undefined, required: !qualification };
-      return <div className="form-field" key={key}><label htmlFor={`job-${key}`}>{t[key]}</label>{key === 'description' || qualification ? <textarea {...inputProps} rows={qualification ? 4 : 6}/> : <input {...inputProps}/>}{qualification && <p className="muted" id={`${key}-help`}>{t.help}</p>}{errors.includes(key) && <p className="field-error" id={`${key}-error`}>{t.errors[qualification ? 'qualifications' : key as 'title' | 'description' | 'location' | 'employment']}</p>}</div>;
+      const error = errors.includes(key) ? t.errors[qualification ? 'qualifications' : key as 'title' | 'description' | 'location' | 'employment'] : undefined;
+      const sharedProps = { ...inputProps, disabled: busy, 'aria-describedby': undefined, label: t[key], error, hint: qualification ? t.help : undefined };
+      return key === 'description' || qualification ? <TextAreaField key={key} {...sharedProps} rows={qualification ? 4 : 6}/> : <TextField key={key} {...sharedProps}/>;
     })}
-    {!!errors.length && <p className="field-error" role="alert">{t.invalid}</p>}<div className="form-actions"><Link className="secondary-button" to="/staff/jobs">{t.cancel}</Link><button type="submit" className="primary-button">{job ? t.save : t.saveDraft}</button></div>
+    {!!errors.length && <p className="field-error" role="alert">{t.invalid}</p>}<div className="form-actions"><Link className="secondary-button" to="/staff/jobs">{t.cancel}</Link><Button type="submit" disabled={busy}>{onSave ? (useLanguage.getState().language === 'en' ? 'Save draft' : 'Taslağı kaydet') : job ? t.save : t.saveDraft}</Button></div>
   </form></>;
 }

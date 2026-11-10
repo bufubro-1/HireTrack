@@ -7,7 +7,9 @@ import Application from './Application';
 import { applicationCopy } from './application-copy';
 import { StaffLogin, StaffWorkspace } from './Staff';
 import { staffCopy } from './staff-copy';
-import { useAuth } from './auth';
+import { staffHome, useAuth } from './auth';
+import { InterviewWorkspace } from './Interviews';
+import { Button, Notice, StatePanel } from './components/ui';
 
 export default function App() {
   const { language, setLanguage } = useLanguage();
@@ -30,13 +32,14 @@ export default function App() {
   const visible = jobs.filter(job => (!location || job.location === location) && [job.title, ...(job.qualifications.required || []), ...(job.qualifications.preferred || [])].join(' ').toLocaleLowerCase(language).includes(search.trim().toLocaleLowerCase(language)));
   return <>
     <a className="skip" href="#content">{t.skip}</a>
-    <header><Link className="brand" to="/"><BriefcaseBusiness size={24} />HireTrack<span>{t.careers}</span></Link><div className="header-actions"><Link className="staff-entry" to={session && session.expiresAt > Date.now() ? '/staff' : '/staff/login'}>{session && session.expiresAt > Date.now() ? staffCopy[language].panel : staffCopy[language].entry}</Link><label className="language">{t.language}<select value={language} onChange={event => setLanguage(event.target.value as 'en' | 'tr')}><option value="en">English</option><option value="tr">Türkçe</option></select></label></div></header>
+    <header><Link className="brand" to="/"><BriefcaseBusiness size={24} />HireTrack<span>{t.careers}</span></Link><div className="header-actions"><Link className="staff-entry" to={session && session.expiresAt > Date.now() ? staffHome(session.user) : '/staff/login'}>{session && session.expiresAt > Date.now() ? staffCopy[language].panel : staffCopy[language].entry}</Link><label className="language">{t.language}<select value={language} onChange={event => setLanguage(event.target.value as 'en' | 'tr')}><option value="en">English</option><option value="tr">Türkçe</option></select></label></div></header>
     <main id="content">
-      {mockMode && <p className="notice">{t.demo}</p>}
+      {mockMode && <Notice>{t.demo}</Notice>}
       <Routes>
         <Route path="/staff/login" element={<StaffLogin/>}/>
         <Route path="/staff/*" element={<StaffWorkspace/>}/>
-        <Route path="/*" element={status === 'loading' ? <p role="status" className="state">{t.loading}</p> : status === 'error' ? <div role="alert" className="state"><p>{t.error}</p><button onClick={() => setAttempt(value => value + 1)}>{t.retry}</button></div> : <Routes>
+        <Route path="/interviews/*" element={<InterviewWorkspace/>}/>
+        <Route path="/*" element={status === 'loading' ? <StatePanel kind="loading" message={t.loading}/> : status === 'error' ? <StatePanel kind="error" message={t.error}><Button onClick={() => setAttempt(value => value + 1)}>{t.retry}</Button></StatePanel> : <Routes>
         <Route path="/" element={<><section className="hero"><p className="eyebrow">{t.eyebrow}</p><h1>{t.heading}</h1><p>{t.intro}</p></section><section aria-label={t.careers}><div className="filters"><label className="search"><Search size={19}/><span className="sr-only">{t.search}</span><input placeholder={t.search} value={search} onChange={event => setSearch(event.target.value)}/></label><label>{t.location}<select value={location} onChange={event => setLocation(event.target.value)}><option value="">{t.all}</option>{[...new Set(jobs.map(job => job.location))].map(value => <option key={value}>{value}</option>)}</select></label></div><p className="count" role="status">{visible.length} {t.openings}</p><div className="jobs">{visible.map(job => <article className="job" key={job.id}><div><span className="tag">{job.employment_type === 'Full-time' ? t.fullTime : job.employment_type}</span><h2><Link to={`/jobs/${job.id}`}>{job.title}</Link></h2><p className="meta"><MapPin size={16}/>{job.location === 'Remote' ? t.remote : job.location}</p><div className="skills">{job.qualifications.required?.map(skill => <span key={skill}>{skill}</span>)}</div></div><Link className="role-link" to={`/jobs/${job.id}`} aria-label={`${t.details}: ${job.title}`}>{t.details}<ArrowUpRight size={18}/></Link></article>)}</div>{!visible.length && <div className="state"><p>{t.empty}</p><button onClick={() => { setSearch(''); setLocation(''); }}>{t.clear}</button></div>}</section></>}/>
         <Route path="/jobs/:id" element={<JobDetail jobs={jobs}/>}/>
         <Route path="/jobs/:id/apply" element={<Application jobs={jobs}/>}/>

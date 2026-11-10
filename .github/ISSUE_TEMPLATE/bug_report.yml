@@ -1,0 +1,59 @@
+name: Bug report
+description: Report a reproducible defect
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Describe the problem or work.
+    validations:
+      required: true
+  - type: textarea
+    id: objective
+    attributes:
+      label: Expected behavior or objective
+      description: Describe the desired outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable completion criteria.
+    validations:
+      required: true
+  - type: textarea
+    id: component
+    attributes:
+      label: Project component
+      description: Identify the affected component.
+    validations:
+      required: true
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Requirement references
+      description: Link relevant requirements, if applicable.
+    validations:
+      required: false
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and blockers
+      description: List dependencies or blockers, if any.
+    validations:
+      required: false
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation expectations
+      description: Describe how the outcome should be verified.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce and actual behavior
+      description: Include sanitized evidence and environment details.
+    validations:
+      required: true

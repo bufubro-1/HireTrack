@@ -1,96 +1,50 @@
-# HireTrack — Project PERT and Gantt Plan
+# HireTrack — proje planı ve kanonik takvim
 
-**Version:** 1.0  
-**Planning window:** 06 October 2026–30 November 2026  
-**Release target:** Demo-ready MVP  
-**Source:** [Project Charter](CMPE331/CHARTER.md) and [Requirements Definition Report](REQUIREMENTS.md)
+**Güncelleme:** 6 Kasım 2026 (AWS-PLAN-02; bugün kurulum ve 5–9. hafta teslimleri)
+**Karar sahibi:** Efe Emin Uzundemir
 
-## 1. Planning assumptions
+Bu dosyanın önceki v1.0 çizelgesi, [PERT ağı](CMPE331/pert_chart.plantuml), [Gantt çizelgesi](CMPE331/gantt_chart.plantuml) ve [personel planı](PERSONEL_PLAN.md) ile analiz bazı, tasarım başlangıcı ve kritik yol açısından çelişiyordu. Efe, 18 Ekim'deki çalışma konuşmasında **PERT/Gantt takvimini kanonik** olarak onayladı. Önceki sürüm Git geçmişinde korunur; güncel bağımlılık ve kritik yol için PERT ağı, faaliyet tarihleri için Gantt çizelgesi esas alınır.
 
-* The MVP contains every Charter in-scope capability and excludes Charter out-of-scope items.
-* The Product Owner and six Charter engineering roles are available for regular parallel work.
-* Python/FastAPI is the backend baseline; React/TypeScript/Vite is the frontend baseline.
-* A demo-ready MVP includes end-to-end deployment, automated test evidence, and human-reviewed AI assistance; it is not a claim of full production certification.
+| Kontrol | Güncel baz |
+|---|---|
+| Gereksinim tanımı | 5–9 Ekim çalışma; 11 Ekim ders teslimi |
+| Analiz ve workflow | 12–16 Ekim çalışma; 18 Ekim 23:59 ders teslimi |
+| Mimari, API/UI ve CI temeli | 19–23 Ekim çalışma; 19–25 Ekim 3. hafta kontrolü |
+| AWS-01 kurulum ve çalışan sürümün staging doğrulaması | **6 Kasım, bugün tamamlanma hedefi**; tamamlanma kanıtı bekleniyor |
+| AWS-02 upload sözleşmesi ve canlı entegrasyon | 6–13 Kasım; sağlayıcıdan bağımsız geliştirme/test paralel devam eder |
+| Tasarım raporu | 15 Kasım 23:59 |
+| Test raporu | 22 Kasım 23:59 |
+| Kod tabanı | 30 Kasım 23:59 |
+| Baz kritik yol | `A → B → C → D → F → H → I`; AWS-01/02, G canlı entegrasyon kapısının ek önkoşullarıdır |
 
-## 2. Work breakdown structure
+İş paketleri ve sahiplik için aşağıdaki güncel AWS görev tablosu, [WBS](planning/WBS.md) ve [personel planı](PERSONEL_PLAN.md) birlikte okunur; [4. hafta planı](reports/weekly_plan/WEEK_04_PLAN.md) tarihsel kayıttır. Dersin rapor, diyagram, test ve PR inceleme şartları [syllabusta](CMPE331/syllabus.md) tanımlıdır. Kanonik takvim seçimi, bir kilometre taşının kabul veya dış teslim kanıtı yerine geçmez.
 
-| ID | Work package | Primary owner | Dependencies | Completion evidence |
+## AWS geçişi — 6 Kasım 2026 / AWS-DOC-01
+
+Güncel bulut hedefi AWS'dir; servis seçimi açık bırakılmıştır. [Geçiş kaydı](architecture/AWS_TRANSITION.md) güncel teknik ve yönetim kaynağıdır. W4-06 / [Issue #26](https://github.com/bufubro-1/HireTrack/issues/26), DEP-01 ve upload/güvenlik bağımlılıkları kapanmış sayılmaz; eski haftalık efor ve GCP kabul kayıtları AWS tahmini veya kanıtı değildir.
+
+**6 Kasım uygulama yönlendirmesi — AWS-PLAN-02:** Kullanıcı AWS kurulumunu bugün bitireceklerini ve implementasyonun sürdüğünü bildirdi. AWS-01'in hedefi bu nedenle **6 Kasım gün sonudur**; bu hedef gerçekleşmiş kurulum/dağıtım kanıtı değildir. Efe ve Emirhan servis/bölge/bütçe kararını kurulumdan önce aynı gün kaydeder. Hizmet seçimi, kaynak kimliği, URL veya test sonucu bu plan tarafından uydurulmaz. Bu belge işi yalnız planları günceller; ekibin uygulaması ve canlı kanıtı ayrı izlenir.
+
+## AWS görevleri ve sonraki haftalar
+
+Bu tablo 5–9. haftaların AWS görev kaydıdır; yeni haftalık plan/backlog açıldığında aynı görev ID'leri kullanılır. Personel planındaki tüm ürün/API/UI/workflow/AI/QA teslimleri devam eder. Tarih aralıkları hedef takvim penceresidir, kişi-gün efor tahmini değildir; kişi başı 15–20 saatlik haftalık kapasite ve gerçek efor sahiplerce kontrol edilir.
+
+| Görev / dönem | Tek sorumlu; katkı ve inceleme | Teslim | Önkoşul | Kabul / kanıt |
 |---|---|---|---|---|
-| A | Kick-off, scope baseline, requirements elicitation | Project Manager, Product Owner, QA | — | Approved requirements baseline and backlog |
-| B | Requirement analysis: use cases, RBAC, workflow rules | Backend, Frontend, QA | A | Analysis artefacts and transition/permission baseline |
-| C | Architecture, data model, API/UI design, environment foundation | Backend, Frontend, AI, DevOps | B | Design baseline and working CI skeleton |
-| D | Core ATS: authentication, RBAC, job requisitions, applications | Backend, Frontend | C | Protected core user journeys work end-to-end |
-| E | Resume ingestion, AI assessment, and audit logging | AI, Backend | C, D | Auditable PDF-to-assessment flow with failure handling |
-| F | Pipeline, scorecards, and notifications | Workflow, Frontend, Backend | D | Human-controlled workflow and interview feedback flow |
-| G | Integration, automated testing, security and performance checks | QA, DevOps, all engineers | E, F | Test, quality, security, and k6 evidence |
-| H | Stabilization, demo deployment, and code freeze | All team members | G | Demo-ready deployed MVP and final documentation |
+| **AWS-01 — 6 Kasım / hafta 5** | **Emirhan**; Efe API/Atlas, Barkın frontend, Umut kontrol | Servis/bölge/bütçe kaydı; hesap ve en az yetkili deploy/runtime IAM/OIDC, özel nesne deposu, secret, ağ ve log yapılandırması; manuel AWS dağıtım yolu ve mevcut çalışan API/frontend sürümünün staging dağıtımı | Efe/Emirhan servis kararı ve yetkili erişim; dağıtılabilir mevcut kaynak commit'i | Karar/CI-deploy run ve SHA; TLS, Atlas `ok/connected`, SPA rota ve CORS; sırlar frontend/logda yok. Henüz geliştirilmemiş upload/AI özellikleri kabul edilmiş sayılmaz |
+| **AWS-02 — 6–13 Kasım / hafta 5–6** | **Efe**; Emirhan güvenlik/deploy, Barkın istemci, Kaan PDF/AI, Umut test | Mevcut API/UI/AI implementasyonuyla AWS nesne deposu ve upload sözleşmesini uyumlandırma; erişim/retention kararları, sürüm bağlama, kesinti toparlanması; güncel AWS mimari görselleri ve 15 Kasım tasarım raporu girdisi | Yerel/sentetik geliştirme mevcut sözleşmeyle paralel; canlı kontrol için AWS-01 ve incelenmiş AWS upload sözleşmesi | Başvuru → yetkili upload → gerçek bayt/MIME/imza/SHA-256 → aynı doğrulanmış nesnenin çıkarımı; idempotent tekrar ve hata testleri. Kaan başarısızlıkta başvurunun korunmasını, Barkın tüm gerekli imzalı başlıkları, Emirhan özel erişim/secret/log sınırlarını doğrular |
+| **AWS-03 — 16–20 Kasım; rapor 22 Kasım / hafta 7** | **Umut**; Emirhan güvenlik/SonarCloud/k6, tüm ürün sahipleri entegrasyon | Çalışan AWS staging üzerinde uçtan uca BDD, RBAC/regresyon, upload/AI kesinti ve performans/güvenlik testleri; test raporu | AWS-02'nin **13 Kasım** staging ara teslimi ve ilgili çalışan workflow/scorecard/bildirim API/UI'leri; hazır parçalar üzerinde test paralel yürür | Ortam/SHA, gerçek PASS/FAIL/PENDING ve ölçümler; 401/403/kaynak kapsamı, upload ret/tekrar, AI insan karar sınırı, sanitizasyon ve toparlanma kanıtları |
+| **AWS-04 — 23–27 Kasım; kabul 29 Kasım / hafta 8** | **Emirhan**; Efe freeze/demo koordinasyonu, Barkın/Kaan/Oğuzhan demo, Umut regresyon | AWS demo sürümü, önceki çalışan uygulama sürümüne geri dönüş yönergesi ve provası; kritik düzeltmeler, **27 Kasım code freeze**, hafta sonu kabul/rapor | AWS-03 sonuçlarının değerlendirilmesi ve açık kritik hataların giderilmesi | Aynı sürümün API/frontend demo ve rollback kayıtları; sentetik demo, regresyon ve performans kanıtı; açık risklerin görünür kaydı |
+| **AWS-05 — 30 Kasım / hafta 9** | **Efe**; Emirhan dağıtım/erişim, diğer sahipler kendi teslim kanıtı | Son kod ve sürüm kaydı, AWS erişim/sağlık doğrulaması, test ve mimari kanıtlarının kapanışa bağlanması | AWS-04 kabulü ve gerekli insan incelemeleri | Sürüm/commit/PR, son sağlık/erişim, test raporu ve kapanış bağlantıları; dış ders teslimi yetkili insan sorumluluğunda |
 
-## 3. PERT network and critical path
+AWS-01 bugün tamamlanamazsa Emirhan aynı gün kalan işi ve blokajı kaydeder; Efe AWS-02 ve canlı kabul kapılarının etkisini günceller. AWS-02 13 Kasım ara teslimi kaçarsa 16 Kasım canlı test başlangıcı ve 15/22 Kasım rapor etkisi açıkça yeniden değerlendirilir. Yerel/sentetik API/UI/AI/test ve sağlayıcıdan bağımsız CI bu nedenle durmaz; başarısız veya eksik canlı kanıt başarılı gösterilmez.
 
-```mermaid
-flowchart LR
-    A[A — Requirements baseline<br/>Week 1] --> B[B — Requirement analysis<br/>Week 2]
-    B --> C[C — Design and CI foundation<br/>Week 3]
-    C --> D[D — Core ATS<br/>Weeks 4–5]
-    D --> E[E — AI, resume, audit<br/>Weeks 5–6]
-    D --> F[F — Pipeline, scorecards, notifications<br/>Weeks 6–7]
-    E --> G[G — Integration and quality<br/>Week 7]
-    F --> G
-    G --> H[H — Stabilization and demo release<br/>Week 8]
-```
+PERT/Gantt artık AWS-01/02 faaliyetlerini ve G kalite kapısına bağımlılıklarını açık gösterir; eski A–I faaliyet süreleri ve ders teslim tarihleri korunur. Baz kritik yol aynı kayıtta tutulur; yeni AWS işlerindeki gerçekleşen efor/gecikme ölçülmeden yeniden hesaplanmış kritik yol veya ek kapasite güvencesi verilmez. Veri taşıma ihtiyacı ve GCP kaynak envanteri Efe/Emirhan tarafından değerlendirilir; taşıma, trafik değişimi ve GCP kapatma ayrı açık karar/yetkilendirme gerektirir. AWS-01–05 plan hedefleridir; gerçek durum ve kanıt ilgili sahibin aynı haftalık raporuna, ortak kararlar [karar kuyruğuna](decisions.md), yetki verildiğinde ilgili Issue/Project'e kaydedilir.
 
-The critical path is **A → B → C → D → E → G → H**. Package F executes in parallel with E and must complete before integration begins.
+## AWS-PLAN-02 belge doğrulaması — 6 Kasım
 
-## 4. Gantt schedule
-
-```mermaid
-gantt
-    title HireTrack — Eight-week Demo-ready MVP Plan
-    dateFormat  YYYY-MM-DD
-    axisFormat  %d %b
-
-    section Requirements and analysis
-    Kick-off, elicitation and backlog                 :a1, 2026-10-06, 5d
-    Requirements baseline approved                    :milestone, a2, 2026-10-12, 0d
-    Use cases, RBAC and workflow analysis             :a3, 2026-10-13, 7d
-    Analysis baseline approved                         :milestone, a4, 2026-10-19, 0d
-
-    section Design and platform foundation
-    Architecture, MongoDB, API and UI design          :b1, 2026-10-20, 7d
-    CI/CD, environments, quality tooling              :b2, 2026-10-20, 7d
-    Design baseline approved                           :milestone, b3, 2026-10-26, 0d
-
-    section Core implementation
-    FastAPI authentication and RBAC                    :c1, 2026-10-27, 7d
-    React job and application flows                    :c2, 2026-10-27, 7d
-    Job requisitions and application APIs              :c3, 2026-11-03, 7d
-    PDF ingestion and text extraction                  :c4, 2026-11-03, 7d
-    AI matching, gaps and audit records                :c5, 2026-11-10, 7d
-    Pipeline state controls and notifications          :c6, 2026-11-10, 7d
-    Interview assignment and scorecards                :c7, 2026-11-10, 7d
-
-    section Quality and release
-    End-to-end integration and BDD tests               :d1, 2026-11-17, 4d
-    Security review, SonarCloud and k6                 :d2, 2026-11-17, 4d
-    Testing report complete                            :milestone, d3, 2026-11-21, 0d
-    Defect resolution and demo deployment              :d4, 2026-11-24, 7d
-    Demo-ready MVP and code freeze                     :milestone, d5, 2026-11-30, 0d
-```
-
-## 5. Milestone controls
-
-| Milestone | Date | Exit criteria |
-|---|---:|---|
-| Requirements baseline | 12 Oct | Requirements are numbered, testable, traceable, and approved by the Product Owner. |
-| Analysis baseline | 19 Oct | Roles, workflow rules, core use cases, and unresolved technical parameters are recorded. |
-| Design baseline | 26 Oct | FastAPI, data, API, UI, AI, storage, and deployment interfaces have implementation owners. |
-| Feature-complete MVP | 16 Nov | All in-scope functional flows are integrated in a deployable environment. |
-| Quality evidence complete | 21 Nov | Automated tests, BDD checks, security review, SonarCloud, and k6 results are available. |
-| Demo-ready MVP | 30 Nov | Critical defects are resolved, documentation is current, and end-to-end demonstration succeeds. |
-
-## 6. Tracking and risk management
-
-* Create one GitHub Project issue or epic for every A–H work package and link dependent work explicitly.
-* Review critical-path status, blockers, and evidence at least weekly; reassign parallel work before changing the final milestone.
-* Treat AI provider availability, PDF extraction failures, integration defects, and candidate-data exposure as project risks. Record mitigations in the relevant issue and do not use real candidate data in development or demonstrations.
-* A work package is complete only when its completion evidence is attached to its pull request or project issue.
+- `python3 /tmp/hiretrack-check-aws-plan.py`: yerel geçici kontrol geçti; görev ID'leri, hafta 1–4 tarihsel satırları, hafta 5 API/test/CI teslimleri, bağlantılar, PERT döngüsüzlüğü ve Gantt iş günü/tarih eşleşmeleri doğrulandı.
+- `git diff --check -- docs`: geçti. Uygulama kodu, API/CI ve mevcut remediation değişiklikleri korundu.
+- `java -Djava.awt.headless=true -jar /tmp/hiretrack-aws-plan-plantuml.jar -checkonly docs/CMPE331/pert_chart.plantuml docs/CMPE331/gantt_chart.plantuml`: geçti. Resmî PlantUML v1.2025.10 indirmesinin SHA-256 özeti doğrulandı; araç repo bağımlılığına eklenmedi.
+- Aynı kaynaklar `-tsvg` ve `-tpng -o /tmp/hiretrack-aws-plan-diagrams` seçenekleriyle render edildi; iki PNG görsel olarak kontrol edildi. Çıktılar yalnız geçici dizindedir; tarihsel analiz SVG/PDF'leri değiştirilmedi.
+- Bunlar belge/takvim kontrolleridir; gerçek AWS kurulum, canlı test veya ürün kabulü değildir. Bu değişiklik için uygulama testleri yeniden çalıştırılmadı. Servis kararları ve canlı kabul kanıtları ilgili sahiplerden beklenir.
