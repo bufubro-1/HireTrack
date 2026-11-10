@@ -1,43 +1,50 @@
 @startuml UC-08
-title UC-08 — Candidate-safe status notification (target)
+title UC-08 — Accepted SES sandbox notification design (target)
 hide footbox
 skinparam shadowing false
 skinparam backgroundColor #FFFFFF
 autonumber
-participant "Authorized human transition\nUC-04" as Transition
-database "Notification events / audit\nTarget" as DB
-control "Notification operation\nTarget; delivery mechanism OPEN" as Notify
-participant "Email provider\nChoice OPEN" as Email
-actor Candidate
-Transition -> DB : preserve eligible event after human state change\nrecipient / transition reference / pending status / time
-note over Transition, DB
-  Eligibility and exactly-once event registration need owner approval.
-  No event is triggered solely by AI output or failed PDF processing.
-end note
-Notify -> DB : obtain eligible undelivered event
-DB --> Notify : safe event reference and recipient
-Notify -> Notify : build status message without AI rationale,\nprompts, raw output or interview feedback
-Notify -> Email : dispatch candidate-safe message
-alt provider accepts request
-  Email --> Notify : provider acceptance / safe delivery reference
-  Notify -> DB : record accepted status / reference / timestamp
-  opt delivery confirmed by chosen provider mechanism
-    Email -> Candidate : deliver status message
-    Email --> Notify : delivery confirmation
-    Notify -> DB : record delivered status / timestamp
+participant "Human transition\nUC-04" as Transition
+database "Application outbox / canonical notification events" as DB
+control "Notification dispatcher\nTarget" as Notify
+participant "Amazon SES sandbox\nVerified sender / demo recipients" as Email
+actor "Verified demo recipient" as Candidate
+Transition -> DB : atomic state change + one notification intent\nwith stable event ID and human transition reference
+Notify -> DB : claim pending intent; materialize event idempotently
+opt recovered unfinished send attempt
+  Notify -> DB : mark unknown; hold for human reconciliation\nnever automatically reclaim as an unsent request
+end
+DB --> Notify : recipient / status / stable event ID
+Notify -> Notify : build candidate-safe message; no AI / interview rationale
+loop eligible pending / known-failure only; initial + at most 2 retries
+  Notify -> DB : durably record send-attempt started before provider call
+  Notify -> Email : send to verified demo recipient
+  alt provider accepts
+    Email --> Notify : acceptance reference
+    Notify -> DB : mark accepted; stop retrying
+    opt delivery confirmation available
+      Email -> Candidate : status message
+      Email --> Notify : delivery confirmation
+      Notify -> DB : mark delivered / timestamp
+    end
+  else known temporary non-acceptance
+    Email --> Notify : definite failure
+    Notify -> DB : record safe outcome; retry only within bound
+  else acceptance ambiguous
+    Email --> Notify : timeout / connection loss after possible submission
+    Notify -> DB : mark unknown; hold for human reconciliation
+    note right of Notify
+      Do not blindly resend or claim delivery.
+      An accepted email is not reversed by a process crash.
+    end note
   end
-else provider failure / timeout
-  Email --> Notify : failure signal
-  Notify -> DB : record failed / retryable outcome + safe anomaly
-  note right of Notify
-    Completed human transition remains committed.
-    Retry schedule, ambiguous acceptance handling,
-    deduplication and retention are OPEN.
-  end note
 end
 note over Notify, Email
-  Provider acceptance is not proof of delivery.
-  This is a logical responsibility, not a new approved worker / queue.
-  No public notification endpoint or retry policy is invented.
+  Accepted / unknown outcomes leave the retry loop.
+  Crash after possible SES acceptance leaves a started attempt;
+  recovery holds that attempt as unknown, not an automatic resend.
+  Sandbox addresses must be verified; no domain purchase needed.
+  Durable event IDs prevent duplicate event records, not guaranteed exactly-once email.
+  Provider failure never reverses the committed human transition.
 end note
 @enduml

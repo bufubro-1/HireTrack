@@ -16,8 +16,8 @@ package "Backend code — FastAPI and target worker" {
 }
 database "MongoDB Atlas — GCP Belgium\nCurrent users / requisitions\nTarget application, job and processing records" as DB
 storage "Private Amazon S3\nSelected target; upload adaptation pending" as Objects
-component "Hosted AI / embedding provider\nTarget; current provider is MockProvider" as Provider
-component "Email provider\nTarget; choice OPEN" as Email
+component "Gemini 3.6 Flash / embedding-001\nSelected target; current code uses MockProvider" as Provider
+component "Amazon SES sandbox\nTarget; verified demo sender / recipients" as Email
 Human --> UI : browser interaction
 UI --> API : same EC2 / HTTPS origin\n/v1 JSON + bearer JWT
 API --> Security : server-side validation\n/ authorization

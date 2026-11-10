@@ -2,7 +2,7 @@
 
 **Task:** SDD-01 — course software-design announcement, steps 1–5.
 
-**Date:** 10 November 2026. **Version:** 1.1 review draft — AWS-MVP-01 accepted design.
+**Date:** 10 November 2026. **Version:** 1.2 review draft — AWS-MVP-01 and SDD-D01 accepted design.
 
 **Coordinator:** Efe Emin Uzundemir, as recorded in the [personnel plan](../PERSONEL_PLAN.md).
 
@@ -16,6 +16,12 @@
 self-hosting in this conversation on 10 November. This approves the target
 direction below; independent team review, implementation and live acceptance
 remain pending. Runtime/code evidence still uses the unchanged code baseline.
+
+**Behavior/data decision update:** The user subsequently accepted SDD-D01,
+resolving the report-level workflow, role, scorecard, upload, durable-work,
+notification, retention, audit, AI-version and quality choices below. This is
+target-design approval; earlier source alternatives are preserved and contract
+alignment/independent owner review remain pending.
 
 ## 1. Purpose, Scope and Sources
 
@@ -112,11 +118,11 @@ credit balance, covered services and expiry have not been independently checked.
 | Compute | One Docker-based EC2 host in Frankfurt, `eu-central-1`; initial 2 vCPU / 4 GiB candidate | Small course deployment with limited setup. Exact instance SKU and capacity need rehearsal/cost validation. One host is a shared failure domain. |
 | Frontend | Serve built React/Vite files on that EC2 host at `/`, with API at `/v1` | Matches self-hosting and avoids a separate Amplify or CloudFront deployment. Requires SPA fallback and same-origin API configuration. |
 | Access / HTTPS | Public AWS IP, with publicly trusted IP certificate and automatic renewal; no purchased domain required | Supports the chosen demo address. Exact stable-IP allocation, reverse proxy/ACME tooling and intermittent-host renewal must be tested. |
-| PDF storage | Private S3 with direct, scoped upload | Keeps PDF bytes outside the host/database. Create-only writes, actual-byte checks and exact-object reads remain required. |
+| PDF storage | Private versioned S3 with direct, scoped, create-only upload; persist verified VersionId | Keep PDF bytes outside the host/database and process the exact verified version. SDD-D01 grant durations and integrity checks appear in §3.3; GCS contract alignment remains pending. |
 | Worker / recovery | Durable MongoDB job records and a separate worker on the same EC2 host | Avoids a new queue service at demo scale. Atomic registration/claiming, lease/reclaim and idempotency require implementation; an in-memory background task is insufficient. |
 | Secrets | Parameter Store `SecureString`, accessed with scoped runtime identity | Fits a small demo secret set. IAM/KMS delivery and rotation details need security review. |
 | Database / network | Retain GCP Belgium Atlas; TLS, scoped DB identity and server-IP allowlist | Avoids migration work. Measure cross-cloud latency and verify any plan-dependent transfer charges; cross-cloud VPC peering is not assumed. |
-| Release | GitHub Actions with OIDC and version-identifiable container images | Preserve common frontend/backend source revision and known rollback version. Actual registry, trust policy and workflow changes remain pending. |
+| Release | GitHub Actions with OIDC, ECR and version-identifiable container images | Preserve common frontend/backend source revision and known rollback version. SDD-D01 selects ECR; trust policy, workflow and live rollback validation remain pending. |
 | Operation / budget | Run for classroom/rehearsal windows using the user-reported USD 160 credit | No continuous availability promise. Estimate retained disk/IP/storage/log/transfer costs and confirm credit eligibility before provisioning. |
 
 Public-IP access does not remove the TLS requirement. Let's Encrypt supports
@@ -134,9 +140,11 @@ charges such as EBS and allocated public IP to manage.
 [EC2 stop billing](https://aws.amazon.com/ec2/faqs/),
 [public IPv4 pricing](https://aws.amazon.com/vpc/pricing/).
 
-These choices supersede earlier AWS alternatives for this demo. MongoDB Atlas,
-AI/email provider decisions and human hiring authority are preserved. The design
-does not select DocumentDB, Bedrock, SES or an additional queue service.
+These choices supersede earlier AWS alternatives for this demo. SDD-D01 also
+selects SES sandbox and CloudWatch Logs with 14-day retention. Atlas remains in
+GCP Belgium; AI uses fixed Gemini model IDs and synthetic-only data (§3.3).
+Human hiring authority is preserved; DocumentDB, Bedrock and an additional queue
+service are not selected.
 
 The retained upload contract is explicitly GCS-specific: its signed headers
 and object generations cannot be relabelled as AWS behavior. Diagrams use
@@ -144,6 +152,150 @@ provider-independent storage responsibilities while preserving this contract
 gap. Future AWS OIDC and IAM settings require live verification. An HTTP 200
 health response alone is insufficient: deployment acceptance requires
 `status=ok` and `database.status=connected` as well as the relevant live checks.
+
+### 3.3 Accepted Behavior and Data Design — SDD-D01
+
+The [dated user acceptance](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
+selects the following behavior. These are design rules to review and implement,
+not results of runtime testing or edits to existing source contracts.
+
+#### Human Workflow and Role Scope
+
+| Current state | Allowed target states |
+|---|---|
+| Applied | Screened, Rejected |
+| Screened | Technical Interview, Rejected |
+| Technical Interview | Offer, Rejected |
+| Offer | None |
+| Rejected | None |
+
+These are six allowed and nineteen denied state pairs. Only an authorized
+human initiates a transition; no AI result, scorecard or processing failure
+starts one. There is no skipping, reversal or reopening. Replaying the same
+operation produces no second change/audit/notification. A competing update
+against a changed state has target response `409`; an invalid pair is `422`.
+The `409` behavior is approved target design, still absent from the retained
+transition OpenAPI contract; request correlation/replay wire fields need later
+contract alignment. No automatic score threshold is introduced.
+
+| Actor | Target authority |
+|---|---|
+| Recruiter | Manage organization jobs/applications and initiate allowed transitions; sole role allowed to assign/reopen interviewer scorecards. |
+| Hiring manager | Read the single organization's applications; transition only applications whose job explicitly assigns that manager responsibility. |
+| Interviewer | Assignment-scoped application access and own scorecard submission; no pipeline transitions. |
+| Administrator | User/role management and audited administrative reads; no pipeline transitions. |
+| Candidate | Verified own-status read; no AI profile, score, gap, stage or anomaly disclosure. |
+
+Role and job-responsibility relationships are resolved server-side. Organization
+read visibility does not confer transition permission. This user-approved target
+resolves the earlier UC-05 assignment conflict; it does not retroactively amend
+requirements or claim Oğuzhan/QA review.
+
+Scorecards use four fixed criteria: `technical_knowledge`, `problem_solving`,
+`solution_reasoning`, and `technical_communication`. Each requires an integer
+rating from 1 through 5 and short written justification. Drafts are editable;
+submitted versions are immutable. Recruiter-authorized reopening creates a new
+version linked to the preserved previous submission. No aggregate score or
+automatic hiring rule is added. Fixed criteria avoid a new criterion-editor
+feature for the demo; job-specific configurability is deferred.
+Every save, submit, review and reopen request independently authenticates and
+checks current role/resource/assignment and version authority before reading
+or mutating the scorecard; prior requests grant no continuing authorization.
+
+#### Verified Upload and Durable Work
+
+Use a unique S3 key, signed create-only condition and bucket versioning. The
+backend verifies actual size (at most 5,000,000 bytes), MIME, `%PDF-` signature
+and SHA-256, then retains the exact verified VersionId. The worker reads that
+same version; an ETag is not substituted for SHA-256. Repeated valid completion
+reuses the original processing intent rather than starting another run.
+
+| Grant | Accepted duration / binding |
+|---|---|
+| Upload-start secret | 30 minutes from successful application creation; application-scoped |
+| Presigned upload URL | 10 minutes from initiation; scoped object and signed headers |
+| Completion token | 15 minutes from initiation; application and intended upload identity |
+| Own-status email code | 10 minutes from issue, at most 5 incorrect attempts, single-use |
+| Own-read candidate token | 15 minutes from exchange; only that application's minimal status |
+
+Secrets/codes/tokens are retained as hashes, never logged or exposed in URLs.
+The presigned URL remains transient and is not a single-use authorization
+mechanism. Scope, expiry and verified-object identity are independently checked.
+The S3 design still needs replacement wire definitions for the retained GCS
+headers/generation fields; no API file is changed in this task.
+
+Persist the verified reference and pending work intent in one atomic write to
+the owning application document. A separate worker takes a renewable, time-bound
+claim, periodically refreshes it and writes only while it owns the current claim.
+Expired work can be reclaimed; stale workers cannot overwrite a new owner's
+result. Stable run identity prevents duplicate processing results. Claim timing
+and concrete stored/wire schemas remain implementation details; the existing
+bounded stage-retry and uncertainty rules are preserved.
+
+Human transitions similarly write state and audit/notification intents together
+in the owning document. Dispatchers materialize canonical audit and notification
+records using stable event IDs. This outbox design avoids a state change with
+silently lost audit/notification intent. It uses MongoDB single-document atomicity
+rather than assuming separate collection writes are atomic.
+[MongoDB atomicity](https://www.mongodb.com/docs/manual/core/write-operations-atomicity/).
+
+#### Notification, Audit and Retention
+
+Create one notification event per successful allowed human transition. Use
+Amazon SES sandbox with verified sender and demo recipients; email-address
+identities allow this restricted demo without purchasing a domain. This is not
+unrestricted delivery to arbitrary applicants. Messages contain only status
+and safe tracking information, never AI rationale or scorecard feedback.
+[SES email identities](https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html),
+[sandbox boundary](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html).
+
+Allow at most two retries after an initial send attempt, only when non-acceptance
+is known. Ambiguous provider acceptance is visible and held for human
+reconciliation, not blindly resent. Provider acceptance and confirmed delivery
+are distinct; no exactly-once external-delivery guarantee is claimed. Delivery
+failure never reverses the completed human transition.
+Persist send-attempt start before contacting SES. On recovery, an unfinished
+send attempt is classified as unknown and held for human reconciliation, so a
+crash between provider acceptance and outcome persistence does not cause an
+automatic duplicate send. Manual reconciliation does not assert successful
+delivery without evidence.
+
+Use separate append-only `audit_records` as the target canonical query source.
+Embedded outbox entries are delivery intents; existing embedded `_audit` history
+is preserved. Normal operations cannot edit canonical audit. Retain only
+actor/action/time/entity, safe references, versions and anomaly codes. No raw
+resume text, prompts, credentials or provider responses belong in audit.
+
+Delete synthetic application data 30 days after the final course demo, including
+PDF versions, profiles, embeddings, scorecards and related notification/audit
+data. Record the final-demo date before scheduling cleanup. Course documents and
+sanitized test evidence remain separate. This authorized retention deletion is
+distinct from ordinary audit editing; no real-candidate retention policy or
+deletion execution is approved here. Operational CloudWatch logs have a separate
+14-day retention period.
+
+#### AI Versions, Release and Quality Targets
+
+Select `gemini-3.6-flash` and text embedding `gemini-embedding-001`; keep all
+provider use synthetic-only. Record model/prompt/schema versions per run and
+embedding-model version when applicable. Account access, free-quota eligibility
+and TR/EN adequacy still require later validation; these IDs are target choices,
+not evidence of a working adapter or a quality benchmark.
+[Gemini model catalog](https://ai.google.dev/gemini-api/docs/models),
+[embedding models](https://ai.google.dev/gemini-api/docs/embeddings).
+
+Every reanalysis creates a new run/assessment version, preserving prior results.
+Default display is the last successful assessment with its date/version and the
+separate status of any newer failed/pending run. Never present an old result as
+new or fabricate a rating when evidence is absent. `score_v1`, advisory-only
+output and visible uncertainty remain unchanged.
+
+ECR is the selected image registry; CloudWatch Logs retains sanitized operational
+logs for 14 days. Provision the first administrator through a one-time management
+command, without a public signup route or default password. The metadata API
+target is **p95 <= 1 second with 10 concurrent users over 5 minutes**, to be
+measured using k6; AI stage timing is measured separately. These are approved
+design choices and an unmeasured acceptance target, not implemented controls.
 
 ## 4. Static Design
 
@@ -200,8 +352,9 @@ Applications connect jobs, verified resumes, processing attempts and advisory
 results. Interview assignments control access to scorecards. Notifications
 refer to human transitions; audit records identify human/service actors,
 related entities, safe references and versions. Resume references show possible
-history, not an approved multiple-active-resume policy. Assignment persistence,
-resume lifecycle, and dedicated audit integration remain owner decisions.
+history, not an approved multiple-active-resume policy. SDD-D01 defines role assignment, immutable submitted scorecard versions,
+version-bound resumes and canonical audit. Their concrete persistence wiring
+remains implementation work; these classes do not claim existing Python types.
 
 ## 5. Dynamic Design and Use-Case Traceability
 
@@ -215,11 +368,11 @@ order while keeping incomplete integrations and owner decisions visible.
 | UC-01 | FR-01, FR-02, FR-16, FR-18 | API exists; validation, identity, role, publication and database failures. |
 | UC-02 | FR-03–FR-05, FR-18 | Target API/storage integration; invalid scope/secrets/metadata/bytes, storage failure, repeated completion and extraction anomalies. |
 | UC-03 | FR-06–FR-08, FR-18, NFR-06 | AI modules exist; read/persistence integration is target; denied scope, missing result, pending/failed/uncertain processing. |
-| UC-04 | FR-09–FR-11, FR-15, FR-18 | Target; forbidden actor/resource/state pair, concurrent updates and audit/event consistency. |
-| UC-05 | FR-12–FR-14, FR-16, FR-18 | Target; unassigned interviewer, wrong stage, invalid feedback and open permissions/schema. |
+| UC-04 | FR-09–FR-11, FR-15, FR-18 | Target; accepted state/role/replay/outbox design, with conflict and negative authorization tests pending. |
+| UC-05 | FR-12–FR-14, FR-16, FR-18 | Target; accepted recruiter assignment and fixed scorecard rules; unassigned/wrong-stage/invalid-feedback paths. |
 | UC-06 | FR-11, FR-16, NFR-02, NFR-04 | Target application API; invalid filter, denied scope and empty authorized results. |
 | UC-07 | FR-16–FR-18 | API exists; unauthorized actor, invalid roles/input, duplicate email, absent user and database failure. |
-| UC-08 | FR-15, FR-18 | Target; provider failure/timeout and unconfirmed delivery; no reversal of the human transition. |
+| UC-08 | FR-15, FR-18 | Target SES sandbox; bounded retry, ambiguous acceptance and unconfirmed delivery; no reversal of the human transition. |
 
 ### UC-01 — Create and Publish a Job Requisition
 
@@ -238,7 +391,8 @@ Candidate own-status access is a separate target subflow already contracted:
 `POST /v1/candidate-access-sessions` exchanges an emailed code for scoped
 access; `GET /v1/applications/{id}/candidate-view` returns minimal own-status
 data. It must never return profiles, ratings, gaps, stages or AI anomalies.
-This report adds no token lifetime or abuse-limit default.
+SDD-D01 defines the code/token lifetimes and five-attempt code limit in §3.3;
+remaining request-rate configuration requires later security validation.
 
 ### UC-03 — View an AI-Assisted Assessment
 
@@ -250,20 +404,19 @@ This report adds no token lifetime or abuse-limit default.
 
 ![UC-04 sequence diagram](../design/rendered/UC-04.svg)
 
-*Figure 9. [Source](../design/sequence/UC-04.puml). The consistency boundary expresses required behavior, not an approved transaction/outbox implementation.*
+*Figure 9. [Source](../design/sequence/UC-04.puml). Accepted atomic state/outbox design; replay and conflict behavior still require contract alignment and implementation.*
 
-The five states are `Applied`, `Screened`, `Technical Interview`, `Offer`,
-and `Rejected`. Oğuzhan's proposed six-forward-transition/19-denial matrix
-is recorded in the [workflow report](../reports/oguzhan/WEEK_03_REPORT.md).
-Its merge does not establish shared product/API/QA acceptance. The diagram
-therefore calls an allowed-state-pair check without inventing a finalized
-matrix, race-response code, outbox or idempotency-key contract.
+SDD-D01 accepts the six-transition matrix previously proposed in the
+[workflow report](../reports/oguzhan/WEEK_03_REPORT.md), the target competing-update
+`409` response and atomic state/outbox intent. User acceptance is separate from
+that earlier report's merge and from independent owner review. The current
+OpenAPI still needs the target conflict/replay contract; no endpoint was changed.
 
 ### UC-05 — Assign an Interviewer and Submit a Scorecard
 
 ![UC-05 sequence diagram](../design/rendered/UC-05.svg)
 
-*Figure 10. [Source](../design/sequence/UC-05.puml). Logical operations are used because assignment/scorecard HTTP endpoints and final rating schemas are not contracted.*
+*Figure 10. [Source](../design/sequence/UC-05.puml). Recruiter assignment and fixed rating/version rules are accepted; logical operations avoid inventing unaligned HTTP routes.*
 
 ### UC-06 — Filter Applications Within an Authorized Scope
 
@@ -281,7 +434,7 @@ matrix, race-response code, outbox or idempotency-key contract.
 
 ![UC-08 sequence diagram](../design/rendered/UC-08.svg)
 
-*Figure 13. [Source](../design/sequence/UC-08.puml). Provider acceptance and confirmed delivery are distinct. Retry and deduplication remain open design decisions.*
+*Figure 13. [Source](../design/sequence/UC-08.puml). Accepted SES sandbox, bounded known-failure retries and manual reconciliation of ambiguous acceptance; delivery remains distinct from provider acceptance.*
 
 ## 6. Non-functional Design Decisions and Tools
 
@@ -293,13 +446,13 @@ fresh runtime results; no performance target or external acceptance is invented.
 |---|---|---|---|
 | NFR-01 — stack | Retain React/TypeScript/Vite and the existing Python/FastAPI backend. Document module boundaries without introducing a distributed-service architecture. This limits operational complexity while keeping provider seams explicit. | Frontend package manifest, FastAPI entrypoint, source-linked class/component models; PlantUML supports reviewable text models. | Architecture review and live integration acceptance; diagrams do not deploy the system. |
 | NFR-02 — validation | Use Pydantic request schemas and server checks rather than trusting browser forms. Validation improves feedback while sensitive authentication/user-creation errors are sanitized. | Existing recruitment models and FastAPI error handler; pytest schema/input-validation checks configured in CI. | Negative validation for target endpoints, actual PDF bytes and scope; tests were not rerun for this documentation task. |
-| NFR-03 — authentication | Store bcrypt password hashes; validate signed JWT claims and re-read active users/current roles. Current 15-minute tokens constrain lifetime, at the cost of requiring renewal/login. No raw secret is audit data. | Existing bcrypt/PyJWT code; authentication tests configured in CI; frontend session is in memory. | First-admin provisioning, operational key management and target scoped candidate grants remain separate gates. |
-| NFR-04 — confidentiality / authorization | AWS-MVP-01 selects one public-IP HTTPS origin for frontend/API, private S3 and TLS to GCP Atlas with a server-IP allowlist. Keep server RBAC, application scope and candidate/AI separation. Direct upload requires exact-object identity and grant validation. | Existing role dependencies, OpenAPI security schemes and target upload sequence; IP-certificate/renewal and S3 CORS configuration require live review. | Browser-trusted public-IP TLS, scoped IAM/Atlas access and cross-application denial; manager scope remains pending. Pydantic alone is not an authorization boundary. |
-| NFR-05 — source-control privacy | Use synthetic examples, no real resumes or secrets; keep raw PDF text/prompts/provider responses out of durable audit. Rule-based masking reduces exposure but does not guarantee removal of all personal data. | `.gitignore`, provider real-data guard, masking and safe audit builders; repository/diff inspection. | Retention/deletion policy, provider approval for real data and operational secret-scanning evidence; no scanner result is claimed here. |
-| NFR-06 — resilient processing | AWS-MVP-01 selects MongoDB-backed durable jobs and a separate worker on the same EC2 host. Persist work before dispatch and preserve applications on failure. A shared host can interrupt both processes; durable state, safe claims and reclaim rules are required. | Existing PyMuPDF, schema/retry/attempt helpers and configured pytest suite; durable worker integration remains target code. | Atomic completion/job registration, claim/lease/reclaim, exact-object reads and interruption/idempotency tests. Selecting a worker does not implement these guarantees. |
+| NFR-03 — authentication | Keep existing bcrypt/JWT and current-role checks. SDD-D01 adds scoped candidate code/token durations, five incorrect code attempts and one-time administrator bootstrap. | Existing bcrypt/PyJWT code and configured authentication tests; candidate/bootstrap policy is target design. | Candidate hash/expiry/attempt enforcement, secure bootstrap command and operational key handling require implementation/tests. |
+| NFR-04 — confidentiality / authorization | Keep public-IP HTTPS, private versioned S3, TLS/IP-scoped Atlas and candidate/AI separation. SDD-D01 defines organization reads versus assigned-job transitions and recruiter-only interviewer assignment. | Existing role dependencies, source contracts and target sequences; new role/resource policy is approved design. | Browser-trusted TLS, scoped IAM/Atlas and server-side target policy/negative tests remain unverified. Pydantic alone is not an authorization boundary. |
+| NFR-05 — source-control privacy | Synthetic-only data; no raw PDF text/prompts/provider responses in audit. SDD-D01 deletes synthetic application data 30 days after final demo and retains operational logs for 14 days. Masking alone does not remove all personal data. | Existing `.gitignore`, provider guard and masking/audit builders; accepted retention rules are target policy. | Record final-demo date and verify deletion across PDF versions, derived results, audit/notifications; real-data use remains outside approval. |
+| NFR-06 — resilient processing | SDD-D01 selects atomic owning-document work/outbox intents, renewable claims with stale-worker rejection, stable run/event IDs and dated assessment versions. Shared-host downtime interrupts work but must preserve application/job state. | Existing PyMuPDF and retry helpers; selected durable-worker/outbox design in §3.3 and sequences. | Concrete persistence/claim wiring and exact-version/recovery tests; a selected design is not a tested crash-safety guarantee. |
 | NFR-07 — testability | Use deterministic mocks and synthetic fixtures; map critical behavior to unit/integration/BDD scenarios. Mock success cannot substitute for real API/storage acceptance. | CI configures pytest, automated Behave scenarios, frontend Vitest, lint and build. Requirement tests exist separately from implemented-subset CI selection. | Complete target endpoint coverage and live journeys; no fresh runtime suite or end-to-end acceptance is claimed in this report. |
-| NFR-08 — performance / quality | Use bounded input/PDF processing and documented query indexes; measure API behavior and inspect code quality before MVP demonstration. These reduce risk without proving numeric service levels. | k6 and SonarCloud are required/planned tools; existing CI includes Ruff and frontend ESLint. Analysis records index intentions/evidence. | k6 workloads, approved numeric targets, SonarCloud results and measured query plans remain unverified here. |
-| NFR-09 — delivery | AWS-MVP-01 selects EC2 self-hosting, Parameter Store SecureString, GitHub OIDC and version-identifiable images. Same-host frontend/backend use a common source revision; retain a known rollback version. Run during course/rehearsal windows instead of promising continuous availability. | Existing CI and historical GCP workflow; accepted AWS design is documented, not deployed. | Image registry, IAM/KMS/trust policies, actual workflow, startup after stop, connected health, sanitized logs, budget estimate and rollback evidence. |
+| NFR-08 — performance / quality | Accepted metadata API target: p95 <= 1 second, 10 concurrent users over 5 minutes; AI timings measured separately. Keep bounded PDF/input processing and documented indexes. | k6 measures the target; SonarCloud inspects quality; existing CI has Ruff/ESLint. | Actual workload/results, query plans and SonarCloud evidence remain pending; the numeric target is not a fresh passing result. |
+| NFR-09 — delivery | EC2 self-hosting, Parameter Store SecureString, GitHub OIDC and ECR images are selected. Same-host frontend/backend share a source revision and rollback version. Run during course/rehearsal windows. | Existing CI/historical GCP workflow; accepted EC2/ECR/CloudWatch/SES design is documented, not deployed. | Registry provisioning, IAM/KMS/trust policies, workflow, restart/health/logging, budget estimate and rollback evidence. |
 
 For NFR-06, existing code allows at most two retries after transient failures
 (three attempts total), one schema-mismatch retry, and no retry for deterministic
@@ -313,24 +466,35 @@ prompt-injection resistance or fairness. Advisory labelling, visible uncertainty
 human decisions, minimized data and synthetic-only provider restrictions remain
 essential boundaries. No raw provider response is used as an audit message.
 
-## 7. Open Decisions, Conflicts and Acceptance Gates
+## 7. Accepted Decisions and Remaining Verification
 
-| Decision / gap | Accountable owners and required review | Treatment in this design |
+AWS-MVP-01 and [SDD-D01](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
+are user-approved target design. Earlier alternatives are preserved as history,
+not silently treated as the current report's open choices. This does not claim
+independent team approval, implementation acceptance or a working deployment.
+
+| Area | Accepted report decision | Remaining implementation / review evidence |
 |---|---|---|
-| AWS-MVP-01 implementation and remaining detail | User approved the target direction; Efe coordinates; Emirhan cloud/security/cost; Barkın/Kaan/Umut relevant review | EC2 Frankfurt, same-host frontend/worker, public-IP HTTPS, S3, Parameter Store and retained GCP Atlas are selected in §3.2. Exact instance/IP/certificate tooling, registry, IAM, operational limits and measured acceptance remain pending. GCS wire adaptation is still required. |
-| Manager read scope versus transition scope — W2-D01/W2-R08 | Efe + Oğuzhan; Umut scope/denial tests | Requirements retain relevant/shortlisted language; the decision queue records single-organization read direction. Broader reads do not grant transition permission; technical scope/review remain open. |
-| Transition matrix, consistency and concurrency | Efe + Oğuzhan; Emirhan persistence; Umut QA | Proposed workflow matrix is referenced as a proposal. No transaction/outbox, retry key or new race error is selected. |
-| Interviewer assignment and scorecards — W2-O02 | Efe + Oğuzhan; Barkın UI/Umut QA | UC-05 names recruiter assignment; the requirements role matrix/analysis allow broader actors. Diagram follows UC-05 provisionally and names the conflict; criteria, editing and HTTP contract remain open. |
-| Notification eligibility, provider, retry and dedup — R-04 | Oğuzhan + Emirhan; Efe API/Umut QA | Candidate-safe events and no rollback are required. Provider acceptance is not delivery; no exact retry schedule, every-transition trigger or exactly-once guarantee is asserted. |
-| Retention/deletion and upload grant limits — R-02/W2-D02/D03 | Efe + Emirhan; Kaan data/AI; Umut tests | No storage duration, upload-secret lifetime or abuse-limit default invented. Rejected-upload cleanup follows the retained contract; operational failure handling still needs acceptance. |
-| Embedded audit versus dedicated audit collection/API | Efe backend/data; Kaan AI; Emirhan security/Umut QA | Current user/requisition `_audit` is documented; target standalone audit records and APIs are not claimed implemented. |
-| First administrator and index provisioning — W4-01 | Efe + Emirhan; Umut tests | Current user creation ensures the unique email index. Deployment bootstrap, duplicate-data handling and index privileges remain open. |
+| Deployment | EC2 Frankfurt, same-host frontend/API/worker, public-IP HTTPS, S3, Parameter Store, ECR, CloudWatch 14 days | Exact instance/IP, reverse proxy/ACME setup, IAM/KMS, workflow, measured cost/credit eligibility, cold start and rollback. |
+| Roles / workflow | Single-organization manager reads, explicitly assigned-job transitions, recruiter-only interviewer assignment, six transitions and replay/conflict rules | Oğuzhan/Efe/Umut review and later source-contract alignment; server authorization/negative tests. |
+| Scorecards | Four fixed criteria, 1–5 plus justification, editable drafts and immutable submitted versions | Wire schema/routes, storage and recruiter-authorized reopening tests. |
+| Upload / worker | Version-bound S3 verification, accepted grant durations, atomic work intent, renewable claims and outbox | GCS-to-S3 wire adaptation, exact claim timing, stale-worker fencing and interruption/duplicate tests. |
+| Notifications | SES sandbox; verified demo identities; one event per human transition, at most two known-failure retries; ambiguous acceptance held for human reconciliation | Sender/recipient verification, provider access and delivery/failure tests; no unrestricted external-recipient acceptance. |
+| Retention / audit | Synthetic data deleted 30 days after final demo; separate canonical audit, operational logs 14 days; scoped candidate-code/token policy | Record final-demo date, implement authorized deletion including S3 versions, verify privacy and hash/expiry/attempt enforcement. |
+| AI / versions | Fixed Gemini/embedding IDs; new run per analysis; dated last-successful result and separate newer-run status | Kaan review, account/quota availability, synthetic TR/EN adequacy, real adapter and Atlas vector-index details. |
+| Bootstrap / performance | One-time administrator command; metadata API p95 <= 1 second, 10 concurrent users, 5-minute measurement | Secure command/runbook and k6 evidence; no default password or achieved performance claimed. |
 
-The [decision queue](../decisions.md) records the user's AWS-MVP-01 acceptance;
-it does not imply independent owner review or acceptance of implementation.
-Existing Turkish historical documents are linked rather than translated or rewritten.
-An unresolved implementation decision does not prevent presenting its required
-behavior and current limits for design review.
+Efe coordinates; Oğuzhan reviews workflow/scorecards, Kaan AI/PDF, Emirhan
+cloud/security, Barkın UI and Umut test evidence. Their review state is not
+inferred from the user's acceptance. Existing requirements/OpenAPI still contain
+older alternatives and gaps: follow-up implementation work must align them with
+the approved report, including target `409` behavior and scorecard/S3 wire
+contracts. This documentation task does not change those source contracts.
+
+Remaining items are executable design detail, source alignment, owner review
+and empirical acceptance rather than unanswered choices among the accepted
+alternatives. Historical Turkish records are preserved, not translated or
+retroactively closed. No remediation checkbox or old acceptance status changes.
 
 ## 8. Verification and Handoff
 
@@ -367,7 +531,16 @@ documentation-only change. Historical CI reports are not fresh test results.
 - The changed architecture and UC-02 previews were visually inspected. One read-only agent review of this revision found an obsolete index anchor; it was reproduced with the expanded checker, repaired to the current deployment model, and the checker passed. Legacy transition heading IDs are retained for historical links. There was no second review of this revision after that repair.
 - No application, OpenAPI, deployment workflow, cloud resource, credit-balance or live TLS check was performed. User-approved direction is distinguished from pending implementation, team review and operational acceptance.
 
-### 8.3 Acceptance and Deferred Delivery
+### 8.3 SDD-D01 Revision Verification — 10 November 2026
+
+- `PLANTUML_JAR=/tmp/hiretrack-plantuml-1.2025.10.jar bash docs/design/render_diagrams.sh`: PASS, all 13 sources validated and rendered. Ten changed images reflect accepted decisions; three baseline images remain unchanged.
+- `python3 docs/design/check_design.py`: PASS, all model/image/report matches, task links/anchors, 8/8 use-case rows, 9/9 NFR rows and accepted AWS-MVP-01/SDD-D01 values in report/records. The checker verifies document structure and selected terms, not complete UML semantics.
+- `git diff --check`: PASS. The historical decision queue after its new current records is preserved byte-for-byte. Application/API/CI/dependency files are outside this revision.
+- Changed diagrams were visually inspected from white-background SVG previews. The deployment legend was repositioned for readability. PDF layout is still a separate unchecked export task.
+- One read-only agent review found two target-sequence gaps: fresh scorecard authorization per request, and a durable send-start marker plus unknown-outcome recovery after an SES crash. Both are now explicit in the report and diagrams; source inspection and successful rendering/checks verified the revisions. No second agent review after those corrections is claimed.
+- There were no runtime, provider, cloud, identity-verification, performance or deployment checks. The proposed p95 target, account quotas and actual recovery/security behavior remain unmeasured implementation acceptance work.
+
+### 8.4 Acceptance and Deferred Delivery
 
 The package is ready for human acceptance only after the recorded documentation
 checks and independent review. The coordinator owns the final acceptance record;

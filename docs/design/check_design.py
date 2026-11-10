@@ -57,7 +57,7 @@ def main() -> None:
     index = root / "docs/README.md"
     index_entry = "\n".join(
         line for line in index.read_text().splitlines()
-        if line.startswith(("- **Software design — SDD-01:", "**10 November 2026 — AWS-MVP-01:"))
+        if line.startswith(("- **Software design — SDD-01:", "**10 November 2026 — AWS-MVP-01:", "**10 November 2026 — SDD-D01:"))
         or "architecture/AWS_TRANSITION.md#" in line
         or "design/arch/TARGET_DEPLOYMENT.puml" in line
     )
@@ -71,6 +71,14 @@ def main() -> None:
         for selected in ("AWS-MVP-01", "eu-central-1", "europe-west1", "EC2", "S3", "SecureString", "OIDC", "160"):
             if selected not in content:
                 problems.append(f"Missing accepted choice {selected} in {path.relative_to(root)}")
+    behavior_text = decision_text.split("## SDD-D01", 1)[-1].split("## AWS-MVP-01", 1)[0]
+    for path, content in ((report, report_text), (decision, behavior_text)):
+        for selected in ("SDD-D01", "gemini-3.6-flash", "gemini-embedding-001", "SES", "ECR", "CloudWatch", "30 days", "409", "422"):
+            # The heading delimiter above is omitted from behavior_text.
+            if selected == "SDD-D01" and path == decision:
+                continue
+            if selected not in content:
+                problems.append(f"Missing accepted behavior {selected} in {path.relative_to(root)}")
     for path, content in (
         (report, report_text),
         (design / "README.md", (design / "README.md").read_text()),
@@ -105,7 +113,7 @@ def main() -> None:
 
     if problems:
         raise SystemExit("FAIL:\n" + "\n".join(problems))
-    print("PASS: 13 sources/SVGs/embedded images; task links/anchors; UC 8/8; NFR 9/9; AWS-MVP-01 choices in report/records.")
+    print("PASS: 13 sources/SVGs/embedded images; task links/anchors; UC 8/8; NFR 9/9; AWS-MVP-01 / SDD-D01 choices in report/records.")
 
 
 if __name__ == "__main__":

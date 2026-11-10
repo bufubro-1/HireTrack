@@ -5,13 +5,20 @@
 **Date:** 10 November 2026. **Status:** AWS-MVP-01 direction accepted by the user;
 independent team review and live deployment acceptance pending.
 
+**SDD-D01 update:** The user also accepted the target workflow/roles, fixed
+versioned scorecards, version-bound S3 upload, durable jobs/outbox, SES sandbox,
+synthetic retention/access policy, canonical audit, fixed AI model IDs and
+ECR/CloudWatch/quality choices. [Current design decision](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026).
+This selects report behavior; it does not change application code or OpenAPI.
+
 **AWS-MVP-01 update:** The user approved one EC2 host in Frankfurt for the
 frontend, API and separate worker, public-IP HTTPS, private S3, Parameter Store
 SecureString and retained Atlas in GCP Belgium. See the [dated decision](../architecture/AWS_TRANSITION.md#aws-mvp-01--accepted-course-demo-design--10-november-2026).
 Implementation/live acceptance and independent team review remain pending.
 
 The [Software Design Report](../CMPE331/SOFTWARE_DESIGN_REPORT.md) explains the
-models, requirements, implementation evidence, and open decisions. All eight
+models, requirements, implementation evidence, accepted choices and remaining
+review/verification gates. All eight
 [use cases](../requirements/USE_CASES.md) have a sequence model: **8/8 = 100%
 design coverage**, not implementation or test coverage.
 

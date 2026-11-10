@@ -39,7 +39,8 @@ end
 note over API, DB
   Role replacements also deny invalid JWT / non-admin with 401 / 403
   and invalid role bodies with 422, before any update.
-  Database failures return 503. Bootstrap / index provisioning is OPEN.
+  Database failures return 503. SDD-D01 selects a one-time admin command;
+  actual bootstrap / index provisioning remains implementation work.
   Current audit is embedded _audit; dedicated collection/API is target.
   Subsequent requests re-read current roles, not role claims from the JWT.
 end note

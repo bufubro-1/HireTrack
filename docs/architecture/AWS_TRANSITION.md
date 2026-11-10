@@ -7,6 +7,13 @@ course-demo service choices below. AWS resources, credits and deployment remain
 **UNVERIFIED**. Documentation change only; the dated 6 November records are
 preserved as history.
 
+**Subsequent SDD-D01 acceptance — 10 November:** The user also approved ECR,
+CloudWatch Logs (14 days), SES sandbox for verified demo email identities,
+version-bound S3 upload, scoped grant durations and MongoDB outbox/worker
+behavior. See the [current behavior/data decision](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
+and [report](../CMPE331/SOFTWARE_DESIGN_REPORT.md). These choices supersede the
+corresponding open details in the AWS-MVP-01 snapshot below. Nothing is deployed.
+
 ## AWS-MVP-01 — Accepted course-demo design — 10 November 2026
 
 The user accepted the revised recommendations after reporting USD 160 in AWS

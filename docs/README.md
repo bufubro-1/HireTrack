@@ -4,6 +4,8 @@ Bu dizin, ders teslimlerini, ürün sözleşmelerini ve haftalık çalışma kan
 
 ## Önce buradan başlayın
 
+**10 November 2026 — SDD-D01:** The user accepted the remaining workflow, authorization, scorecard, S3 integrity/grant, durable outbox/worker, SES sandbox, retention, audit, AI-version and quality design choices. The [dated decision](decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026) and [design report](CMPE331/SOFTWARE_DESIGN_REPORT.md) supersede the corresponding earlier open alternatives; implementation, API alignment and independent team review remain pending.
+
 **10 November 2026 — AWS-MVP-01:** The user accepted a classroom/demo deployment on one EC2 host in Frankfurt: self-hosted frontend/API/worker, AWS public-IP HTTPS, private S3 and Parameter Store SecureString, with Atlas retained in GCP Belgium. USD 160 credit is user-reported; live setup remains unverified. The [current AWS decision](architecture/AWS_TRANSITION.md#aws-mvp-01--accepted-course-demo-design--10-november-2026) supersedes the older open service choices below; [decision ownership](decisions.md#aws-mvp-01--accepted-course-demo-deployment-design--10-november-2026) and the [design report](CMPE331/SOFTWARE_DESIGN_REPORT.md) distinguish approved direction from pending implementation and review.
 
 **6 Kasım 2026 — AWS-DOC-01:** Güncel bulut hedefi AWS'dir; servis seçimi açıktır. [AWS geçiş kaydı](architecture/AWS_TRANSITION.md) servis seçenekleri, sahipler, riskler ve kabul kapılarının ana kaynağıdır. Tarihli GCP raporları geçmiş kanıttır; manuel GCP workflow'u ve GCS upload sözleşmesi henüz AWS'ye uyarlanmadı. AWS dağıtımı doğrulanmış değildir.

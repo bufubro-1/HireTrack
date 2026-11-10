@@ -8,7 +8,7 @@ actor Candidate
 boundary "Web client" as Web
 control "Application / upload API\nTarget" as API
 database "MongoDB\nTarget application records" as DB
-participant "Private Amazon S3\nUpload contract adaptation pending" as Store
+participant "Private versioned S3\nUnique key / create-only write" as Store
 control "Separate PDF worker on EC2\nTarget wiring" as PDF
 Candidate -> Web : minimum contact, published job, synthetic PDF
 Web -> API : POST /v1/applications
@@ -18,7 +18,7 @@ break invalid input / unpublished job
   API --> Web : 422 / 404; no accepted application
 end
 API -> DB : create Applied application and\nhashed application-scoped upload grant
-API --> Web : 201 application ID + one-time upload secret
+API --> Web : 201 application ID + upload-start secret (30 min)
 Web -> Web : compute PDF size / MIME / SHA-256
 Web -> API : POST /applications/{id}/resume-upload-initiation\n/v1 prefix; upload secret + declared metadata
 API -> DB : validate grant scope / hash / expiry
@@ -26,7 +26,7 @@ API -> API : validate declared PDF MIME, size and checksum
 break invalid / expired grant, wrong application or metadata
   API --> Web : 401 / 404 / 422; no upload target
 end
-API --> Web : 201 create-only target + headers + completion token
+API --> Web : 201 target + headers (10 min URL)\ncompletion token (15 min from initiation)
 Web -> Store : direct upload using exact returned headers
 Store --> Web : upload outcome
 break upload failed
@@ -37,7 +37,7 @@ API -> DB : validate completion token and object binding
 break missing / expired token or wrong application
   API --> Web : 401 / 404; no processing
 end
-API -> Store : read exact uploaded object identity
+API -> Store : identify VersionId and read that exact version
 break storage verification unavailable
   API --> Web : 503; no processing
 end
@@ -49,19 +49,18 @@ else verified object already completed
   API -> DB : read existing run reference
   API --> Web : 202 {application_id, processing_status}\nno second extraction
 else first verified completion
-  API -> DB : link verified metadata; register one processing run
-  API -> DB : make durable extraction job available
+  API -> DB : one atomic owning-document write:\nverified VersionId/reference + pending run/work intent
   API --> Web : 202 {application_id, processing_status}
-  PDF -> DB : atomically claim job; recovery / lease design pending
-  PDF -> Store : read same verified object identity
+  PDF -> DB : acquire renewable time-bound claim; reject stale ownership
+  PDF -> Store : read same verified VersionId
   PDF -> PDF : extract_text; limits / failure / uncertainty
-  PDF -> DB : target stage status + sanitized anomaly
+  PDF -> DB : write stage result only for current claim / run
 end
 note over API, PDF
   Application survives parsing / processing failure.
-  MongoDB-backed jobs and separate worker selected in AWS-MVP-01.
-  Atomic registration, claims and interruption recovery await implementation.
-  Current OpenAPI uses GCS generations; AWS identity and headers are pending.
+  SDD-D01 selects atomic intent, renewable claims and exact S3 VersionId reads.
+  Expired claims can be reclaimed; stable run ID prevents duplicate results.
+  Current OpenAPI still uses GCS generations; target wire alignment is pending.
   Secrets / signed URLs stay out of logs and persistent browser storage.
 end note
 @enduml

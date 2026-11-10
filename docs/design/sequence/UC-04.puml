@@ -1,40 +1,46 @@
 @startuml UC-04
-title UC-04 — Human-controlled pipeline transition (target)
+title UC-04 — Accepted human transition and outbox design (target)
 hide footbox
 skinparam shadowing false
 skinparam backgroundColor #FFFFFF
 autonumber
-actor "Recruiter / relevant hiring manager" as Human
+actor "Recruiter / responsible hiring manager" as Human
 boundary "Web client" as Web
 control "Transition API\nTarget" as API
 control "Server authorization" as Auth
-database "Application / audit / event persistence\nTarget consistency mechanism OPEN" as DB
-Human -> Web : select target state; optional internal reason
-Web -> API : POST /v1/applications/{id}/transitions + JWT\n{target_state, reason}
+database "Application document\nState + durable outbox intents" as DB
+Human -> Web : choose target state; optional internal reason
+Web -> API : POST /v1/applications/{id}/transitions + JWT\noperation correlation: future wire alignment
 API -> Auth : authenticate internal human
 break missing / invalid credentials
   API --> Web : 401; no transition
 end
-Auth -> DB : check recruiter / relevant manager and resource scope
+Auth -> DB : verify recruiter or manager explicitly responsible for job
 break administrator / interviewer / AI identity / wrong scope
   API --> Web : 403 / scope-hiding 404; no transition
 end
-API -> API : validate request and allowed state pair
-break invalid request / forbidden state pair
-  API --> Web : 422; no success audit or notification
+API -> DB : resolve operation replay and current state
+alt same operation already succeeded
+  API --> Web : replay original success; no new state / audit / event
+else new operation
+  API -> API : validate request and accepted state pair
+  break invalid request / forbidden state pair
+    API --> Web : 422; no success audit or notification
+  end
+  API -> DB : one conditional atomic write:\nstate + operation result + audit/notification intents
+  alt expected state changed concurrently
+    API --> Web : target 409 conflict; no second effects
+  else state and intents persisted
+    DB --> API : committed transition
+    API --> Web : 200 updated Application
+    Web --> Human : show server-confirmed state
+  end
 end
-group Required consistency boundary — implementation decision pending
-  API -> DB : conditionally change expected current state\nand retain human actor / old state / new state / time
-  API -> DB : preserve transition audit and eligible notification event
-end
-DB --> API : committed transition
-API --> Web : 200 updated Application
-Web --> Human : show server-confirmed state
 note over API, DB
-  AI assessments, PDF failures and scorecards cannot initiate a transition.
-  Concurrent requests must not duplicate a successful change or event.
-  State matrix approval, consistency / dedup mechanism and race response
-  remain Efe / Oguzhan / Emirhan / QA decisions; no new status code invented.
-  Notification delivery failure never reverses a committed human transition.
+  Applied -> Screened / Rejected; Screened -> Technical Interview / Rejected.
+  Technical Interview -> Offer / Rejected; Offer and Rejected are terminal.
+  No AI or scorecard initiates a transition. One notification per success.
+  Target 409 / operation replay need OpenAPI alignment; no code changed.
+  Outbox dispatch is durable; email failure never reverses human state.
 end note
 @enduml
