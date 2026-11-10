@@ -1,26 +1,32 @@
 """Acceptance test for UC-08: candidate-safe status notifications."""
 
-import pytest
-from fastapi.testclient import TestClient
-
-from app.config import Settings
-from app.main import create_app
+from tests.application_support import staff_headers
+from tests.test_schema_validation import validate_payload
+from tests.workflow_support import workflow_environment
 
 
-pytestmark = pytest.mark.pending_endpoint
-
-
-def test_uc08_status_change_creates_a_candidate_safe_notification_event() -> None:
-    app = create_app(Settings(mongodb_uri=None))
-
-    with TestClient(app) as client:
+def test_uc08_status_change_creates_a_candidate_safe_notification_event(
+    monkeypatch,
+) -> None:
+    with workflow_environment(monkeypatch) as (client, db, application_id):
+        headers, _ = staff_headers(db)
+        transition = client.post(
+            f"/v1/applications/{application_id}/transitions",
+            json={"target_state": "Screened", "reason": "Synthetic private rationale"},
+            headers=headers,
+        )
+        assert transition.status_code == 200
         response = client.get(
-            "/v1/applications/application-1/notification-events",
-            headers={"Authorization": "Bearer recruiter-token"},
+            f"/v1/applications/{application_id}/notification-events",
+            headers=headers,
         )
 
     assert response.status_code == 200
     event = response.json()[0]
+    validate_payload(event, "NotificationEvent")
     assert event["transition"] == "Screened"
     assert event["delivery_status"] in {"pending", "sent", "failed"}
     assert "raw_ai_output" not in event
+    assert len(response.json()) == 1
+    assert event["delivery_status"] == "pending"
+    assert "Synthetic private rationale" not in response.text

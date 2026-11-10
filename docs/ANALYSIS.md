@@ -12,6 +12,23 @@ esas alır; endpoint tablosundaki GCS/generation ifadeleri korunan OpenAPI
 taslağının bağımlılıklarıdır, AWS uygulaması değildir. Upload sözleşmesi
 uyarlaması Efe/Emirhan ve ilgili AI/frontend/QA incelemesini bekler.
 
+**8 Kasım 2026 — W5 yerel uygulama farkı:** Başvuru, grant'ler, doğrulanmış
+resume metadata'sı ve tek mantıksal çıkarım işi `applications` belgesinde
+atomik tutulur. Aşağıdaki ayrı `resume_metadata`/`ai_processing` koleksiyon
+tasarımı bu yerel teslimde fiziksel koleksiyon olarak uygulanmadı.
+Terminal deneme kayıtları `resume.attempts` içinde eklenir; eski deneme
+sonucu değiştirilmez. Worker süreli claim ile çalışır, süresi dolan denemeyi
+`PROCESSING_INTERRUPTED` olarak kaydeder; onaysız süre varsayılanı veya
+otomatik startup worker'ı yoktur. Ham çıkarılmış metin saklanmaz.
+
+Tek kuruluş kararına göre recruiter/manager tüm başvuruları okuyabilir;
+interviewer yalnız `interviewer_ids` ObjectId üyeliğiyle, administrator
+audit kaydıyla okur. Atama yazma API'si ve çok kuruluş desteği bu teslimde yoktur;
+bu okuma temsili Oğuzhan/Umut incelemesini bekler.
+Güncel wire sözleşmesi [OpenAPI](../api/openapi.yaml), yerel test ve canlı
+kapılar [W5 raporundadır](reports/efe/WEEK_05_REPORT.md). Önceki GCS ve
+koleksiyon tabloları tasarım bazı olarak korunur; canlı AWS kabulü değildir.
+
 ## 1. Varlıklar ve ilişkiler
 
 ```mermaid
