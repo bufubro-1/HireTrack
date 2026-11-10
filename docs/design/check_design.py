@@ -57,14 +57,26 @@ def main() -> None:
     index = root / "docs/README.md"
     index_entry = "\n".join(
         line for line in index.read_text().splitlines()
-        if line.startswith("- **Software design — SDD-01:")
+        if line.startswith(("- **Software design — SDD-01:", "**10 November 2026 — AWS-MVP-01:"))
+        or "architecture/AWS_TRANSITION.md#" in line
+        or "design/arch/TARGET_DEPLOYMENT.puml" in line
     )
     if not index_entry:
         problems.append("Missing SDD-01 documentation index entry")
+    decision = root / "docs/decisions.md"
+    transition = root / "docs/architecture/AWS_TRANSITION.md"
+    decision_text = decision.read_text().split("## Açık ortak kararlar", 1)[0]
+    transition_text = transition.read_text().split("## Historical schedule update", 1)[0]
+    for path, content in ((report, report_text), (decision, decision_text), (transition, transition_text)):
+        for selected in ("AWS-MVP-01", "eu-central-1", "europe-west1", "EC2", "S3", "SecureString", "OIDC", "160"):
+            if selected not in content:
+                problems.append(f"Missing accepted choice {selected} in {path.relative_to(root)}")
     for path, content in (
         (report, report_text),
         (design / "README.md", (design / "README.md").read_text()),
         (index, index_entry),
+        (decision, decision_text),
+        (transition, transition_text),
     ):
         for target in re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", content):
             if target.startswith(("https://", "http://", "#")):
@@ -72,6 +84,15 @@ def main() -> None:
             relative = target.split("#", 1)[0]
             if not (path.parent / relative).exists():
                 problems.append(f"Missing link in {path.relative_to(root)}: {target}")
+            elif "#" in target and relative.endswith(".md"):
+                fragment = target.split("#", 1)[1]
+                headings = re.findall(r"^#{1,6}\s+(.+)$", (path.parent / relative).read_text(), re.MULTILINE)
+                anchors = {
+                    re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+                    for heading in headings
+                }
+                if fragment not in anchors:
+                    problems.append(f"Missing heading in {path.relative_to(root)}: {target}")
         if content.count("```") % 2:
             problems.append(f"Unbalanced code fences: {path.relative_to(root)}")
 
@@ -84,7 +105,7 @@ def main() -> None:
 
     if problems:
         raise SystemExit("FAIL:\n" + "\n".join(problems))
-    print("PASS: 13 sources/SVGs/embedded images; task links; UC coverage 8/8; NFR rows 9/9.")
+    print("PASS: 13 sources/SVGs/embedded images; task links/anchors; UC 8/8; NFR 9/9; AWS-MVP-01 choices in report/records.")
 
 
 if __name__ == "__main__":

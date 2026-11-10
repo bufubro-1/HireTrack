@@ -8,8 +8,8 @@ actor Candidate
 boundary "Web client" as Web
 control "Application / upload API\nTarget" as API
 database "MongoDB\nTarget application records" as DB
-participant "Private object storage\nAWS adaptation OPEN" as Store
-control "PDF processing integration\nTarget wiring" as PDF
+participant "Private Amazon S3\nUpload contract adaptation pending" as Store
+control "Separate PDF worker on EC2\nTarget wiring" as PDF
 Candidate -> Web : minimum contact, published job, synthetic PDF
 Web -> API : POST /v1/applications
 API -> API : validate application input
@@ -50,14 +50,17 @@ else verified object already completed
   API --> Web : 202 {application_id, processing_status}\nno second extraction
 else first verified completion
   API -> DB : link verified metadata; register one processing run
-  API -> PDF : schedule extraction of that same verified object
+  API -> DB : make durable extraction job available
   API --> Web : 202 {application_id, processing_status}
+  PDF -> DB : atomically claim job; recovery / lease design pending
+  PDF -> Store : read same verified object identity
   PDF -> PDF : extract_text; limits / failure / uncertainty
   PDF -> DB : target stage status + sanitized anomaly
 end
 note over API, PDF
   Application survives parsing / processing failure.
-  Durable scheduling and atomic completion registration remain OPEN.
+  MongoDB-backed jobs and separate worker selected in AWS-MVP-01.
+  Atomic registration, claims and interruption recovery await implementation.
   Current OpenAPI uses GCS generations; AWS identity and headers are pending.
   Secrets / signed URLs stay out of logs and persistent browser storage.
 end note

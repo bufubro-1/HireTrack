@@ -10,6 +10,46 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## AWS-MVP-01 — Accepted course-demo deployment design — 10 November 2026
+
+**Decision source:** The user reported **USD 160 in AWS credits**, confirmed
+classroom/demo-only operation, and identified the existing Atlas location as
+**GCP / Belgium (`europe-west1`)**. The user then accepted the revised deployment
+recommendations and explicitly confirmed **self-hosting through an AWS public
+IP address**. These are user-approved design choices, not independent team
+review, verified credit eligibility, resource provisioning or live acceptance.
+No direct conversation permalink is available.
+
+**Accepted target:** One AWS EC2 host runs the Dockerized FastAPI API, built
+React frontend and a separate PDF/AI worker. Frontend `/` and API `/v1` share
+one public-IP HTTPS origin; purchasing a domain is unnecessary. Frankfurt
+(`eu-central-1`) is selected, with a **2 vCPU / 4 GiB RAM starting candidate**
+subject to rehearsal measurements, account availability and a cost estimate.
+Use private S3 for PDFs, Parameter Store `SecureString` for runtime secrets,
+MongoDB-backed durable job records for the separate worker, and GitHub Actions
+with OIDC and version-identifiable container images. Retain Atlas in GCP Belgium;
+connect using TLS, a scoped database user and an explicitly allowed stable
+server egress IP. There is no Atlas migration or cross-cloud VPC peering decision.
+
+**Operating boundary:** Run the host for rehearsals/classes rather than promise
+continuous availability. A single host is an accepted demo tradeoff; persisted
+jobs must survive restarts and be safely reclaimed without duplicate runs.
+Public-IP HTTPS requires a publicly trusted IP certificate and automated
+renewal. The reverse proxy/ACME client, exact IP allocation, instance SKU,
+budget/credit expiry and eligibility, image registry, log service/retention,
+grant lifetimes and operational limits still need implementation detail or
+owner confirmation. Earlier numeric suggestions are not automatically policy.
+The existing GCS API draft and deployment workflow still need reviewed AWS
+adaptation; no current endpoint, header or CI behavior is changed here.
+
+**Ownership / next evidence:** Efe coordinates/API/data; Emirhan owns cloud,
+security and cost feasibility; Barkın reviews same-origin frontend; Kaan
+reviews worker/PDF integrity; Umut verifies negative paths and interruption
+recovery. Record their reviews and live acceptance separately. Current details,
+tradeoffs and acceptance gates are in the [AWS transition record](architecture/AWS_TRANSITION.md)
+and [Software Design Report](CMPE331/SOFTWARE_DESIGN_REPORT.md). SDD-01 records
+this decision without closing AWS-01/02, DEP-01 or remediation checkboxes.
+
 ## Açık ortak kararlar
 
 ### AWS-PLAN-02 — Bugün kurulum ve 5–9. hafta uygulama takibi — 6 Kasım 2026

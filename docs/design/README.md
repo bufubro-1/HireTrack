@@ -2,7 +2,13 @@
 
 **Task:** SDD-01 — Software Design Document, course announcement steps 1–5.
 
-**Date:** 10 November 2026. **Status:** Prepared for human review; no acceptance or deployment claimed.
+**Date:** 10 November 2026. **Status:** AWS-MVP-01 direction accepted by the user;
+independent team review and live deployment acceptance pending.
+
+**AWS-MVP-01 update:** The user approved one EC2 host in Frankfurt for the
+frontend, API and separate worker, public-IP HTTPS, private S3, Parameter Store
+SecureString and retained Atlas in GCP Belgium. See the [dated decision](../architecture/AWS_TRANSITION.md#aws-mvp-01--accepted-course-demo-design--10-november-2026).
+Implementation/live acceptance and independent team review remain pending.
 
 The [Software Design Report](../CMPE331/SOFTWARE_DESIGN_REPORT.md) explains the
 models, requirements, implementation evidence, and open decisions. All eight
@@ -34,7 +40,8 @@ git diff --check
 
 The script checks the tool version and every source before exporting SVGs.
 The Python checker uses only the standard library to verify local links,
-the thirteen source/image/report matches, and UC/NFR table coverage.
+the thirteen source/image/report matches, UC/NFR table coverage and the selected
+AWS-MVP-01 values across the report and dated decision records.
 After changing a source, regenerate its image and visually inspect the layout.
 Future PDF export must embed the diagram images, rather than replacing them
 with artifact links. PDF export and submission are a separate task.

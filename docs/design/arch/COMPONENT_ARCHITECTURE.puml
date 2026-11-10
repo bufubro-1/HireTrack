@@ -7,25 +7,28 @@ skinparam backgroundColor #FFFFFF
 title HireTrack component architecture — code baseline and target integrations
 actor "Candidate / internal human" as Human
 component "React / TypeScript / Vite\nImplemented UI; mixed live/demo flows" as UI
-package "FastAPI backend — one application" {
+package "Backend code — FastAPI and target worker" {
   component "HTTP /v1\nAuth, users, roles, requisitions, jobs\nImplemented" as API
   component "JWT + current DB roles\nPydantic validation\nImplemented" as Security
   component "AI/PDF Python modules\nExtraction, masking, schema validation,\nretry, scoring, safe audit builders\nImplemented; API integration pending" as AI
   component "Application / workflow operations\nUpload, assessment reads, scorecards,\nfiltering, transitions, notifications\nTarget" as Workflow
+  component "Separate PDF / AI worker\nMongoDB job claims / recovery\nTarget — same EC2" as Worker
 }
-database "MongoDB Atlas\nCurrent users / requisitions\nTarget application and processing records" as DB
-storage "Private PDF object storage\nTarget; AWS service OPEN" as Objects
+database "MongoDB Atlas — GCP Belgium\nCurrent users / requisitions\nTarget application, job and processing records" as DB
+storage "Private Amazon S3\nSelected target; upload adaptation pending" as Objects
 component "Hosted AI / embedding provider\nTarget; current provider is MockProvider" as Provider
 component "Email provider\nTarget; choice OPEN" as Email
 Human --> UI : browser interaction
-UI --> API : HTTPS /v1 JSON + bearer JWT
+UI --> API : same EC2 / HTTPS origin\n/v1 JSON + bearer JWT
 API --> Security : server-side validation\n/ authorization
 API --> DB : PyMongo; current reads / writes
 API ..> Workflow : target HTTP\noperations
 UI ..> Objects : target direct upload; scoped grant
 Workflow ..> Objects : authorize / verify exact bytes / read
-Workflow ..> DB : target metadata / audit / events
-Workflow ..> AI : target verified PDF processing
+Workflow ..> DB : target metadata / audit / events / jobs
+Worker ..> DB : target durable job claims / status
+Worker ..> Objects : read same verified object
+Worker ..> AI : execute PDF / AI stages
 AI ..> Provider : minimized, approved-data payload
 Workflow ..> Email : target candidate-safe message
 note bottom of Workflow

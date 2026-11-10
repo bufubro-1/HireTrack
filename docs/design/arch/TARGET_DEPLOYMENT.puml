@@ -1,34 +1,44 @@
 @startuml TARGET_DEPLOYMENT
 !pragma layout smetana
-left to right direction
+top to bottom direction
 skinparam componentStyle rectangle
 skinparam shadowing false
 skinparam backgroundColor #FFFFFF
-title Target deployment — AWS direction recorded; resource acceptance unverified
+title AWS-MVP-01 — accepted course-demo design; implementation unverified
 actor "Candidate / staff browser" as Browser
-cloud "AWS — exact services / region OPEN" {
-  node "Static frontend hosting\nReact / Vite" as Web
-  node "API hosting\nFastAPI /v1; server-side RBAC\nDurable processing integration OPEN" as API
-  storage "Private PDF storage\nScoped create-only upload; byte identity\nAWS upload adaptation pending" as Store
-  component "Runtime secrets capability\nScoped runtime identity" as Secrets
-  component "Sanitized logging capability\nRetention / access policy OPEN" as Logs
+cloud "AWS Frankfurt — eu-central-1" {
+  node "One EC2 demo host — Docker\n2 vCPU / 4 GiB starting candidate; SKU pending" as Host {
+    component "Public-IP HTTPS entry\nReverse proxy / certificate renewal config pending" as Entry
+    artifact "React / Vite build\n/ and SPA routes" as Web
+    component "FastAPI /v1\nServer-side RBAC" as API
+    component "Separate PDF / AI worker\nDurable integration pending" as Worker
+  }
+  storage "Private Amazon S3\nCreate-only upload / exact-object integrity\nContract adaptation pending" as Store
+  component "Parameter Store SecureString\nScoped runtime identity" as Secrets
+  component "Sanitized operational logs\nService / retention still OPEN" as Logs
 }
-database "MongoDB Atlas\nTLS; scoped database identity\nNetwork path requires acceptance" as Atlas
+database "MongoDB Atlas — GCP Belgium europe-west1\nTLS / scoped DB user / server-IP allowlist\nDurable job records and claims: target" as Atlas
 component "AI / embedding and email providers\nExisting decisions / open integration gates" as Providers
 component "GitHub Actions\nPR CI exists\nAWS OIDC deployment planned" as CI
-Browser --> Web : HTTPS; SPA routes
-Browser --> API : HTTPS /v1; configured origin
+Browser --> Entry : HTTPS through AWS public IP\npublicly trusted IP certificate
+Entry --> Web : serve built assets / SPA fallback
+Entry --> API : proxy /v1; same browser origin
 Browser --> Store : short-lived scoped upload; target
-API --> Store : authorize / verify / exact-object read
-API -down-> Atlas : TLS; metadata / processing / audit
+API --> Store : authorize / verify exact bytes
+Worker --> Store : read that same verified object
+API --> Atlas : metadata / audit / durable job registration
+Worker --> Atlas : atomic job claim / status / recovery
 API --> Secrets : runtime secret retrieval
+Worker --> Secrets : runtime secret retrieval
 API --> Logs : safe codes / references only
-API --> Providers : minimized payload / candidate-safe mail
-CI ..> API : planned manual deployment; least privilege
-CI ..> Web : same reviewed source commit
-note bottom of CI
-  Existing deploy-staging.yml is GCP-specific.
-  AWS IAM/OIDC, HTTPS, health, rollback and logs
-  require live verification; none is asserted here.
+Worker --> Providers : approved minimized AI payload
+API --> Providers : target candidate-safe notification
+CI ..> Host : planned reviewed deployment / rollback\nversion-identifiable image; common source revision
+note bottom of Host
+  Classroom / rehearsal windows; USD 160 credit is user-reported.
+  Single-host failure interrupts API and worker; durable jobs must survive.
+  No purchased domain required. IP allocation, trusted TLS renewal,
+  cost, connected health and recovery still require live acceptance.
+  Existing deploy-staging.yml remains GCP-specific.
 end note
 @enduml
