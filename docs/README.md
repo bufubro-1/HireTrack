@@ -4,6 +4,10 @@ Bu dizin, ders teslimlerini, ürün sözleşmelerini ve haftalık çalışma kan
 
 ## Önce buradan başlayın
 
+**10 November 2026 — SDD-D01:** The user accepted the remaining workflow, authorization, scorecard, S3 integrity/grant, durable outbox/worker, SES sandbox, retention, audit, AI-version and quality design choices. The [dated decision](decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026) and [design report](CMPE331/SOFTWARE_DESIGN_REPORT.md) supersede the corresponding earlier open alternatives; implementation, API alignment and independent team review remain pending.
+
+**10 November 2026 — AWS-MVP-01:** The user accepted a classroom/demo deployment on one EC2 host in Frankfurt: self-hosted frontend/API/worker, AWS public-IP HTTPS, private S3 and Parameter Store SecureString, with Atlas retained in GCP Belgium. USD 160 credit is user-reported; live setup remains unverified. The [current AWS decision](architecture/AWS_TRANSITION.md#aws-mvp-01--accepted-course-demo-design--10-november-2026) supersedes the older open service choices below; [decision ownership](decisions.md#aws-mvp-01--accepted-course-demo-deployment-design--10-november-2026) and the [design report](CMPE331/SOFTWARE_DESIGN_REPORT.md) distinguish approved direction from pending implementation and review.
+
 **6 Kasım 2026 — AWS-DOC-01:** Güncel bulut hedefi AWS'dir; servis seçimi açıktır. [AWS geçiş kaydı](architecture/AWS_TRANSITION.md) servis seçenekleri, sahipler, riskler ve kabul kapılarının ana kaynağıdır. Tarihli GCP raporları geçmiş kanıttır; manuel GCP workflow'u ve GCS upload sözleşmesi henüz AWS'ye uyarlanmadı. AWS dağıtımı doğrulanmış değildir.
 
 **AWS-PLAN-02 — güncel çalışma hedefi:** Kullanıcı AWS kurulumunu **6 Kasım bugün** tamamlamayı hedefliyor; implementasyon sürüyor. [Proje planı](PROJECT_PLAN.md) AWS-01–05 görevlerinin 5–9. hafta tarih, sorumlu, bağımlılık ve kabul kaydıdır; personel planı, WBS ve PERT/Gantt bu takvime bağlıdır. Gerçek servis seçimleri/kurulum/test kanıtı kaydedilmeden hedefler tamamlandı sayılmaz.
@@ -26,10 +30,11 @@ Kabul ve dış teslim kanıtı için ilgili tarihli rapora bakın.
 
 ## Ders çıktıları ve analiz
 
+- **Software design — SDD-01:** [Software Design Report](CMPE331/SOFTWARE_DESIGN_REPORT.md) and [editable UML models and rendering guide](design/README.md) cover component/deployment architecture, implementation and target class models, all eight use-case sequences, and NFR design decisions. Human review is pending; design coverage does not imply implemented features or verified AWS deployment.
 - **Gereksinim tanımı:** [Gereksinimler](REQUIREMENTS.md), [use case tanımları](requirements/USE_CASES.md), [use case diyagramı](requirements/USE_CASE_DIAGRAM.puml), [gereksinim belirtimi](planning/REQUIREMENTS_SPECIFICATION.md) ve [gereksinim mühendisliği planı](planning/REQUIREMENTS_ENGINEERING_PLAN.md).
 - **Analiz girdileri:** [Veri, rol ve API analizi](ANALYSIS.md), [workflow kapsamı](reports/oguzhan/WEEK_01_SCOPE.md), [2. hafta workflow analizi](reports/oguzhan/WEEK_02_WORKFLOW.md), [frontend kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [mockup açıklaması](frontend/MOCKUP_BRIEF.md) ve [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **Analiz raporu:** [Gereksinim analiz raporu](CMPE331/REQUIREMENTS_ANALYSIS_REPORT.md) ve [model kaynakları](analysis/) bu çalışma ağacındadır. 18 Ekim [kapanış raporu](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) o tarihteki dal durumunu kaydeder; güncel dal ve kabul durumu ayrıca doğrulanır.
-- **Ders planı diyagramları:** [PERT](CMPE331/pert_chart.plantuml) ve [Gantt](CMPE331/gantt_chart.plantuml) takvim bazı olarak korunur. Güncel hedef [AWS yetenek diyagramıdır](architecture/AWS_TRANSITION.md#capability-diagram--target-only); [GCP bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.puml) tarihsel tasarımdır. Önceden üretilmiş analiz SVG/PDF çıktıları AWS geçişini yansıtmaz; güncel model kaynakları için [analiz indeksi](analysis/README.md) okunur.
+- **Ders planı diyagramları:** [PERT](CMPE331/pert_chart.plantuml) ve [Gantt](CMPE331/gantt_chart.plantuml) takvim bazı olarak korunur. Güncel hedef [AWS yetenek diyagramıdır](design/arch/TARGET_DEPLOYMENT.puml); [GCP bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.puml) tarihsel tasarımdır. Önceden üretilmiş analiz SVG/PDF çıktıları AWS geçişini yansıtmaz; güncel model kaynakları için [analiz indeksi](analysis/README.md) okunur.
 
 ## Haftalık çalışma ve kanıt
 
