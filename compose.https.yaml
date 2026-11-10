@@ -1,0 +1,19 @@
+services:
+  tls:
+    image: caddy:2-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    depends_on:
+      - web
+    environment:
+      STAGING_PUBLIC_IP: "${STAGING_PUBLIC_IP:?Set STAGING_PUBLIC_IP to the staging IPv4 address}"
+      STAGING_ACME_DIRECTORY: "${STAGING_ACME_DIRECTORY:-https://acme-staging-v02.api.letsencrypt.org/directory}"
+    ports:
+      - "${STAGING_TLS_BIND_IP:-127.0.0.1}:${STAGING_HTTP_PORT:-80}:80"
+      - "${STAGING_TLS_BIND_IP:-127.0.0.1}:${STAGING_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/staging/Caddyfile:/etc/caddy/Caddyfile:ro
+      - staging_tls_data:/data
+      - staging_tls_config:/config
+
+volumes:
+  staging_tls_data:
+  staging_tls_config:

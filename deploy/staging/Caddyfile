@@ -1,0 +1,15 @@
+{
+	admin off
+	default_sni {$STAGING_PUBLIC_IP}
+}
+
+https://{$STAGING_PUBLIC_IP} {
+	tls {
+		issuer acme {
+			dir {$STAGING_ACME_DIRECTORY}
+			profile shortlived
+		}
+	}
+
+	reverse_proxy web:8080
+}

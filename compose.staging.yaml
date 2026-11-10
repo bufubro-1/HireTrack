@@ -1,0 +1,23 @@
+services:
+  api:
+    image: "${STAGING_API_IMAGE:-hiretrack-staging-api:local}"
+    build: ./backend
+    environment:
+      - MONGODB_URI
+      - MONGODB_DATABASE
+      - JWT_SECRET
+    healthcheck:
+      # Check HTTP readiness separately from the live Atlas health gate.
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/v1', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  web:
+    image: "${STAGING_WEB_IMAGE:-hiretrack-staging-web:local}"
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${STAGING_PORT:-8080}:8080"
