@@ -8,6 +8,7 @@ import { mockMode, useDemoJobs } from './jobs';
 import { staffCopy } from './staff-copy';
 import { JobEditor, JobManagement } from './JobManagement';
 import { LiveRequisitions } from './LiveRequisitions';
+import { LiveApplications, LiveCandidateDetail } from './LiveApplications';
 import { SessionGate } from './SessionGate';
 import { CandidateDetail } from './CandidateDetail';
 import { personaCopy } from './persona-copy';
@@ -55,7 +56,7 @@ function RecruitmentWorkspace() {
   const logout = useAuth(state => state.logout);
   return <div className="workspace">
     <aside className="staff-sidebar"><p className="eyebrow">HireTrack</p><h2>{t.panel}</h2><nav aria-label={t.panel}><NavLink end to="/staff"><ClipboardList size={18}/>{t.overview}</NavLink><NavLink to="/staff/jobs"><BriefcaseBusiness size={18}/>{t.jobs}</NavLink><NavLink to="/staff/applications"><Users size={18}/>{t.applications}</NavLink></nav><div className="staff-user"><p>{session.user.display_name || session.user.email}</p><Button secondary onClick={logout}><LogOut size={15}/>{t.logout}</Button></div></aside>
-    <section className="staff-content">{session.demo ? <><Notice>{t.synthetic}</Notice><Routes><Route index element={<RecruitmentOverview/>}/><Route path="applications" element={<ApplicationsTable/>}/><Route path="applications/:id" element={<CandidateDetail/>}/><Route path="jobs" element={<JobManagement/>}/><Route path="jobs/new" element={<JobEditor/>}/><Route path="jobs/:id/edit" element={<JobEditor/>}/><Route path="*" element={<Navigate to="/staff" replace/>}/></Routes></> : <Routes><Route index element={<Navigate to="/staff/jobs" replace/>}/><Route path="jobs" element={<LiveRequisitions/>}/><Route path="jobs/new" element={<LiveRequisitions/>}/><Route path="*" element={<><h1>{t.panel}</h1><Notice role="status">{t.pending}</Notice></>}/></Routes>}<p className="advisory-note">{t.advisory}</p></section>
+    <section className="staff-content">{session.demo ? <><Notice>{t.synthetic}</Notice><Routes><Route index element={<RecruitmentOverview/>}/><Route path="applications" element={<ApplicationsTable/>}/><Route path="applications/:id" element={<CandidateDetail/>}/><Route path="jobs" element={<JobManagement/>}/><Route path="jobs/new" element={<JobEditor/>}/><Route path="jobs/:id/edit" element={<JobEditor/>}/><Route path="*" element={<Navigate to="/staff" replace/>}/></Routes></> : <Routes><Route index element={<Navigate to="/staff/jobs" replace/>}/><Route path="applications" element={<LiveApplications/>}/><Route path="applications/:id" element={<LiveCandidateDetail/>}/><Route path="jobs" element={<LiveRequisitions/>}/><Route path="jobs/new" element={<LiveRequisitions/>}/><Route path="*" element={<><h1>{t.panel}</h1><Notice role="status">{t.pending}</Notice></>}/></Routes>}<p className="advisory-note">{t.advisory}</p></section>
   </div>;
 }
 

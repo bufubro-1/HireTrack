@@ -1,7 +1,9 @@
 import axios from 'axios';
+import { canViewRecruitment, useAuth } from './auth';
 
 // Reused from Barkın's cached d238d28 client; W5 backend contract alignment.
 export type ProcessingStatus = 'pending' | 'processing' | 'completed' | 'uncertain' | 'failed';
+export type PipelineState = 'Applied' | 'Screened' | 'Technical Interview' | 'Offer' | 'Rejected';
 
 export const MAX_RESUME_BYTES = 5_000_000;
 export type CandidateInput = { name: string; email: string; phone: string };
@@ -21,8 +23,51 @@ export type ApplicationGrant = {
   uploaded?: boolean;
   targetSha256?: string;
 };
+export type StaffApplication = {
+  id: string;
+  job_id: string;
+  candidate: { full_name: string; email: string; phone?: string };
+  state: PipelineState;
+  created_at: string;
+  updated_at: string;
+  processing_status?: ProcessingStatus;
+  processing_anomaly_code?: string;
+};
+export type CandidateProfile = {
+  skills: string[];
+  experience: { title: string; start_year: number; end_year?: number | null; skills_used: string[] }[];
+  education: { degree_level: string; field_of_study?: string | null }[];
+  total_experience_years: number;
+};
+export type CriterionResult = {
+  criterion: string;
+  type: 'required' | 'preferred';
+  result: 'met' | 'partially_met' | 'not_met' | 'unknown';
+  evidence_refs: string[];
+};
+export type StaffAssessment = {
+  application_id: string;
+  job_id: string;
+  advisory_only: true;
+  run_id: string;
+  created_at: string;
+  processing_status: ProcessingStatus;
+  anomaly_code?: string;
+  model_version?: string;
+  prompt_version?: string;
+  schema_version?: string;
+  profile?: CandidateProfile;
+  criteria?: CriterionResult[];
+  qualification_gaps: string[];
+  uncertainty: string;
+  fit_rating?: number;
+  rating_basis?: string;
+};
 export class ApplicationError extends Error {
   constructor(public kind: 'invalid' | 'missing' | 'uploadFailed' | 'unavailable') { super(kind); }
+}
+export class StaffApplicationError extends Error {
+  constructor(public kind: 'denied' | 'missing' | 'unavailable') { super(kind); }
 }
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1', timeout: 10000 });
@@ -110,3 +155,42 @@ export async function uploadAndCompleteResume(grant: ApplicationGrant, file: Fil
     throw new ApplicationError(status === 422 ? 'invalid' : status === 404 ? 'missing' : 'uploadFailed');
   }
 }
+
+function activeRecruitmentSession() {
+  const session = useAuth.getState().session;
+  if (!session || session.demo || !session.token || session.expiresAt <= Date.now() || !canViewRecruitment(session.user)) {
+    throw new StaffApplicationError('denied');
+  }
+  return session;
+}
+
+async function staffGet<T>(path: string, signal: AbortSignal): Promise<T> {
+  const session = activeRecruitmentSession();
+  try {
+    const response = await api.get<T>(path, { signal, headers: { Authorization: `Bearer ${session.token}` } });
+    if (signal.aborted || useAuth.getState().session !== session || session.expiresAt <= Date.now()) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    return response.data;
+  } catch (error) {
+    if (signal.aborted || useAuth.getState().session !== session || (error instanceof DOMException && error.name === 'AbortError')) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    if (error instanceof StaffApplicationError) throw error;
+    const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+    if (status === 401) useAuth.getState().logout();
+    throw new StaffApplicationError(status === 401 || status === 403 ? 'denied' : status === 404 ? 'missing' : 'unavailable');
+  }
+}
+
+export async function listStaffApplications(signal: AbortSignal): Promise<StaffApplication[]> {
+  const data = await staffGet<{ items: StaffApplication[] }>('/applications', signal);
+  if (!Array.isArray(data?.items)) throw new StaffApplicationError('unavailable');
+  return data.items;
+}
+
+export const getStaffApplication = (id: string, signal: AbortSignal) =>
+  staffGet<StaffApplication>(`/applications/${encodeURIComponent(id)}`, signal);
+
+export const getApplicationAssessment = (id: string, signal: AbortSignal) =>
+  staffGet<StaffAssessment>(`/applications/${encodeURIComponent(id)}/assessment`, signal);

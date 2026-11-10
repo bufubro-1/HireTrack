@@ -1,0 +1,260 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+
+const client = vi.hoisted(() => {
+  import.meta.env.VITE_USE_MOCKS = 'false';
+  return { get: vi.fn(), post: vi.fn(), put: vi.fn() };
+});
+vi.mock('axios', async importOriginal => {
+  const actual = await importOriginal<typeof import('axios')>();
+  return { default: { ...actual.default, create: () => client } };
+});
+
+import App from './App';
+import { useAuth } from './auth';
+import { useLanguage } from './i18n';
+
+const httpError = (status: number) => ({ isAxiosError: true, response: { status } });
+
+const sampleJob = {
+  id: 'job-101',
+  title: 'Backend Platform Engineer',
+  description: 'Build reliable backend services.',
+  status: 'published' as const,
+  location: 'Istanbul (Hybrid)',
+  employment_type: 'Full-time',
+  qualifications: { required: ['Python'], preferred: ['FastAPI'] },
+  created_at: '2026-11-10T08:00:00Z',
+  updated_at: '2026-11-10T08:00:00Z',
+};
+
+const sampleApplication = {
+  id: 'app-501',
+  job_id: 'job-101',
+  candidate: {
+    full_name: 'Synthetic Candidate One',
+    email: 'candidate.one@example.test',
+    phone: '+90 555 010 2030',
+  },
+  state: 'Applied' as const,
+  created_at: '2026-11-10T09:15:00Z',
+  updated_at: '2026-11-10T09:16:00Z',
+  processing_status: 'completed' as const,
+};
+
+const secondApplication = {
+  id: 'app-502',
+  job_id: 'job-202',
+  candidate: {
+    full_name: 'Synthetic Candidate Two',
+    email: 'candidate.two@example.test',
+  },
+  state: 'Screened' as const,
+  created_at: '2026-11-10T10:00:00Z',
+  updated_at: '2026-11-10T10:05:00Z',
+  processing_status: 'uncertain' as const,
+  processing_anomaly_code: 'LOW_CONFIDENCE',
+};
+
+const completedAssessment = {
+  application_id: 'app-501',
+  job_id: 'job-101',
+  advisory_only: true as const,
+  run_id: 'run-w6-001',
+  created_at: '2026-11-10T09:16:00Z',
+  processing_status: 'completed' as const,
+  model_version: 'deterministic-parser-v1',
+  prompt_version: 'w5-extractor-v1',
+  schema_version: '1.0',
+  profile: {
+    skills: ['Python', 'FastAPI', 'PostgreSQL'],
+    experience: [
+      {
+        title: 'Backend Engineer',
+        start_year: 2022,
+        end_year: null,
+        skills_used: ['Python', 'FastAPI'],
+      },
+    ],
+    education: [
+      {
+        degree_level: 'B.Sc.',
+        field_of_study: 'Computer Engineering',
+      },
+    ],
+    total_experience_years: 4,
+  },
+  criteria: [
+    {
+      criterion: 'Python backend service development',
+      type: 'required' as const,
+      result: 'met' as const,
+      evidence_refs: ['Experience: Backend Engineer (2022-present)'],
+    },
+    {
+      criterion: 'Distributed tracing experience',
+      type: 'preferred' as const,
+      result: 'not_met' as const,
+      evidence_refs: [],
+    },
+  ],
+  qualification_gaps: ['Distributed tracing experience not evidenced in resume text.'],
+  uncertainty: 'Low uncertainty. Structured sections matched expected headers.',
+  fit_rating: 86,
+  rating_basis: 'Strong required criterion alignment with minor preferred gap.',
+};
+
+beforeEach(() => {
+  client.get.mockReset();
+  client.post.mockReset();
+  client.put.mockReset();
+  useAuth.setState({
+    session: {
+      user: { id: 'staff-1', email: 'recruiter@example.test', roles: ['recruiter'], active: true },
+      token: 'recruiter-token',
+      demo: false,
+      expiresAt: Date.now() + 60_000,
+    },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  useAuth.getState().logout();
+  useLanguage.setState({ language: 'en' });
+  vi.restoreAllMocks();
+});
+
+function open(path = '/staff/applications') {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App/>
+    </MemoryRouter>,
+  );
+}
+
+it('lists live applications, resolves job titles, filters by stage, and performs no storage writes', async () => {
+  const storage = vi.spyOn(Storage.prototype, 'setItem');
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication, secondApplication], filters: {} } });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  open('/staff/applications');
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+  expect(screen.getByText('Synthetic Candidate Two')).toBeTruthy();
+  expect(screen.getAllByText('Backend Platform Engineer').length).toBeGreaterThan(0);
+  expect(screen.getByText(/LOW_CONFIDENCE/)).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText('Stage'), 'Screened');
+  expect(screen.queryByText('Synthetic Candidate One')).toBeNull();
+  expect(screen.getByText('Synthetic Candidate Two')).toBeTruthy();
+
+  await user.selectOptions(screen.getByLabelText('Stage'), 'Offer');
+  expect(await screen.findByText('No applications match these filters.')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+  expect(storage).not.toHaveBeenCalled();
+});
+
+it('uses public /jobs lookup instead of recruiter-only /requisitions when signed in as hiring_manager', async () => {
+  const session = useAuth.getState().session!;
+  useAuth.setState({
+    session: { ...session, user: { ...session.user, roles: ['hiring_manager'] } },
+  });
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication], filters: {} } });
+    if (url === '/jobs') return Promise.resolve({ data: { items: [sampleJob] } });
+    return Promise.reject(httpError(403));
+  });
+
+  open('/staff/applications');
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+  expect(client.get).toHaveBeenCalledWith('/jobs', expect.anything());
+  expect(client.get).not.toHaveBeenCalledWith('/requisitions', expect.anything());
+});
+
+it('renders structured candidate profile, advisory fit rating, criteria alignment, and traceability on completed assessment', async () => {
+  const storage = vi.spyOn(Storage.prototype, 'setItem');
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  open('/staff/applications/app-501');
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate One' })).toBeTruthy();
+  expect(screen.getByText('Advisory only')).toBeTruthy();
+  expect(screen.getByText(/86\/100/)).toBeTruthy();
+  expect(screen.getByText('Strong required criterion alignment with minor preferred gap.')).toBeTruthy();
+  expect(screen.getByText('FastAPI')).toBeTruthy();
+  expect(screen.getByText('Backend Engineer')).toBeTruthy();
+  expect(screen.getByText('B.Sc.')).toBeTruthy();
+  expect(screen.getByText('Python backend service development')).toBeTruthy();
+  expect(screen.getByText('Distributed tracing experience not evidenced in resume text.')).toBeTruthy();
+  expect(screen.getByText('run-w6-001')).toBeTruthy();
+  expect(screen.getByText('deterministic-parser-v1')).toBeTruthy();
+  expect(screen.getByText(/This screen provides evidence only/)).toBeTruthy();
+  expect(storage).not.toHaveBeenCalled();
+});
+
+it('omits fit rating and surfaces diagnostic code and uncertainty guidance when assessment is uncertain or failed', async () => {
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-502') return Promise.resolve({ data: secondApplication });
+    if (url === '/applications/app-502/assessment') {
+      return Promise.resolve({
+        data: {
+          application_id: 'app-502',
+          job_id: 'job-202',
+          advisory_only: true,
+          run_id: 'run-w6-002',
+          created_at: '2026-11-10T10:05:00Z',
+          processing_status: 'uncertain',
+          anomaly_code: 'LOW_CONFIDENCE',
+          qualification_gaps: [],
+          uncertainty: 'Resume text was sparse; review the uploaded PDF manually before making a screening decision.',
+          fit_rating: 99,
+        },
+      });
+    }
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [], next_cursor: null } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  open('/staff/applications/app-502');
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate Two' })).toBeTruthy();
+  expect(screen.getByText(/Diagnostic code: LOW_CONFIDENCE/)).toBeTruthy();
+  expect(screen.getByText(/Resume text was sparse; review the uploaded PDF manually/)).toBeTruthy();
+  expect(screen.queryByText(/99\/100/)).toBeNull();
+  expect(screen.queryByText(/Advisory fit rating/)).toBeNull();
+});
+
+it('handles 404 missing application, 403 forbidden, and 401 session revocation cleanly', async () => {
+  client.get.mockRejectedValue(httpError(404));
+  open('/staff/applications/missing-id');
+  expect(await screen.findByText('Application not found.')).toBeTruthy();
+  cleanup();
+
+  client.get.mockRejectedValue(httpError(403));
+  open('/staff/applications');
+  expect(await screen.findByText('You do not have permission to view candidate applications.')).toBeTruthy();
+  cleanup();
+
+  client.get.mockRejectedValue(httpError(401));
+  open('/staff/applications');
+  expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+  expect(useAuth.getState().session).toBeNull();
+});
+
+it('cancels in-flight detail requests when navigating back to the application list', async () => {
+  client.get.mockImplementation(() => new Promise(() => {}));
+  open('/staff/applications/app-501');
+  const signal = client.get.mock.calls[0][1].signal as AbortSignal;
+  await userEvent.setup().click(screen.getByRole('link', { name: /Back to applications/ }));
+  expect(signal.aborted).toBe(true);
+});
