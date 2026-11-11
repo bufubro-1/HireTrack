@@ -71,6 +71,7 @@ def run_stage(
     masked_counts: dict[str, int] | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    classify: Callable[[Exception], AnomalyCode] = classify_exception,
 ) -> StageOutcome:
     """Execute `call`, retrying per W2-D06b. Records one attempt and one result event each."""
 
@@ -83,7 +84,7 @@ def run_stage(
         try:
             result = call()
         except Exception as exc:  # noqa: BLE001 - classified without recording its text
-            result = StageResult(StageStatus.FAILED, anomaly_code=classify_exception(exc))
+            result = StageResult(StageStatus.FAILED, anomaly_code=classify(exc))
 
         attempt = attempt.finish(result.status, clock(), result.anomaly_code)
         failed = result.status is StageStatus.FAILED
