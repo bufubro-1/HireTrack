@@ -15,7 +15,7 @@ in `main` (PR #50) and was left untouched. A case-collision between
 tracked) makes one of them show as modified on case-insensitive file systems;
 it was reported to Efe and no change to it was committed.
 
-Sources: [personnel plan](../../PERSONEL_PLAN.md), [week 5 report](WEEK_05_REPORT.md),
+Sources: [personnel plan](../../PERSONEL_PLAN.md), week 5 report ([PR #65](https://github.com/bufubro-1/HireTrack/pull/65), `WEEK_05_REPORT.md`, not yet in `main`),
 [decision record](WEEK_02_DECISIONS.md), [decision queue](../../decisions.md),
 [AWS transition record](../../architecture/AWS_TRANSITION.md).
 
@@ -40,6 +40,9 @@ This section shows the plan only; it is not evidence of completion.
 | 11 Nov | Assessment pipeline | `backend/app/ai/pipeline.py` with `run_assessment_pipeline`; `run_stage` accepts a `classify` callable; 14 tests in `backend/tests/ai/test_pipeline.py`. Mock provider only. | [PR #66](https://github.com/bufubro-1/HireTrack/pull/66) | Open, review pending |
 | 11 Nov | Contract finding | Two patterns in `api/openapi.yaml` are double-escaped in single-quoted YAML and accept no valid value (`CriterionResult.evidence_refs`, `ResumeUploadInitiation.filename`). Marked with `xfail(strict=True)` in PR #66; mentioned in the PR #55 response. | PR #66, PR #55 | Reported; not fixed (Efe's file) |
 | 11 Nov | PR #55 response | Response posted for AWS-SHARED-06 (durable job state with recoverable execution; numeric limits only after measurement), AWS-SHARED-04 (verified object version, limits, 422 vs `uncertain`) and AWS-SHARED-05 (AI data inventory, deletion together, no retention numbers proposed). | [PR #55](https://github.com/bufubro-1/HireTrack/pull/55) | Posted (per Kaan); GitHub record not checked from this environment |
+| 11 Nov | Software design report, AI/PDF sections | Reviewed against `main` (design report at `docs/sdd-01-ta-review`, `4dd4c59`): sections 3.3, 4.2, UC-03, the class diagram and the AI rows of sections 5-7. Section 4.2 and the diagram match the code. Four points raised: Gemini model IDs shown as selected, reanalysis versioning shown as accepted, the claim that stage-retry rules are preserved is not yet true for the worker path, and the AI module list predates PR #66. Findings sent to Efe by message (per Kaan); no comment was left on the design report PR, by choice. | [decision record §4](WEEK_02_DECISIONS.md) | Reviewed; the rest of the report (AWS, workflow, notification) was not read |
+| 11 Nov | Decisions W6-D01 and W6-D02 | Model IDs `gemini-3.6-flash` and `gemini-embedding-001` accepted as target IDs only, conditional on quota, current embedding ID and Turkish/English adequacy; reanalysis creates a new run and assessment version (G-07). | [decision record §4](WEEK_02_DECISIONS.md) | Recorded and pushed in `9dda563` |
+| 11 Nov | Worker and pipeline reconciliation | Written proposal: keep Efe's lease, run the whole pipeline inside one claim, write one fenced `ai_assessments` document; interim `max_attempts=3` and `lease_seconds=600`. | [proposal](WORKER_PIPELINE_PROPOSAL.md) | Proposal only; not sent to Efe yet, not approved by any owner |
 
 ## Tests and review evidence
 
@@ -57,7 +60,7 @@ file changed.
 
 **Not verified.** No hosted model, Atlas, S3 or running API was used; every input
 is synthetic. Efe's worker was read, not run. Thresholds and weights are not
-calibrated against real resumes. The software design report was not yet read.
+calibrated against real resumes. Only the AI sections of the software design report were read (the AWS, workflow and notification parts were not).
 
 ## Carried-over work, blockers and decisions
 
@@ -69,7 +72,8 @@ calibrated against real resumes. The software design report was not yet read.
 | Real embedding model and Atlas Vector Search index | Kaan + Efe | Week 7 | W2-D04c, G-12 |
 | Numeric timeout/retry limits for the worker | Kaan + Efe + Emirhan | After measurement with a real adapter | AWS-SHARED-06 |
 | Fix the two double-escaped OpenAPI patterns | Efe | Efe | PR #66 |
-| Read the AI sections of the software design report | Kaan | Before 15 Nov | `docs/sdd-01-ta-review` |
+| Efe's answer to the worker and pipeline proposal (accept, change or reject) | Efe | Before the 13 Nov commitment lapses; record in `decisions.md` (AWS-SHARED-06) | [proposal](WORKER_PIPELINE_PROPOSAL.md) |
+| Design report wording on model IDs and stage-retry rules (findings sent to Efe) | Efe | Before 15 Nov | [decision record §4](WEEK_02_DECISIONS.md) |
 | Weekly team plans for weeks 5 and 6 are not in `main` | Efe (PM) | Efe to publish | [decision queue](../../decisions.md) |
 
 ## Weekend PR and merge
