@@ -1,4 +1,4 @@
-@uc07
+@uc07 @automated
 Feature: User role management
   As an administrator
   I want to manage user roles
