@@ -229,8 +229,10 @@ the owning application document. A separate worker takes a renewable, time-bound
 claim, periodically refreshes it and writes only while it owns the current claim.
 Expired work can be reclaimed; stale workers cannot overwrite a new owner's
 result. Stable run identity prevents duplicate processing results. Claim timing
-and concrete stored/wire schemas remain implementation details; the existing
-bounded stage-retry and uncertainty rules are preserved.
+and concrete stored/wire schemas remain implementation details. Bounded
+stage-retry rules are implemented in `processing.py` and `runner.py`; integration
+with the lease-based `resume_processing.py` worker is planned and remains
+unverified. Visible uncertainty rules remain unchanged.
 
 Human transitions similarly write state and audit/notification intents together
 in the owning document. Dispatchers materialize canonical audit and notification
@@ -276,11 +278,13 @@ deletion execution is approved here. Operational CloudWatch logs have a separate
 
 #### AI Versions, Release and Quality Targets
 
-Select `gemini-3.6-flash` and text embedding `gemini-embedding-001`; keep all
-provider use synthetic-only. Record model/prompt/schema versions per run and
-embedding-model version when applicable. Account access, free-quota eligibility
-and TR/EN adequacy still require later validation; these IDs are target choices,
-not evidence of a working adapter or a quality benchmark.
+`gemini-3.6-flash` and text embedding `gemini-embedding-001` are target model IDs,
+conditional on verification of project-account access/free-quota eligibility,
+the current embedding model ID, and Turkish/English adequacy using synthetic
+resumes with a real adapter. Keep all provider use synthetic-only. Record
+model/prompt/schema versions per run and embedding-model version when applicable.
+These targets are not final model choices or evidence of a working adapter or a
+quality benchmark.
 [Gemini model catalog](https://ai.google.dev/gemini-api/docs/models),
 [embedding models](https://ai.google.dev/gemini-api/docs/embeddings).
 
@@ -454,11 +458,14 @@ fresh runtime results; no performance target or external acceptance is invented.
 | NFR-08 — performance / quality | Accepted metadata API target: p95 <= 1 second, 10 concurrent users over 5 minutes; AI timings measured separately. Keep bounded PDF/input processing and documented indexes. | k6 measures the target; SonarCloud inspects quality; existing CI has Ruff/ESLint. | Actual workload/results, query plans and SonarCloud evidence remain pending; the numeric target is not a fresh passing result. |
 | NFR-09 — delivery | EC2 self-hosting, Parameter Store SecureString, GitHub OIDC and ECR images are selected. Same-host frontend/backend share a source revision and rollback version. Run during course/rehearsal windows. | Existing CI/historical GCP workflow; accepted EC2/ECR/CloudWatch/SES design is documented, not deployed. | Registry provisioning, IAM/KMS/trust policies, workflow, restart/health/logging, budget estimate and rollback evidence. |
 
-For NFR-06, existing code allows at most two retries after transient failures
-(three attempts total), one schema-mismatch retry, and no retry for deterministic
-PDF failures. Interrupted attempts are detected by pure helpers after ten
-minutes; the running application's startup does not wire that recovery sweep.
-Documenting these helpers must not claim durable recovery is complete.
+For NFR-06, the stage modules `processing.py` and `runner.py` allow at most two
+retries after transient provider failures (2 s and 8 s backoff; three attempts
+total), one schema-mismatch retry, and no retry for deterministic PDF failures.
+The lease-based `resume_processing.py` worker does not yet apply these stage
+retries; integration and recovery validation remain pending. Interrupted attempts
+are detected by pure helpers after ten minutes; the running application's startup
+does not wire that recovery sweep. Documenting these helpers must not claim
+durable recovery is complete.
 
 AI input remains untrusted resume data, never authority to change workflow.
 Schema validation checks output structure; masking and schemas do not prove
