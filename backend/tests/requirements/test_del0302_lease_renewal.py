@@ -169,3 +169,125 @@ def test_renewal_rejects_non_positive_bounds(monkeypatch):
                     db, app_id, "x",
                     lease_seconds=lease_seconds, max_lease_seconds=max_lease_seconds,
                 )
+
+
+# --- interleavings found in the PR #110 review (deterministic, synthetic, mongomock) ---
+# These are mongomock interleavings, not a demonstration against a real MongoDB server.
+
+from types import SimpleNamespace  # noqa: E402
+
+import mongomock  # noqa: E402
+from bson import ObjectId  # noqa: E402
+
+LEASE = "synthetic-lease"
+
+
+def seeded_job():
+    collection = mongomock.MongoClient(tz_aware=True).race.applications
+    ident = ObjectId()
+    collection.insert_one(
+        {
+            "_id": ident,
+            "resume": {
+                "processing_status": "processing",
+                "lease_id": LEASE,
+                "lease_expires_at": NOW + timedelta(seconds=60),
+                "started_at": NOW,
+                "verified_at": NOW,
+                "object_key": "synthetic/object.pdf",
+                "attempt": 1,
+            },
+        }
+    )
+    return collection, ident
+
+
+def renew(db, ident, seconds):
+    return renew_lease(
+        db, ident, LEASE,
+        lease_seconds=60, max_lease_seconds=600,
+        clock=lambda: NOW + timedelta(seconds=seconds),
+    )
+
+
+class Hooked:
+    """Delegates to a collection; `after_find_one` / `after_find` run once after the read."""
+
+    def __init__(self, collection, *, after_find_one=None, after_find=None):
+        self.collection = collection
+        self.after_find_one = after_find_one
+        self.after_find = after_find
+
+    def find_one(self, query):
+        snapshot = self.collection.find_one(query)
+        hook, self.after_find_one = self.after_find_one, None
+        if hook:
+            hook()
+        return snapshot
+
+    def find(self, query):
+        snapshot = list(self.collection.find(query))
+        hook, self.after_find = self.after_find, None
+        if hook:
+            hook()
+        return iter(snapshot)
+
+    def __getattr__(self, name):
+        return getattr(self.collection, name)
+
+
+def stored(collection, ident):
+    return collection.find_one({"_id": ident})["resume"]
+
+
+def test_an_older_renewal_never_shortens_a_newer_grant():
+    collection, ident = seeded_job()
+    plain = SimpleNamespace(applications=collection)
+    # A reads at +50 (would grant +110); B extends the same lease to +115 before A writes.
+    slow = SimpleNamespace(
+        applications=Hooked(collection, after_find_one=lambda: renew(plain, ident, 55))
+    )
+    assert renew(slow, ident, 50) is True
+    expiry = stored(collection, ident)["lease_expires_at"]
+    assert expiry.replace(tzinfo=UTC) == NOW + timedelta(seconds=115)
+
+
+def test_a_renewal_landing_between_stale_scan_and_cleanup_keeps_the_job_processing():
+    collection, ident = seeded_job()
+    plain = SimpleNamespace(applications=collection)
+    outcome = {}
+    # The reclaimer scans the expired lease at +61; a delayed heartbeat computed at +59
+    # then writes +119 before the reclaimer's conditional cleanup write.
+    reclaimer = SimpleNamespace(
+        applications=Hooked(collection, after_find=lambda: outcome.update(renewed=renew(plain, ident, 59)))
+    )
+    assert process_one_resume(
+        reclaimer, None, lease_seconds=60, max_attempts=1,
+        clock=lambda: NOW + timedelta(seconds=61),
+    ) is None
+    resume = stored(collection, ident)
+    assert outcome["renewed"] is True
+    assert resume["processing_status"] == "processing"
+    assert resume["lease_id"] == LEASE
+    assert resume["lease_expires_at"].replace(tzinfo=UTC) == NOW + timedelta(seconds=119)
+    assert "resume.attempts" not in resume and "attempts" not in resume
+
+
+def test_a_renewal_arriving_after_cleanup_cannot_resurrect_the_job():
+    collection, ident = seeded_job()
+    plain = SimpleNamespace(applications=collection)
+    outcome = {}
+
+    def reclaim():
+        process_one_resume(
+            plain, None, lease_seconds=60, max_attempts=1,
+            clock=lambda: NOW + timedelta(seconds=61),
+        )
+
+    delayed = SimpleNamespace(applications=Hooked(collection, after_find_one=reclaim))
+    outcome["renewed"] = renew(delayed, ident, 59)
+    resume = stored(collection, ident)
+    assert outcome["renewed"] is False
+    assert resume["processing_status"] == "failed"
+    assert resume["anomaly_code"] == "PROCESSING_INTERRUPTED"
+    assert "lease_id" not in resume and "lease_expires_at" not in resume

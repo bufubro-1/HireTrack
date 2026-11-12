@@ -58,8 +58,17 @@ def renew_lease(
     wanted = min(_aware(now) + timedelta(seconds=lease_seconds), ceiling)
     if wanted <= _aware(resume["lease_expires_at"]):
         return True
-    renewed = db.applications.update_one(held, {"$set": {"resume.lease_expires_at": wanted}})
-    return bool(renewed.matched_count)
+    # Monotonic: write only while the stored expiry is still live and earlier than the
+    # grant, so an older renewal cannot shorten a newer one.
+    extend = {**held, "resume.lease_expires_at": {"$gt": now, "$lt": wanted}}
+    renewed = db.applications.update_one(
+        extend, {"$set": {"resume.lease_expires_at": wanted}}
+    )
+    if renewed.matched_count:
+        return True
+    # Not written: either another renewal already granted at least as much (still held),
+    # or the lease was lost between the read and the write.
+    return db.applications.find_one(held) is not None
 
 
 def process_one_resume(
@@ -102,6 +111,8 @@ def process_one_resume(
                 "_id": expired["_id"],
                 "resume.lease_id": expired["resume"]["lease_id"],
                 "resume.processing_status": "processing",
+                # Revalidate at the write: a renewal after the scan makes this a no-op.
+                "resume.lease_expires_at": {"$lte": now},
             },
             {
                 "$set": {
