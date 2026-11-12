@@ -12,6 +12,12 @@ GitHub main reference before implementation. Work was developed on
 Implementation revision and publication evidence are recorded in
 [the current report](WEEK_06_REPORT.md) and the pull request.
 
+**Published PR:** [#109](https://github.com/bufubro-1/HireTrack/pull/109), targeting
+`main`. **Tested implementation commit:**
+`ef72bd20cb2e20524ce9533e655baa0b95ad616d`. The subsequent publication-record
+update changes documentation only. Review requests to `umuterginkaya` and
+`magicontroll` were verified through GitHub; human reviews remain pending.
+
 ## Delivered behavior
 
 - Human transitions require operation ID, expected state and application
@@ -113,6 +119,7 @@ and a new disposable localhost-only MongoDB at `mongodb://127.0.0.1:32769`:
 repeated: **14 scenarios passed, 31 skipped**; the repository Ruff syntax check
 passed. The earlier full Behave failure remains disclosed above; it was not
 reclassified as passing. Test state was synthetic and container-scoped.
+The disposable pre-publication container was stopped after verification.
 
 The current main reference advanced to
 `b6db386b09d3477b370248604c0babc7b282528c` after implementation began. Read-only

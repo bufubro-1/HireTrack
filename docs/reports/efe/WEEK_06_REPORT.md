@@ -25,6 +25,7 @@ This plan records intended scope, not independent acceptance.
 | Date | Task | Actual outcome | Evidence | Status |
 |---|---|---|---|---|
 | 12 November | #87/#88 | Backend, contracts and developer tests implemented in the task worktree; no frontend or independent QA delivery claimed | [DEL-04 implementation handoff](DEL04_IMPLEMENTATION_HANDOFF.md) | Awaiting human review and integration acceptance |
+| 12 November | DEL-04 publication | Published implementation `ef72bd20cb2e20524ce9533e655baa0b95ad616d` and requested Umut/Barkın review; GitHub confirmed both requests | [PR #109](https://github.com/bufubro-1/HireTrack/pull/109) | Open; human review, CI completion and acceptance pending |
 
 ## Test and review evidence
 
@@ -41,7 +42,7 @@ This plan records intended scope, not independent acceptance.
 |---|---|---|---|
 | Frontend transition/scorecard integration | Barkın | Consume the new OpenAPI in #93/#94 | [Frontend handoff](../../frontend/FRONTEND_API_INTEGRATION.md#del-04-contract-handoff--12-november-2026) |
 | Independent coverage and live acceptance | Umut | Complete #105/#106, including full BDD and browser evidence | #76; actual limitations above |
-| Human review, final source SHA and remote traceability | Efe | Publish the authorized PR; collect independent review and acceptance evidence | #71/#87/#88; no checkbox closed |
+| Human review and acceptance traceability | Efe | Collect independent reviews and integrated acceptance evidence; address any defects | PR #109; #71/#87/#88 remain open; no checkbox closed |
 
 Oğuzhan has no DEL-04 contribution or review responsibility. The task introduces
 no dependency on his availability. Replay-receipt and legacy-reopening decisions,
@@ -49,6 +50,8 @@ privacy boundaries and the concurrent-revocation limitation are in the handoff.
 
 ## PR and main integration
 
-**PR:** Not created; no authorization to publish requested or assumed.<br/>
-**Human review and acceptance:** Pending; agent-assisted review only.<br/>
-**Merged implementation commit:** None; changes remain uncommitted in the task worktree.
+**PR:** [#109 — Complete DEL-04 human workflow and versioned scorecards](https://github.com/bufubro-1/HireTrack/pull/109), targeting `main`.<br/>
+**Implementation commit:** `ef72bd20cb2e20524ce9533e655baa0b95ad616d`.<br/>
+**Requested human reviewers:** `umuterginkaya` and `magicontroll`; assignments verified.<br/>
+**Human review and acceptance:** Pending. Pre-publication local checks passed within the documented scope; full Behave and browser/cloud acceptance remain incomplete. GitHub CI was in progress at publication.<br/>
+**Merged implementation commit:** None; no merge, acceptance closure or Issue checkbox update was performed.
