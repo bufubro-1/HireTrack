@@ -2,7 +2,7 @@
 
 from tests.application_support import staff_headers
 from tests.test_schema_validation import validate_payload
-from tests.workflow_support import workflow_environment
+from tests.workflow_support import operation, workflow_environment
 
 
 def test_uc08_status_change_creates_a_candidate_safe_notification_event(
@@ -12,7 +12,11 @@ def test_uc08_status_change_creates_a_candidate_safe_notification_event(
         headers, _ = staff_headers(db)
         transition = client.post(
             f"/v1/applications/{application_id}/transitions",
-            json={"target_state": "Screened", "reason": "Synthetic private rationale"},
+            json=operation(
+                expected_state="Applied",
+                target_state="Screened",
+                reason="Synthetic private rationale",
+            ),
             headers=headers,
         )
         assert transition.status_code == 200

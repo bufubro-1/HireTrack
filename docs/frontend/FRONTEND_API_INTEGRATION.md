@@ -206,3 +206,52 @@ geçiş veya otomatik karar veren bir UI akışı oluşturulmaz.
 - [ ] Tarayıcı isteğinde CORS hatası yoktur.
 - [ ] Atlas URI'si, database user parolası veya JWT anahtarı frontend kodunda
       ya da Git'te yoktur.
+
+## DEL-04 contract handoff — 12 November 2026
+
+Tracking: #87/#88 backend; Barkın owns #93/#94 UI; Umut owns independent
+#105/#106 acceptance. Oğuzhan has no responsibility or dependency.
+The [OpenAPI contract](../../api/openapi.yaml) defines the new mandatory write
+payloads. This section describes backend behavior, not completed UI integration.
+
+- All workflow mutations require a UUID `operation_id` and strict integer
+  `expected_revision`. Applications and scorecard-list envelopes expose
+  `workflow_revision`; assignment GET responses expose the owning document's
+  revision. A job has its own revision independent of application revisions.
+- A transition additionally requires `expected_state` and `target_state`.
+  Retry an uncertain outcome with the **same identifier and identical body**.
+  Authorized replay returns the original state/revision; other Application
+  fields are read from the current record. Refresh the application before a
+  new action. A different actor/body reusing the identifier receives `409`.
+- On `409`, reload current state/version before creating a new operation.
+  A lost response or `503` may be retried identically. A new operation identifier
+  is not a safe substitute for reconciling an uncertain prior outcome.
+  Invalid transition pairs return `422`; removed authority remains `403/404`,
+  even when replaying a formerly successful request.
+- Recruiter-only GET/PUT `/requisitions/{id}/responsible-managers` reads/replaces
+  `manager_ids`. Only active human hiring managers are assignable. Responsibility
+  controls manager transitions but does not broaden their organization-wide reads;
+  old application-local `transition_manager_ids` grants no authority.
+- Recruiter-only GET/PUT `/applications/{id}/interviewers` reads/replaces
+  `interviewer_ids`. PUT requires Technical Interview; an empty list revokes
+  assignments. Public job responses contain no responsibility membership.
+- POST `/applications/{id}/scorecards` creates an assigned author's draft.
+  PATCH `/applications/{id}/scorecards/{card_id}` replaces draft `criteria`.
+  The four keys are `technical_knowledge`, `problem_solving`,
+  `solution_reasoning`, `technical_communication`; values contain `rating` and
+  `justification`. Draft criteria may be incomplete; omission/empty criteria
+  clears the draft. Ratings, when provided, must be integers 1–5.
+- POST `.../{card_id}/submit` requires all four complete criteria. POST
+  `.../{card_id}/reopen` is recruiter-only and creates the next linked draft.
+  Both take only operation/revision metadata. Submitted versions cannot be edited;
+  the author must remain assigned. All scorecard writes require Technical Interview.
+- Scorecard mutations return a stable receipt (`id`, `application_id`,
+  `interviewer_id`, `version`, `status`, `previous_version_id`, `workflow_revision`),
+  not feedback content. GET scorecards supplies current authorized content.
+  Recruiter/manager reviewers see submissions; assigned interviewers also see
+  their own drafts. Administrator reads remain audited. `format: legacy`
+  records are read-only and retain the original two-rating fields; reopening
+  one starts an empty version-one draft without inferred four-criterion values.
+
+Old transition payloads and two-rating scorecard writes now return `422`.
+AI assessments and scorecards remain advisory and never initiate transitions.
