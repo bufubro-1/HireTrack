@@ -1,6 +1,7 @@
 """AWS adapter behavior against an injected SDK-shaped client, not live S3."""
 
 import io
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
@@ -10,7 +11,10 @@ from app.resume_storage import S3ResumeStore, StorageUnavailable
 
 def test_s3_target_signs_conditional_write_and_checksum():
     sdk = Mock()
-    sdk.generate_presigned_url.return_value = "https://synthetic.example.test/signed"
+    sdk.generate_presigned_url.return_value = (
+        "https://synthetic.example.test/signed?X-Amz-Date=20261112T120007Z"
+        "&X-Amz-Expires=60"
+    )
     target = S3ResumeStore(sdk, "synthetic-private-bucket").create_target(
         "synthetic.pdf", "0" * 64, 60
     )
@@ -18,6 +22,21 @@ def test_s3_target_signs_conditional_write_and_checksum():
     assert params["IfNoneMatch"] == target.headers["If-None-Match"] == "*"
     assert params["ChecksumSHA256"] == target.headers["x-amz-checksum-sha256"]
     assert params["ContentType"] == "application/pdf"
+    assert target.expires_at == datetime(2026, 11, 12, 12, 1, 7, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("query", [
+    "", "?X-Amz-Date=invalid&X-Amz-Expires=600",
+    "?X-Amz-Date=20261112T120007Z&X-Amz-Expires=0",
+    "?X-Amz-Date=20261112T120007Z&X-Amz-Expires=60&X-Amz-Expires=600",
+])
+def test_s3_refuses_unknown_or_ambiguous_signed_expiry(query):
+    sdk = Mock()
+    sdk.generate_presigned_url.return_value = "https://synthetic.example.test/signed" + query
+    with pytest.raises(StorageUnavailable):
+        S3ResumeStore(sdk, "synthetic-private-bucket").create_target(
+            "synthetic.pdf", "0" * 64, 600
+        )
 
 
 def test_s3_reads_exact_version_and_closes_bounded_stream():

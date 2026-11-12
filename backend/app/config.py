@@ -17,12 +17,12 @@ class Settings(BaseSettings):
     mongodb_database: str = "hiretrack"
     jwt_secret: SecretStr | None = Field(default=None, repr=False)
     cors_origins: str = "http://localhost:5173"
-    # No production lifetimes or retry policy have been approved yet. All four
-    # values must be supplied explicitly before public submissions are enabled.
-    application_upload_secret_ttl_seconds: int | None = Field(default=None, ge=1)
-    resume_upload_url_ttl_seconds: int | None = Field(default=None, ge=1)
-    resume_completion_ttl_seconds: int | None = Field(default=None, ge=1)
-    resume_upload_max_attempts: int | None = Field(default=None, ge=1)
+    # SDD-D01 lifetimes and DEL-02's approved three-issuance limit.
+    # Explicit configuration is still required before public intake is enabled.
+    application_upload_secret_ttl_seconds: int | None = Field(default=None, ge=1800, le=1800)
+    resume_upload_url_ttl_seconds: int | None = Field(default=None, ge=600, le=600)
+    resume_completion_ttl_seconds: int | None = Field(default=None, ge=900, le=900)
+    resume_upload_max_attempts: int | None = Field(default=None, ge=3, le=3)
 
     @property
     def cors_origin_list(self) -> list[str]:
