@@ -12,6 +12,150 @@ güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
 ## Açık ortak kararlar
 
+### AWS-TEAM-01 — Ortak AWS entegrasyon kararları — 6 Kasım 2026
+
+**Durum: Proposed / ilgili sahiplerin görüşü bekleniyor.** Kullanıcı, Emirhan'ın
+[PR #54](https://github.com/bufubro-1/HireTrack/pull/54) hazırlığındaki ortak
+kararların diğer ekip üyeleriyle ayrı bir PR üzerinden ele alınmasını istedi.
+Bu kayıt soruları ve önerileri incelemeye açar; teknik seçim, test istisnası,
+dağıtım veya ekip onayı vermez. Tarihsel kararlar ve bireysel sahiplik korunur.
+
+**İnceleme bazı:** PR #54 head'i `f03f0148fd44478b8e47440b5d46817d2bf3c9b4`;
+güncel `main` plan bazı `37462eca5b7ab635210ee8a681a473c7ff4fbcd6`.
+[PR #54 raporu](https://github.com/bufubro-1/HireTrack/blob/f03f0148fd44478b8e47440b5d46817d2bf3c9b4/docs/architecture/AWS_TRANSITION.md#L28)
+`eu-north-1`, Lambda/HTTP API/ECR, CloudFront/özel S3 ve sentetik ilk staging
+tasarımını kaydediyor; bunlar PR'daki öneri/karar beyanlarıdır, ortak kabul veya
+oluşturulmuş kaynak kanıtı değildir. İlk aşama IAM korumalı tek health rotası
+ve mock frontend içerir; Atlas ve OIDC ertelenmiştir. [AWS-01 planı](PROJECT_PLAN.md)
+ise IAM/OIDC ve Atlas `ok/connected` kabulü ister. Bu kapsam farkı aşağıdaki
+AWS-SHARED-01/02/08 ile açıkça çözülecek; smoke başarısı tam kabul sayılmayacak.
+
+#### Karar tablosu
+
+Tüm satırların mevcut durumu **Proposed / onay bekliyor**. Tek takip sorumlusu
+görüşleri toplar; ortak karar sahiplerinin yerine onay vermez. Sayısal sınırlar
+ancak ilgili sahip tarafından gerekçesiyle kararlaştırılır; boş alanlara
+uydurulmuş varsayılan değer atanmaz.
+
+| ID / bağlantı | Karar sorusu ve mevcut durum | Seçenek / inceleme önerisi (onay değil) | Tek takip sorumlusu; gerekli karar/inceleme sahipleri | Hedef / kapı | Kabul ve yanıt kanıtı |
+|---|---|---|---|---|---|
+| **AWS-SHARED-01** / AWS-01, W4-06, #26, [#53](https://github.com/bufubro-1/HireTrack/pull/53) | Sekiz mevcut 404 test hatası varken ilk sentetik dağıtımın kapısı nedir? PR #54, tam backend test kapısını açık tutuyor. | Seçenekler: bütün kapılar sağlanana kadar dağıtımı bekletmek veya yalnız IAM-health/mock smoke için açıkça kaydedilmiş dar kapsamlı istisna. Öneri: smoke istisnası ancak Efe/Umut kararıyla; tam AWS-01/ürün kabulü ve asıl test beklentileri korunur. | **Efe**; Umut QA ve Emirhan deploy incelemesi. İstisna Efe/Umut kararı bekler. | **6 Kasım, ilk dağıtım öncesi** | Seçilen kapı, gerekçe, tam komut/commit ve gerçek PASS/FAIL/SKIP/PENDING; istisna varsa kapsamı/süresi/onay bağlantısı. #53'ün merge'i tek başına hata çözümü veya dağıtım izni değildir. |
+| **AWS-SHARED-02** / DEP-01, AWS-01 | Lambda'dan Atlas'a hangi ağ ve secret aktarımıyla bağlanılacak? İlk smoke DB bağlantısını içermiyor. | Emirhan uygulanabilir ağ/egress seçeneklerini maliyetleriyle karşılaştırsın; Efe ile TLS, sınırlı DB kullanıcısı ve Secrets Manager/runtime sürüm erişimi belirlensin. Öneri: global allowlist açmadan doğrulanabilir bağlantı; uygun yol yoksa DEP-01 açık kalsın. | **Emirhan**; Efe API/veri kararı, Umut negatif erişim testi. | **6 Kasım öneri/plan kaydı; tam AWS-01 kabulü öncesi doğrulama** | Ağ yolu ve maliyet gerekçesi, secret erişim/rotasyon yaklaşımı, deploy/runtime yetki ayrımı, `ok/connected` ve yetkisiz erişim reddi. URI/parola/token kayda yazılmaz. |
+| **AWS-SHARED-03** / AWS-02, FR-16, NFR-04 | Mock frontend hangi API rotaları, JWT akışı ve origin'lerle canlı moda geçecek? İlk HTTP API yalnız IAM-health sunuyor. | Öneri: incelenmiş canlı uçlar hazır olana kadar mock modu korunur; mevcut FastAPI JWT/server RBAC sınırı korunarak gerekli rotalar ve açık CORS origin'leri tanımlanır. Tarayıcıya kalıcı AWS kimliği verilmez; IAM-health login yerine geçmez. | **Barkın**; Efe API/auth, Emirhan gateway/CORS, Umut kabul testi. | **AWS-02 canlı entegrasyonu öncesi; 13 Kasım ara teslimi** | Rota/origin/build ayarı listesi ve karar; login, 401/403, rol/kaynak reddi ve SPA deep-link testi; aynı kaynak SHA'sı, sır içermeyen frontend yapılandırması. |
+| **AWS-SHARED-04** / R-01, R-06, W2-D02/D03, AWS-02 | S3 upload/completion, GCS başlık/generation sözleşmesinin güvenlik garantilerini nasıl koruyacak? URL/token süreleri ve retry/abuse sınırları açık. | İnceleme önerisi: imzalı koşullu create-only yükleme ve doğrulanmış nesne sürümüne bağlı completion/çıkarım; eşdeğer alternatif varsa garantisi ve testleriyle karşılaştırılsın. Efe/Emirhan başlık, sürüm bağlama, süre/retry sınırlarını kararlaştırsın; 5.000.000 bayt ve MIME/PDF imzası/SHA-256 koşulları korunur. | **Efe**; Emirhan güvenlik, Kaan PDF/AI, Barkın istemci, Umut negatif/tekrar testleri. | **AWS-02 sözleşme ve canlı upload kabulü öncesi; 13 Kasım** | İncelenmiş OpenAPI/istemci değişikliği, açık sayısal süre/sınırlar; expired/tampered grant, başka başvuru, overwrite, geçersiz/büyük PDF, checksum ve yinelenen completion testleri. Bu PR mevcut API şemasını değiştirmez. |
+| **AWS-SHARED-05** / R-02, AWS-02 | PDF ve tüm nesne sürümleri, profil/embedding, audit ve erişim kayıtları ne kadar tutulacak; silme kim tarafından nasıl doğrulanacak? | Öneri: veri türü/ortam bazında gerekçeli süre, silme/anonimleştirme akışı ve sorumlu kaydedilsin; onaylanana kadar sentetik veri sınırı korunsun. GCS'nin boş snapshot'ı veya CloudWatch'un yedi günlük ayarı tüm veriler için retention kararı değildir. | **Efe**; Emirhan depolama/güvenlik, Kaan AI verisi; ilgili veri sahibi onayı ve Umut silme testi. | **Canlı upload kabulü ve gerçek veri kullanımından önce; AWS-02 karar takibi 13 Kasım** | Veri türü/sürüm bazlı süre tablosu, silme yetkisi ve doğrulama kanıtı; kişisel veri veya ham sağlayıcı içeriği karar kaydına eklenmez. |
+| **AWS-SHARED-06** / NFR-06, AWS-02/03 | Lambda'da PDF/AI işi timeout, response sonrası durma ve yeniden denemede nasıl korunacak? İlk template yalnız 15 saniyelik health smoke hedefliyor. | Seçenekler: sınırları ölçülmüş istek içi yürütme veya kalıcı iş kaydıyla dayanıklı asenkron yürütme. Öneri: uzun PDF/AI işleri için kalıcı durum ve toparlanabilir yürütme; kuyruk/worker servisi ve sayısal timeout/retry sınırları Kaan/Efe/Emirhan incelemesi olmadan kesinleştirilmez. | **Kaan**; Efe veri/API, Emirhan runtime/maliyet, Umut hata testleri. | **AWS-02 tasarımı/uygulaması 13 Kasım; AWS-03 canlı hata testleri 16–20 Kasım** | Seçilen yürütme yaklaşımı, gerekçe ve sınırlar; kesintide başvurunun korunması, görünür hata/yeniden işleme ve duplicate run üretmeme kanıtı. `BackgroundTasks` tek başına dayanıklılık kanıtı değildir. |
+| **AWS-SHARED-07** / R-04, FR-09/10/15/18, AWS-02/03 | Yeniden deneme/kesinti, insan geçişinin audit ve bildirim yan etkilerini nasıl etkiler? | Öneri: yetkili insan geçişi ve kalıcı audit/bildirim olayı için tekrar güvenli yaklaşım; outbox/dedup seçeneği ve eşzamanlılık davranışı Oğuzhan/Efe/Emirhan tarafından kararlaştırılsın. AI'nın Offer/Rejected veya başka geçiş başlatamaması korunur; bildirim sağlayıcısı yalnız AWS'ye geçildiği için değiştirilmez. | **Oğuzhan**; Efe API/veri, Emirhan yürütme/bildirim altyapısı, Umut kabul testi. | **13 Kasım entegrasyon kararı; 16–20 Kasım canlı workflow kabulü** | Karar ve sözleşme bağlantısı; tek başarılı geçiş/tek uygun olay, eşzamanlı/tekrar istekleri, teslim hatasının görünürlüğü ve AI içeriği sızdırmayan mesaj testi. |
+| **AWS-SHARED-08** / AWS-01–05, AWS-PLAN-02 | Yeni staging seçimi, maliyet ve eksik kabul maddeleri ortak takvime nasıl bağlanacak? Free plan/pozitif kredi beyanı bütçe/uyarı onayı değildir. | Öneri: Emirhan kapsam/maliyet/uyarı ve kredi tükenmesi önerisini sunar; Efe etkilenen sahiplerle AWS-01 kalanlarını ve AWS-02/03 etkisini planlara işler. Seçilmiş staging servisleri ve daha geniş uygulama hedefi ayrı belirtilir. Ücretli plana geçiş, GCP kapatma ve veri taşıma otomatik onaylanmaz. | **Efe**; Emirhan bulut/maliyet, Barkın/Kaan/Oğuzhan/Umut kendi teslim etkileri. | **6 Kasım kapsam/maliyet kararı; ilk kaynak/dağıtım öncesi ilgili onay; 13 Kasım ara teslimi izlenir** | Bütçe/izleme önerisi ve onay bağlantısı; kalan iş için sorumlu/tarih/kanıt, güncel Charter/personel/proje/WBS/PERT/Gantt uyumu. Beklenen tarihler tamamlanma beyanı değildir. |
+
+#### Kişi bazlı beklenen görüş
+
+- **Efe:** ürün/API/veri ve takvim koordinasyonu; AWS-SHARED-01/04/05/08 için karar/öneri, diğer ortak maddeler için alan görüşü. PR yazarı hesabından kendi PR'sine approval verilmez; Efe'nin insan kararı tarihli beyan/yorum olarak kaydedilir.
+- **Emirhan (`Emoli22`):** AWS-SHARED-02 başta olmak üzere IAM/OIDC, ağ, secret, upload güvenliği, runtime/maliyet ve GCP geri dönüş/ayrı kapatma kararına teknik öneri. Kendi alanındaki seçimleri gerekçesiyle, ortak seçimleri gerekli sahiplerin yanıtıyla kaydeder.
+- **Barkın (`magicontroll`):** AWS-SHARED-03 ve 04 için canlı UI/API, CORS, imzalı başlıklar ve kullanıcıya gösterilen hata davranışı.
+- **Kaan (`kaant7`):** AWS-SHARED-06 ve 04/05 için PDF/AI yürütme, doğrulanmış nesne, veri minimizasyonu ve saklama etkisi.
+- **Oğuzhan (`OuzhanYldrtan`):** AWS-SHARED-07 için durum/audit/bildirim yan etkileri ve insan karar sınırı.
+- **Umut (`umuterginkaya`):** AWS-SHARED-01 başta olmak üzere test kapısı, tüm ilgili negatif/tekrar/kesinti senaryoları ve gerçek sonuç/kabul ayrımı.
+
+Hesapların repo reviewer erişimi bu hazırlıkta doğrulandı; reviewer isteği
+görüş veya onay değildir. Her kişi yalnız kendi alanındaki maddeleri
+yanıtlayabilir; tek bir genel Approve tüm ortak kararları kapanmış yapmaz.
+
+#### Yanıt ve kapanış biçimi
+
+Her yanıt şu alanları içerir: **karar ID'si; seçilen seçenek veya karşı öneri;
+gerekçe; etkilenen API/kod/plan/test; takip sorumlusu ve tarih; gerekli diğer
+sahiplerin görüşü; karar/review/test bağlantısı**. Yanıt gelmeyen madde açık
+kalır; bir öneri başka üyenin onayı gibi aktarılmaz. Çelişkiler ilgili karar
+sahiplerine geri taşınır.
+
+Kayıt ancak gerekli sahiplerin tarihli kararı ve ilgili sözleşme/plan/test
+güncellemesiyle kabul edilmiş olarak işaretlenir; gerçek uygulama ve canlı
+test kabulü ayrıca kanıtlanır. Bir madde reddedilirse gerekçesi ve sonraki
+adımı korunur. PR'nin merge'i tek başına karar veya ürün kabulü değildir.
+
+**Bu PR'nin kabul sınırı:** Sekiz başlığın tek kayıtta, sahip/tarih/kanıt
+beklentisiyle görüşe açılması ve ilgili reviewer isteklerinin kaydıdır. Bu PR
+uygulama, altyapı, CI, OpenAPI veya haftalık gerçekleşme raporu değiştirmez;
+remediation kutuları ve mevcut yerel değişiklikler kapsam dışıdır. Kaynak
+gereksinimler: FR-04/05/09/10/15/16/18, NFR-04/05/06/07/09; görevler W4-06/#26,
+DEP-01 ve AWS-01–05. Canlı AWS ayarları/dağıtım bu çalışmada incelenmedi.
+
+##### Barkın Yılmaz (`magicontroll`) yanıtı — 6 Kasım 2026
+
+Bu bölüm yalnız frontend alanı (`AWS-SHARED-03` takip sahipliği, `AWS-SHARED-04` istemci incelemesi ve `AWS-SHARED-08` frontend teslim etkisi) için Barkın Yılmaz'ın tarihli görüşünü kaydeder; diğer sahiplerin (Efe, Emirhan, Kaan, Oğuzhan, Umut) karar veya onaylarının yerine geçmez.
+
+**9 Kasım 2026 — PR #55 teknik düzeltmesi:** Aşağıdaki AWS-SHARED-03
+base URL, rota ve fallback açıklamaları Emirhan'ın review'u doğrultusunda
+güncellendi; bu düzeltme Barkın veya diğer sahipler adına yeni onay değildir.
+[6 Kasım yanıtının özgün kaydı](https://github.com/bufubro-1/HireTrack/blob/8d60c1b18f7299dee83493cde70adafb53569010/docs/decisions.md)
+korunur. Kabul senaryoları aşağıdaki tarihli ek kayıttadır.
+
+- **AWS-SHARED-03 (Canlı UI/API rotaları, JWT akışı, CORS ve build ayarları):**
+  - **Seçilen seçenek / öneri:** İncelenmiş canlı uçlar staging'de doğrulanana kadar ilk sentetik smoke aşamasında `VITE_USE_MOCKS=true` korunur; canlı entegrasyon modunda (`VITE_USE_MOCKS=false`) mevcut FastAPI JWT bearer (`Authorization: Bearer <access_token>`, yalnız bellek içi/RAM) ve sunucu tarafı RBAC sınırı korunarak tanımlı `/v1` rotaları açılır. Tarayıcıya hiçbir kalıcı AWS kimliği verilmez; IAM-health rotası kullanıcı girişi yerine geçmez.
+  - **Gerekçe:** Frontend istemcileri (`frontend/src/auth.ts`, `jobs.ts`, `requisitions.ts`, `applications.ts`) `VITE_API_BASE_URL` verilmezse `http://localhost:8000/v1` kullanır; `/v1` API yol önekidir. Canlı staging build'inde `VITE_USE_MOCKS=false` ile birlikte `/v1` ile biten gerçek HTTPS API base URL'si açıkça verilmelidir; localhost varsayılanı staging ayarı değildir. API Gateway / FastAPI katmanında istemcinin çağırdığı şu **10 uç** ve CORS başlıkları açılmalıdır:
+    - Açık/aday uçları: `GET /v1/jobs`, `GET /v1/jobs/{job_id}`, `POST /v1/applications`, `POST /v1/applications/{application_id}/resume-upload-initiation`, `POST /v1/applications/{application_id}/resume-upload-completion`.
+    - Personel uçları: `POST /v1/auth/login`, `GET /v1/auth/me`, `GET /v1/requisitions`, `POST /v1/requisitions`, `POST /v1/requisitions/{requisition_id}/publish`. Login sonrasında `/auth/me` başarılı olmadan oturum kurulmaz; logout istemci belleğindeki oturumu temizler, HTTP logout çağrısı yapmaz.
+    - Sözleşme ayrımı: Önceki listedeki `PATCH /v1/requisitions/{requisition_id}` mevcut istemcinin çağrısı değildir. OpenAPI'deki bu ek uç gateway kapsamına alınırsa **10 istemci ucu + 1 sözleşme ucu = 11 uç** olarak ayrıca kaydedilir; istemci smoke testinin 10 uçluk kapsamına dahil edilmez.
+    - API CORS: Frontend origin'i (`http://127.0.0.1:5173` ve CloudFront/Amplify staging origin'i) için `GET, POST, PATCH, OPTIONS` ve `Authorization, Content-Type, X-Application-Upload-Secret, X-Upload-Completion-Token` istek başlıklarına izin verilmelidir.
+    - CloudFront/Amplify SPA yönlendirmesi: Yalnız bilinen istemci rotalarının `GET/HEAD` navigasyonları `/index.html` (`200 OK`, `text/html`) olarak çözülmelidir; `/jobs/:id`, `/jobs/:id/apply` ve `/staff` deep-link örnekleridir. Dağıtım genelinde 403/404 → 200 HTML dönüşümü yapılmaz; `/v1/*` API yanıtları, eksik JS/CSS/diğer asset'ler, bilinmeyen yollar ve erişim reddi yanıtları fallback dışında kalır. Dinamik rota eşleştirmesi dosya/asset yollarını kapsamamalıdır.
+  - **Etkilenen API/kod/plan/test:** `frontend/src/auth.ts`, `frontend/src/jobs.ts`, `frontend/src/requisitions.ts`, `frontend/src/applications.ts`, `frontend/src/Application.tsx`, `frontend/src/LiveRequisitions.test.tsx`, `frontend/src/LiveApplication.test.tsx`, `docs/frontend/FRONTEND_HANDOFF.md`.
+  - **Takip sorumlusu ve tarih:** Barkın Yılmaz (`magicontroll`), 6 Kasım 2026 (istemci hazırlığı tamamlandı; AWS-02 canlı staging doğrulaması hedefi: 13 Kasım 2026).
+  - **Gerekli diğer sahiplerin görüşü:** Efe (API/auth rota onayı), Emirhan (API Gateway/CloudFront/CORS yapılandırması), Umut (canlı 401/403, rol/kaynak reddi ve SPA deep-link kabul testi) — **bekleniyor**.
+  - **Karar/review/test bağlantısı:** Hafta 4 PR [#51](https://github.com/bufubro-1/HireTrack/pull/51) (`cdf1b26`) ve Hafta 5 dalı `origin/feature/w5-candidate-application-upload` (`39b181a`, Vitest `62/62 PASS`).
+
+- **AWS-SHARED-04 (S3 imzalı yükleme başlıkları, create-only/sürüm bağlama ve istemci hata/retry davranışı):**
+  - **Seçilen seçenek / istemci inceleme görüşü:** İstemci tarafında sağlayıcıdan bağımsız (provider-agnostic) başlık iletimi ve yalnızca bellek içi (in-memory) secret/token saklama modeli seçildi ve uygulandı.
+  - **Gerekçe:**
+    - `frontend/src/applications.ts` içindeki 3 adımlı istemci, `POST /v1/applications/{application_id}/resume-upload-initiation` yanıtındaki `upload_headers` sözlüğünü doğrudan imzalı `PUT` isteğine iletir (`Content-Type: application/pdf` varsayılanıyla birleştirerek). Böylece backend GCS (`x-goog-if-generation-match: 0`) yerine S3 imzalı koşullu başlıkları (`If-None-Match: *`, `x-amz-checksum-sha256` veya `x-amz-meta-*`) döndürdüğünde frontend kod değişikliği gerekmez; yalnızca S3 bucket CORS kuralının frontend origin'inden `PUT` metoduna ve imzalı `upload_headers` başlıklarına izin vermesi gerekir.
+    - İstemci gönderim öncesi `application/pdf`, `0 < size <= 5_000_000` bayt ve Web Crypto `SHA-256` (`computeResumeSha256`) doğrulamasını uygular.
+    - `upload_secret` ve `completion_token` yalnızca bileşen belleğinde (`useRef`) tutulur (`localStorage`/`sessionStorage` yazımı sıfırdır).
+    - Depolama (`PUT` `503`/ağ hatası) veya tamamlama (`401`/`409`/`422`/`503`) hatasında `Application.tsx` yeni bir `POST /v1/applications` çağrısı yapmaz (mükerrer başvuruyu önler); `Edit details` düğmesini gizleyip yalnızca `Retry resume upload` (`Özgeçmiş yüklemeyi tekrar dene`) sunar ve `401` durumunda bellek içi `upload_secret` ile yeni imzalı URL ister. Kullanıcıya yalnızca güvenli hata mesajı (`detail` / `error.message`) gösterilir; imzalı URL veya iç hata izleri ekrana yansıtılmaz.
+  - **Etkilenen API/kod/plan/test:** `frontend/src/applications.ts`, `frontend/src/Application.tsx`, `frontend/src/LiveApplication.test.tsx` (6 kontrat testi: 201→PUT→202, 503 retry, 401 token yenileme, >5 MB ve 422 TR hata gösterimi, AbortController iptali).
+  - **Takip sorumlusu ve tarih:** Takip sorumlusu Efe; frontend istemci incelemesi: Barkın Yılmaz (`magicontroll`), 6 Kasım 2026 (AWS-02 hedefi: 13 Kasım 2026).
+  - **Gerekli diğer sahiplerin görüşü:** Efe (OpenAPI S3 başlık/sürüm sözleşmesi ve süre/retry sınırları), Emirhan (S3 bucket policy/CORS ve imzalı URL güvenliği), Kaan (doğrulanmış S3 nesne sürümü üzerinden PDF/AI okuma), Umut (negatif/tekrar kabul testleri) — **bekleniyor**.
+  - **Karar/review/test bağlantısı:** `origin/feature/w5-candidate-application-upload` (`39b181a`, `frontend/src/LiveApplication.test.tsx`, `62/62 PASS`).
+
+- **AWS-SHARED-08 (Ortak takvim, maliyet ve 5–9. hafta frontend teslim etkisi):**
+  - **Seçilen seçenek / teslim etkisi görüşü:** AWS-PLAN-02 takvimi (`AWS-01` 6 Kasım, `AWS-02` 13 Kasım, `AWS-03` 16–20 Kasım, `AWS-04` 23–27 Kasım, `AWS-05` 30 Kasım) frontend açısından ek efor veya takvim kayması yaratmadan uygulanabilir durumdadır.
+  - **Gerekçe:** Hafta 4 personel auth/requisitions (`#51` / `cdf1b26`) ve Hafta 5 canlı aday başvuru + imzalı PDF yükleme istemcisi (`39b181a`) tamamlanmıştır. Hafta 6–7 canlı personel aday listeleme, aşama geçişi (`POST /v1/applications/{id}/stage-transitions`), mülakat/analitik ve karar kapısı ekranları mevcut API sözleşmesi üzerinden ilerleyecek olup AWS-02/03 kapılarıyla uyumludur.
+  - **Etkilenen API/kod/plan/test:** `docs/PROJECT_PLAN.md`, `docs/PERSONEL_PLAN.md`, `docs/planning/WBS.md`, `docs/frontend/FRONTEND_HANDOFF.md`.
+  - **Takip sorumlusu ve tarih:** Takip sorumlusu Efe; frontend teslim etkisi onayı: Barkın Yılmaz (`magicontroll`), 6 Kasım 2026.
+  - **Gerekli diğer sahiplerin görüşü:** Efe, Emirhan, Kaan, Oğuzhan, Umut — **kendi alanları için bekleniyor**.
+  - **Karar/review/test bağlantısı:** `origin/feature/w5-candidate-application-upload` (`39b181a`, `docs/reports/barkin/WEEK_05_REPORT.md`).
+
+##### AWS-SHARED-03 — Review kabul senaryoları — 9 Kasım 2026
+
+[Base URL](https://github.com/bufubro-1/HireTrack/pull/55#discussion_r4515049171),
+[rota listesi](https://github.com/bufubro-1/HireTrack/pull/55#discussion_r4515049183)
+ve [SPA fallback](https://github.com/bufubro-1/HireTrack/pull/55#discussion_r4515049194)
+yorumları için güncel kabul beklentileri:
+
+1. **Build ve rota envanteri:** Barkın/Efe, aynı kaynak SHA'daki dört Axios
+   istemcisiyle yukarıdaki 10 çağrıyı eşleştirir; Emirhan gateway eşlemesini
+   kaydeder. Staging build'inin gerçek HTTPS base URL'si `/v1` ile biter;
+   tarayıcı istekleri localhost'a gitmez. Ek PATCH rotası açılırsa ayrı
+   sözleşme kapsamı ve yetki testi kaydedilir.
+2. **Login ve yayımlama smoke:** Sentetik yetkili personelle
+   `POST /v1/auth/login` → Bearer token ile `GET /v1/auth/me` →
+   `POST /v1/requisitions` → `POST /v1/requisitions/{requisition_id}/publish`
+   → açık `GET /v1/jobs/{job_id}` akışı doğrulanır. `/auth/me` başarısızsa
+   oturum kurulmaz; eksik/geçersiz token 401, yetkisiz rol 403 üretir ve
+   reddedilen yayımlama ilanı değiştirmez. JWT yalnız RAM'de tutulur.
+3. **Deep-link pozitif testi:** Bilinen `/jobs/:id`, `/jobs/:id/apply` ve
+   `/staff` rotalarının doğrudan açılması/yenilenmesi HTML ve 200 döndürür;
+   GET gövdesi uygulamayı yükler, HEAD HTML içerik türünü gövdesiz döndürür.
+4. **Fallback negatif testi:** Var olmayan bir JS ve CSS asset'i 403/404
+   döndürür; index HTML ile 200 dönmez. Bilinmeyen yol, yetkisiz kaynak,
+   API 401/403/404 yanıtı ve istemci yoluna POST da HTML fallback'e girmez.
+
+**Takip:** Barkın istemci/build; Efe API/auth; Emirhan gateway/CORS/fallback;
+Umut negatif ve smoke kabulü. **Hedef:** AWS-02 canlı entegrasyonu öncesi,
+13 Kasım. Bu senaryolar **PENDING**; canlı AWS testi bu düzeltmede
+çalıştırılmadı. Ortam, kaynak SHA, komut ve gerçek sonuçlar PR #55'e ve
+ilgili sahibin güncel haftalık raporuna bağlanacak. Düzeltme diğer ortak
+AWS kararlarını onaylamaz ve dağıtım izni vermez.
+
 ### WF-API-01 — Dört eksik API/test kapsamı — 8 Kasım 2026
 
 Kullanıcı, W5 PR #57 sonrasında açık kalan assessment, pipeline,
