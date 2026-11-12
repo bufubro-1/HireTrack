@@ -3,7 +3,7 @@
 **Owner:** Kaan Efe Taş, AI Pipeline<br/>
 **Period:** 9-15 November 2026<br/>
 **First plan date:** 11 November 2026 (created on the third day of the week)<br/>
-**Last update:** 11 November 2026<br/>
+**Last update:** 12 November 2026 (dated additions only; 11 November entries are kept as written)<br/>
 **Working branch:** `feature/ai-assessment-pipeline` (code), created from `origin/main` `eab765c`
 
 **Start-of-week branch state.** The team uses GitHub Flow, so no personal-branch
@@ -43,6 +43,10 @@ This section shows the plan only; it is not evidence of completion.
 | 11 Nov | Software design report, AI/PDF sections | Reviewed against `main` (design report at `docs/sdd-01-ta-review`, `4dd4c59`): sections 3.3, 4.2, UC-03, the class diagram and the AI rows of sections 5-7. Section 4.2 and the diagram match the code. Four points raised: Gemini model IDs shown as selected, reanalysis versioning shown as accepted, the claim that stage-retry rules are preserved is not yet true for the worker path, and the AI module list predates PR #66. Findings sent to Efe by message (per Kaan); no comment was left on the design report PR, by choice. | [decision record §4](WEEK_02_DECISIONS.md) | Reviewed; the rest of the report (AWS, workflow, notification) was not read |
 | 11 Nov | Decisions W6-D01 and W6-D02 | Model IDs `gemini-3.6-flash` and `gemini-embedding-001` accepted as target IDs only, conditional on quota, current embedding ID and Turkish/English adequacy; reanalysis creates a new run and assessment version (G-07). | [decision record §4](WEEK_02_DECISIONS.md) | Recorded and pushed in `9dda563` |
 | 11 Nov | Worker and pipeline reconciliation | Written proposal: keep Efe's lease, run the whole pipeline inside one claim, write one fenced `ai_assessments` document; interim `max_attempts=3` and `lease_seconds=600`. | [proposal](WORKER_PIPELINE_PROPOSAL.md) | Proposal only; not sent to Efe yet, not approved by any owner |
+| 12 Nov | Review findings on PR #66 (code) | The PM's CHANGES_REQUESTED review found two defects: returned criteria were not reconciled with the requested set (omitted, duplicated, invented or retyped criteria were accepted), and evidence references were not checked against the profile bounds. Fixed in `5b53052`: `reconcile_criteria` raises `SCHEMA_MISMATCH` (existing bounded retry), and a requisition with no criteria now yields `uncertain` + `LOW_CONFIDENCE` without calling the provider. 14 negative tests added; 13 of them fail against the earlier pipeline. | [PR #66](https://github.com/bufubro-1/HireTrack/pull/66), [DEL-03-01 #97](https://github.com/bufubro-1/HireTrack/issues/97) | Fixed and pushed; the PM's re-review is pending |
+| 12 Nov | CI failure on PR #66 after the fix | The Backend job failed on the merge ref because Efe's OpenAPI pattern fix is now in `main`, so the `xfail(strict=True)` test passed unexpectedly. `43fa9bf` removes the marker and the `evidence_refs` filter in the schema test. | PR #66 | Fixed; CI green after `43fa9bf` (per Kaan, from the PR page) |
+| 12 Nov | Review finding on PR #67 (this report's PR) | The PM objected that two week-two entries in `WEEK_02_DECISIONS.md` section 2 had been rewritten. They are restored to their original wording and a dated note in section 4 records that W6-D01 and W6-D02 supersede them. The diff against `main` is now an append only. | [PR #67](https://github.com/bufubro-1/HireTrack/pull/67), `e757278` | Fixed and pushed; re-review pending |
+| 12 Nov | Delivery issues assigned to Kaan | DEL-03 (#70) and its tasks DEL-03-01 (#97, 13 Nov), DEL-03-02 (#98, 15 Nov), DEL-03-03 (#99, 16 Nov), DEL-03-04 (#100, 18 Nov). Only #97 has implementation work in progress; #98 to #100 are not started. | [#70](https://github.com/bufubro-1/HireTrack/issues/70) | Planned; no acceptance established |
 
 ## Tests and review evidence
 
@@ -53,6 +57,12 @@ This section shows the plan only; it is not evidence of completion.
 | 11 Nov | `pytest tests/requirements/test_uc01_requisitions.py tests/requirements/test_nfr02_input_validation.py tests/requirements/test_nfr03_authentication.py tests/requirements/test_uc07_administration.py -q` | 4 passed | Local run |
 | 11 Nov | `pytest tests/ai -q` | 124 passed, 1 xfailed | The xfail is the known OpenAPI pattern defect |
 | 11 Nov | `behave tests/bdd/features --tags @automated --format progress --no-snippets` | 6 scenarios passed, 36 skipped | Skipped scenarios belong to endpoints not yet implemented |
+| 12 Nov | `python -m pytest tests -q` (Python 3.12) on `git merge-tree` of `origin/feature/ai-assessment-pipeline` (`43fa9bf`) and `origin/main` (`e65a9b1`), extracted to a scratch directory | **312 passed, 2 skipped, 0 failed** | Local run; the cause of the 2 skips was not inspected; no Atlas, hosted model or running API |
+| 12 Nov | Same merged tree: `ruff check --select E9,F63,F7,F82 app tests`; base files; four requirement files; `tests/ai`; `behave --tags @automated` | ruff pass; 75 passed; 4 passed; **139 passed**; 14 scenarios passed, 31 skipped | The `origin/main` ref is the locally cached one fetched on 12 Nov |
+
+**Corrections (12 Nov), without rewriting the 11 Nov records above:**
+- The 11 Nov `tests/ai` result (124 passed, 1 xfailed) and the `xfail` description of the OpenAPI pattern defect are superseded: Efe fixed the patterns in `main`, and the marker was removed in `43fa9bf`.
+- "Efe's worker was read, not run" and "Efe's branch must reach `main` first" are outdated: the worker is in `main` (PR #57, `e65a9b1`). It has still not been run by this author, and the worker proposal is not updated yet.
 
 Setup note: project dependencies were installed into the local, git-ignored
 `backend/.venv` from `requirements.lock` with `--require-hashes`; no repository
@@ -80,7 +90,7 @@ calibrated against real resumes. Only the AI sections of the software design rep
 
 **PR:** [#66](https://github.com/bufubro-1/HireTrack/pull/66) (code), `feature/ai-assessment-pipeline` to `main`; [#65](https://github.com/bufubro-1/HireTrack/pull/65) (week 5 report)<br/>
 **Reviewers:** Efe and Umut intended for #66, Efe for #65; assignment to be confirmed on each PR<br/>
-**Independent review and checks:** none recorded yet<br/>
+**Independent review and checks:** on 11 Nov the PM requested changes on #66 and #67 (both addressed on 12 Nov, see above); no approval recorded yet. Fresh local checks for `43fa9bf` are in the test table; CI for `43fa9bf` was reported green by Kaan.<br/>
 **Commit merged into `main`:** none yet
 
 Shared decisions are tracked in [decisions.md](../../decisions.md). This report
