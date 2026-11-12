@@ -85,18 +85,9 @@ def _schema_errors(document):
 
 def test_assessment_document_matches_openapi_schema():
     result, _ = run()
-    # The evidence_refs pattern in openapi.yaml is double-escaped (see the xfail
-    # test below), so errors for that one keyword are filtered out here.
-    errors = _schema_errors(result.to_assessment())
-    unexpected = [e for e in errors if not (e.validator == "pattern" and "evidence_refs" in e.absolute_path)]
-    assert unexpected == []
+    assert _schema_errors(result.to_assessment()) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="api/openapi.yaml double-escapes backslashes in single-quoted YAML patterns "
-    "(evidence_refs, ResumeUploadInitiation.filename); remove this marker once fixed",
-)
 def test_openapi_patterns_accept_valid_values():
     patterns = {
         "evidence_ref": (SPEC["components"]["schemas"]["CriterionResult"]["properties"]
