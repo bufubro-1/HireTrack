@@ -219,3 +219,132 @@ def test_stage_statuses_use_known_vocabulary():
     for item in result.attempts:
         assert item.stage in set(StageName)
         assert item.status in set(StageStatus)
+
+
+# --- provider output must answer exactly the requested criteria (PR #66 review) ---
+
+from app.ai.schemas import CriterionOutcome, CriterionResult, CriterionType  # noqa: E402
+
+
+def criterion(text, kind="required", result="met", refs=()):
+    return CriterionResult(
+        criterion=text,
+        type=CriterionType(kind),
+        result=CriterionOutcome(result),
+        evidence_refs=list(refs),
+    )
+
+
+class ScriptedProvider(MockProvider):
+    """assess() returns the scripted answers in order; the last one repeats."""
+
+    def __init__(self, answers, **kwargs):
+        super().__init__(**kwargs)
+        self.answers = list(answers)
+        self.assess_calls = 0
+
+    def assess(self, profile, required, preferred):
+        self.assess_calls += 1
+        index = min(self.assess_calls - 1, len(self.answers) - 1)
+        return self.answers[index]
+
+
+GOOD = [
+    criterion("Python experience", "required", "met", ["skills[0]"]),
+    criterion("Kubernetes experience", "required", "not_met"),
+    criterion("FastAPI knowledge", "preferred", "met", ["skills[0]"]),
+]
+
+
+def run_scripted(answers, **kwargs):
+    provider = ScriptedProvider(answers, profile=profile(["python"]))
+    result, sleeps = run(provider=provider, **kwargs)
+    return result, provider, sleeps
+
+
+def assert_rejected_after_one_retry(result, provider):
+    assert provider.assess_calls == 2  # one SCHEMA_MISMATCH retry, then terminal
+    assert result.processing_status == "failed"
+    assert result.anomaly_code is AnomalyCode.SCHEMA_MISMATCH
+    assert result.fit_rating is None and result.criteria == []
+    assert result.qualification_gaps == []
+    last = [s for s in result.stages() if s["stage"] == "assessment"][0]
+    assert last["status"] == "failed" and last["attempt"] == 2
+    assert result.audit_events[-1]["action"] == "ai.assessment.failed"
+    assert result.audit_events[-1]["anomaly_code"] == "SCHEMA_MISMATCH"
+
+
+def test_complete_valid_answer_is_accepted():
+    result, provider, _ = run_scripted([GOOD])
+    assert provider.assess_calls == 1
+    assert result.processing_status == "completed"
+
+
+def test_omitted_criterion_is_rejected_instead_of_scoring_100():
+    # Only the met Python criterion: previously completed / 100 / no gaps.
+    result, provider, _ = run_scripted([[GOOD[0]]])
+    assert_rejected_after_one_retry(result, provider)
+
+
+def test_empty_criteria_list_is_rejected():
+    result, provider, _ = run_scripted([[]])
+    assert_rejected_after_one_retry(result, provider)
+
+
+def test_duplicate_criterion_is_rejected():
+    result, provider, _ = run_scripted([GOOD + [GOOD[0]]])
+    assert_rejected_after_one_retry(result, provider)
+
+
+def test_invented_extra_criterion_is_rejected():
+    extra = criterion("Quantum computing", "required", "met")
+    result, provider, _ = run_scripted([GOOD + [extra]])
+    assert_rejected_after_one_retry(result, provider)
+
+
+def test_replaced_criterion_text_is_rejected():
+    altered = [criterion("Python experience (rewritten)", "required", "met", ["skills[0]"])] + GOOD[1:]
+    result, provider, _ = run_scripted([altered])
+    assert_rejected_after_one_retry(result, provider)
+
+
+def test_retyped_criterion_is_rejected():
+    retyped = [criterion("Kubernetes experience", "preferred", "not_met")]
+    result, provider, _ = run_scripted([[GOOD[0], retyped[0], GOOD[2]]])
+    assert_rejected_after_one_retry(result, provider)
+
+
+@pytest.mark.parametrize("reference", ["skills[999]", "skills[1]", "experience[0]", "education[0]"])
+def test_out_of_bounds_evidence_reference_is_rejected(reference):
+    bad = [criterion("Python experience", "required", "met", [reference])] + GOOD[1:]
+    result, provider, _ = run_scripted([bad])
+    assert_rejected_after_one_retry(result, provider)
+
+
+def test_invalid_answer_then_valid_answer_succeeds_on_the_retry():
+    result, provider, sleeps = run_scripted([[GOOD[0]], GOOD])
+    assert provider.assess_calls == 2 and sleeps == []
+    assert result.processing_status == "completed"
+    last = [s for s in result.stages() if s["stage"] == "assessment"][0]
+    assert last["attempt"] == 2 and last["status"] == "completed"
+    assert [e["action"] for e in result.audit_events][-2:] == [
+        "ai.assessment.failed",
+        "ai.assessment.generated",
+    ]
+
+
+def test_rejection_message_does_not_leak_provider_content():
+    invented = criterion("secret@example.test private resume text", "required", "met")
+    result, _, _ = run_scripted([GOOD + [invented]])
+    dump = repr(result) + repr(result.to_assessment())
+    assert "secret@example.test" not in dump and "private resume text" not in dump
+
+
+def test_requisition_without_criteria_is_uncertain_not_a_clean_result():
+    provider = ScriptedProvider([[]], profile=profile(["python"]))
+    result, _ = run(provider=provider, required=[], preferred=[])
+    assert provider.assess_calls == 0  # nothing to ask the provider
+    assert result.processing_status == "uncertain"
+    assert result.anomaly_code is AnomalyCode.LOW_CONFIDENCE
+    assert result.fit_rating is None and result.criteria == []
+    assert result.uncertainty == "The requisition has no qualification criteria to assess."

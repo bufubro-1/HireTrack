@@ -8,6 +8,7 @@ inside run_assessment_pipeline and never appears in the result or audit events.
 from __future__ import annotations
 
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -19,9 +20,9 @@ from app.ai.masking import mask_identifiers
 from app.ai.pdf_extraction import extract_text, validate_pdf_bytes
 from app.ai.processing import ProcessingAttempt, aggregate_status, last_attempts
 from app.ai.provider import AiProvider, ensure_provider_allowed
-from app.ai.runner import StageResult, run_stage
+from app.ai.runner import SchemaMismatch, StageResult, run_stage
 from app.ai.schemas import CandidateProfile, CriterionResult
-from app.ai.scoring import RATING_BASIS, score_criteria
+from app.ai.scoring import RATING_BASIS, ScoreResult, score_criteria
 
 Embedder = Callable[[CandidateProfile], list[float]]
 
@@ -96,6 +97,33 @@ def _as_profile(value: Any) -> CandidateProfile:
 
 def _as_criteria(values: Any) -> list[CriterionResult]:
     return [v if isinstance(v, CriterionResult) else CriterionResult.model_validate(v) for v in values]
+
+
+def reconcile_criteria(
+    criteria: list[CriterionResult],
+    required: list[str],
+    preferred: list[str],
+    profile: CandidateProfile,
+) -> None:
+    """Reject provider output that does not answer exactly the requested criteria.
+
+    The returned (criterion text, type) multiset must equal the requested one, so a
+    missing, duplicated, invented or retyped criterion cannot reach scoring. Every
+    evidence reference must also point at an item that exists in the profile.
+    Failures raise SchemaMismatch (bounded retry, then SCHEMA_MISMATCH); the
+    message never carries provider content.
+    """
+
+    expected = Counter((text, "required") for text in required)
+    expected.update(Counter((text, "preferred") for text in preferred))
+    returned = Counter((c.criterion, c.type.value) for c in criteria)
+    if returned != expected:
+        raise SchemaMismatch("criteria do not match the requested set")
+    for criterion in criteria:
+        for reference in criterion.evidence_refs:
+            group, index = reference[:-1].split("[")
+            if int(index) >= len(getattr(profile, group)):
+                raise SchemaMismatch("evidence reference outside the profile")
 
 
 def _embedding_failure(_: Exception) -> AnomalyCode:
@@ -193,7 +221,15 @@ def run_assessment_pipeline(
 
     # 3. Criterion-by-criterion assessment and code-computed rating.
     def assess() -> StageResult:
+        if not required and not preferred:
+            # Nothing to assess: say so instead of reporting a clean, empty result.
+            return StageResult(
+                StageStatus.UNCERTAIN,
+                ([], ScoreResult(None, [], True, AnomalyCode.LOW_CONFIDENCE)),
+                AnomalyCode.LOW_CONFIDENCE,
+            )
         criteria = _as_criteria(provider.assess(result.profile, required, preferred))
+        reconcile_criteria(criteria, required, preferred, result.profile)
         score = score_criteria(criteria)
         status = StageStatus.UNCERTAIN if score.uncertain else StageStatus.COMPLETED
         return StageResult(status, (criteria, score), score.anomaly_code)
@@ -216,7 +252,9 @@ def run_assessment_pipeline(
     result.qualification_gaps = score.qualification_gaps
     result.fit_rating = score.fit_rating
     result.anomaly_code = score.anomaly_code or extraction_anomaly
-    if score.uncertain:
+    if score.uncertain and not criteria:
+        result.uncertainty = "The requisition has no qualification criteria to assess."
+    elif score.uncertain:
         scope = [c for c in criteria if c.type.value == "required"] or criteria
         unknown = sum(1 for c in scope if c.result.value == "unknown")
         result.uncertainty = (
