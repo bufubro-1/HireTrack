@@ -138,8 +138,8 @@ sentetik veriyle yapılmıştır ve gerçek veri kalitesi hakkında iddia taşı
 
 - Sayfa sayısı sınırının uygulama biçimi (2.2). 50/200 karakter eşikleri
   W2-D04d ile kullanılıyor; Hafta 3 prototipinde sentetik PDF'lerle sınanır.
-- Gemini model adı ve embedding modeli: 11 Kasım'da hedef ID olarak kabul edildi, doğrulama şartlı (bkz. §4, W6-D01)
-- G-07 (assessment sürümleme): 11 Kasım'da kabul edildi (bkz. §4, W6-D02)
+- Gemini model adı ve embedding modeli (Hafta 3 prototipinde seçilir)
+- G-07 (assessment sürümleme: yeniden analizde hangi kaydın döneceği)
 - Upload sonrası bayt doğrulaması ve çıkarımı tetikleme arayüzü (Efe ile)
 
 ## 3. Etkilenen belgeler (başka sahiplerin dosyaları)
@@ -161,6 +161,11 @@ Kaan'ın değil; ilgili sahiple birlikte, ayrı PR ile yapılmalıdır.
 Written in English under the project language policy; the sections above are
 preserved as historical records. Source: the AI sections of the software design
 report on `docs/sdd-01-ta-review` (`4dd4c59`), reviewed by Kaan.
+
+Dated note (12 November 2026): the section 2 entries "Gemini model name and
+embedding model" and "G-07 (assessment versioning)" are kept above exactly as
+written in week 2. They are superseded by W6-D01 and W6-D02 below, decided
+on 11 November. Where the two sections differ, this section is current.
 
 | ID | Topic | Decision |
 |---|---|---|
