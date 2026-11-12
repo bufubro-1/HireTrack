@@ -726,7 +726,7 @@ components:
         criterion: { type: string, minLength: 1, maxLength: 200, description: Exact requisition qualification text. }
         type: { type: string, enum: [required, preferred] }
         result: { type: string, enum: [met, partially_met, not_met, unknown] }
-        evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\[\d+\]$' } }
+        evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\[\d+\]$', not: { pattern: '[\r\n]' } } }
         note: { type: string, maxLength: 300, description: Short rationale without raw resume excerpts or personal identifiers. }
     Assessment:
       type: object
