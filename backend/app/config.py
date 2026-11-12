@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     mongodb_database: str = "hiretrack"
     jwt_secret: SecretStr | None = Field(default=None, repr=False)
     cors_origins: str = "http://localhost:5173"
+    # No production lifetimes or retry policy have been approved yet. All four
+    # values must be supplied explicitly before public submissions are enabled.
+    application_upload_secret_ttl_seconds: int | None = Field(default=None, ge=1)
+    resume_upload_url_ttl_seconds: int | None = Field(default=None, ge=1)
+    resume_completion_ttl_seconds: int | None = Field(default=None, ge=1)
+    resume_upload_max_attempts: int | None = Field(default=None, ge=1)
 
     @property
     def cors_origin_list(self) -> list[str]:

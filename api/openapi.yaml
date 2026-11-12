@@ -1,13 +1,13 @@
-# AWS-DOC-01 (2026-11-06): AWS is the target; service/contract choices remain open.
-# This draft retains GCS-specific upload headers and generation verification.
-# See docs/architecture/AWS_TRANSITION.md; this is not an AWS-ready upload contract.
+# W5-E01–04 (2026-11-08): local application/upload implementation and candidate
+# AWS-02 S3 contract. Live enablement requires the recorded policy/runtime gates.
+# Historical GCS drafts remain in Git; no live AWS acceptance is asserted here.
 openapi: 3.1.0
 info:
   title: HireTrack API
-  version: 0.2.0-week-2-draft
+  version: 0.3.0-week-5-draft
   license: { name: UNLICENSED }
   description: |
-    Hafta 2 FastAPI/Pydantic sözleşme taslağı. AI assessment yalnız karar
+    FastAPI/Pydantic sözleşmesi; AWS upload ve sonraki hafta uçları inceleme taslağıdır. AI assessment yalnız karar
     desteğidir; bu API AI'ın işe alma, ret veya teklif kararı vermesine izin vermez.
 servers:
   - url: https://api.example.invalid/v1
@@ -238,19 +238,14 @@ paths:
         '201': { description: Application created with upload secret, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationSubmission' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { description: Application upload policy, storage or database unavailable. }
     get:
       tags: [Applications]
       summary: List applications
-      description: 'Required roles: recruiter, hiring_manager, interviewer (assigned only), or administrator. Results are authorization scoped.'
+      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. Only limit is currently supported; filters are deferred and unknown query parameters return 422.'
       operationId: listApplications
       security: [{ bearerAuth: [] }]
       parameters:
-        - name: requisition_id
-          in: query
-          schema: { $ref: '#/components/schemas/EntityId' }
-        - name: state
-          in: query
-          schema: { $ref: '#/components/schemas/PipelineState' }
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
@@ -263,7 +258,7 @@ paths:
     get:
       tags: [Applications]
       summary: Read an application
-      description: 'Required role and scope: recruiter; relevant hiring manager; assigned interviewer; or audited administrator access.'
+      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. An out-of-scope or missing application returns 404. Grants, object references and internal processing records are excluded.'
       operationId: getApplication
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
@@ -280,12 +275,15 @@ paths:
         Requires the application-scoped upload secret issued on submission.
         Application ID alone grants no access. Accepts only application/pdf,
         a declared size of at most 5,000,000 bytes (5 MB), and a SHA-256 digest.
-        Returns a short-lived, create-only GCS target (signed PUT with
-        x-goog-if-generation-match: 0) and a separate completion token bound
+        Returns a short-lived, create-only target and a separate completion token bound
         to this application and object. The client must send upload_headers
         exactly as returned. This request does not accept
-        the PDF or start AI extraction. Actual GCS bytes are checked at completion.
-        Token lifetimes and retry limits await Emirhan's security review.
+        the PDF or start AI extraction. Actual stored bytes are checked at completion.
+        The candidate S3 adapter signs If-None-Match and x-amz-checksum-sha256.
+        The bucket must be private and versioned; live acceptance awaits security review.
+        Policy values must be configured explicitly; no production defaults are supplied.
+        Re-initiation invalidates the previous completion token and counts toward
+        the configured per-application attempt cap. One accepted resume is allowed.
       operationId: initiateResumeUpload
       security: [{ applicationUploadSecret: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
@@ -294,32 +292,39 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/ResumeUploadInitiation' } } }
       responses:
         '201': { description: Upload target created, content: { application/json: { schema: { $ref: '#/components/schemas/ResumeUploadTarget' } } } }
+        '409': { description: Resume already accepted or upload changed concurrently. }
+        '429': { description: Configured upload initiation attempt limit reached. }
+        '503': { description: Upload policy, database or storage unavailable. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /applications/{application_id}/resume-upload-completion:
     post:
       tags: [Applications]
-      summary: Verify a completed GCS upload and start PDF extraction
+      summary: Verify a completed upload and persist one extraction job
       description: |
         Requires the short-lived completion token from upload initiation;
         application ID and object key alone grant no access. The token binds the
         application, expected object, size and SHA-256. The backend reads the
-        exact GCS object generation and verifies actual content type, size
+        exact storage object version and verifies actual content type, size
         (at most 5,000,000 bytes), %PDF- signature and SHA-256 before linking
-        resume metadata or scheduling extraction. Invalid uploads are rejected
+        resume metadata or persisting the extraction job. Invalid uploads are rejected
         and removed from the upload location. A repeated valid completion for
-        the same object returns the existing run without starting another one.
+        the same object returns the existing run's current status without starting another one.
+        Metadata and job state are committed atomically in the application document.
+        A reviewed worker runtime must claim the durable pending record; BackgroundTasks
+        is not relied upon. Live worker wiring remains an AWS-SHARED-06 gate.
         Secrets and signed URLs are never logged or added to audit records.
       operationId: completeResumeUpload
       security: [{ uploadCompletionToken: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
       responses:
-        '202': { description: Verified upload accepted for processing, including an idempotent repeat, content: { application/json: { schema: { $ref: '#/components/schemas/ResumeUploadCompletionResult' } } } }
+        '202': { description: Verified upload accepted for processing, including an idempotent repeat with the current pending or terminal status, content: { application/json: { schema: { $ref: '#/components/schemas/ResumeUploadCompletionResult' } } } }
+        '409': { description: Upload was superseded concurrently; retry initiation. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
-        '503': { description: GCS verification unavailable; no extraction started., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '503': { description: Storage verification or policy unavailable; no new extraction accepted., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /candidate-access-requests:
     post:
       tags: [Applications]
@@ -407,6 +412,49 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Application state or write authorization changed concurrently; reload before retrying. }
+  /applications/{application_id}/scorecards:
+    post:
+      tags: [Applications]
+      summary: Submit one immutable scorecard as an assigned interviewer
+      description: Human interviewer JWT and server-side assignment are required. Application must be in Technical Interview. Scores are strict integers 1–5; feedback is required. Actor identity is read from the authenticated user. This operation never transitions the application or sends a notification.
+      operationId: submitScorecard
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardInput' } } }
+      responses:
+        '201': { description: Immutable scorecard created, content: { application/json: { schema: { $ref: '#/components/schemas/Scorecard' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Scorecard already submitted or application changed concurrently. }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [Applications]
+      summary: Read scoped scorecards
+      description: Recruiter and single-organization hiring manager can review scorecards; an assigned interviewer sees only their own. Administrator reads are audited.
+      operationId: listScorecards
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      responses:
+        '200': { description: Scoped scorecards, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Scorecard' } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{application_id}/notification-events:
+    get:
+      tags: [Applications]
+      summary: Read candidate-safe status notification events
+      description: Authorization follows application read scope. Events are committed with successful human transitions. Pending means recorded, not delivered; provider selection and delivery remain separate. Recipient details, human rationale and AI-only material are excluded.
+      operationId: listNotificationEvents
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      responses:
+        '200': { description: Candidate-safe notification metadata, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/NotificationEvent' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -556,6 +604,8 @@ components:
         state: { $ref: '#/components/schemas/PipelineState' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        processing_status: { type: string, enum: [pending, processing, completed, uncertain, failed], description: Optional sanitized resume-processing status for authorized staff. }
+        processing_anomaly_code: { $ref: '#/components/schemas/AiAnomalyCode' }
     ApplicationSubmission:
       type: object
       required: [application, upload_secret]
@@ -595,10 +645,10 @@ components:
       type: object
       required: [filename, content_type, size_bytes, sha256]
       properties:
-        filename: { type: string, minLength: 5, maxLength: 255, pattern: '^.+\\.pdf$' }
+        filename: { type: string, minLength: 5, maxLength: 255, pattern: '^.+[.][pP][dD][fF]$' }
         content_type: { type: string, const: application/pdf }
-        size_bytes: { type: integer, minimum: 1, maximum: 5000000, description: Declared size in bytes; backend rechecks actual GCS bytes at completion. }
-        sha256: { type: string, pattern: '^[a-fA-F0-9]{64}$', description: Expected digest of the complete PDF; backend recomputes it from GCS bytes. }
+        size_bytes: { type: integer, minimum: 1, maximum: 5000000, description: Declared size in bytes; backend rechecks stored bytes at completion. }
+        sha256: { type: string, pattern: '^[a-fA-F0-9]{64}$', description: Expected digest of the complete PDF; backend recomputes it from stored bytes. }
     ResumeUploadTarget:
       type: object
       required: [object_key, upload_url, upload_headers, expires_at, completion_token, completion_expires_at]
@@ -607,12 +657,13 @@ components:
         upload_url: { type: string, format: uri, description: Signed create-only upload URL; do not log. }
         upload_headers:
           type: object
-          required: [Content-Type, x-goog-if-generation-match]
+          required: [Content-Type]
           additionalProperties: { type: string }
-          description: Signed headers the client must send with the GCS PUT request.
+          description: All signed headers must be forwarded unchanged. The candidate S3 adapter returns Content-Type, If-None-Match and x-amz-checksum-sha256; live contract acceptance remains gated.
           properties:
             Content-Type: { type: string, const: application/pdf }
-            x-goog-if-generation-match: { type: string, const: '0' }
+            If-None-Match: { type: string, const: '*' }
+            x-amz-checksum-sha256: { type: string, description: Base64-encoded SHA-256 digest, signed by the S3 adapter. }
         expires_at: { type: string, format: date-time }
         completion_token: { type: string, minLength: 1, readOnly: true, description: Returned once, bound to this application and object; store only its hash. }
         completion_expires_at: { type: string, format: date-time }
@@ -621,7 +672,7 @@ components:
       required: [application_id, processing_status]
       properties:
         application_id: { $ref: '#/components/schemas/EntityId' }
-        processing_status: { type: string, enum: [pending, processing], description: Extraction is scheduled at most once for this verified object. }
+        processing_status: { type: string, enum: [pending, processing, completed, uncertain, failed], description: Current status of the single logical extraction run for this verified object. }
     AiAnomalyCode:
       type: string
       enum: [PDF_NO_TEXT, PDF_ENCRYPTED, PDF_CORRUPT, PDF_LOW_TEXT_QUALITY, PDF_TEXT_TRUNCATED, LANGUAGE_UNSUPPORTED, SCHEMA_MISMATCH, LOW_CONFIDENCE, PROVIDER_TIMEOUT, PROVIDER_ERROR, EMBEDDING_FAILED, PROCESSING_INTERRUPTED]
@@ -675,7 +726,7 @@ components:
         criterion: { type: string, minLength: 1, maxLength: 200, description: Exact requisition qualification text. }
         type: { type: string, enum: [required, preferred] }
         result: { type: string, enum: [met, partially_met, not_met, unknown] }
-        evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\\[\\d+\\]$' } }
+        evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\[\d+\]$' } }
         note: { type: string, maxLength: 300, description: Short rationale without raw resume excerpts or personal identifiers. }
     Assessment:
       type: object
@@ -691,6 +742,7 @@ components:
         assessment.
       properties:
         application_id: { $ref: '#/components/schemas/EntityId' }
+        job_id: { $ref: '#/components/schemas/EntityId' }
         run_id: { type: string, minLength: 1, maxLength: 128, description: Opaque processing run identifier shared with ai_processing attempts. }
         processing_status: { type: string, enum: [pending, processing, completed, failed, uncertain] }
         advisory_only: { type: boolean, const: true }
@@ -717,6 +769,34 @@ components:
         target_state: { $ref: '#/components/schemas/PipelineState' }
         reason: { type: string, minLength: 1, maxLength: 2000 }
       description: Offer and Rejected are accepted only for an authorized authenticated human role; no AI actor is valid.
+    ScorecardInput:
+      type: object
+      additionalProperties: false
+      required: [technical_score, communication_score, feedback]
+      properties:
+        technical_score: { type: integer, minimum: 1, maximum: 5 }
+        communication_score: { type: integer, minimum: 1, maximum: 5 }
+        feedback: { type: string, minLength: 1, maxLength: 2000 }
+    Scorecard:
+      type: object
+      required: [id, application_id, interviewer_id, technical_score, communication_score, feedback, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/EntityId' }
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        interviewer_id: { $ref: '#/components/schemas/EntityId' }
+        technical_score: { type: integer, minimum: 1, maximum: 5 }
+        communication_score: { type: integer, minimum: 1, maximum: 5 }
+        feedback: { type: string, minLength: 1, maxLength: 2000 }
+        created_at: { type: string, format: date-time }
+    NotificationEvent:
+      type: object
+      required: [id, application_id, transition, delivery_status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/EntityId' }
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        transition: { $ref: '#/components/schemas/PipelineState' }
+        delivery_status: { type: string, enum: [pending, sent, failed] }
+        created_at: { type: string, format: date-time }
     AuditRecord:
       type: object
       required: [id, actor_type, action, entity_type, entity_id, occurred_at]

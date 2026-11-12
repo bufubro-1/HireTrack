@@ -8,6 +8,15 @@ separate review and tests. HTTPS, SPA deep links, explicit CORS and build-time
 API configuration must be verified on the chosen host; no AWS deployment is
 claimed. Local commands and in-memory secret handling are unchanged.
 
+**8 November 2026 — W5 update:** The local backend now implements application,
+staff read and verified upload routes. `src/applications.ts` reuses Barkın's
+cached W5 client with the updated completion statuses and retry contract;
+the candidate form on this branch remains a demo. Its integration with
+Barkın's separate W5 UI branch and live AWS acceptance remain open.
+See [W5 evidence](../docs/reports/efe/WEEK_05_REPORT.md) and the
+[current integration contract](../docs/frontend/FRONTEND_API_INTEGRATION.md).
+The dated GCS description above is the earlier baseline.
+
 For continuation by another agent, start with [FRONTEND_HANDOFF.md](../docs/frontend/FRONTEND_HANDOFF.md), then verify the current Git/PR state. The [draft UI specification PDF](../output/pdf/UI_SPEC_LITE.pdf) is exported from the Markdown source using `python frontend/scripts/export_ui_spec.py` from the repository root (ReportLab and Windows Arial fonts required). It is a design proposal, not live integration acceptance.
 
 Candidate portal foundation: published role list, title/skill search, location filter, role detail, demo application form/review, and English/Turkish interface. English is the default. Job content is supplied by the employer and is not automatically translated.
@@ -24,13 +33,13 @@ pnpm lint
 pnpm build
 ```
 
-Copy `.env.example` to `.env.local` if configuration is needed. Default mode uses fictional jobs and visibly labels the preview. Set `VITE_USE_MOCKS=false` to use `GET /v1/jobs`; this backend endpoint is currently specified but not implemented. API errors do not silently fall back to demo data. Login, live applications/uploads, assessments, and staff screens are subsequent work.
+Copy `.env.example` to `.env.local` if configuration is needed. Default mode uses fictional jobs and visibly labels the preview. Set `VITE_USE_MOCKS=false` to use the implemented `GET /v1/jobs` endpoint. API errors do not silently fall back to demo data. Staff login/requisition screens are implemented; the live candidate form and later assessment screens have separate integration gates.
 
 ## Demo application
 
 From a role detail, select **Preview application**, enter fictional contact details, and select a sample PDF. Review the details, edit them, or finish the demo. Contact details and file selection exist only in component memory; nothing is transmitted or persisted. Completing the demo clears them. Navigating away discards the draft.
 
-Contact fields follow the CandidateContact schema (full name, email, optional phone). File selection checks extension, MIME when available, nonzero size, and filename length. These are client-side usability checks, not secure PDF validation; authoritative validation belongs on the backend. Kaan's week-two decision sets a 5 MB limit, and the API draft uses 5,000,000 bytes. The future live flow computes a SHA-256 digest, requests a signed GCS target, uploads with its required headers, then calls the upload-completion endpoint; the backend verifies actual bytes before starting extraction. Upload and completion secrets stay out of logs and persistent browser storage. The current demo UI does not read or parse the PDF. Live application/upload and candidate authorization remain unimplemented and need backend/AI/DevOps review before activation. In live API mode the demo form is unavailable, preventing real roles from appearing to accept applications.
+Contact fields follow the CandidateContact schema (full name, email, optional phone). File selection checks extension, MIME when available, nonzero size, and filename length; authoritative validation belongs on the backend. The limit is 5,000,000 bytes. The reusable request client computes SHA-256, requests a signed target, forwards all returned headers, and calls completion. The backend verifies stored bytes and object version before persisting an extraction job. Upload/completion secrets stay in memory. The demo form does not read or parse the PDF and remains unavailable in live API mode until the separate candidate-form integration is accepted. Backend intake defaults to `503` until reviewed policy and storage configuration are supplied.
 
 ## Staff workspace
 

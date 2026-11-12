@@ -156,6 +156,73 @@ Umut negatif ve smoke kabulü. **Hedef:** AWS-02 canlı entegrasyonu öncesi,
 ilgili sahibin güncel haftalık raporuna bağlanacak. Düzeltme diğer ortak
 AWS kararlarını onaylamaz ve dağıtım izni vermez.
 
+### WF-API-01 — Dört eksik API/test kapsamı — 8 Kasım 2026
+
+Kullanıcı, W5 PR #57 sonrasında açık kalan assessment, pipeline,
+scorecard ve notification testlerinin çözülmesini istedi.
+Bu ayrı kapsam genişlemesidir; aşağıdaki tarihsel W5 doğrulama kayıtlarını
+veya diğer üyelerin ilerlemesini geriye dönük değiştirmez.
+
+- **Kullanıcı tercihi — scorecard:** Testteki `technical_score` ve
+  `communication_score` için 1–5 tam sayı, zorunlu `feedback` ve tek,
+  değiştirilemez gönderim uygulanması seçildi; ürün önerisi incelemeye sunulur.
+- **Kullanıcı tercihi — manager:** Recruiter geçiş yapabilir; manager
+  yalnız başvuruya açıkça yetkiliyse yapabilir. Okuma yetkisi yazma
+  yetkisi vermez. Yerel temsil `transition_manager_ids` ObjectId listesidir;
+  atama yönetimi API'si bu işte eklenmedi ve ayrıca incelemeye sunulur.
+- **Geçiş uygulaması:** Oğuzhan'ın altı ileri geçişlik matrisine göre
+  state/audit referansı/aday-güvenli notification olayı tek Mongo
+  güncellemesinde yazılır. Yarışta `409`, geçersiz çiftte `422`;
+  tekrar geçiş ikinci olay üretmez. Administrator ve servis aktörü reddedilir.
+  İç insan gerekçesi özel karar kaydındadır; audit ve bildirimde ham metin yoktur.
+- **Assessment:** Yalnız mevcut run'ın minimize edilmiş yapılandırılmış
+  kaydı okunur; skor mevcut `score_v1` koduyla hesaplanır.
+  Eksik/bozuk/unknown kanıt başarılı sonuç gibi gösterilmez.
+  Yeni model çağrısı veya otomatik işe alım kararı eklenmedi.
+- **Bildirim sınırı:** Kalıcı `pending` olay ve güvenli okuma API'si var;
+  sağlayıcı seçimi, teslim, outbox worker ve retry/retention kararı
+  Oğuzhan/Emirhan incelemesinde kalır. `pending`, gönderildi demek değildir.
+
+Kullanıcı seçimleri teknik model/atama veya diğer üyelerin review'u
+olarak yorumlanmaz. Efe/Oğuzhan/Kaan/Emirhan/Umut ilgili alanlarını
+PR #57 üzerinden inceler. AWS başlıkları Emirhan'a ayrılan
+[PR #58'de](https://github.com/bufubro-1/HireTrack/pull/58) takip edilir.
+
+### W5-E01–06 — Yerel uygulama ve canlı kabul kapıları — 8 Kasım 2026
+
+AWS-SHARED referansları ayrı [AWS karar önerisi PR #55](https://github.com/bufubro-1/HireTrack/pull/55)
+kapsamındadır. Bu W5 teslimi o PR'nin öneri metnini veya onayını içermez.
+
+Kullanıcı, sohbet içindeki Efe W5 tamamlama planının uygulanmasını istedi.
+İlk talimat yerel uygulama içindi. Kullanıcı daha sonra W5 görev dalı,
+fetch, commit/push ve taslak PR açılmasını ayrıca onayladı; eski
+konuşmalardaki deploy yetkileri bu göreve taşınmaz. [W5 raporu](reports/efe/WEEK_05_REPORT.md)
+görev/test/karar kanıtlarının güncel kaydıdır.
+
+- **AWS-SHARED-01:** Mevcut CI kapılarına başvuru/upload testleri eklendi.
+  Kapsam dışı assessment/pipeline/scorecard/bildirim testleri hâlâ başarısız;
+  yeni test istisnası veya dağıtım izni verilmedi.
+- **AWS-SHARED-04:** S3 koşullu PUT, checksum ve tam nesne sürümünden okuma
+  adaptörü yerelde hazır. Upload sırrı/URL/completion süreleri ve deneme sınırı
+  zorunlu ayardır; üretim değeri atanmadı. Efe/Emirhan kararı,
+  Kaan/Barkın/Umut incelemesi ve gerçek SDK/bucket doğrulaması açık.
+- **AWS-SHARED-05:** Süre veya lifecycle/silme politikası onaylanmış sayılmaz.
+  Yenilenen intent'lerin eski nesne referansları cleanup için korunur.
+  Gerçek veri ve canlı upload kabulünden önce veri türü/sürüm bazlı politika,
+  sorumlu ve silme kanıtı Efe/Emirhan/Kaan/veri sahibi tarafından kaydedilecek.
+- **AWS-SHARED-06:** Kalıcı pending iş, süreli worker claim'i, deneme geçmişi
+  ve eski worker sonucunu engelleyen koşullu yazma var. Runtime/SDK bileşimi,
+  lease/retry değerleri, zamanlama ve canlı toparlanma Kaan/Efe/Emirhan/Umut
+  kabulünü bekler; web süreci worker başlatmaz.
+- **AWS-SHARED-02/08:** Atlas ağı/secret/OIDC, bütçe ve AWS-01 gerçekleşme
+  kanıtı bu görevde doğrulanmadı. 13 Kasım AWS-02 hedefi korunur; Efe/Emirhan
+  eksik kapıların takvim etkisini kaydeder.
+
+Okuma için tek kuruluş kararı uygulanmıştır. Interviewer üyeliğinin
+`interviewer_ids` ObjectId listesiyle temsili, grant yenilemede eski completion
+token'ın iptali ve başvuru başına tek kabul edilmiş resume davranışı bu yerel
+uygulamanın inceleme önerileridir; ortak ekip onayı veya canlı kabul değildir.
+
 ### AWS-PLAN-02 — Bugün kurulum ve 5–9. hafta uygulama takibi — 6 Kasım 2026
 
 **Kullanıcı yönlendirmesi:** AWS kurulumunun bugün tamamlanması hedefleniyor; implementasyon sürüyor. İstenen çıktı plan dosyalarında görev/bağımlılık boşluğu kalmaması. Bu, kurulumun tamamlandığı veya servislerin seçildiği beyanı değildir; bu belge işi bulut/kod/CI değişikliği çalıştırmaz.

@@ -1,26 +1,35 @@
 """Acceptance test for UC-05: assigned interviewer scorecards."""
 
-import pytest
-from fastapi.testclient import TestClient
-
-from app.config import Settings
-from app.main import create_app
+from tests.application_support import staff_headers
+from tests.workflow_support import workflow_environment
 
 
-pytestmark = pytest.mark.pending_endpoint
+def test_uc05_assigned_interviewer_can_submit_a_structured_scorecard(
+    monkeypatch,
+) -> None:
+    payload = {
+        "technical_score": 4,
+        "communication_score": 5,
+        "feedback": "Strong API design.",
+    }
 
-
-def test_uc05_assigned_interviewer_can_submit_a_structured_scorecard() -> None:
-    app = create_app(Settings(mongodb_uri=None))
-    payload = {"technical_score": 4, "communication_score": 5, "feedback": "Strong API design."}
-
-    with TestClient(app) as client:
+    with workflow_environment(monkeypatch) as (client, db, application_id):
+        headers, interviewer_id = staff_headers(db, "interviewer")
+        db.applications.update_one(
+            {"_id": application_id},
+            {
+                "$set": {
+                    "state": "Technical Interview",
+                    "interviewer_ids": [interviewer_id],
+                }
+            },
+        )
         response = client.post(
-            "/v1/applications/application-in-interview/scorecards",
+            f"/v1/applications/{application_id}/scorecards",
             json=payload,
-            headers={"Authorization": "Bearer assigned-interviewer-token"},
+            headers=headers,
         )
 
     assert response.status_code == 201
-    assert response.json()["interviewer_id"] == "assigned-interviewer"
+    assert response.json()["interviewer_id"] == str(interviewer_id)
     assert response.json()["feedback"] == "Strong API design."
