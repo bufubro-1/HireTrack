@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 const client = vi.hoisted(() => {
@@ -202,4 +202,39 @@ it('allows replacing a PDF rejected with 422 while preserving the existing grant
   expect(client.post.mock.calls.filter(call => call[0] === '/applications')).toHaveLength(1);
   expect(client.post.mock.calls.filter(call => call[0] === '/applications/507f1f77bcf86cd799439012/resume-upload-initiation')).toHaveLength(2);
   expect(client.put).toHaveBeenCalledTimes(2);
+});
+
+it('blocks PDF replacement while upload/completion is in flight and confirms the submitted bytes (PR #63 / #111)', async () => {
+  const originalPdf = new File(['%PDF-1.4 original bytes'], 'original.pdf', { type: 'application/pdf' });
+  const replacementPdf = new File(['%PDF-1.4 replacement bytes'], 'replacement.pdf', { type: 'application/pdf' });
+  let resolvePut!: () => void;
+  const deferredPut = new Promise<void>(resolve => { resolvePut = resolve; });
+
+  client.post
+    .mockResolvedValueOnce({ data: { application: { id: '507f1f77bcf86cd799439012', state: 'Applied' }, upload_secret: 'secret-upload-grant-123' } })
+    .mockResolvedValueOnce({ data: uploadTarget })
+    .mockResolvedValueOnce({ data: { application_id: '507f1f77bcf86cd799439012', processing_status: 'pending' } });
+  client.put.mockImplementationOnce(() => deferredPut);
+
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={[`/jobs/${publishedJob.id}`]}><App /></MemoryRouter>);
+  await user.click(await screen.findByRole('link', { name: 'Start application' }));
+  await user.type(await screen.findByLabelText('Full name'), 'Synthetic Candidate');
+  await user.type(screen.getByLabelText('Email address'), 'candidate@example.test');
+  await user.upload(screen.getByLabelText('Choose a PDF resume'), originalPdf);
+  await user.click(screen.getByRole('button', { name: 'Review application' }));
+  await user.click(screen.getByRole('button', { name: 'Submit application' }));
+
+  const picker = (await screen.findByLabelText('Choose a PDF resume')) as HTMLInputElement;
+  expect(picker.disabled).toBe(true);
+
+  await user.upload(picker, replacementPdf);
+  fireEvent.change(picker, { target: { files: [replacementPdf] } });
+  expect(screen.getByText('original.pdf')).toBeTruthy();
+  expect(screen.queryByText('replacement.pdf')).toBeNull();
+
+  resolvePut();
+  expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
+  expect(client.put).toHaveBeenCalledTimes(1);
+  expect(new TextDecoder().decode(client.put.mock.calls[0][1])).toBe('%PDF-1.4 original bytes');
 });
