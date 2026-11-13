@@ -1,0 +1,276 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+
+const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+vi.mock('axios', async importOriginal => {
+  const actual = await importOriginal<typeof import('axios')>();
+  return { default: { ...actual.default, create: () => client } };
+});
+vi.mock('./jobs', async importOriginal => ({ ...await importOriginal<typeof import('./jobs')>(), mockMode: false }));
+
+import App from './App';
+import { useAuth, type InternalUser } from './auth';
+import { useLanguage } from './i18n';
+import { createUser, listUsers, replaceUserRoles } from './users';
+
+const adminUser: InternalUser = {
+  id: 'admin-1',
+  email: 'admin@example.test',
+  display_name: 'Synthetic Admin',
+  roles: ['administrator'],
+  active: true,
+};
+
+const targetUser: InternalUser = {
+  id: 'user-2',
+  email: 'staff@example.test',
+  display_name: 'Synthetic Staff',
+  roles: ['recruiter'],
+  active: true,
+};
+
+const allRoleRecords = [
+  { name: 'recruiter' },
+  { name: 'hiring_manager' },
+  { name: 'interviewer' },
+  { name: 'administrator' },
+];
+
+const httpError = (status: number, detail = 'Sensitive backend stack detail must stay hidden') => ({
+  isAxiosError: true,
+  response: { status, data: { detail } },
+});
+
+function setAdminSession(overrides?: Partial<InternalUser>) {
+  useAuth.setState({
+    session: {
+      user: { ...adminUser, ...overrides },
+      token: 'synthetic-admin-token',
+      demo: false,
+      expiresAt: Date.now() + 60_000,
+    },
+  });
+}
+
+function mockDirectory(getUsers: () => InternalUser[], getMe: () => InternalUser = () => adminUser) {
+  client.get.mockImplementation((path: string) => {
+    if (path === '/users') return Promise.resolve({ data: { items: getUsers() } });
+    if (path === '/roles') return Promise.resolve({ data: allRoleRecords });
+    if (path === '/auth/me') return Promise.resolve({ data: getMe() });
+    return Promise.resolve({ data: { items: [], next_cursor: null } });
+  });
+}
+
+function open(path = '/staff/users') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  client.get.mockReset();
+  client.post.mockReset();
+  client.put.mockReset();
+  setAdminSession();
+});
+
+afterEach(() => {
+  cleanup();
+  useAuth.getState().logout();
+  useLanguage.setState({ language: 'en' });
+  vi.restoreAllMocks();
+});
+
+it('lists users, creates an account, clears sensitive inputs and persists across reload', async () => {
+  const storageSet = vi.spyOn(Storage.prototype, 'setItem');
+  let directory: InternalUser[] = [adminUser];
+  const createdUser: InternalUser = {
+    id: 'user-3',
+    email: 'newstaff@example.test',
+    display_name: 'New Synthetic Staff',
+    roles: ['hiring_manager'],
+    active: true,
+  };
+  mockDirectory(() => directory);
+  client.post.mockImplementation(async () => {
+    directory = [adminUser, createdUser];
+    return { data: { ...createdUser, password_hash: 'hidden', _audit: [{ action: 'user.created' }] } };
+  });
+
+  const view = open();
+  expect(await screen.findByText('Synthetic Admin')).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Display name'), 'New Synthetic Staff');
+  await user.type(screen.getByLabelText('Work email'), 'newstaff@example.test');
+  await user.type(screen.getByLabelText('Temporary password'), 'synthetic-pass-1234');
+  await user.click(screen.getByLabelText('Assigned roles: Recruiter'));
+  await user.click(screen.getByLabelText('Assigned roles: Hiring manager'));
+  await user.click(screen.getByRole('button', { name: 'Create user' }));
+
+  expect(await screen.findByText('Internal user created and verified.')).toBeTruthy();
+  expect(await screen.findByText('newstaff@example.test')).toBeTruthy();
+  expect((screen.getByLabelText('Temporary password') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('');
+  expect(client.post).toHaveBeenCalledWith(
+    '/users',
+    {
+      email: 'newstaff@example.test',
+      display_name: 'New Synthetic Staff',
+      password: 'synthetic-pass-1234',
+      roles: ['hiring_manager'],
+    },
+    expect.objectContaining({
+      signal: expect.any(AbortSignal),
+      headers: { Authorization: 'Bearer synthetic-admin-token' },
+    }),
+  );
+  expect(storageSet).not.toHaveBeenCalled();
+
+  view.unmount();
+  open();
+  expect(await screen.findByText('New Synthetic Staff')).toBeTruthy();
+  expect(screen.queryByText('hidden')).toBeNull();
+});
+
+it('updates user roles, persists on reload, and refreshes current authority when self-demoted', async () => {
+  let directory: InternalUser[] = [adminUser, targetUser];
+  let meUser: InternalUser = adminUser;
+  mockDirectory(() => directory, () => meUser);
+  client.put.mockImplementation(async (path: string, body: { roles: InternalUser['roles'] }) => {
+    const id = path.split('/')[2];
+    directory = directory.map(item => (item.id === id ? { ...item, roles: body.roles } : item));
+    const updated = directory.find(item => item.id === id)!;
+    if (id === adminUser.id) meUser = updated;
+    return { data: updated };
+  });
+
+  const view = open();
+  await screen.findByText('staff@example.test');
+
+  const user = userEvent.setup();
+  await user.click(screen.getByLabelText('Interviewer for staff@example.test'));
+  await user.click(screen.getByRole('button', { name: 'Save roles: staff@example.test' }));
+
+  expect(await screen.findByText('Role assignments updated and current permissions refreshed.')).toBeTruthy();
+  expect(client.put).toHaveBeenCalledWith(
+    '/users/user-2/roles',
+    { roles: ['recruiter', 'interviewer'] },
+    expect.objectContaining({ headers: { Authorization: 'Bearer synthetic-admin-token' } }),
+  );
+  expect(client.get.mock.calls.some(([url]) => url === '/auth/me')).toBe(true);
+
+  view.unmount();
+  open();
+  await screen.findByText('staff@example.test');
+  expect((screen.getByLabelText('Interviewer for staff@example.test') as HTMLInputElement).checked).toBe(true);
+
+  await user.click(screen.getByLabelText('Recruiter for admin@example.test'));
+  await user.click(screen.getByLabelText('Administrator for admin@example.test'));
+  await user.click(screen.getByRole('button', { name: 'Save roles: admin@example.test' }));
+
+  expect(await screen.findByText('You do not have administrator permission to manage internal users and roles.')).toBeTruthy();
+  expect(useAuth.getState().session?.user.roles).toEqual(['recruiter']);
+  expect(screen.queryByRole('button', { name: 'Create user' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save roles: staff@example.test' })).toBeNull();
+});
+
+it('handles invalid input, 409 duplicate email, 422 server validation and 404 missing user safely', async () => {
+  mockDirectory(() => [adminUser, targetUser]);
+  open();
+  await screen.findByText('staff@example.test');
+
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Display name'), 'Duplicate Staff');
+  await user.type(screen.getByLabelText('Work email'), 'staff@example.test');
+  await user.type(screen.getByLabelText('Temporary password'), 'é'.repeat(40));
+  await user.click(screen.getByRole('button', { name: 'Create user' }));
+
+  expect(await screen.findByText(/max 72 bytes/i)).toBeTruthy();
+  expect((screen.getByLabelText('Temporary password') as HTMLInputElement).value).toBe('');
+  expect(client.post).not.toHaveBeenCalled();
+
+  client.post.mockRejectedValueOnce(httpError(409, 'E11000 duplicate key mongodb://secret-host'));
+  await user.type(screen.getByLabelText('Temporary password'), 'synthetic-pass-1234');
+  await user.click(screen.getByRole('button', { name: 'Create user' }));
+
+  expect(await screen.findByText('An internal user with that work email already exists.')).toBeTruthy();
+  expect(screen.queryByText(/secret-host/)).toBeNull();
+  expect((screen.getByLabelText('Temporary password') as HTMLInputElement).value).toBe('');
+
+  client.post.mockRejectedValueOnce(httpError(422, 'pydantic raw trace'));
+  await user.type(screen.getByLabelText('Temporary password'), 'synthetic-pass-1234');
+  await user.click(screen.getByRole('button', { name: 'Create user' }));
+
+  expect(await screen.findByText(/The server rejected the user or role request/)).toBeTruthy();
+  expect(screen.queryByText(/pydantic/)).toBeNull();
+
+  client.put.mockRejectedValueOnce(httpError(404, 'missing id'));
+  await user.click(screen.getByRole('button', { name: 'Save roles: staff@example.test' }));
+  expect(await screen.findByText('The selected user no longer exists. Refresh the user list.')).toBeTruthy();
+});
+
+it('denies non-admin locally in UI and enforces server 403 and 401 without leaking diagnostics', async () => {
+  setAdminSession({ roles: ['recruiter'] });
+  open();
+  expect(screen.getByText('You do not have administrator permission to manage internal users and roles.')).toBeTruthy();
+  expect(client.get.mock.calls.filter(([url]) => url === '/users' || url === '/roles')).toEqual([]);
+  expect(screen.queryByRole('button', { name: 'Create user' })).toBeNull();
+
+  // Direct client calls must still hit the server and map 403/401 safely.
+  client.get.mockRejectedValueOnce(httpError(403, 'forbidden secret'));
+  await expect(listUsers(new AbortController().signal)).rejects.toThrow('denied');
+  client.post.mockRejectedValueOnce(httpError(403));
+  await expect(createUser({ email: 'a@b.test', display_name: 'A', password: 'synthetic-pass-1234', roles: ['recruiter'] }, new AbortController().signal)).rejects.toThrow('denied');
+  client.put.mockRejectedValueOnce(httpError(403));
+  await expect(replaceUserRoles('user-2', ['interviewer'], new AbortController().signal)).rejects.toThrow('denied');
+
+  cleanup();
+  setAdminSession();
+  client.get.mockImplementation((path: string) => {
+    if (path === '/users') return Promise.reject(httpError(403, 'db traceback'));
+    if (path === '/roles') return Promise.resolve({ data: allRoleRecords });
+    return Promise.resolve({ data: { items: [], next_cursor: null } });
+  });
+  open();
+  expect(await screen.findByText('You do not have administrator permission to manage internal users and roles.')).toBeTruthy();
+  expect(screen.queryByText(/db traceback/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Create user' })).toBeNull();
+
+  cleanup();
+  setAdminSession();
+  client.get.mockImplementation((path: string) => {
+    if (path === '/users' || path === '/roles') return Promise.reject(httpError(401));
+    return Promise.resolve({ data: { items: [], next_cursor: null } });
+  });
+  open();
+  expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+  expect(useAuth.getState().session).toBeNull();
+});
+
+it('recovers from server errors in Turkish without exposing internal details', async () => {
+  useLanguage.setState({ language: 'tr' });
+  let failUsers = true;
+  client.get.mockImplementation((path: string) => {
+    if (path === '/users') {
+      if (failUsers) {
+        failUsers = false;
+        return Promise.reject(httpError(503, 'mongodb://internal-cluster/traceback'));
+      }
+      return Promise.resolve({ data: { items: [adminUser, targetUser] } });
+    }
+    if (path === '/roles') return Promise.resolve({ data: allRoleRecords });
+    return Promise.resolve({ data: { items: [], next_cursor: null } });
+  });
+
+  open();
+  expect(await screen.findByText('Kullanıcılar ve roller şu anda yüklenemedi. Lütfen tekrar dene.')).toBeTruthy();
+  expect(screen.queryByText(/internal-cluster/)).toBeNull();
+
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Kullanıcıları yenile' }));
+  await waitFor(() => expect(screen.getByText('staff@example.test')).toBeTruthy());
+});
