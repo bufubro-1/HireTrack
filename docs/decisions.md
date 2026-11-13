@@ -18,6 +18,12 @@ Uzundemir (`@bufubro-1`): [dated decision evidence](https://github.com/bufubro-1
 Region confirmation is separate from implementation authorization and live acceptance.
 **Tracking:** #101, parent #75; related #26, #81, #102 and #72.
 
+**DEL-05 handoff:** Emirhan (`@Emoli22`) owns the region-specific SES/runtime
+configuration review under #102, coordinated with Efe for #72 backend
+composition. Verify regional identities, IAM access and service configuration
+before authorized integration. This is the same Stockholm decision recorded
+in the DEL-05 task conversation, not an additional region decision.
+
 ### Canonical decision and scope
 
 Use `eu-north-1` (Stockholm) for the current HireTrack AWS course demo and

@@ -120,3 +120,12 @@ def test_invalid_candidate_email_schema():
             payload,
             "CandidateContact",
         )
+
+
+def test_candidate_status_contract_rejects_unapproved_fields():
+    payload = {
+        "id": "0" * 24, "job_id": "1" * 24, "state": "Applied",
+        "created_at": "2026-11-13T00:00:00Z", "profile": {"skills": ["private"]},
+    }
+    with pytest.raises(ValidationError):
+        validate_payload(payload, "CandidateApplicationView")

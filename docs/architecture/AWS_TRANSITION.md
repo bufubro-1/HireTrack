@@ -26,6 +26,16 @@ permissions, resources, deployment, accepted test exception or completed gate.
 The original seven-day pilot templates and historical records are preserved;
 they must not configure the current 14-day EC2 release.
 
+**13 November 2026 — AWS-REGION-01:** Efe explicitly selected Stockholm
+(`eu-north-1`) as the AWS delivery region. This supersedes earlier Frankfurt
+region wording and resolves the region-choice discrepancy recorded in #75,
+#81, #101 and #102. See the [decision record](../decisions.md#aws-region-01--confirmed-stockholm-staging-region).
+SES identities/client configuration and runtime/storage handoffs must use the
+selected region after region-specific availability and access are verified.
+This is a region decision only: existing design constraints, Atlas location,
+resource preservation, separate provisioning/deployment authorization and live
+acceptance gates remain unchanged. No cloud resource was changed by this update.
+
 **8 November 2026 — W5 implementation checkpoint:** Local application/read/
 upload routes and a candidate S3 adapter now exist. The current
 [OpenAPI](../../api/openapi.yaml) describes conditional PUT/checksum headers,

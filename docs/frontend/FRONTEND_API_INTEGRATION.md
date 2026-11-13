@@ -255,3 +255,19 @@ payloads. This section describes backend behavior, not completed UI integration.
 
 Old transition payloads and two-rating scorecard writes now return `422`.
 AI assessments and scorecards remain advisory and never initiate transitions.
+
+## DEL-05 candidate own-status handoff — 13 November 2026
+
+Tracking: #72 backend; #95 frontend; #102 SES/security runtime; #105/#106 independent acceptance. The implementation is published in [PR #115](https://github.com/bufubro-1/HireTrack/pull/115); deployment and independent acceptance remain pending.
+
+1. POST `/v1/candidate-access-requests` with `{application_id, email}`. Every syntactically valid matched/unmatched/throttled request receives the same empty 202; do not parse JSON or claim email delivery/existence. Candidate-access configuration/service unavailability may return sanitized 503; invalid payloads return sanitized 422.
+2. POST `/v1/candidate-access-sessions` with `{application_id, code}`. Eight-digit codes expire after 600 seconds, are single-use and exhaust after five incorrect attempts. Invalid/expired/consumed/exhausted codes return the same 401. A successful exchange returns `{access_token, token_type: "bearer", expires_in: 900}`. A lost exchange response may leave the code consumed; request a fresh code rather than assuming replay returns the original token.
+3. GET `/v1/applications/{application_id}/candidate-view` with `Authorization: Bearer <candidate token>`. The allowlist is `id`, `job_id`, `state`, `created_at`, optional `updated_at`. Pipeline state is public to the verified candidate; AI processing stages and all contact/resume/assessment/scorecard/audit data are excluded. Invalid/expired credentials return 401; a valid cross-application token or absent application returns 404.
+
+All three operations use `Cache-Control: no-store`. Keep codes/tokens only in memory, separate from the staff session. Never use URLs, browser storage, logs or analytics payloads for credentials. Requesting another code does not revoke existing read sessions; new issuance supersedes the prior code. Tokens have fixed 900-second expiry and no refresh operation.
+
+Selected rolling limits: three requests per application and normalized email per 900 seconds, 60-second issuance cooldown and twenty requests per trusted source IP per 900 seconds. Throttled requests still receive 202. The UI may display the resend timer but must not infer remaining server budget or application existence. No constant-time response guarantee is claimed.
+
+Background delivery retains no plaintext code for restart recovery. Interrupted or uncertain sending is never automatically retried; the user can request a new code subject to the same limits. SES acceptance is not proof of mailbox receipt. Barkin owns UI behavior; Emirhan reviews runtime/proxy/SDK/secret configuration; Umut verifies the actual synthetic browser/email journey. Local captured-sender tests do not complete these gates.
+
+Runtime/SES preparation follows the single [AWS-REGION-01 decision](../decisions.md#aws-region-01--confirmed-stockholm-staging-region): Stockholm (`eu-north-1`). This does not authorize provisioning or establish live email delivery.

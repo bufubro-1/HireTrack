@@ -337,20 +337,37 @@ paths:
     post:
       tags: [Applications]
       summary: Request access to one's application by verified email
-      description: Public. Always returns the same accepted response regardless of application/email match. If matched, send a one-time code to the email on that application; do not return or log the code.
+      description: >-
+        Public. Returns the same empty 202 for matched, unmatched and throttled
+        requests, without confirming email delivery. A matching request issues an
+        eight-digit code valid for 600 seconds, with at most five incorrect
+        exchange attempts. New issuance supersedes the previous code while
+        preserving existing read sessions. Rolling 900-second limits are three
+        requests per application and normalized email and twenty per trusted
+        source IP, with a 60-second issuance cooldown. Sending runs after the
+        response; interrupted or uncertain delivery requires a new user request
+        within these limits. Codes are never returned, logged or stored in plaintext.
       operationId: requestCandidateAccess
       security: []
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessRequest' } } }
       responses:
-        '202': { description: Request accepted without disclosing whether the application exists. }
-        '422': { $ref: '#/components/responses/ValidationError' }
+        '202': { description: Empty accepted response without disclosing a match or delivery; Cache-Control no-store. }
+        '422': { description: Invalid request without echoed input., content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessError' } } } }
+        '503': { description: Candidate access configuration or shared service unavailable., content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessError' } } } }
   /candidate-access-sessions:
     post:
       tags: [Applications]
       summary: Exchange emailed code for own-application read access
-      description: A valid one-time code sent to the application's email grants a short-lived token scoped to that application and own-record read only. Code and token are never put in a URL, log, or audit record. Expiry and abuse limits await Emirhan's security review.
+      description: >-
+        Exchanges an unexpired 600-second code once for an opaque own-read bearer
+        token valid for 900 seconds. The fifth incorrect attempt exhausts the
+        challenge; expired, consumed, exhausted and invalid codes receive the same
+        401. Consumption and session creation are atomic. Previously issued read
+        sessions retain their individual expiry. Code/token plaintext is never
+        persisted or included in URLs, logs or audit records. Responses use
+        Cache-Control no-store. Emirhan's runtime/security review remains a release gate.
       operationId: createCandidateAccessSession
       security: []
       requestBody:
@@ -358,20 +375,27 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessExchange' } } }
       responses:
         '200': { description: Scoped candidate token, content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessToken' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '422': { $ref: '#/components/responses/ValidationError' }
+        '401': { description: Invalid candidate credentials., content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessError' } } } }
+        '422': { description: Invalid request without echoed input., content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessError' } } } }
+        '503': { description: Candidate access or database unavailable., content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessError' } } } }
   /applications/{application_id}/candidate-view:
     get:
       tags: [Applications]
       summary: Read one's application after email verification
-      description: Requires a candidate token scoped to this application. Returns only application status and minimal submission information; AI profile, rating, gaps, stages and anomalies are never included (Kaan W2-D04a).
+      description: >-
+        Requires an unexpired candidate token scoped to this application, separate
+        from staff JWTs and upload grants. Returns only IDs, pipeline state and
+        submission/update timestamps. Contact, resume, AI profile/rating/gaps/
+        processing stages/anomalies, scorecards and internal audit are excluded
+        (Kaan W2-D04a). Responses use Cache-Control no-store.
       operationId: getCandidateApplication
       security: [{ candidateAccess: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
       responses:
         '200': { description: Own application view, content: { application/json: { schema: { $ref: '#/components/schemas/CandidateApplicationView' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { description: Missing, invalid or expired candidate credentials., content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessError' } } } }
+        '404': { description: Application absent or outside the valid token scope., content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessError' } } } }
+        '503': { description: Candidate access or database unavailable., content: { application/json: { schema: { $ref: '#/components/schemas/CandidateAccessError' } } } }
   /applications/{application_id}/assessment:
     get:
       tags: [Assessments and audit]
@@ -751,25 +775,35 @@ components:
         upload_secret: { type: string, minLength: 1, description: Returned only in the submission response; valid only for this application's upload initiation. }
     CandidateAccessRequest:
       type: object
+      additionalProperties: false
       required: [application_id, email]
       properties:
         application_id: { $ref: '#/components/schemas/EntityId' }
         email: { type: string, format: email, maxLength: 254 }
     CandidateAccessExchange:
       type: object
+      additionalProperties: false
       required: [application_id, code]
       properties:
         application_id: { $ref: '#/components/schemas/EntityId' }
         code: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
     CandidateAccessToken:
       type: object
+      additionalProperties: false
       required: [access_token, token_type, expires_in]
       properties:
-        access_token: { type: string, minLength: 1 }
+        access_token: { type: string, minLength: 1, description: Transient opaque token; retain only in client memory. }
         token_type: { type: string, const: bearer }
-        expires_in: { type: integer, minimum: 1 }
+        expires_in: { type: integer, const: 900 }
+    CandidateAccessError:
+      type: object
+      additionalProperties: false
+      required: [detail]
+      properties:
+        detail: { type: string }
     CandidateApplicationView:
       type: object
+      additionalProperties: false
       required: [id, job_id, state, created_at]
       properties:
         id: { $ref: '#/components/schemas/EntityId' }
