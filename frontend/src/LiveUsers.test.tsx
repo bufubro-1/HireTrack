@@ -274,3 +274,40 @@ it('recovers from server errors in Turkish without exposing internal details', a
   await userEvent.setup().click(screen.getByRole('button', { name: 'Kullanıcıları yenile' }));
   await waitFor(() => expect(screen.getByText('staff@example.test')).toBeTruthy());
 });
+
+it('does not claim verification when post-create reload fails or omits the new user', async () => {
+  let failReload = false;
+  client.get.mockImplementation((path: string) => {
+    if (path === '/users') {
+      if (failReload) return Promise.reject(httpError(503));
+      return Promise.resolve({ data: { items: [adminUser] } });
+    }
+    if (path === '/roles') return Promise.resolve({ data: allRoleRecords });
+    return Promise.resolve({ data: { items: [], next_cursor: null } });
+  });
+  client.post.mockResolvedValue({
+    data: { id: 'user-99', email: 'pending@example.test', display_name: 'Pending User', roles: ['recruiter'], active: true },
+  });
+
+  open();
+  await screen.findByText('Synthetic Admin');
+
+  const user = userEvent.setup();
+  failReload = true;
+  await user.type(screen.getByLabelText('Display name'), 'Pending User');
+  await user.type(screen.getByLabelText('Work email'), 'pending@example.test');
+  await user.type(screen.getByLabelText('Temporary password'), 'synthetic-pass-1234');
+  await user.click(screen.getByRole('button', { name: 'Create user' }));
+
+  expect(await screen.findByText('Internal user created, but directory verification failed. Refresh to verify persistence.')).toBeTruthy();
+  expect(screen.queryByText('Internal user created and verified.')).toBeNull();
+
+  failReload = false;
+  await user.type(screen.getByLabelText('Display name'), 'Pending User');
+  await user.type(screen.getByLabelText('Work email'), 'pending@example.test');
+  await user.type(screen.getByLabelText('Temporary password'), 'synthetic-pass-1234');
+  await user.click(screen.getByRole('button', { name: 'Create user' }));
+
+  expect(await screen.findByText('Internal user created, but the reloaded directory did not include the account yet. Refresh to verify.')).toBeTruthy();
+  expect(screen.queryByText('Internal user created and verified.')).toBeNull();
+});

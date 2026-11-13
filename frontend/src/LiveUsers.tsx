@@ -36,7 +36,7 @@ function LiveUserManagement() {
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<'denied' | 'unavailable' | null>(null);
   const [formError, setFormError] = useState<FormErrorKey | null>(null);
-  const [notice, setNotice] = useState<'userCreated' | 'rolesSaved' | null>(null);
+  const [notice, setNotice] = useState<'userCreated' | 'userCreatedPending' | 'userCreatedUnverified' | 'rolesSaved' | null>(null);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
 
@@ -46,6 +46,7 @@ function LiveUserManagement() {
   const [newRoles, setNewRoles] = useState<Role[]>(['recruiter']);
 
   const mutation = useRef<AbortController | null>(null);
+  const pendingVerifyUserId = useRef<string | null>(null);
   useEffect(() => () => { mutation.current?.abort(); mutation.current = null; }, []);
 
   useEffect(() => {
@@ -58,11 +59,20 @@ function LiveUserManagement() {
         setRoleDrafts(Object.fromEntries(loadedUsers.map(item => [item.id, item.roles])));
         setError(null);
         setState('ready');
+        if (pendingVerifyUserId.current) {
+          const verified = loadedUsers.some(item => item.id === pendingVerifyUserId.current);
+          pendingVerifyUserId.current = null;
+          setNotice(verified ? 'userCreated' : 'userCreatedUnverified');
+        }
       })
       .catch(reason => {
         if (controller.signal.aborted || (reason instanceof DOMException && reason.name === 'AbortError')) return;
         setError(reason instanceof UserManagementError && reason.kind === 'denied' ? 'denied' : 'unavailable');
         setState('error');
+        if (pendingVerifyUserId.current) {
+          pendingVerifyUserId.current = null;
+          setNotice('userCreatedPending');
+        }
       });
     return () => controller.abort();
   }, [revision]);
@@ -97,12 +107,12 @@ function LiveUserManagement() {
     setNotice(null);
 
     try {
-      await createUser({ email: trimmedEmail, display_name: trimmedName, password, roles: selectedRoles }, controller.signal);
+      const created = await createUser({ email: trimmedEmail, display_name: trimmedName, password, roles: selectedRoles }, controller.signal);
       if (!controller.signal.aborted) {
         setDisplayName('');
         setEmail('');
         setNewRoles(['recruiter']);
-        setNotice('userCreated');
+        pendingVerifyUserId.current = created.id;
         refresh();
       }
     } catch (reason) {
