@@ -38,6 +38,7 @@ function ApplicationForm({ job }: { job: Job }) {
   useEffect(() => () => { mutation.current?.abort(); mutation.current = null; grant.current = null; }, []);
 
   function selectFile(selected: File | null) {
+    if (busy || mutation.current) return;
     const valid = isValidResumeFile(selected);
     setFile(valid ? selected : null);
     setSubmitError(null);
@@ -113,8 +114,8 @@ function ApplicationForm({ job }: { job: Job }) {
       <fieldset><legend>{t.resume}</legend><div className="file-picker">
         <FileText size={26} aria-hidden="true" /><label htmlFor="application-file">{t.choose}</label>
         <p id="file-help">{t.fileHelp}</p>
-        <input ref={fileInput} id="application-file" type="file" accept=".pdf,application/pdf" onChange={event => selectFile(event.target.files?.[0] || null)} aria-invalid={!!errors.file} aria-describedby={`file-help${errors.file ? ' file-error' : ''}`} />
-        {file && <div className="selected-file"><p>{t.selected}: {file.name} ({Math.ceil(file.size / 1024)} KB)</p><button type="button" className="secondary-button" onClick={() => selectFile(null)}>{t.remove}</button></div>}
+        <input ref={fileInput} id="application-file" type="file" accept=".pdf,application/pdf" disabled={busy} onChange={event => selectFile(event.target.files?.[0] || null)} aria-invalid={!!errors.file} aria-describedby={`file-help${errors.file ? ' file-error' : ''}`} />
+        {file && <div className="selected-file"><p>{t.selected}: {file.name} ({Math.ceil(file.size / 1024)} KB)</p><button type="button" className="secondary-button" disabled={busy} onClick={() => selectFile(null)}>{t.remove}</button></div>}
         {errors.file && <p className="field-error" id="file-error">{t[errors.file]}</p>}
       </div></fieldset>
       {!!Object.values(errors).filter(Boolean).length && <p role="alert" className="field-error">{t.fix}</p>}
@@ -126,7 +127,7 @@ function ApplicationForm({ job }: { job: Job }) {
         <div className="file-picker">
           <FileText size={26} aria-hidden="true" /><label htmlFor="application-file">{t.choose}</label>
           <p id="file-help">{t.fileHelp}</p>
-          <input ref={fileInput} id="application-file" type="file" accept=".pdf,application/pdf" onChange={event => selectFile(event.target.files?.[0] || null)} aria-invalid={!!errors.file} aria-describedby={`file-help${errors.file ? ' file-error' : ''}`} />
+          <input ref={fileInput} id="application-file" type="file" accept=".pdf,application/pdf" disabled={busy} onChange={event => selectFile(event.target.files?.[0] || null)} aria-invalid={!!errors.file} aria-describedby={`file-help${errors.file ? ' file-error' : ''}`} />
           {errors.file && <p className="field-error" id="file-error">{t[errors.file]}</p>}
         </div>
       )}
