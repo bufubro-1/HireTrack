@@ -99,3 +99,37 @@ and nested content. Supports FR-18 and NFR-07; production behavior is unchanged.
 Validation: persistence tests 33 passed; AI suite 254 passed; focused Ruff and
 `git diff --check` passed locally on Python 3.14. Python 3.12 CI and independent
 human review remain pending. Related issue: #119. Required reviewer: @bufubro-1.
+
+## Dated continuation — 13 November 2026: DEL-09-02 (#105)
+
+The #119 sections above retain their publication-time evidence. Subsequent
+read-only GitHub verification found PR #120 MERGED; no new human acceptance or
+review approval is inferred from that state. PR #64 was also merged, and its five
+UC07 BDD scenarios now pass under the actual CI selection.
+
+With explicit user authorization, fetched current main and created the separate
+`feature/105-acceptance-coverage` worktree at
+`a6dc0c6365a09fb2736b0ecafc69196f4d704331`. The task is UC01–UC08 / FR-01–18 /
+NFR-02–07 coverage; production API and notification changes remain their owners'
+work. Test-first baseline: full pytest 519 passed / 5 skipped; selected BDD
+21 passed / 26 skipped; full BDD 21 passed / 26 error, with 80 undefined steps.
+
+Implemented existing-API BDD steps and retained unmet assertions. Selected BDD is
+now 43 passed / 4 skipped; full BDD remains 43 passed / 2 failed / 2 error with
+7 undefined steps (exit 1). Full pytest is 520 passed / 5 skipped (exit 0), including
+the new candidate token/privacy probe in the CI-selected UC02 suite. Ruff and
+diff whitespace checks passed. Source hashes, exact commands, skip reasons,
+baseline frontend CI evidence and full UC/FR/NFR mapping are in
+[DEL-09-02 acceptance coverage](DEL0902_ACCEPTANCE_COVERAGE.md).
+
+**Status: PARTIAL.** Efe owns filtering/pagination #86 and notification dispatch
+#90; recruiter read scope requires an explicit decision recorded in
+[the decision queue](../../decisions.md#del-09-02--uc06-recruiter-read-scope-13-november-2026).
+Real MongoDB/browser/SES/S3 acceptance remains unverified. No test/requirement
+assertion was weakened and no production/CI/dependency change was made.
+
+At verification time, no #105 commit, push, PR, Issue update or acceptance checkbox
+change had been made. The user subsequently authorized commit, push and a draft PR
+with `@bufubro-1` requested as reviewer, explicitly disclosing the remaining full
+Behave failures. Independent human review, acceptance and merge authorization
+remain pending. The published draft PR will carry the source commit and this evidence.

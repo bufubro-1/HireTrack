@@ -31,10 +31,11 @@ def step_create_requisition(context):
 def authenticated_user(context, role):
     mongo = mongomock.MongoClient()
     password = "synthetic-password-123"
-    mongo.hiretrack_test.internal_users.insert_one({
+    context.db = mongo.hiretrack_test
+    context.actor_id = context.db.internal_users.insert_one({
         "email": "recruiter@example.com", "active": True, "roles": [role],
         "password_hash": bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=4)).decode(),
-    })
+    }).inserted_id
     context.mongo_patcher = patch("app.main.MongoClient", return_value=mongo)
     context.mongo_patcher.start()
     settings = Settings(mongodb_uri=SecretStr("mongodb://localhost"), mongodb_database="hiretrack_test", jwt_secret=SecretStr("synthetic-only-signing-key-for-bdd-tests"))
@@ -47,6 +48,8 @@ def authenticated_user(context, role):
 
 @given("an authenticated recruiter exists")
 def step_recruiter(context):
+    if getattr(context, "acceptance_workflow", False):
+        return
     authenticated_user(context, "recruiter")
 
 

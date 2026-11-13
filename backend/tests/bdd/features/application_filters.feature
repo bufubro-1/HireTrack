@@ -18,13 +18,13 @@ Feature: Application filtering and access control
     When the recruiter filters applications by Screened state
     Then only Screened applications should be returned
 
-  @pending_implementation
+  @automated
   Scenario: Unauthenticated user cannot list applications
     Given the HireTrack API is available
     When an unauthenticated user requests the application list
     Then the API response status should be 401
 
-  @pending_implementation
+  @automated
   Scenario: Invalid application filter is rejected
     Given an authenticated recruiter exists
     When the recruiter submits an invalid pipeline state filter

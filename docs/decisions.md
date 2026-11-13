@@ -513,3 +513,25 @@ Takip: [Hiring Manager kapsamı ve eşleştirme #46](https://github.com/bufubro-
 ## GitHub Flow — reported team agreement
 
 The user reports that the team has approved GitHub Flow as its development strategy. Record the decision date, participating owners, agreement evidence, and any remaining naming or release details when available. This agreement does not authorize migration or deletion of existing branches, or establish that repository rules are active.
+
+## DEL-09-02 — UC06 recruiter read scope (13 November 2026)
+
+**Status:** OPEN proposal; no new permission model or human approval recorded.<br/>
+**Decision owners:** Efe (product/API, #86), Umut (acceptance evidence).
+
+The committed `application_filters.feature` scenario requires a recruiter limited
+to selected jobs. `docs/REQUIREMENTS.md` section 7 permits recruiter application
+reads without defining a job allowlist, and `applications.staff_scope` currently
+returns organization-wide reads for recruiters. The single-organization decision
+does not define a recruiter job-ownership mechanism. These sources must be aligned
+before the BDD precondition can be implemented meaningfully.
+
+Options: (1) confirm organization-wide recruiter reads and explicitly revise this
+scenario to test an approved resource-limited role; or (2) approve a recruiter
+job-assignment contract, persistence representation and enforcement, then test that
+scope before filtering/pagination. Neither option is selected by the QA change.
+Do not substitute an interviewer or an empty result fixture silently.
+
+Evidence: [#105 coverage report](reports/umut/DEL0902_ACCEPTANCE_COVERAGE.md),
+baseline `a6dc0c6365a09fb2736b0ecafc69196f4d704331`; three undefined scope steps
+remain visible in full Behave. Related implementation: [#86](https://github.com/bufubro-1/HireTrack/issues/86).
