@@ -339,3 +339,63 @@ def test_requisition_without_criteria_is_uncertain_not_a_clean_result():
     assert result.anomaly_code is AnomalyCode.LOW_CONFIDENCE
     assert result.fit_rating is None and result.criteria == []
     assert result.uncertainty == "The requisition has no qualification criteria to assess."
+
+
+# --- evidence reference format boundary (DEL-03-01 / #97; mirrors the OpenAPI regression in PR #83) ---
+# Syntax and existence are separate checks: the schema pattern decides whether a reference is
+# well formed, reconcile_criteria decides whether the item exists in the profile.
+
+VALID_REFERENCES = ["skills[0]", "skills[10]", "experience[0]", "education[0]", "skills[00]"]
+INVALID_REFERENCES = [
+    "skills[0]\n",
+    "skills[0]\r\n",
+    "skills[0]\r",
+    "\nskills[0]",
+    " skills[0]",
+    "skills[0] ",
+    "skills[-1]",
+    "skills[]",
+    "skills[a]",
+    "skills[0",
+    "skills 0",
+    "SKILLS[0]",
+    "projects[0]",
+    "skills[0][1]",
+    "skills[0];",
+    "",
+]
+
+
+def _criterion_document(reference):
+    return {
+        "criterion": "Python experience",
+        "type": "required",
+        "result": "met",
+        "evidence_refs": [reference],
+    }
+
+
+@pytest.mark.parametrize("reference", VALID_REFERENCES)
+def test_schema_accepts_well_formed_evidence_references(reference):
+    assert CriterionResult.model_validate(_criterion_document(reference)).evidence_refs == [reference]
+
+
+@pytest.mark.parametrize("reference", INVALID_REFERENCES)
+def test_schema_rejects_malformed_evidence_references(reference):
+    with pytest.raises(ValueError):
+        CriterionResult.model_validate(_criterion_document(reference))
+
+
+@pytest.mark.parametrize("reference", INVALID_REFERENCES)
+def test_pipeline_rejects_malformed_reference_from_provider_even_when_the_item_exists(reference):
+    # skills[0] exists in the profile; a variant that is not exactly that reference must not
+    # be accepted as evidence just because it resembles an existing item.
+    bad = [_criterion_document(reference), *GOOD[1:]]
+    result, provider, _ = run_scripted([bad])
+    assert_rejected_after_one_retry(result, provider)
+
+
+def test_well_formed_reference_to_an_existing_item_is_accepted():
+    result, provider, _ = run_scripted([GOOD])
+    assert provider.assess_calls == 1
+    assert result.criteria[0].evidence_refs == ["skills[0]"]
