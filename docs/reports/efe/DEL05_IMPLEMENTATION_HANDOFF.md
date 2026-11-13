@@ -134,3 +134,29 @@ Requested independent reviewers: @umuterginkaya (backend, privacy and acceptance
 Live SES, browser/Atlas/staging verification and independent human acceptance remain pending. The previously reported full Behave run still has 94 undefined steps; selected automated coverage is not passing full BDD acceptance. No frontend implementation, dependency/lockfile, CI or infrastructure/deployment changes are published. The unrelated PR-template modification is preserved outside the commit.
 
 **Published implementation source:** `2879a62de65a5b0b020c988a653fb3d9e4bc5b8e` (the following documentation-only publication commit does not change tested application code). A read-only merge simulation against verified main `c9959cfadeb059349df81a266aa25c905f2aae20` completed without conflicts. No branch was merged or rebased. The staged whitespace check identified Markdown hard-break trailing spaces in the new weekly report; they were replaced with explicit HTML breaks before push.
+
+
+## Integrated main verification — 13 November 2026
+
+Tracking: DEL-05 / #72, PR #115 and Emirhan's [integration review](https://github.com/bufubro-1/HireTrack/pull/115#pullrequestreview-5890950287).
+
+**Integrated main:** `5033ee6adadd9c725210b494255499d4cb48f4e3` (including #56, #109, #83 and the #116 region record). **Tested integration commit:** `b2e06de5ac02aa4db6da4f845f89185412b4d2cf`. The checks below ran on the resolved tree immediately before this merge commit; committed code and tests match that tested tree. A subsequent evidence-only commit does not change application, contract or test contents.
+
+The merge preserves the candidate-access sender/state/middleware and interview/workflow routers, all three real-MongoDB tests, both frontend contract handoffs and both dated Week 6 session records. #116 supplies the single canonical [AWS-REGION-01](../../decisions.md#aws-region-01--confirmed-stockholm-staging-region); current architecture, frontend and runtime handoff links use its anchor. The frontend handoff's obsolete unpublished-implementation wording is corrected to reference #115. Earlier session reports and the simulation against `c9959cfadeb059349df81a266aa25c905f2aae20` remain historical; they do not describe the current integration result.
+
+Fresh checks from `backend/`, using existing Python **3.14.7** dependencies and isolated native MongoDB **7.0.48** at localhost `127.0.0.1:27018`:
+
+| Command | Actual result | Limits |
+|---|---|---|
+| `HIRETRACK_TEST_MONGO_URI=mongodb://127.0.0.1:27018 .venv/bin/python -m pytest tests -q -rs --tb=line` | **450 passed, 1 skipped**, eight dependency deprecation warnings | Only the opt-in recruitment browser test skipped; all three real-MongoDB tests executed |
+| `.venv/bin/python -m behave tests/bdd/features --tags @automated --format progress --no-snippets` | **16 scenarios / 54 steps passed; 31 scenarios / 115 steps skipped** | Selected automated BDD only |
+| `.venv/bin/python -m ruff check --select E9,F63,F7,F82 app tests` | **PASS** | Syntax and undefined-name checks |
+| `git diff --cached --check` (repository root, before merge commit) | **PASS** | No unresolved conflicts or whitespace errors; unrelated PR-template edit excluded |
+
+The real-MongoDB tests cover login/read persistence, DEL-04 concurrent replay and scorecard history/restart, and DEL-05 six-way code exchange (one success), replay denial, session persistence and shared cooldown. The full pytest run includes candidate field exclusion, cross-application/credential-scope denial, uniform request responses, code/token expiry boundaries, attempt exhaustion and rate-limit regressions, plus affected upload, processing and human-workflow tests. Inline local link assertions verified one canonical region heading and all four current handoff/report references.
+
+No backend/frontend dependencies, CI/security controls, cloud configuration, deployment, data migration or automated hiring decisions changed. Candidate access remains disabled until separately reviewed runtime configuration and sender injection. The pre-existing PR-template edit is preserved outside the commits. Tests use synthetic fixtures; no candidate production data or credentials were published.
+
+Remote CI uses Python 3.12 and runs frontend test/lint/build; its final-head results are recorded separately in PR #115. Local frontend checks were not run because the task worktree has no installed frontend dependencies or `pnpm`; none were installed. The earlier full Behave result with **94 undefined steps** remains a historical outstanding coverage gap; it was not rerun or represented as passing. SES/mailbox, browser, Atlas/staging, independent human review, Issue acceptance/closure and merge into `main` remain separate gates. This task does not request another review, close Issues or deploy.
+
+**Fresh read-only agent review:** The separate reviewer inspected integration commit `b2e06de` against both parents and the documentation follow-up; no actionable findings were reported. It verified preservation of credential separation, candidate response allowlists, atomic consumption/session preservation, human-only transitions, the three MongoDB tests and canonical region links. Its independent whitespace checks passed; it did not rerun tests. This supplements, and does not replace, independent human review. Runtime activation/infrastructure, changing selected access policy, historical-report rewrites/full-BDD remediation and the unrelated PR-template edit remain outside this task as planned.

@@ -156,3 +156,16 @@ Requested independent reviewers: @umuterginkaya (backend, privacy and acceptance
 Live SES, browser/Atlas/staging verification and independent human acceptance remain pending. The previously reported full Behave run still has 94 undefined steps; selected automated coverage is not passing full BDD acceptance. No frontend implementation, dependency/lockfile, CI or infrastructure/deployment changes are published. The unrelated PR-template modification is preserved outside the commit.
 
 **Published implementation source:** `2879a62de65a5b0b020c988a653fb3d9e4bc5b8e` (the following documentation-only publication commit does not change tested application code). A read-only merge simulation against verified main `c9959cfadeb059349df81a266aa25c905f2aae20` completed without conflicts. No branch was merged or rebased. The staged whitespace check identified Markdown hard-break trailing spaces in the new weekly report; they were replaced with explicit HTML breaks before push.
+
+
+## Integrated main verification — 13 November 2026
+
+DEL-05 / #72; [PR #115](https://github.com/bufubro-1/HireTrack/pull/115) addresses Emirhan's integration review. Verified main `5033ee6adadd9c725210b494255499d4cb48f4e3` was merged into the task branch as `b2e06de5ac02aa4db6da4f845f89185412b4d2cf`; committed code/tests match the freshly tested resolved tree.
+
+Both routers, all three real-MongoDB tests, DEL-04/DEL-05 frontend handoffs and both dated report histories are preserved. #116 supplies the single canonical [Stockholm decision](../../decisions.md#aws-region-01--confirmed-stockholm-staging-region); current links are repaired. Earlier publication statuses and the simulation against `c9959cfadeb059349df81a266aa25c905f2aae20` remain historical.
+
+Fresh local verification on Python 3.14.7 / localhost MongoDB 7.0.48: **450 pytest tests passed, 1 browser test skipped, eight dependency warnings**; **16 automated BDD scenarios / 54 steps passed, 31 scenarios / 115 steps skipped**; Ruff and whitespace/canonical-link assertions passed. All three real-MongoDB tests executed. Exact commands, source identity, checks and limitations are in the [integration handoff](DEL05_IMPLEMENTATION_HANDOFF.md#integrated-main-verification--13-november-2026).
+
+Final-head remote CI and publication are tracked in PR #115. Local frontend checks were unavailable without installing dependencies; none were installed. The historical full-BDD gap (94 undefined steps), live SES/browser/Atlas acceptance and independent human approval remain open. No dependency, CI/security control, infrastructure, deployment, hiring automation, Issue closure or acceptance checkbox changed. The unrelated PR-template edits remain outside the commits.
+
+A fresh separate read-only agent review found no actionable integration defects; it did not rerun tests or grant human approval. Details are in the linked handoff.
