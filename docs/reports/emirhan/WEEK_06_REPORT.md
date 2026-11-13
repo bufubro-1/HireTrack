@@ -4,6 +4,13 @@
 **First plan and evidence review:** 10 November 2026<br/>
 **Scope:** DevOps, cloud, and security assignments from Weeks 1–6
 
+**13 November handoff:** See
+[Continue on a new computer](CONTINUE_ON_NEW_COMPUTER.md) for setup,
+resource identifiers, historical checks and the current resumption order.
+On 13 November, fetched main `b6db386` contains merged PRs #55, #57,
+#58, #66 and #67. The dated review states below describe the earlier
+10 November snapshot. Reconcile the newer main before the next deployment.
+
 **Branch synchronization:** Merged `origin/main` at `c5b227f` into local
 `emirhan_feat` as `bd065ed`. The merge retained `48dd477` and its October GCP
 closure evidence. The Week 2 team report conflict was resolved using the
