@@ -49,3 +49,14 @@ Tasks:
 - **Verification notes:**
   - `SDD-D01` (Barkın — UI states review): All four UI state dimensions (staff auth/session state, candidate upload state, AI assessment processing status, and recruitment pipeline stage) are explicitly separated and represented across `frontend/src/auth.ts`, `frontend/src/Application.tsx`, and `frontend/src/LiveApplications.tsx`, including displaying the latest completed assessment alongside any visible diagnostic status.
   - `AWS-MVP-01` (Barkın — same-origin frontend review): Serving the built React SPA at `/` and FastAPI at `/v1` from the same single-EC2 public-IP HTTPS origin is fully supported by configuring `VITE_API_BASE_URL=/v1` at build time while preserving direct presigned S3 `PUT` uploads via `baseURL: ''`.
+
+## Dated progress (13 November 2026 — PR #63 follow-up review fixes)
+
+- **Paginated `/applications` listing (`FR-03` / `FR-04`):**
+  - Updated `GET /applications` (`backend/app/applications.py`) and `api/openapi.yaml` (`ApplicationList.next_cursor` and optional `cursor` query parameter) to return keyset-paginated pages using `parse_cursor(cursor)` while keeping unknown query parameters rejected with `422`.
+  - Updated `listStaffApplications` (`frontend/src/applications.ts`) to iterate across all `next_cursor` pages (with duplicate-cursor loop guard) so client-side role/stage filtering and detail links operate over the complete result set rather than truncating at the default first 20 items.
+  - Added multi-page backend test coverage (`backend/tests/requirements/test_uc02_applications.py`, pending CI / Python `.venv` execution) and frontend regression coverage (`frontend/src/LiveApplications.test.tsx`, 21 synthetic applications across 2 pages).
+- **Candidate replacement of rejected PDFs (`FR-11`):**
+  - Updated `ApplicationForm` (`frontend/src/Application.tsx`) so once `hasGrant` is true, contact fields (`fullName`, `email`, `phone`) remain locked while selecting a replacement `.pdf` resets only the upload target/checksum state (`target`, `uploaded`, `targetSha256`) and allows resubmitting the PDF against the existing application/grant without creating a duplicate application.
+  - Updated `frontend/src/LiveApplication.test.tsx` with regression coverage for replacing a `422`-rejected PDF while keeping the existing grant and fixed contact details.
+- **Verification on `feature/w6-live-applications-assessment`:** `vitest` passed `11` files / `81` tests (`7/7` in `LiveApplication.test.tsx`, `7/7` in `LiveApplications.test.tsx`), `eslint .`, `tsc -b`, and `vite build` passed. Python `pytest` was not run locally because `backend/.venv` is absent on this workstation.

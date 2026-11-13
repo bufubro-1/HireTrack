@@ -40,6 +40,12 @@ function ApplicationForm({ job }: { job: Job }) {
   function selectFile(selected: File | null) {
     const valid = isValidResumeFile(selected);
     setFile(valid ? selected : null);
+    setSubmitError(null);
+    if (grant.current) {
+      grant.current.target = undefined;
+      grant.current.uploaded = false;
+      grant.current.targetSha256 = undefined;
+    }
     setErrors(previous => ({ ...previous, file: selected && !valid ? 'invalidFile' : undefined }));
     if (!valid && fileInput.current) fileInput.current.value = '';
   }
@@ -102,7 +108,7 @@ function ApplicationForm({ job }: { job: Job }) {
     {submitError && <StatePanel kind="error" message={t[submitError]}/>}
     {step === 'form' && <form ref={form} className="application-form" onSubmit={review} noValidate>
       <fieldset><legend>{t.contact}</legend>
-        {(['name', 'email', 'phone'] as const).map(key => <TextField key={key} id={`application-${key}`} label={t[key]} type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'} autoComplete="off" required={key !== 'phone'} maxLength={key === 'name' ? 160 : key === 'email' ? 254 : 32} value={contact[key]} onChange={event => setContact(previous => ({ ...previous, [key]: event.target.value }))} error={errors[key] ? t[errors[key]] : undefined}/>)}
+        {(['name', 'email', 'phone'] as const).map(key => <TextField key={key} id={`application-${key}`} label={t[key]} type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'} autoComplete="off" required={key !== 'phone'} disabled={hasGrant} maxLength={key === 'name' ? 160 : key === 'email' ? 254 : 32} value={contact[key]} onChange={event => { if (!hasGrant) setContact(previous => ({ ...previous, [key]: event.target.value })); }} error={errors[key] ? t[errors[key]] : undefined}/>)}
       </fieldset>
       <fieldset><legend>{t.resume}</legend><div className="file-picker">
         <FileText size={26} aria-hidden="true" /><label htmlFor="application-file">{t.choose}</label>
@@ -115,8 +121,16 @@ function ApplicationForm({ job }: { job: Job }) {
       <Button type="submit">{mockMode ? t.review : t.liveReview}</Button>
     </form>}
     {step === 'review' && <section className="application-form" aria-label={reviewTitle}>
-      <dl className="review-details">{(['name', 'email', 'phone'] as const).map(key => <div key={key}><dt>{t[key]}</dt><dd>{contact[key] || t.absent}</dd></div>)}<div><dt>{t.resume}</dt><dd>{file?.name}</dd></div></dl>
-      <p>{t.next}</p><div className="form-actions">{!hasGrant && <Button secondary disabled={busy} onClick={() => { setSubmitError(null); setStep('form'); }}>{t.edit}</Button>}<Button disabled={busy} onClick={finish}>{busy ? t.submitting : mockMode ? t.finish : hasGrant ? t.retryUpload : t.submit}</Button></div>
+      <dl className="review-details">{(['name', 'email', 'phone'] as const).map(key => <div key={key}><dt>{t[key]}</dt><dd>{contact[key] || t.absent}</dd></div>)}<div><dt>{t.resume}</dt><dd>{file?.name || t.absent}</dd></div></dl>
+      {hasGrant && (
+        <div className="file-picker">
+          <FileText size={26} aria-hidden="true" /><label htmlFor="application-file">{t.choose}</label>
+          <p id="file-help">{t.fileHelp}</p>
+          <input ref={fileInput} id="application-file" type="file" accept=".pdf,application/pdf" onChange={event => selectFile(event.target.files?.[0] || null)} aria-invalid={!!errors.file} aria-describedby={`file-help${errors.file ? ' file-error' : ''}`} />
+          {errors.file && <p className="field-error" id="file-error">{t[errors.file]}</p>}
+        </div>
+      )}
+      <p>{t.next}</p><div className="form-actions"><Button secondary disabled={busy} onClick={() => { setSubmitError(null); setStep('form'); }}>{t.edit}</Button><Button disabled={busy || !file} onClick={finish}>{busy ? t.submitting : mockMode ? t.finish : hasGrant ? t.retryUpload : t.submit}</Button></div>
     </section>}
     {step === 'done' && <div className="application-form"><CheckCircle2 size={36} color="#0f766e" aria-hidden="true" />{!mockMode && <StatusBadge tone="success">{t.stageLabel}</StatusBadge>}<p>{t.next}</p><Link className="role-link" to="/">{messages[useLanguage.getState().language].back}</Link></div>}
   </>;

@@ -130,9 +130,24 @@ def test_list_limit_and_unsupported_filters(monkeypatch):
         submit(client, job_id)
         submit(client, job_id)
         headers, _ = staff_headers(db)
+        first_res = client.get("/v1/applications?limit=1", headers=headers)
+        assert first_res.status_code == 200
+        first = first_res.json()
+        assert len(first["items"]) == 1
+        assert first["next_cursor"]
+        second_res = client.get(
+            "/v1/applications",
+            params={"limit": 1, "cursor": first["next_cursor"]},
+            headers=headers,
+        )
+        assert second_res.status_code == 200
+        second = second_res.json()
+        assert len(second["items"]) == 1
+        assert second["items"][0]["id"] != first["items"][0]["id"]
+        assert second["next_cursor"] is None
         assert (
-            len(client.get("/v1/applications?limit=1", headers=headers).json()["items"])
-            == 1
+            client.get("/v1/applications?cursor=invalid", headers=headers).status_code
+            == 422
         )
         assert (
             client.get("/v1/applications?limit=101", headers=headers).status_code == 422
