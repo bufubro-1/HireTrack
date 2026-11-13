@@ -23,6 +23,16 @@ class Settings(BaseSettings):
     resume_upload_url_ttl_seconds: int | None = Field(default=None, ge=1)
     resume_completion_ttl_seconds: int | None = Field(default=None, ge=1)
     resume_upload_max_attempts: int | None = Field(default=None, ge=1)
+    # Explicit opt-in; candidate access has its own secret and reviewed policy.
+    candidate_access_enabled: bool = False
+    candidate_access_hmac_secret: SecretStr | None = Field(default=None, repr=False)
+    candidate_access_code_ttl_seconds: int | None = Field(default=None, ge=1)
+    candidate_access_max_attempts: int | None = Field(default=None, ge=1)
+    candidate_access_session_ttl_seconds: int | None = Field(default=None, ge=1)
+    candidate_access_request_window_seconds: int | None = Field(default=None, ge=1)
+    candidate_access_request_limit: int | None = Field(default=None, ge=1)
+    candidate_access_request_cooldown_seconds: int | None = Field(default=None, ge=1)
+    candidate_access_ip_request_limit: int | None = Field(default=None, ge=1)
 
     @property
     def cors_origin_list(self) -> list[str]:

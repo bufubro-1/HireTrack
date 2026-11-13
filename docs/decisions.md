@@ -10,6 +10,18 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## Current region decision
+
+### AWS-REGION-01 — Stockholm (`eu-north-1`) — 13 November 2026
+
+**Decision owner:** Efe Emin Uzundemir (`@bufubro-1`). **Decision source:** the user's explicit instruction in the current task conversation: “Bölge Stockholm olacak.” No conversation permalink is available.
+
+**Selected AWS delivery region:** Stockholm, `eu-north-1`, including the SES/candidate-access handoff and shared AWS runtime/storage preparation. This resolves the recorded Stockholm-versus-Frankfurt region-choice blocker and supersedes earlier Frankfurt wording **for the region only**; other accepted design/security requirements and historical evidence remain intact. No MongoDB Atlas relocation or AWS resource migration is selected.
+
+**Implementation owner:** Emirhan (`@Emoli22`), coordinated with Efe for backend composition; [runtime/SES #102](https://github.com/bufubro-1/HireTrack/issues/102), [candidate access #72](https://github.com/bufubro-1/HireTrack/issues/72), [deployment #75](https://github.com/bufubro-1/HireTrack/issues/75), [feasibility #101](https://github.com/bufubro-1/HireTrack/issues/101) and [S3 #81](https://github.com/bufubro-1/HireTrack/issues/81). Verify region-specific service/identity/IAM/resource availability and configuration before authorized integration.
+
+This records the accountable region decision, not independent team review, provisioned resources, service acceptance, deployment authorization or permission to migrate/delete existing resources. Existing Issues and acceptance checkboxes remain open until their own evidence is established.
+
 ## Açık ortak kararlar
 
 ### AWS-TEAM-01 — Ortak AWS entegrasyon kararları — 6 Kasım 2026

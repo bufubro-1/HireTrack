@@ -55,3 +55,47 @@ def test_local_mongo_login_and_read_survive_app_restart():
             assert stored["_audit"][1]["action"] == "requisition.published"
     finally:
         mongo.close()
+
+
+def test_local_mongo_candidate_exchange_is_atomic_and_survives_restart():
+    from concurrent.futures import ThreadPoolExecutor
+    from bson import ObjectId
+    from tests.candidate_access_support import (
+        CaptureCodeSender, candidate_settings, candidate_view, exchange_code, request_code,
+    )
+
+    uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
+    if not uri:
+        pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
+    parsed = urlsplit(uri)
+    if (parsed.scheme != "mongodb" or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+            or parsed.username or parsed.password or parsed.query or parsed.path not in {"", "/"}):
+        pytest.fail("Integration test requires an unauthenticated localhost-only MongoDB URI")
+    settings = candidate_settings(mongodb_uri=SecretStr(uri), mongodb_database="hiretrack_synthetic_del05_" + secrets.token_hex(8))
+    sender = CaptureCodeSender()
+    mongo = MongoClient(uri, serverSelectionTimeoutMS=3000)
+    try:
+        mongo.admin.command("ping")
+        db = mongo[settings.mongodb_database]
+        now = datetime.now(UTC)
+        application_id = str(db.applications.insert_one({
+            "job_id": ObjectId(), "state": "Applied", "created_at": now,
+            "candidate": {"email": "synthetic@example.com", "full_name": "Synthetic Candidate"},
+        }).inserted_id)
+        with TestClient(create_app(settings, candidate_code_sender=sender)) as client:
+            assert request_code(client, application_id).status_code == 202
+            code = sender.messages[-1][1]
+            with ThreadPoolExecutor(max_workers=6) as executor:
+                results = list(executor.map(lambda _: exchange_code(client, application_id, code), range(6)))
+            statuses = [result.status_code for result in results]
+            assert statuses.count(200) == 1 and statuses.count(401) == 5
+            token = next(result.json()["access_token"] for result in results if result.status_code == 200)
+        with TestClient(create_app(settings, candidate_code_sender=sender)) as client:
+            assert candidate_view(client, application_id, token).status_code == 200
+            assert exchange_code(client, application_id, code).status_code == 401
+            assert request_code(client, application_id).status_code == 202
+            message_count = len(sender.messages)
+            assert message_count == 1  # Restart does not reset the shared cooldown.
+        assert db.applications.find_one()["state"] == "Applied"
+    finally:
+        mongo.close()  # Retain the isolated synthetic database; no implicit deletion.

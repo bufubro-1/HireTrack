@@ -76,7 +76,7 @@ def synthetic_settings(**overrides):
 
 
 @contextmanager
-def application_environment(monkeypatch, *, settings=None, store=None):
+def application_environment(monkeypatch, *, settings=None, store=None, candidate_code_sender=None):
     mongo = mongomock.MongoClient(tz_aware=True)
     settings = settings or synthetic_settings()
     db = mongo[settings.mongodb_database]
@@ -85,7 +85,7 @@ def application_environment(monkeypatch, *, settings=None, store=None):
     job_id = db.job_requisitions.insert_one(
         {"status": "published", "title": "Synthetic opening"}
     ).inserted_id
-    app = create_app(settings, resume_store=store)
+    app = create_app(settings, resume_store=store, candidate_code_sender=candidate_code_sender)
     with TestClient(app) as client:
         yield client, db, store, str(job_id), app
 
