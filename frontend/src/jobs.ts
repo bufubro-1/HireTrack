@@ -44,3 +44,13 @@ export async function listJobs(signal: AbortSignal): Promise<Job[]> {
   }
   return items.filter(job => job.status === 'published');
 }
+export async function getJob(id: string, signal: AbortSignal): Promise<Job> {
+  if (mockMode) {
+    const job = useDemoJobs.getState().jobs.find(item => item.id === id && item.status === 'published');
+    if (!job) throw new Error('Job not found');
+    return job;
+  }
+  const { data } = await api.get<Job>(`/jobs/${encodeURIComponent(id)}`, { signal });
+  if (data.status !== 'published') throw new Error('Job not found');
+  return data;
+}
