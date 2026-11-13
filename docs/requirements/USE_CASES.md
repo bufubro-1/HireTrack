@@ -74,11 +74,11 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-09, FR-10, FR-11, FR-15, FR-18 |
 | Preconditions | The actor is authenticated and the application exists. |
 
-**Main flow:** A recruiter or hiring manager assigned to the relevant application submits a target state and optional reason. The system validates the transition, role and application scope, records actor/time/reason in the audit trail, and creates an appropriate notification event.
+**Main flow:** A recruiter or hiring manager explicitly responsible for the application's job submits a target state, expected state/revision, operation identifier and optional reason. The system validates current authority, conditionally changes state and atomically records replay metadata and safe audit/notification intents. The private human reason is retained only in the decision record, not the audit or notification payload.
 
 **Alternates:** An invalid transition returns `422`; an administrator, unrelated hiring manager, or AI identity attempting any pipeline transition receives `403` (or `404` to hide an out-of-scope application).
 
-**Acceptance criteria:** Only a recruiter or relevant hiring manager can transition an application, including offer/reject; every transition is auditable; notifications expose no confidential AI rationale. Oğuzhan's review of the relevant-application rule remains open.
+**Acceptance criteria:** Only a recruiter or explicitly responsible job manager can transition, including offer/reject. All six permitted and nineteen denied pairs are verified. A stale request returns `409`; identical authorized replay returns its recorded outcome without new effects. Notifications expose no confidential AI rationale. The accepted SDD-D01 decision resolves the authority rule; Oğuzhan has no DEL-04 delivery/review responsibility. Independent acceptance remains with Umut.
 
 ## UC-05 — Assign an interviewer and submit a scorecard
 
@@ -94,6 +94,20 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 **Alternates:** An unassigned interviewer receives `403`; missing ratings or feedback returns `422`.
 
 **Acceptance criteria:** Only an assigned interviewer can submit; reviewers see the interviewer, time, ratings, and feedback.
+
+**12 November 2026 — DEL-04 / accepted SDD-D01:** This supersedes the
+8 November proposal below for new writes. Recruiters alone assign/revoke
+interviewers and reopen scorecards. An assigned interviewer creates/edits a
+draft, then submits four fixed criteria (`technical_knowledge`, `problem_solving`,
+`solution_reasoning`, `technical_communication`), each with a strict integer
+rating 1–5 and nonblank justification. Submissions are immutable; reopening
+creates a linked new draft while retaining all earlier submissions. Every
+request checks current identity, role, assignment, resource and revision.
+Legacy two-rating submissions remain explicitly read-only; recruiter reopening
+starts a blank four-criterion draft rather than inventing converted values.
+Scorecards never change pipeline state or create candidate notifications.
+Implementation and developer-test evidence are separate from independent QA
+and live acceptance; see [DEL-04 handoff](../reports/efe/DEL04_IMPLEMENTATION_HANDOFF.md).
 
 **8 November implementation proposal (WF-API-01):** At the user's request,
 `technical_score` and `communication_score` are strict integers 1–5 and

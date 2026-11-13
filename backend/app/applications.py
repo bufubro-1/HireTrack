@@ -73,6 +73,7 @@ def object_id(value: str):
 def public_application(doc):
     result = {
         "id": str(doc["_id"]),
+        "workflow_revision": doc.get("workflow_revision", 0),
         "job_id": str(doc["job_id"]),
         "candidate": doc["candidate"],
         "state": doc["state"],
