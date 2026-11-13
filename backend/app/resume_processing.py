@@ -8,7 +8,7 @@ keep the same logical run id; only the current lease may commit a result.
 import hashlib
 import hmac
 import secrets
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 from pymongo import ReturnDocument
 
@@ -17,6 +17,58 @@ from app.ai.audit import build_ai_audit_event
 from app.ai.pdf_extraction import PdfRejected, extract_text, validate_pdf_bytes
 from app.applications import utcnow
 from app.resume_storage import StorageUnavailable
+
+
+def _aware(value):
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def renew_lease(
+    db,
+    application_id,
+    lease_id,
+    *,
+    lease_seconds: int,
+    max_lease_seconds: int,
+    clock=utcnow,
+) -> bool:
+    """Extend a live claim, never beyond ``started_at + max_lease_seconds``.
+
+    Returns True while the caller still holds a live lease (including when the
+    ceiling leaves nothing more to grant) and False once it has been lost: the
+    lease expired, another worker took the job, or the job is finished. An
+    expired lease is never revived, so a worker that was reclaimed cannot
+    resurrect its claim; the fenced commit in ``process_one_resume`` stays the
+    final guard.
+    """
+    if lease_seconds < 1 or max_lease_seconds < lease_seconds:
+        raise ValueError("Positive lease and a maximum runtime of at least one lease are required")
+    now = clock()
+    held = {
+        "_id": application_id,
+        "resume.lease_id": lease_id,
+        "resume.processing_status": "processing",
+        "resume.lease_expires_at": {"$gt": now},
+    }
+    doc = db.applications.find_one(held)
+    if doc is None:
+        return False
+    resume = doc["resume"]
+    ceiling = _aware(resume["started_at"]) + timedelta(seconds=max_lease_seconds)
+    wanted = min(_aware(now) + timedelta(seconds=lease_seconds), ceiling)
+    if wanted <= _aware(resume["lease_expires_at"]):
+        return True
+    # Monotonic: write only while the stored expiry is still live and earlier than the
+    # grant, so an older renewal cannot shorten a newer one.
+    extend = {**held, "resume.lease_expires_at": {"$gt": now, "$lt": wanted}}
+    renewed = db.applications.update_one(
+        extend, {"$set": {"resume.lease_expires_at": wanted}}
+    )
+    if renewed.matched_count:
+        return True
+    # Not written: either another renewal already granted at least as much (still held),
+    # or the lease was lost between the read and the write.
+    return db.applications.find_one(held) is not None
 
 
 def process_one_resume(
@@ -59,6 +111,8 @@ def process_one_resume(
                 "_id": expired["_id"],
                 "resume.lease_id": expired["resume"]["lease_id"],
                 "resume.processing_status": "processing",
+                # Revalidate at the write: a renewal after the scan makes this a no-op.
+                "resume.lease_expires_at": {"$lte": now},
             },
             {
                 "$set": {
