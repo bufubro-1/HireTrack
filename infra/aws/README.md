@@ -1,5 +1,19 @@
 # HireTrack synthetic AWS staging
 
+**Historical pilot - current scope, 13 November 2026:** This directory preserves
+PR #54's Lambda/HTTP API and CloudFront preparation. Current application
+delivery is the same-origin EC2 frontend/API and separate worker under
+[#75](https://github.com/bufubro-1/HireTrack/issues/75),
+[#101](https://github.com/bufubro-1/HireTrack/issues/101) and
+[#102](https://github.com/bufubro-1/HireTrack/issues/102). Do not execute the
+historical deployment steps as that release path. Read the
+[review follow-up](#review-follow-up) for current ownership and proposals.
+Any reuse of the pilot requires separate scope, test-gate and deployment
+approval. The seven-day pilot log rules are not the current 14-day log policy.
+
+The following build/deploy/rollback procedure is retained as the 6 November
+pilot record, not a claim of current AWS access, credit balance or deployment:
+
 Use the `hiretrack` AWS CLI profile in `eu-north-1`. Check the project
 name and an active Free plan with positive remaining credits before provisioning.
 The [decision record](../../docs/architecture/AWS_TRANSITION.md) defines
@@ -57,3 +71,162 @@ directory and upload them as new current versions with their content types and
 CloudFront and verify the previous release and API health. On a failed first
 deployment, record the failure without sharing the demo URL. Changes to GCP
 and destructive cleanup are separate operations.
+
+## Review follow-up
+
+**Date:** 13 November 2026, Europe/Istanbul. **Tracking:** W4-06 / #26,
+AWS-SHARED-02/04/05/08; NFR-04/05/06/09 and FR-04/05/16/18.
+**Source:** Efe's [9 November change request](https://github.com/bufubro-1/HireTrack/pull/54#pullrequestreview-5831287593).
+**Status:** Documentation prepared; independent human review and operational
+acceptance remain open. No task, review thread or acceptance checkbox is closed.
+
+### Current design and integration boundary
+
+The later AWS-MVP-01 / SDD-D01 design referenced by
+[#75](https://github.com/bufubro-1/HireTrack/issues/75) and
+[#102](https://github.com/bufubro-1/HireTrack/issues/102) supersedes the pilot's
+Lambda hosting, CloudFront frontend, Secrets Manager suggestion and seven-day
+log setting for current delivery. Preserve those original files as historical
+input. Do not translate them into a second active release path or add Atlas
+permissions to the pilot Lambda role.
+
+The confirmed [AWS-REGION-01 PM decision](https://github.com/bufubro-1/HireTrack/pull/116#pullrequestreview-5890352534)
+selects Stockholm only; it does not authorize resources, deployment or a plan
+upgrade. Canonical region wording was merged through [#116](https://github.com/bufubro-1/HireTrack/pull/116).
+This follow-up does not edit `docs/decisions.md`, the #62 design candidate,
+the local EC2 Dockerfile/Compose work, shared plans or other members' reports.
+
+### Secret delivery proposal
+
+The reviewer requested concrete Atlas secret/version delivery. The current
+design selects Parameter Store `SecureString`, rather than implementing the
+pilot's earlier Secrets Manager suggestion. The following mechanism is
+**Proposed**, for Efe's application-composition and Emirhan's security review
+under #101/#102; no existing SDK integration or IAM isolation is asserted.
+
+1. A separately authorized operator stores the scoped Atlas connection secret
+   as a `SecureString` parameter. Record only its reference and numeric version
+   with the release; never place its value in Git, image layers, build arguments,
+   command-line arguments, reports, stack outputs or logs.
+2. Efe's proposed API/worker startup composition retrieves that exact parameter
+   version through the AWS SDK using `GetParameter(Name="<parameter>:<version>",
+   WithDecryption=True)` and temporary runtime credentials. An example reference
+   is a placeholder, not a provisioned parameter. Use the value only in the
+   process's in-memory database configuration/client. Do not fall back to an
+   unversioned latest value or silently start connected work after a failed read.
+   SDK choice, bounded client timeouts and the sanitized startup failure path
+   require #102 review before implementation.
+3. Grant the reviewed runtime identity `ssm:GetParameter` only for the required
+   parameter ARNs, plus the necessary decryption access to the selected KMS key.
+   Do not grant runtime parameter writes, broad path/history reads, deploy
+   privileges or database index creation. Efe owns the separate scoped Atlas
+   database user; privileged bootstrap/index setup stays outside API/worker
+   database permissions. The web container receives no database secret.
+4. EC2 instance-profile access is not automatically isolated per container.
+   Review metadata reachability and the combined API/worker permission boundary
+   before accepting secret isolation. An untrusted workload must not gain the
+   same credential path; actual negative-access proof is still **UNVERIFIED**.
+5. For rotation, prepare a new authorized credential/parameter version, validate
+   it, and review the updated non-secret release reference. In an approved
+   maintenance window, restart all consumers, close old database pools and
+   verify connected health before retiring the old credential. Reading a new
+   parameter does not refresh an existing client. Preserve the compatible
+   previous reference for a reviewed rollback while it remains valid; a revoked
+   credential cannot be restored by replaying an old release.
+6. Umut verifies the selected version, normal Atlas TLS/connected health,
+   denied unrelated-parameter/decryption access, invalid/missing-version
+   failure, absent secrets in web output/logs, and rotation/restart behavior.
+   Evidence contains environment, source SHA, version/reference and safe result
+   codes only. No secret-bearing CLI output is required as evidence.
+
+AWS documents [version-qualified GetParameter and decryption](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html),
+[parameter version behavior](https://docs.aws.amazon.com/systems-manager/latest/userguide/sysman-paramstore-versions.html),
+[SecureString KMS access](https://docs.aws.amazon.com/systems-manager/latest/userguide/secure-string-parameter-kms-encryption.html)
+and [instance-profile credentials](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-security-credentials.html).
+These references establish API behavior, not an implemented delivery path.
+
+### Dated ownership and evidence
+
+The targets below are the existing delivery targets, not newly agreed dates
+or completed work. On a missed target, Emirhan supplies the blocker and impact
+to Efe that day; Efe owns any revised shared schedule. Rows remain **OPEN** until
+the responsible reviewers record acceptance. Shared discussion sources remain
+[#55](https://github.com/bufubro-1/HireTrack/pull/55) and the
+[#58 upload/worker review](https://github.com/bufubro-1/HireTrack/pull/58).
+
+| Decision / current tracking | Accountable owner; required reviewers | Existing target / gate | Required evidence and current gap |
+|---|---|---|---|
+| AWS-SHARED-02 / DEP-01; [#101](https://github.com/bufubro-1/HireTrack/issues/101), [#102](https://github.com/bufubro-1/HireTrack/issues/102) | Emirhan: network/IAM/configuration; Efe: scoped DB identity and startup composition; Umut: independent negative/rotation tests | 13 Nov feasibility; 15 Nov core staging; 18 Nov full runtime | Stable egress allowlist without `0.0.0.0/0`, TLS, version-qualified delivery, scoped setup/runtime access, `ok/connected` and rotation/denial evidence. Proposed mechanism above; live proof **UNVERIFIED**. |
+| AWS-SHARED-04; [#81](https://github.com/bufubro-1/HireTrack/issues/81), [#69](https://github.com/bufubro-1/HireTrack/issues/69) | Emirhan: private/versioned S3, IAM/CORS/client settings; Efe: API contract/rejection; Barkin: browser headers; Kaan: exact-version reads; Umut: acceptance | 13 Nov configuration handoff; 15 Nov synthetic live upload | Reviewed 1800/600/900-second grant settings, three committed intent issuances per #82, actual PUT expiry, create-only/replay protection, exact VersionId and negative tests. Earlier 15/5/10-minute comment is superseded by the accepted 30/10/15-minute design. Real S3 acceptance **UNVERIFIED**. |
+| AWS-SHARED-05; [#75](https://github.com/bufubro-1/HireTrack/issues/75), [#81](https://github.com/bufubro-1/HireTrack/issues/81), [#102](https://github.com/bufubro-1/HireTrack/issues/102) | Efe: data/deletion policy; Emirhan: storage/log controls; Kaan: AI data; Umut: sanitization/deletion tests | Before 15 Nov live upload; 18 Nov integrated runtime | Current operational logs: 14 days. Synthetic application retention follows the SDD-D01 design candidate; final-demo date and safe version/replay-aware deletion must be recorded before scheduling cleanup. No lifecycle change or deletion runs here; proof **UNVERIFIED**. |
+| AWS-SHARED-08; [#101](https://github.com/bufubro-1/HireTrack/issues/101), parent [#75](https://github.com/bufubro-1/HireTrack/issues/75) | Emirhan: cost/capacity checks and blocker report; Efe: budget/schedule decisions; Umut: assess test impact | 13 Nov feasibility; recheck before every authorized rehearsal/release | Actual spend/credit eligibility, retained-resource estimate and reviewed warning/stop process below. Remaining credit is not cumulative spend or free-service evidence. No fresh AWS cost check in this follow-up. |
+| OIDC / release / rollback; [#102](https://github.com/bufubro-1/HireTrack/issues/102), [#104](https://github.com/bufubro-1/HireTrack/issues/104) | Emirhan: deploy/runtime separation and rollback; Efe: release approval; Umut: verification | 15 Nov core staging; 18 Nov full runtime; 26 Nov rehearsal before 27 Nov freeze | Separate scoped OIDC deploy identity; intended repo/environment trust and environment branch restrictions; wrong-subject denial; one recorded source revision and rollback proof. No workflow/security control changed; proof **UNVERIFIED**. |
+
+The original 13 November AWS-02 checkpoint does not silently move to the later
+15/18 November delivery gates. Efe must record its actual shortfall/impact in
+current coordination. W4-06/#26, DEP-01 and AWS-01/02 remain open. A green
+selected CI run or the merge of discussion PRs #55/#58 is not a test exception,
+live acceptance or permission to deploy the historical pilot. Any pilot-only
+exception would still need Efe/Umut's explicit decision.
+
+### Cost monitoring and escalation proposal
+
+**Proposed operating procedure - Efe/Emirhan review pending.** Preserve the
+recorded USD 160 project budget through 31 December 2026, at most one active
+host and rehearsal windows of at most two hours, as described in
+[#116](https://github.com/bufubro-1/HireTrack/pull/116). This document does not
+approve a paid plan, a larger budget or a new numerical spending threshold.
+
+- **Owner and cadence:** Emirhan checks plan/credit eligibility, actual accrued
+  project cost and estimated remaining exposure before each authorized start
+  and after stopping, every 30 minutes during a rehearsal, and daily while
+  chargeable disks, images, logs or addresses remain. Cost data can lag; use
+  elapsed runtime and retained-resource estimates as well as the billing view.
+- **Record and warning:** Keep sanitized timestamps, environment/revision,
+  cost/credit snapshot, estimate and next stop time under #101 and the current
+  weekly evidence. If the estimate threatens the budget, eligibility/balance
+  cannot be verified, or unexpected resources/charges appear, record a warning
+  and escalate to Efe through the team's agreed channel before another start.
+  No notification or monitoring automation is installed by this proposal.
+- **Stop condition:** Do not start a new rehearsal without a verified budget
+  envelope. End an authorized rehearsal at its recorded stop time, no later
+  than two hours, or earlier if eligibility is lost or the conservative total
+  would exceed USD 160. Preserve application/job state through the reviewed
+  shutdown procedure. Stopping does not delete retained storage or cancel all
+  charges; cleanup, paid upgrades and budget changes need separate approval.
+- **Open decision:** Efe and Emirhan must confirm cost attribution, a numerical
+  warning reserve and warning channel by the #101 feasibility gate (13 Nov).
+  Until recorded, label them **Proposed / decision pending** and block starts
+  whose cost cannot be bounded; do not invent an accepted alert threshold.
+
+### Validation and review boundary
+
+This follow-up changes documentation only. Historical 6 November container,
+frontend, cfn-lint/cfn-guard/CloudFormation and CI results above are not rerun
+results. Fresh local documentation checks belong with the review handoff; no
+AWS, Atlas, SDK, browser, application test or deployment acceptance is claimed.
+Do not log candidate content, connection strings, tokens or signed URLs.
+AI assessments remain advisory and never initiate Offer or Rejected.
+
+Before any authorized publication, recheck #54's head, current main and the
+overlapping #62/#112/#115/#116 records. Preserve each decision and the local
+EC2 lockfile-based Dockerfile when resolving an eventual integration. This
+follow-up does not merge/fetch/rebase shared history or silently resolve those
+other PRs. Efe's re-review, required PM review evidence, applicable fresh CI
+and separate merge authorization are still required. Review evidence belongs
+on #54, linked to #26/#75 and Emirhan's current weekly record when publication
+is authorized; these links do not close those tasks.
+
+**Fresh local documentation checks - 13 November 2026:**
+
+| Command | Actual result / scope |
+|---|---|
+| `git diff --check` | PASS; no whitespace errors in the working-tree diff. |
+| `python -` (inline standard-library documentation checker) | PASS: both edited files decode as UTF-8; fenced blocks are balanced; relative Markdown targets exist; the three review-response sections are present; the original pilot procedure is preserved. |
+| `python -` (inline preservation checks using `git show HEAD:<path>`) | PASS: Dockerfile, pilot templates/guard, decision queue, API contract and CI file match the PR head. |
+
+The Windows checkout already reports `.github/PULL_REQUEST_TEMPLATE.md`
+modified because the tracked case-colliding template paths share one filesystem
+entry. It was present before these edits, was not edited for this task, and
+must be excluded from any authorized commit. Only this README and
+`docs/architecture/AWS_TRANSITION.md` belong to the follow-up.

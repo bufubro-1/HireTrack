@@ -2,9 +2,29 @@
 
 **Tracking:** AWS-DOC-01 · **Date:** 6 November 2026<br/>
 **Coordination:** Efe Emin Uzundemir · **Cloud/security:** Emirhan Sandal<br/>
-**Status:** AWS provider and staging project/region confirmed. The first
-synthetic staging design is recorded below; implementation, team acceptance
-and cutover remain open.
+**Status on 13 November 2026:** PR #54 preserves the earlier synthetic Lambda
+pilot. It is historical input to [DEL-08 #75](https://github.com/bufubro-1/HireTrack/issues/75),
+not the current application delivery design or permission to deploy that pilot.
+The remaining sections retain the 6 November proposal and verification record;
+their future-tense procedures and open choices describe that historical snapshot.
+
+Current delivery uses the accepted EC2 same-origin frontend/API and separate
+worker, Parameter Store `SecureString`, private versioned S3 and 14-day
+operational logs. See [feasibility #101](https://github.com/bufubro-1/HireTrack/issues/101)
+and [release preparation #102](https://github.com/bufubro-1/HireTrack/issues/102).
+Stockholm (`eu-north-1`) is confirmed by Efe's
+[13 November region decision](https://github.com/bufubro-1/HireTrack/pull/116#pullrequestreview-5890352534);
+the canonical decision record was merged through [PR #116](https://github.com/bufubro-1/HireTrack/pull/116).
+The accepted design reference [PR #62](https://github.com/bufubro-1/HireTrack/pull/62)
+still requires its designated TA review; design choices are not live acceptance.
+
+The [review follow-up](../../infra/aws/README.md#review-follow-up) answers
+Efe's three outstanding #54 requests: concrete secret/version delivery,
+dated ownership and evidence, and cost monitoring/escalation. Implementation
+details there are proposals for Efe/Emirhan review. They add no SDK, IAM
+permissions, resources, deployment, accepted test exception or completed gate.
+The original seven-day pilot templates and historical records are preserved;
+they must not configure the current 14-day EC2 release.
 
 ## Decision and sources
 
