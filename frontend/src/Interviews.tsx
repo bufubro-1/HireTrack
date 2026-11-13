@@ -13,6 +13,7 @@ import {
   updateScorecardDraft,
   type ScorecardCriteriaMap,
   type ScorecardCriterionKey,
+  type ScorecardMutationReceipt,
   type ScorecardRecord,
   type StaffApplication,
   type VersionedScorecard,
@@ -261,6 +262,7 @@ function LiveAssignedScorecard() {
 
   const draftOp = useRef<{ key: string; operationId: string } | null>(null);
   const submitOp = useRef<{ key: string; operationId: string } | null>(null);
+  const pendingRefresh = useRef<'draft' | 'submit' | null>(null);
   const actionController = useRef<AbortController | null>(null);
 
   useEffect(() => () => actionController.current?.abort(), []);
@@ -294,6 +296,7 @@ function LiveAssignedScorecard() {
     actionController.current?.abort();
     draftOp.current = null;
     submitOp.current = null;
+    pendingRefresh.current = null;
     setActionError(null);
     setNotice(null);
     setLoadState('loading');
@@ -338,9 +341,30 @@ function LiveAssignedScorecard() {
   const canEditOrCreate = !!activeDraft || myCards.length === 0;
   const historyCards = scorecards.filter(card => card.read_only);
 
+  function upsertDraftInState(receipt: ScorecardMutationReceipt, criteriaPayload: ScorecardCriteriaMap) {
+    setScorecards(prev => {
+      const exists = prev.some(card => card.id === receipt.id);
+      const nextDraft: VersionedScorecard = {
+        id: receipt.id,
+        application_id: currentApp.id,
+        interviewer_id: userId || receipt.interviewer_id,
+        format: 'versioned',
+        read_only: false,
+        version: receipt.version,
+        status: 'draft',
+        previous_version_id: receipt.previous_version_id,
+        criteria: criteriaPayload,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      return exists ? prev.map(card => (card.id === receipt.id ? nextDraft : card)) : [...prev, nextDraft];
+    });
+  }
+
   async function refreshCards(signal: AbortSignal) {
     const refreshed = await listApplicationScorecards(currentApp.id, signal);
     if (!signal.aborted) {
+      pendingRefresh.current = null;
       setScorecards(refreshed.items);
       setWorkflowRevision(refreshed.workflow_revision);
       const latestDraft = refreshed.items.find(
@@ -361,12 +385,24 @@ function LiveAssignedScorecard() {
     setActionError(null);
     setNotice(null);
 
-    const criteriaPayload = buildCriteriaPayload(form);
-    const opKey = `${workflowRevision}:${activeDraft?.id || 'new'}:${JSON.stringify(criteriaPayload)}`;
-    const operationId = draftOp.current?.key === opKey ? draftOp.current.operationId : newOperationId();
-    draftOp.current = { key: opKey, operationId };
-
     try {
+      if (pendingRefresh.current === 'submit') {
+        await refreshCards(controller.signal);
+        if (!controller.signal.aborted) setNotice(live.submittedNotice);
+        return;
+      }
+
+      if (pendingRefresh.current === 'draft' && !dirty && activeDraft) {
+        await refreshCards(controller.signal);
+        if (!controller.signal.aborted) setNotice(live.draftSaved);
+        return;
+      }
+
+      const criteriaPayload = buildCriteriaPayload(form);
+      const opKey = `${workflowRevision}:${activeDraft?.id || 'new'}:${JSON.stringify(criteriaPayload)}`;
+      const operationId = draftOp.current?.key === opKey ? draftOp.current.operationId : newOperationId();
+      draftOp.current = { key: opKey, operationId };
+
       const receipt = activeDraft
         ? await updateScorecardDraft(
           currentApp.id,
@@ -382,6 +418,9 @@ function LiveAssignedScorecard() {
       if (!controller.signal.aborted) {
         draftOp.current = null;
         setWorkflowRevision(receipt.workflow_revision);
+        setDirty(false);
+        upsertDraftInState(receipt, criteriaPayload);
+        pendingRefresh.current = 'draft';
         await refreshCards(controller.signal);
         if (!controller.signal.aborted) setNotice(live.draftSaved);
       }
@@ -389,9 +428,11 @@ function LiveAssignedScorecard() {
       if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
         if (err instanceof StaffApplicationError && err.kind === 'conflict') {
           draftOp.current = null;
+          pendingRefresh.current = null;
           setActionError(live.conflictError);
         } else if (err instanceof StaffApplicationError && err.kind === 'denied') {
           draftOp.current = null;
+          pendingRefresh.current = null;
           setActionError(t.noPermission);
         } else {
           setActionError(live.unavailableError);
@@ -404,7 +445,7 @@ function LiveAssignedScorecard() {
 
   async function handleSubmitScorecard() {
     if (busy) return;
-    if (!isCriteriaComplete(form)) {
+    if (pendingRefresh.current !== 'submit' && !isCriteriaComplete(form)) {
       setActionError(live.incompleteCriteria);
       return;
     }
@@ -416,6 +457,12 @@ function LiveAssignedScorecard() {
     setNotice(null);
 
     try {
+      if (pendingRefresh.current === 'submit') {
+        await refreshCards(controller.signal);
+        if (!controller.signal.aborted) setNotice(live.submittedNotice);
+        return;
+      }
+
       let currentCardId = activeDraft?.id;
       let currentRevision = workflowRevision;
 
@@ -443,23 +490,8 @@ function LiveAssignedScorecard() {
         currentRevision = draftReceipt.workflow_revision;
         setWorkflowRevision(currentRevision);
         setDirty(false);
-        setScorecards(prev => {
-          const exists = prev.some(card => card.id === draftReceipt.id);
-          const nextDraft: VersionedScorecard = {
-            id: draftReceipt.id,
-            application_id: currentApp.id,
-            interviewer_id: draftReceipt.interviewer_id,
-            format: 'versioned',
-            read_only: false,
-            version: draftReceipt.version,
-            status: 'draft',
-            previous_version_id: draftReceipt.previous_version_id,
-            criteria: criteriaPayload,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          };
-          return exists ? prev.map(card => (card.id === draftReceipt.id ? nextDraft : card)) : [...prev, nextDraft];
-        });
+        upsertDraftInState(draftReceipt, criteriaPayload);
+        pendingRefresh.current = 'draft';
       }
 
       const submitKey = `${currentRevision}:submit:${currentCardId}`;
@@ -475,6 +507,8 @@ function LiveAssignedScorecard() {
       if (!controller.signal.aborted) {
         submitOp.current = null;
         setWorkflowRevision(submitReceipt.workflow_revision);
+        setDirty(false);
+        pendingRefresh.current = 'submit';
         await refreshCards(controller.signal);
         if (!controller.signal.aborted) setNotice(live.submittedNotice);
       }
@@ -483,6 +517,7 @@ function LiveAssignedScorecard() {
         if (err instanceof StaffApplicationError && err.kind === 'conflict') {
           draftOp.current = null;
           submitOp.current = null;
+          pendingRefresh.current = null;
           setActionError(live.conflictError);
         } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
           submitOp.current = null;
@@ -490,6 +525,7 @@ function LiveAssignedScorecard() {
         } else if (err instanceof StaffApplicationError && err.kind === 'denied') {
           draftOp.current = null;
           submitOp.current = null;
+          pendingRefresh.current = null;
           setActionError(t.noPermission);
         } else {
           setActionError(live.unavailableError);

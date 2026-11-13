@@ -262,9 +262,14 @@ it('cancels in-flight detail requests when navigating back to the application li
   expect(signal.aborted).toBe(true);
 });
 
-it('replays the identical operation_id on transition 503 retry and handles 409 conflict (#93)', async () => {
+it('replays the identical operation_id on transition 503 retry, reconciles state via GET, and handles 409 conflict (#93)', async () => {
+  let appGetCount = 0;
   client.get.mockImplementation((url: string) => {
-    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url === '/applications/app-501') {
+      appGetCount += 1;
+      if (appGetCount === 1) return Promise.resolve({ data: sampleApplication });
+      return Promise.resolve({ data: { ...sampleApplication, state: 'Screened', workflow_revision: 3 } });
+    }
     if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
     if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
     return Promise.reject(new Error(`Unexpected URL: ${url}`));
@@ -293,14 +298,158 @@ it('replays the identical operation_id on transition 503 retry and handles 409 c
   });
   expect(firstPayload.operation_id).toMatch(/^[0-9a-f-]{36}$/i);
 
-  // Retry after 503 must reuse the exact same operation_id and body
+  // Retry after 503 must reuse the exact same operation_id and body, then reconcile via GET
   await user.click(screen.getByRole('button', { name: 'Record stage transition' }));
   expect(await screen.findByText('Pipeline stage updated.')).toBeTruthy();
   expect(client.post.mock.calls[1][1]).toEqual(firstPayload);
+  expect(appGetCount).toBe(2);
 
   // Next transition encountering 409 must show conflict alert
   await user.click(screen.getByRole('button', { name: 'Record stage transition' }));
   expect(await screen.findByText(/Application state or revision changed concurrently/)).toBeTruthy();
+});
+
+it('keeps unrelated panel reads from aborting a pending transition or leaving it permanently busy (#93)', async () => {
+  const screenedApp = { ...sampleApplication, state: 'Screened' as const, workflow_revision: 3 };
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: screenedApp });
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    if (url === '/applications/app-501/scorecards') return Promise.resolve({ data: { items: [], workflow_revision: 3 } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  let resolveTransition!: (value: { data: Record<string, unknown> }) => void;
+  let capturedSignal: AbortSignal | undefined;
+  client.post.mockImplementationOnce((_url: string, _body: unknown, config?: { signal?: AbortSignal }) => {
+    capturedSignal = config?.signal;
+    return new Promise(resolve => {
+      resolveTransition = resolve;
+    });
+  });
+
+  open('/staff/applications/app-501');
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate One' })).toBeTruthy();
+
+  const user = userEvent.setup();
+  const transitionBtn = screen.getByRole('button', { name: 'Record stage transition' }) as HTMLButtonElement;
+  await user.click(transitionBtn);
+  expect(transitionBtn.disabled).toBe(true);
+
+  await user.click(screen.getByRole('button', { name: 'Load interview scorecards' }));
+  expect(await screen.findByText('No submitted interview scorecards yet.')).toBeTruthy();
+  expect(capturedSignal?.aborted).toBe(false);
+
+  resolveTransition({ data: { ...screenedApp, state: 'Technical Interview', workflow_revision: 4 } });
+  expect(await screen.findByText('Pipeline stage updated.')).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Record stage transition' }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it('refreshes current authorized state via GET after a replayed transition before offering the next stage (#93)', async () => {
+  let appGetCount = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') {
+      appGetCount += 1;
+      if (appGetCount === 1) return Promise.resolve({ data: sampleApplication });
+      return Promise.resolve({
+        data: { ...sampleApplication, state: 'Technical Interview', workflow_revision: 4 },
+      });
+    }
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  // 1st POST lost (503), another user advances Screened -> Technical Interview (rev 4),
+  // 2nd POST replays the original recorded Screened (rev 3) snapshot.
+  client.post
+    .mockRejectedValueOnce(httpError(503))
+    .mockResolvedValueOnce({
+      data: { ...sampleApplication, state: 'Screened', workflow_revision: 3 },
+    });
+
+  open('/staff/applications/app-501');
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate One' })).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Record stage transition' }));
+  expect(await screen.findByText(/Transition could not be confirmed/)).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'Record stage transition' }));
+  expect(await screen.findByText('Pipeline stage updated.')).toBeTruthy();
+  expect(appGetCount).toBe(2);
+
+  const stageSelect = screen.getByLabelText('Next pipeline stage') as HTMLSelectElement;
+  expect(stageSelect.value).toBe('Offer');
+});
+
+it('retains reopen confirmation when the follow-up GET scorecards fails (#94)', async () => {
+  const interviewApp = { ...sampleApplication, state: 'Technical Interview' as const, workflow_revision: 4 };
+  const interviewerId = '65f1a2b3c4d5e6f7a8b9c0d1';
+  const submittedCard = {
+    id: '65f1a2b3c4d5e6f7a8b9c0d9',
+    application_id: 'app-501',
+    interviewer_id: interviewerId,
+    format: 'versioned' as const,
+    read_only: true,
+    version: 1,
+    status: 'submitted' as const,
+    previous_version_id: null,
+    criteria: {
+      technical_knowledge: { rating: 4, justification: 'Solid Python design.' },
+      problem_solving: { rating: 4, justification: 'Clear debugging steps.' },
+      solution_reasoning: { rating: 5, justification: 'Explained tradeoffs well.' },
+      technical_communication: { rating: 4, justification: 'Structured answers.' },
+    },
+    created_at: '2026-11-12T10:00:00Z',
+    updated_at: '2026-11-12T10:05:00Z',
+    submitted_at: '2026-11-12T10:05:00Z',
+  };
+
+  let scorecardsCall = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: interviewApp });
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    if (url === '/applications/app-501/scorecards') {
+      scorecardsCall += 1;
+      if (scorecardsCall === 1) return Promise.resolve({ data: { items: [submittedCard], workflow_revision: 4 } });
+      if (scorecardsCall === 2) return Promise.reject(httpError(503));
+      return Promise.resolve({
+        data: {
+          items: [
+            submittedCard,
+            { ...submittedCard, id: '65f1a2b3c4d5e6f7a8b9c0da', version: 2, status: 'draft', read_only: false },
+          ],
+          workflow_revision: 5,
+        },
+      });
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+  client.post.mockResolvedValueOnce({
+    data: {
+      id: '65f1a2b3c4d5e6f7a8b9c0da',
+      application_id: 'app-501',
+      interviewer_id: interviewerId,
+      version: 2,
+      status: 'draft',
+      previous_version_id: submittedCard.id,
+      workflow_revision: 5,
+    },
+  });
+
+  open('/staff/applications/app-501');
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Load interview scorecards' }));
+  await user.click(await screen.findByRole('button', { name: 'Reopen scorecard' }));
+
+  expect(await screen.findByText(/Scorecard action could not be completed/)).toBeTruthy();
+  expect(client.post).toHaveBeenCalledTimes(1);
+
+  await user.click(screen.getByRole('button', { name: 'Reopen scorecard' }));
+  expect(await screen.findByText(/Scorecard reopened as a new editable draft version/)).toBeTruthy();
+  expect(client.post).toHaveBeenCalledTimes(1);
 });
 
 it('manages interviewer assignments, loads scorecards, and reopens a submitted scorecard (#93/#94)', async () => {

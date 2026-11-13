@@ -23,7 +23,7 @@ Tasks:
 | DEL-04 versioned 4-criterion scorecards UI (`#94`) | `listApplicationScorecards`, `createScorecardDraft`, `updateScorecardDraft`, `submitScorecardDraft`, `reopenScorecard` in `applications.ts`, `Interviews.tsx`, and `LiveApplications.tsx` | Enforces 4 criteria (`1..5` integer + nonblank justification) before submission, refreshes `GET /scorecards` after receipt-only mutations, preserves `format: "legacy"` as read-only |
 | Contract & UI tests | `applications.test.ts`, `LiveApplication.test.tsx`, `LiveApplications.test.tsx`, `LiveInterviews.test.tsx` | All Vitest suites, ESLint, TypeScript, and Vite production build pass with zero storage writes |
 
-## Dated progress (10–12 November 2026)
+## Dated progress (10–13 November 2026)
 
 - **10 November 2026 (`PR #63`, `f3181aa`):**
   - Created branch `feature/w6-live-applications-assessment` from `origin/feature/w5-application-intake` (`b6ff0b1`).
@@ -34,7 +34,13 @@ Tasks:
   - Incorporated the `01459cd` same-name, same-size PDF replacement test into `frontend/src/applications.test.ts`.
   - Implemented `#93` human pipeline transitions (`POST /v1/applications/{id}/transitions`), recruiter interviewer assignment (`GET/PUT /v1/applications/{id}/interviewers`), and recruiter responsible hiring manager assignment (`GET/PUT /v1/requisitions/{id}/responsible-managers`) in `frontend/src/applications.ts`, `frontend/src/LiveApplications.tsx`, and `frontend/src/LiveRequisitions.tsx`.
   - Implemented `#94` live interviewer workspace (`/interviews`, `/interviews/:id/scorecard`) in `frontend/src/Interviews.tsx` and recruiter scorecard review/reopen in `frontend/src/LiveApplications.tsx` for the 4 fixed criteria (`technical_knowledge`, `problem_solving`, `solution_reasoning`, `technical_communication`), refreshing `GET /v1/applications/{id}/scorecards` after receipt-only mutations and rendering `format: "legacy"` scorecards read-only.
-  - Added contract tests in `frontend/src/LiveApplications.test.tsx` (9 tests) and `frontend/src/LiveInterviews.test.tsx` (3 tests); all **12 test files (87 tests)** pass alongside ESLint, TypeScript, and Vite build.
+  - Added contract tests in `frontend/src/LiveApplications.test.tsx` (9 tests) and `frontend/src/LiveInterviews.test.tsx` (3 tests); all **12 test files (87 tests)** passed alongside ESLint, TypeScript, and Vite build.
+- **13 November 2026 (`PR #111` review recovery fixes):**
+  - Addressed the three P2 workflow recovery defects reported in `@bufubro-1` review `#pullrequestreview-5876120052`:
+    1. Isolated per-panel `AbortController` lifecycles (`transitionController`, `interviewerController`, `scorecardController`) in `frontend/src/LiveApplications.tsx` so opening scorecards or interviewer panels does not abort an in-flight transition or leave its button permanently busy.
+    2. Preserved confirmed draft, submit, and reopen receipts in `frontend/src/Interviews.tsx` and `frontend/src/LiveApplications.tsx` when the follow-up `GET /v1/applications/{id}/scorecards` fails with `503`, retrying the `GET` before issuing any duplicate `POST`.
+    3. Reconciled current authorized application state via `GET /v1/applications/{id}` after an uncertain-outcome transition replay before offering the next stage.
+  - Added 4 regression tests in `frontend/src/LiveApplications.test.tsx` (12 tests) and `frontend/src/LiveInterviews.test.tsx` (4 tests); **12 test files (91 tests)**, ESLint, `tsc -b`, `vite build`, and `git diff --check` all pass.
 
 ## Cross-team design & PR reviews (10–12 November 2026)
 

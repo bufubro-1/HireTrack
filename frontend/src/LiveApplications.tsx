@@ -403,7 +403,8 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   const [transitionBusy, setTransitionBusy] = useState(false);
   const [transitionNotice, setTransitionNotice] = useState<string | null>(null);
   const [transitionError, setTransitionError] = useState<string | null>(null);
-  const transitionOp = useRef<{ key: string; operationId: string } | null>(null);
+  const transitionOp = useRef<{ key: string; operationId: string; attempted: boolean } | null>(null);
+  const pendingTransitionReconcile = useRef<StaffApplication | null>(null);
 
   // Interviewer assignment state (#93)
   const [interviewersOpen, setInterviewersOpen] = useState(false);
@@ -420,9 +421,22 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   const [scorecardNotice, setScorecardNotice] = useState<string | null>(null);
   const [scorecardError, setScorecardError] = useState<string | null>(null);
   const reopenOp = useRef<{ key: string; operationId: string } | null>(null);
+  const pendingReopenCardId = useRef<string | null>(null);
 
-  const actionController = useRef<AbortController | null>(null);
-  useEffect(() => () => actionController.current?.abort(), []);
+  const mountedRef = useRef(true);
+  const transitionController = useRef<AbortController | null>(null);
+  const interviewerController = useRef<AbortController | null>(null);
+  const scorecardController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      transitionController.current?.abort();
+      interviewerController.current?.abort();
+      scorecardController.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -457,10 +471,20 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   }, [id, attempt, roles]);
 
   function reloadAll() {
-    actionController.current?.abort();
+    transitionController.current?.abort();
+    transitionController.current = null;
+    interviewerController.current?.abort();
+    interviewerController.current = null;
+    scorecardController.current?.abort();
+    scorecardController.current = null;
     transitionOp.current = null;
+    pendingTransitionReconcile.current = null;
     interviewerOp.current = null;
     reopenOp.current = null;
+    pendingReopenCardId.current = null;
+    setTransitionBusy(false);
+    setInterviewerBusy(false);
+    setScorecardBusy(false);
     setTransitionError(null);
     setTransitionNotice(null);
     setInterviewerError(null);
@@ -516,26 +540,52 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
         ...prev,
         application: {
           ...prev.application,
-          workflow_revision: nextRevision,
+          workflow_revision: Math.max(prev.application.workflow_revision ?? 0, nextRevision),
           ...(nextState ? { state: nextState } : {}),
         },
       };
     });
   }
 
+  function applyTransitionResult(reconciled: StaffApplication) {
+    pendingTransitionReconcile.current = null;
+    setReason('');
+    const updatedTargets = allowedTargetStates(reconciled.state);
+    setTargetStage(updatedTargets[0] || '');
+    setTransitionNotice(copy.transitionSaved);
+    setResult(prev => (prev && prev.status === 'ready' ? { ...prev, application: reconciled } : prev));
+  }
+
   async function submitTransition() {
-    if (!targetStage || transitionBusy) return;
-    actionController.current?.abort();
+    if ((!targetStage && !pendingTransitionReconcile.current) || transitionBusy) return;
+    transitionController.current?.abort();
     const controller = new AbortController();
-    actionController.current = controller;
+    transitionController.current = controller;
     setTransitionBusy(true);
     setTransitionError(null);
     setTransitionNotice(null);
-    const trimmedReason = reason.trim();
-    const opKey = `${workflowRevision}:${application.state}:${targetStage}:${trimmedReason}`;
-    const operationId = transitionOp.current?.key === opKey ? transitionOp.current.operationId : newOperationId();
-    transitionOp.current = { key: opKey, operationId };
+
     try {
+      const pendingSnapshot = pendingTransitionReconcile.current;
+      if (pendingSnapshot) {
+        const latest = await getStaffApplication(application.id, controller.signal);
+        if (!mountedRef.current || transitionController.current !== controller) return;
+        const reconciled =
+          latest.state !== application.state ||
+          (latest.workflow_revision ?? 0) >= (pendingSnapshot.workflow_revision ?? 0)
+            ? latest
+            : pendingSnapshot;
+        applyTransitionResult(reconciled);
+        return;
+      }
+
+      if (!targetStage) return;
+      const trimmedReason = reason.trim();
+      const opKey = `${workflowRevision}:${application.state}:${targetStage}:${trimmedReason}`;
+      const isReplay = transitionOp.current?.key === opKey && transitionOp.current.attempted;
+      const operationId = isReplay && transitionOp.current ? transitionOp.current.operationId : newOperationId();
+      transitionOp.current = { key: opKey, operationId, attempted: true };
+
       const updated = await transitionApplication(
         application.id,
         {
@@ -547,68 +597,82 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
         },
         controller.signal,
       );
-      if (!controller.signal.aborted) {
-        transitionOp.current = null;
-        setReason('');
-        const updatedTargets = allowedTargetStates(updated.state);
-        setTargetStage(updatedTargets[0] || '');
-        setTransitionNotice(copy.transitionSaved);
-        setResult(prev => (prev && prev.status === 'ready' ? { ...prev, application: updated } : prev));
+      if (!mountedRef.current || transitionController.current !== controller) return;
+
+      transitionOp.current = null;
+      if (isReplay) {
+        pendingTransitionReconcile.current = updated;
+        const latest = await getStaffApplication(application.id, controller.signal);
+        if (!mountedRef.current || transitionController.current !== controller) return;
+        const reconciled =
+          latest.state !== application.state ||
+          (latest.workflow_revision ?? 0) >= (updated.workflow_revision ?? 0)
+            ? latest
+            : updated;
+        applyTransitionResult(reconciled);
+      } else {
+        applyTransitionResult(updated);
       }
     } catch (err) {
-      if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
-        if (err instanceof StaffApplicationError && err.kind === 'conflict') {
-          transitionOp.current = null;
-          setTransitionError(copy.transitionConflict);
-        } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
-          transitionOp.current = null;
-          setTransitionError(copy.transitionDenied);
-        } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
-          transitionOp.current = null;
-          setTransitionError(copy.invalid);
-        } else {
-          setTransitionError(copy.transitionUnavailable);
-        }
+      if (!mountedRef.current || transitionController.current !== controller) return;
+      if (err instanceof StaffApplicationError && err.kind === 'conflict') {
+        transitionOp.current = null;
+        pendingTransitionReconcile.current = null;
+        setTransitionError(copy.transitionConflict);
+      } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
+        transitionOp.current = null;
+        pendingTransitionReconcile.current = null;
+        setTransitionError(copy.transitionDenied);
+      } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
+        transitionOp.current = null;
+        pendingTransitionReconcile.current = null;
+        setTransitionError(copy.invalid);
+      } else {
+        setTransitionError(copy.transitionUnavailable);
       }
     } finally {
-      if (actionController.current === controller) setTransitionBusy(false);
+      if (mountedRef.current && transitionController.current === controller) {
+        setTransitionBusy(false);
+      }
     }
   }
 
   async function loadInterviewers() {
-    actionController.current?.abort();
+    if (interviewerBusy) return;
+    interviewerController.current?.abort();
     const controller = new AbortController();
-    actionController.current = controller;
+    interviewerController.current = controller;
     setInterviewerBusy(true);
     setInterviewerError(null);
     setInterviewerNotice(null);
     try {
       const data = await getApplicationInterviewers(application.id, controller.signal);
-      if (!controller.signal.aborted) {
-        updateApplicationRevision(data.workflow_revision);
-        setInterviewerInput(data.interviewer_ids.join(', '));
-        interviewerOp.current = null;
-        setInterviewersOpen(true);
-      }
-    } catch (err) {
-      if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
-        setInterviewerError(copy.interviewersUnavailable);
-        setInterviewersOpen(true);
-      }
+      if (!mountedRef.current || interviewerController.current !== controller) return;
+      updateApplicationRevision(data.workflow_revision);
+      setInterviewerInput(data.interviewer_ids.join(', '));
+      interviewerOp.current = null;
+      setInterviewersOpen(true);
+    } catch {
+      if (!mountedRef.current || interviewerController.current !== controller) return;
+      setInterviewerError(copy.interviewersUnavailable);
+      setInterviewersOpen(true);
     } finally {
-      if (actionController.current === controller) setInterviewerBusy(false);
+      if (mountedRef.current && interviewerController.current === controller) {
+        setInterviewerBusy(false);
+      }
     }
   }
 
   async function saveInterviewers() {
+    if (interviewerBusy) return;
     const parsed = parseMemberIds(interviewerInput);
     if (!parsed) {
       setInterviewerError(copy.interviewerIdsInvalid);
       return;
     }
-    actionController.current?.abort();
+    interviewerController.current?.abort();
     const controller = new AbortController();
-    actionController.current = controller;
+    interviewerController.current = controller;
     setInterviewerBusy(true);
     setInterviewerError(null);
     setInterviewerNotice(null);
@@ -621,90 +685,104 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
         { operation_id: operationId, expected_revision: workflowRevision, interviewer_ids: parsed },
         controller.signal,
       );
-      if (!controller.signal.aborted) {
-        interviewerOp.current = null;
-        updateApplicationRevision(updated.workflow_revision);
-        setInterviewerInput(updated.interviewer_ids.join(', '));
-        setInterviewerNotice(copy.interviewersSaved);
-      }
+      if (!mountedRef.current || interviewerController.current !== controller) return;
+      interviewerOp.current = null;
+      updateApplicationRevision(updated.workflow_revision);
+      setInterviewerInput(updated.interviewer_ids.join(', '));
+      setInterviewerNotice(copy.interviewersSaved);
     } catch (err) {
-      if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
-        if (err instanceof StaffApplicationError && err.kind === 'conflict') {
-          interviewerOp.current = null;
-          setInterviewerError(copy.interviewersConflict);
-        } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
-          interviewerOp.current = null;
-          setInterviewerError(copy.interviewerIdsInvalid);
-        } else {
-          setInterviewerError(copy.interviewersUnavailable);
-        }
+      if (!mountedRef.current || interviewerController.current !== controller) return;
+      if (err instanceof StaffApplicationError && err.kind === 'conflict') {
+        interviewerOp.current = null;
+        setInterviewerError(copy.interviewersConflict);
+      } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
+        interviewerOp.current = null;
+        setInterviewerError(copy.interviewerIdsInvalid);
+      } else {
+        setInterviewerError(copy.interviewersUnavailable);
       }
     } finally {
-      if (actionController.current === controller) setInterviewerBusy(false);
+      if (mountedRef.current && interviewerController.current === controller) {
+        setInterviewerBusy(false);
+      }
     }
   }
 
   async function loadScorecards() {
-    actionController.current?.abort();
+    if (scorecardBusy) return;
+    scorecardController.current?.abort();
     const controller = new AbortController();
-    actionController.current = controller;
+    scorecardController.current = controller;
     setScorecardBusy(true);
     setScorecardError(null);
     try {
       const data = await listApplicationScorecards(application.id, controller.signal);
-      if (!controller.signal.aborted) {
-        updateApplicationRevision(data.workflow_revision);
-        setScorecards(data.items);
-        setScorecardsOpen(true);
+      if (!mountedRef.current || scorecardController.current !== controller) return;
+      updateApplicationRevision(data.workflow_revision);
+      setScorecards(data.items);
+      setScorecardsOpen(true);
+      if (pendingReopenCardId.current !== null) {
+        pendingReopenCardId.current = null;
+        setScorecardNotice(copy.scorecardReopened);
       }
-    } catch (err) {
-      if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
-        setScorecardError(copy.scorecardUnavailable);
-        setScorecardsOpen(true);
-      }
+    } catch {
+      if (!mountedRef.current || scorecardController.current !== controller) return;
+      setScorecardError(copy.scorecardUnavailable);
+      setScorecardsOpen(true);
     } finally {
-      if (actionController.current === controller) setScorecardBusy(false);
+      if (mountedRef.current && scorecardController.current === controller) {
+        setScorecardBusy(false);
+      }
     }
   }
 
   async function handleReopenScorecard(cardId: string) {
-    actionController.current?.abort();
+    if (scorecardBusy) return;
+    scorecardController.current?.abort();
     const controller = new AbortController();
-    actionController.current = controller;
+    scorecardController.current = controller;
     setScorecardBusy(true);
     setScorecardError(null);
     setScorecardNotice(null);
     const opKey = `${workflowRevision}:reopen:${cardId}`;
     const operationId = reopenOp.current?.key === opKey ? reopenOp.current.operationId : newOperationId();
-    reopenOp.current = { key: opKey, operationId };
+    if (pendingReopenCardId.current !== cardId) {
+      reopenOp.current = { key: opKey, operationId };
+    }
     try {
-      const receipt = await reopenScorecard(
-        application.id,
-        cardId,
-        { operation_id: operationId, expected_revision: workflowRevision },
-        controller.signal,
-      );
-      if (!controller.signal.aborted) {
+      if (pendingReopenCardId.current !== cardId) {
+        const receipt = await reopenScorecard(
+          application.id,
+          cardId,
+          { operation_id: operationId, expected_revision: workflowRevision },
+          controller.signal,
+        );
+        if (!mountedRef.current || scorecardController.current !== controller) return;
         reopenOp.current = null;
+        pendingReopenCardId.current = cardId;
         updateApplicationRevision(receipt.workflow_revision);
-        const refreshed = await listApplicationScorecards(application.id, controller.signal);
-        if (!controller.signal.aborted) {
-          updateApplicationRevision(refreshed.workflow_revision);
-          setScorecards(refreshed.items);
-          setScorecardNotice(copy.scorecardReopened);
-        }
       }
+
+      const refreshed = await listApplicationScorecards(application.id, controller.signal);
+      if (!mountedRef.current || scorecardController.current !== controller) return;
+      pendingReopenCardId.current = null;
+      updateApplicationRevision(refreshed.workflow_revision);
+      setScorecards(refreshed.items);
+      setScorecardsOpen(true);
+      setScorecardNotice(copy.scorecardReopened);
     } catch (err) {
-      if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
-        if (err instanceof StaffApplicationError && err.kind === 'conflict') {
-          reopenOp.current = null;
-          setScorecardError(copy.scorecardConflict);
-        } else {
-          setScorecardError(copy.scorecardUnavailable);
-        }
+      if (!mountedRef.current || scorecardController.current !== controller) return;
+      if (err instanceof StaffApplicationError && err.kind === 'conflict') {
+        reopenOp.current = null;
+        pendingReopenCardId.current = null;
+        setScorecardError(copy.scorecardConflict);
+      } else {
+        setScorecardError(copy.scorecardUnavailable);
       }
     } finally {
-      if (actionController.current === controller) setScorecardBusy(false);
+      if (mountedRef.current && scorecardController.current === controller) {
+        setScorecardBusy(false);
+      }
     }
   }
 

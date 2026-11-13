@@ -280,3 +280,105 @@ it('displays legacy two-score scorecards as read-only and surfaces 409 conflicts
   await user.click(screen.getByRole('button', { name: 'Save draft' }));
   expect(await screen.findByText(/Scorecard state or workflow revision changed concurrently/)).toBeTruthy();
 });
+
+it('preserves confirmed draft and submit receipts when the follow-up GET scorecards fails (#94)', async () => {
+  const cardId = '65f1a2b3c4d5e6f7a8b9c0f9';
+  const fullCriteria = {
+    technical_knowledge: { rating: 4, justification: 'Solid systems design.' },
+    problem_solving: { rating: 5, justification: 'Clear root-cause debugging.' },
+    solution_reasoning: { rating: 4, justification: 'Explicit tradeoff analysis.' },
+    technical_communication: { rating: 5, justification: 'Concise answers.' },
+  };
+  const draftCard = {
+    id: cardId,
+    application_id: 'app-701',
+    interviewer_id: interviewerUserId,
+    format: 'versioned' as const,
+    read_only: false,
+    version: 1,
+    status: 'draft' as const,
+    previous_version_id: null,
+    criteria: fullCriteria,
+    created_at: '2026-11-12T10:00:00Z',
+    updated_at: '2026-11-12T10:01:00Z',
+  };
+  const submittedCard = {
+    ...draftCard,
+    read_only: true,
+    status: 'submitted' as const,
+    submitted_at: '2026-11-12T10:05:00Z',
+  };
+
+  let getCardsCount = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-701') return Promise.resolve({ data: interviewApplication });
+    if (url === '/applications/app-701/scorecards') {
+      getCardsCount += 1;
+      if (getCardsCount === 1) return Promise.resolve({ data: { items: [], workflow_revision: 3 } });
+      if (getCardsCount === 2) return Promise.reject(httpError(503));
+      if (getCardsCount === 3) return Promise.resolve({ data: { items: [draftCard], workflow_revision: 4 } });
+      if (getCardsCount === 4) return Promise.reject(httpError(503));
+      return Promise.resolve({ data: { items: [submittedCard], workflow_revision: 5 } });
+    }
+    if (url === '/jobs') return Promise.resolve({ data: { items: [sampleJob] } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  client.post
+    .mockResolvedValueOnce({
+      data: {
+        id: cardId,
+        application_id: 'app-701',
+        interviewer_id: interviewerUserId,
+        version: 1,
+        status: 'draft',
+        previous_version_id: null,
+        workflow_revision: 4,
+      },
+    })
+    .mockResolvedValueOnce({
+      data: {
+        id: cardId,
+        application_id: 'app-701',
+        interviewer_id: interviewerUserId,
+        version: 1,
+        status: 'submitted',
+        previous_version_id: null,
+        workflow_revision: 5,
+      },
+    });
+
+  open('/interviews/app-701/scorecard');
+  expect(await screen.findByRole('heading', { name: 'Interview scorecard' })).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText('Technical knowledge — Rating (1–5)'), '4');
+  await user.type(screen.getByLabelText('Technical knowledge — Written justification'), 'Solid systems design.');
+  await user.selectOptions(screen.getByLabelText('Problem solving — Rating (1–5)'), '5');
+  await user.type(screen.getByLabelText('Problem solving — Written justification'), 'Clear root-cause debugging.');
+  await user.selectOptions(screen.getByLabelText('Solution reasoning — Rating (1–5)'), '4');
+  await user.type(screen.getByLabelText('Solution reasoning — Written justification'), 'Explicit tradeoff analysis.');
+  await user.selectOptions(screen.getByLabelText('Technical communication — Rating (1–5)'), '5');
+  await user.type(screen.getByLabelText('Technical communication — Written justification'), 'Concise answers.');
+
+  // Save draft: POST succeeds (rev 4), follow-up GET fails with 503
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+  expect(await screen.findByText(/Scorecard action could not be confirmed/)).toBeTruthy();
+  expect(client.post).toHaveBeenCalledTimes(1);
+
+  // Clicking Save draft again retries only the GET, without issuing a duplicate create POST
+  await user.click(screen.getByRole('button', { name: 'Save draft' }));
+  expect(await screen.findByText('Scorecard draft saved.')).toBeTruthy();
+  expect(client.post).toHaveBeenCalledTimes(1);
+
+  // Submit scorecard: POST /submit succeeds (rev 5), follow-up GET fails with 503
+  await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
+  expect(await screen.findByText(/Scorecard action could not be confirmed/)).toBeTruthy();
+  expect(client.post).toHaveBeenCalledTimes(2);
+
+  // Clicking Submit scorecard again retries only the GET, without issuing a duplicate submit POST
+  await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
+  expect(await screen.findByText(/Submitted \(read-only\)/)).toBeTruthy();
+  expect(client.post).toHaveBeenCalledTimes(2);
+  expect(client.patch).not.toHaveBeenCalled();
+});
