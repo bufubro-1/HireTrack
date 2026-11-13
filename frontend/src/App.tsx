@@ -9,6 +9,8 @@ import { StaffLogin, StaffWorkspace } from './Staff';
 import { staffCopy } from './staff-copy';
 import { staffHome, useAuth } from './auth';
 import { InterviewWorkspace } from './Interviews';
+import CandidateStatus from './CandidateStatus';
+import { candidateStatusCopy } from './candidate-status-copy';
 import { Button, Notice, StatePanel } from './components/ui';
 
 export default function App() {
@@ -32,11 +34,12 @@ export default function App() {
   const visible = jobs.filter(job => (!location || job.location === location) && [job.title, ...(job.qualifications.required || []), ...(job.qualifications.preferred || [])].join(' ').toLocaleLowerCase(language).includes(search.trim().toLocaleLowerCase(language)));
   return <>
     <a className="skip" href="#content">{t.skip}</a>
-    <header><Link className="brand" to="/"><BriefcaseBusiness size={24} />HireTrack<span>{t.careers}</span></Link><div className="header-actions"><Link className="staff-entry" to={session && session.expiresAt > Date.now() ? staffHome(session.user) : '/staff/login'}>{session && session.expiresAt > Date.now() ? staffCopy[language].panel : staffCopy[language].entry}</Link><label className="language">{t.language}<select value={language} onChange={event => setLanguage(event.target.value as 'en' | 'tr')}><option value="en">English</option><option value="tr">Türkçe</option></select></label></div></header>
+    <header><Link className="brand" to="/"><BriefcaseBusiness size={24} />HireTrack<span>{t.careers}</span></Link><div className="header-actions">{!mockMode && <Link className="staff-entry" to="/status">{candidateStatusCopy[language].entry}</Link>}<Link className="staff-entry" to={session && session.expiresAt > Date.now() ? staffHome(session.user) : '/staff/login'}>{session && session.expiresAt > Date.now() ? staffCopy[language].panel : staffCopy[language].entry}</Link><label className="language">{t.language}<select value={language} onChange={event => setLanguage(event.target.value as 'en' | 'tr')}><option value="en">English</option><option value="tr">Türkçe</option></select></label></div></header>
     <main id="content">
       {mockMode && <Notice>{t.demo}</Notice>}
       <Routes>
         <Route path="/staff/login" element={<StaffLogin/>}/>
+        <Route path="/status" element={<CandidateStatus/>}/>
         <Route path="/staff/*" element={<StaffWorkspace/>}/>
         <Route path="/interviews/*" element={<InterviewWorkspace/>}/>
         <Route path="/*" element={status === 'loading' ? <StatePanel kind="loading" message={t.loading}/> : status === 'error' ? <StatePanel kind="error" message={t.error}><Button onClick={() => setAttempt(value => value + 1)}>{t.retry}</Button></StatePanel> : <Routes>
