@@ -18,6 +18,7 @@ from app.config import Settings, get_settings
 from app.recruitment import router as recruitment_router
 from app.applications import router as applications_router
 from app.application_workflow import router as workflow_router
+from app.interview_workflow import router as interview_router
 from app.resume_storage import ResumeStore
 from app.candidate_access import router as candidate_access_router
 from app.candidate_access_delivery import CandidateCodeSender
@@ -97,6 +98,7 @@ def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | 
     app.include_router(recruitment_router, prefix=runtime_settings.api_prefix)
     app.include_router(applications_router, prefix=runtime_settings.api_prefix)
     app.include_router(workflow_router, prefix=runtime_settings.api_prefix)
+    app.include_router(interview_router, prefix=runtime_settings.api_prefix)
     app.include_router(candidate_access_router, prefix=runtime_settings.api_prefix)
 
     @app.middleware("http")

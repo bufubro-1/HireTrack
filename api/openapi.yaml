@@ -419,7 +419,7 @@ paths:
       tags: [Applications]
       summary: Request a human-initiated pipeline transition
       description: |
-        Required human role: recruiter or relevant hiring_manager for this application.
+        Required human role: recruiter or hiring_manager explicitly responsible for the application job. Current identity and authority are rechecked on every request, including replay.
         Administrators and AI services cannot call this operation. `Offer` and
         `Rejected` require an authorized human in one of those roles. Invalid
         transitions return 422; every accepted
@@ -437,35 +437,162 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
         '409': { description: Application state or write authorization changed concurrently; reload before retrying. }
+  /requisitions/{requisition_id}/responsible-managers:
+    get:
+      tags: [Applications]
+      operationId: getResponsibleManagers
+      summary: Read job responsibility and revision
+      description: Recruiter-only protected read. Responsibility metadata is excluded from public job responses.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequisitionId' }]
+      responses:
+        '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ManagerAssignment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
+    put:
+      tags: [Applications]
+      operationId: assignResponsibleManagers
+      summary: Replace responsible hiring managers
+      description: Recruiter-only replacement using the job workflow revision. Active human hiring managers are required. Application-local transition_manager_ids never grant transition authority.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/RequisitionId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ManagerAssignmentInput' } } }
+      responses:
+        '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ManagerAssignment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Stale revision, conflicting operation reuse or immutable/superseded scorecard. Reload current state before a new operation. }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
+  /applications/{application_id}/interviewers:
+    get:
+      tags: [Applications]
+      operationId: getInterviewers
+      summary: Read interviewer assignments and revision
+      description: Recruiter-only protected read for assignment management.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      responses:
+        '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/InterviewerAssignment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
+    put:
+      tags: [Applications]
+      operationId: assignInterviewers
+      summary: Replace interviewer assignments
+      description: Recruiter-only replacement during Technical Interview. Empty membership revokes access; every subsequent interviewer read/write checks current membership and role.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/InterviewerAssignmentInput' } } }
+      responses:
+        '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/InterviewerAssignment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Stale revision, conflicting operation reuse or immutable/superseded scorecard. Reload current state before a new operation. }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
   /applications/{application_id}/scorecards:
     post:
       tags: [Applications]
-      summary: Submit one immutable scorecard as an assigned interviewer
-      description: Human interviewer JWT and server-side assignment are required. Application must be in Technical Interview. Scores are strict integers 1–5; feedback is required. Actor identity is read from the authenticated user. This operation never transitions the application or sends a notification.
-      operationId: submitScorecard
+      operationId: createScorecardDraft
+      summary: Create an assigned interviewer draft
+      description: Assigned human interviewer only during Technical Interview. Creates the first editable version; another version requires recruiter reopening. No pipeline transition or notification is triggered.
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardInput' } } }
       responses:
-        '201': { description: Immutable scorecard created, content: { application/json: { schema: { $ref: '#/components/schemas/Scorecard' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Scorecard already submitted or application changed concurrently. }
-        '422': { $ref: '#/components/responses/ValidationError' }
-    get:
-      tags: [Applications]
-      summary: Read scoped scorecards
-      description: Recruiter and single-organization hiring manager can review scorecards; an assigned interviewer sees only their own. Administrator reads are audited.
-      operationId: listScorecards
-      security: [{ bearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
-      responses:
-        '200': { description: Scoped scorecards, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Scorecard' } } } } } } }
+        '201': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardMutationResult' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Stale revision, conflicting operation reuse or immutable/superseded scorecard. Reload current state before a new operation. }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
+    get:
+      tags: [Applications]
+      operationId: listScorecards
+      summary: Read authorized scorecard versions
+      description: Recruiters and single-organization hiring managers review submitted versions; assigned interviewers also see their own drafts. Administrator reads are audited. Legacy records remain read-only. The envelope includes the current application workflow revision.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      responses:
+        '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardList' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
+  /applications/{application_id}/scorecards/{card_id}:
+    patch:
+      tags: [Applications]
+      operationId: editScorecardDraft
+      summary: Replace current draft criteria
+      description: Current assigned author only. The version must still be the latest editable draft. Submitted versions are immutable.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }, { $ref: '#/components/parameters/ScorecardId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardInput' } } }
+      responses:
+        '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardMutationResult' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Stale revision, conflicting operation reuse or immutable/superseded scorecard. Reload current state before a new operation. }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
+  /applications/{application_id}/scorecards/{card_id}/submit:
+    post:
+      tags: [Applications]
+      operationId: submitScorecard
+      summary: Submit the current draft immutably
+      description: Current assigned author only. All four fixed criteria require strict integer ratings from 1 through 5 and nonblank written justifications.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }, { $ref: '#/components/parameters/ScorecardId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowOperationInput' } } }
+      responses:
+        '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardMutationResult' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Stale revision, conflicting operation reuse or immutable/superseded scorecard. Reload current state before a new operation. }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
+  /applications/{application_id}/scorecards/{card_id}/reopen:
+    post:
+      tags: [Applications]
+      operationId: reopenScorecard
+      summary: Create the next linked draft
+      description: Recruiter-only reopening during Technical Interview. Author must remain an active assigned interviewer. Preserve the prior submission; a legacy submission creates blank version one without fabricating criterion values.
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }, { $ref: '#/components/parameters/ScorecardId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/WorkflowOperationInput' } } }
+      responses:
+        '201': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardMutationResult' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Stale revision, conflicting operation reuse or immutable/superseded scorecard. Reload current state before a new operation. }
+        '503': { description: Database unavailable; retry the identical operation after recovery. }
   /applications/{application_id}/notification-events:
     get:
       tags: [Applications]
@@ -504,6 +631,7 @@ components:
     UserId: { name: user_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
     JobId: { name: job_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
     RequisitionId: { name: requisition_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
+    ScorecardId: { name: card_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
     ApplicationId: { name: application_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
   responses:
     Unauthorized:
@@ -622,6 +750,7 @@ components:
       type: object
       required: [id, job_id, candidate, state, created_at]
       properties:
+        workflow_revision: { type: integer, minimum: 0, description: Shared optimistic revision for workflow writes; legacy documents start at zero. }
         id: { $ref: '#/components/schemas/EntityId' }
         job_id: { $ref: '#/components/schemas/EntityId' }
         candidate: { $ref: '#/components/schemas/CandidateContact' }
@@ -760,7 +889,7 @@ components:
         criterion: { type: string, minLength: 1, maxLength: 200, description: Exact requisition qualification text. }
         type: { type: string, enum: [required, preferred] }
         result: { type: string, enum: [met, partially_met, not_met, unknown] }
-        evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\[\d+\]$' } }
+        evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\[\d+\]$', not: { pattern: '[\r\n]' } } }
         note: { type: string, maxLength: 300, description: Short rationale without raw resume excerpts or personal identifiers. }
     Assessment:
       type: object
@@ -796,32 +925,156 @@ components:
         schema_version: { type: string, maxLength: 200 }
         embedding_model_version: { type: string, maxLength: 200 }
         created_at: { type: string, format: date-time }
+    WorkflowOperationInput:
+      type: object
+      additionalProperties: false
+      required: [operation_id, expected_revision]
+      properties:
+        operation_id: { type: string, format: uuid }
+        expected_revision: { type: integer, minimum: 0, maximum: 9223372036854775806 }
     PipelineTransitionRequest:
       type: object
-      required: [target_state]
+      additionalProperties: false
+      required: [operation_id, expected_revision, expected_state, target_state]
       properties:
+        operation_id: { type: string, format: uuid }
+        expected_revision: { type: integer, minimum: 0, maximum: 9223372036854775806 }
+        expected_state: { $ref: '#/components/schemas/PipelineState' }
         target_state: { $ref: '#/components/schemas/PipelineState' }
-        reason: { type: string, minLength: 1, maxLength: 2000 }
-      description: Offer and Rejected are accepted only for an authorized authenticated human role; no AI actor is valid.
+        reason: { type: string, minLength: 1, maxLength: 2000, pattern: '\S' }
+      description: Current server-side human authority is required, including on replay. A changed revision/state or conflicting operation reuse returns 409; an invalid pair returns 422. Successful replay returns its recorded state/revision without another audit or notification. Other Application fields reflect the current record.
+    InterviewerAssignmentInput:
+      type: object
+      additionalProperties: false
+      required: [operation_id, expected_revision, interviewer_ids]
+      properties:
+        operation_id: { type: string, format: uuid }
+        expected_revision: { type: integer, minimum: 0, maximum: 9223372036854775806 }
+        interviewer_ids: { type: array, maxItems: 100, uniqueItems: true, items: { $ref: '#/components/schemas/EntityId' } }
+    ManagerAssignmentInput:
+      type: object
+      additionalProperties: false
+      required: [operation_id, expected_revision, manager_ids]
+      properties:
+        operation_id: { type: string, format: uuid }
+        expected_revision: { type: integer, minimum: 0, maximum: 9223372036854775806 }
+        manager_ids: { type: array, maxItems: 100, uniqueItems: true, items: { $ref: '#/components/schemas/EntityId' } }
+    InterviewerAssignment:
+      type: object
+      required: [application_id, interviewer_ids, workflow_revision]
+      properties:
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        interviewer_ids: { type: array, items: { $ref: '#/components/schemas/EntityId' } }
+        workflow_revision: { type: integer, minimum: 0 }
+    ManagerAssignment:
+      type: object
+      required: [job_id, manager_ids, workflow_revision]
+      properties:
+        job_id: { $ref: '#/components/schemas/EntityId' }
+        manager_ids: { type: array, items: { $ref: '#/components/schemas/EntityId' } }
+        workflow_revision: { type: integer, minimum: 0 }
+    ScorecardCriterionDraft:
+      type: object
+      additionalProperties: false
+      properties:
+        rating: { anyOf: [{ type: integer, minimum: 1, maximum: 5 }, { type: 'null' }] }
+        justification: { anyOf: [{ type: string, maxLength: 2000 }, { type: 'null' }] }
+    ScorecardCriterionSubmitted:
+      type: object
+      additionalProperties: false
+      required: [rating, justification]
+      properties:
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        justification: { type: string, minLength: 1, maxLength: 2000, pattern: '\S' }
+    ScorecardDraftCriteria:
+      type: object
+      additionalProperties: false
+      properties:
+        technical_knowledge: { $ref: '#/components/schemas/ScorecardCriterionDraft' }
+        problem_solving: { $ref: '#/components/schemas/ScorecardCriterionDraft' }
+        solution_reasoning: { $ref: '#/components/schemas/ScorecardCriterionDraft' }
+        technical_communication: { $ref: '#/components/schemas/ScorecardCriterionDraft' }
+    ScorecardSubmittedCriteria:
+      type: object
+      additionalProperties: false
+      required: [technical_knowledge, problem_solving, solution_reasoning, technical_communication]
+      properties:
+        technical_knowledge: { $ref: '#/components/schemas/ScorecardCriterionSubmitted' }
+        problem_solving: { $ref: '#/components/schemas/ScorecardCriterionSubmitted' }
+        solution_reasoning: { $ref: '#/components/schemas/ScorecardCriterionSubmitted' }
+        technical_communication: { $ref: '#/components/schemas/ScorecardCriterionSubmitted' }
     ScorecardInput:
       type: object
       additionalProperties: false
-      required: [technical_score, communication_score, feedback]
+      required: [operation_id, expected_revision]
       properties:
-        technical_score: { type: integer, minimum: 1, maximum: 5 }
-        communication_score: { type: integer, minimum: 1, maximum: 5 }
-        feedback: { type: string, minLength: 1, maxLength: 2000 }
-    Scorecard:
+        operation_id: { type: string, format: uuid }
+        expected_revision: { type: integer, minimum: 0, maximum: 9223372036854775806 }
+        criteria: { $ref: '#/components/schemas/ScorecardDraftCriteria' }
+      description: Creates or replaces an editable draft's criteria; omission means an empty draft. Submission separately requires all four complete criteria. Legacy two-rating write payloads are rejected.
+    ScorecardMutationResult:
       type: object
-      required: [id, application_id, interviewer_id, technical_score, communication_score, feedback, created_at]
+      additionalProperties: false
+      required: [id, application_id, interviewer_id, version, status, previous_version_id, workflow_revision]
       properties:
         id: { $ref: '#/components/schemas/EntityId' }
         application_id: { $ref: '#/components/schemas/EntityId' }
         interviewer_id: { $ref: '#/components/schemas/EntityId' }
+        version: { type: integer, minimum: 1 }
+        status: { type: string, enum: [draft, submitted] }
+        previous_version_id: { anyOf: [{ $ref: '#/components/schemas/EntityId' }, { type: 'null' }] }
+        workflow_revision: { type: integer, minimum: 1 }
+      description: Stable replayable mutation receipt. Load current authorized content with GET scorecards; an old receipt never grants ongoing edit authority.
+    Scorecard:
+      oneOf:
+        - { $ref: '#/components/schemas/VersionedScorecard' }
+        - { $ref: '#/components/schemas/LegacyScorecard' }
+    VersionedScorecard:
+      type: object
+      additionalProperties: false
+      required: [id, application_id, interviewer_id, format, read_only, version, status, previous_version_id, criteria, created_at, updated_at]
+      properties:
+        id: { $ref: '#/components/schemas/EntityId' }
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        interviewer_id: { $ref: '#/components/schemas/EntityId' }
+        format: { const: versioned }
+        read_only: { type: boolean }
+        version: { type: integer, minimum: 1 }
+        status: { type: string, enum: [draft, submitted] }
+        previous_version_id: { anyOf: [{ $ref: '#/components/schemas/EntityId' }, { type: 'null' }] }
+        criteria: { $ref: '#/components/schemas/ScorecardDraftCriteria' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        submitted_at: { type: string, format: date-time }
+      allOf:
+        - if: { properties: { status: { const: submitted } }, required: [status] }
+          then:
+            required: [submitted_at]
+            properties:
+              read_only: { const: true }
+              criteria: { $ref: '#/components/schemas/ScorecardSubmittedCriteria' }
+          else:
+            properties: { read_only: { const: false } }
+    LegacyScorecard:
+      type: object
+      additionalProperties: false
+      required: [id, application_id, interviewer_id, format, read_only, technical_score, communication_score, feedback, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/EntityId' }
+        application_id: { $ref: '#/components/schemas/EntityId' }
+        interviewer_id: { $ref: '#/components/schemas/EntityId' }
+        format: { const: legacy }
+        read_only: { const: true }
         technical_score: { type: integer, minimum: 1, maximum: 5 }
         communication_score: { type: integer, minimum: 1, maximum: 5 }
         feedback: { type: string, minLength: 1, maxLength: 2000 }
         created_at: { type: string, format: date-time }
+    ScorecardList:
+      type: object
+      required: [items, workflow_revision]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Scorecard' } }
+        workflow_revision: { type: integer, minimum: 0 }
     NotificationEvent:
       type: object
       required: [id, application_id, transition, delivery_status, created_at]

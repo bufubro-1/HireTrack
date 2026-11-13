@@ -2,6 +2,7 @@
 
 import os
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -13,6 +14,8 @@ from pymongo import MongoClient
 
 from app.config import Settings
 from app.main import create_app
+from tests.application_support import staff_headers, synthetic_settings
+from tests.workflow_support import operation, ratings
 
 
 def test_local_mongo_login_and_read_survive_app_restart():
@@ -20,39 +23,247 @@ def test_local_mongo_login_and_read_survive_app_restart():
     if not uri:
         pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
     parsed = urlsplit(uri)
-    if parsed.scheme != "mongodb" or parsed.hostname not in {"localhost", "127.0.0.1", "::1"} or parsed.username or parsed.password or parsed.query or parsed.path not in {"", "/"}:
-        pytest.fail("Integration test requires an unauthenticated localhost-only MongoDB URI")
+    if (
+        parsed.scheme != "mongodb"
+        or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.path not in {"", "/"}
+    ):
+        pytest.fail(
+            "Integration test requires an unauthenticated localhost-only MongoDB URI"
+        )
 
     db_name = "hiretrack_synthetic_" + secrets.token_hex(8)
     password = "synthetic-password-123"
-    settings = Settings(mongodb_uri=SecretStr(uri), mongodb_database=db_name, jwt_secret=SecretStr(secrets.token_urlsafe(48)))
+    settings = Settings(
+        mongodb_uri=SecretStr(uri),
+        mongodb_database=db_name,
+        jwt_secret=SecretStr(secrets.token_urlsafe(48)),
+    )
     mongo = MongoClient(uri, serverSelectionTimeoutMS=3000)
     try:
         mongo.admin.command("ping")
         db = mongo[db_name]
-        db.internal_users.insert_one({"email": "recruiter@example.com", "password_hash": bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=4)).decode(), "roles": ["recruiter"], "active": True})
-        db.job_requisitions.insert_one({"title": "Synthetic backend role", "description": "A synthetic role for integration tests.", "location": "Remote", "employment_type": "Full-time", "qualifications": {"required": ["Python"]}, "status": "draft", "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC)})
+        db.internal_users.insert_one(
+            {
+                "email": "recruiter@example.com",
+                "password_hash": bcrypt.hashpw(
+                    password.encode(), bcrypt.gensalt(rounds=4)
+                ).decode(),
+                "roles": ["recruiter"],
+                "active": True,
+            }
+        )
+        db.job_requisitions.insert_one(
+            {
+                "title": "Synthetic backend role",
+                "description": "A synthetic role for integration tests.",
+                "location": "Remote",
+                "employment_type": "Full-time",
+                "qualifications": {"required": ["Python"]},
+                "status": "draft",
+                "created_at": datetime.now(UTC),
+                "updated_at": datetime.now(UTC),
+            }
+        )
         with TestClient(create_app(settings)) as client:
             assert client.get("/v1/health").json()["database"]["status"] == "connected"
             assert client.get("/v1/requisitions").status_code == 401
-            response = client.post("/v1/auth/login", json={"email": "recruiter@example.com", "password": password})
+            response = client.post(
+                "/v1/auth/login",
+                json={"email": "recruiter@example.com", "password": password},
+            )
             assert response.status_code == 200
             headers = {"Authorization": "Bearer " + response.json()["access_token"]}
-            assert client.get("/v1/requisitions", headers=headers).json()["items"][0]["title"] == "Synthetic backend role"
-            payload = {"title": "Synthetic created role", "description": "A synthetic job description for testing.", "location": "Remote", "employment_type": "Full-time", "qualifications": {"required": ["Python"], "preferred": []}}
+            assert (
+                client.get("/v1/requisitions", headers=headers).json()["items"][0][
+                    "title"
+                ]
+                == "Synthetic backend role"
+            )
+            payload = {
+                "title": "Synthetic created role",
+                "description": "A synthetic job description for testing.",
+                "location": "Remote",
+                "employment_type": "Full-time",
+                "qualifications": {"required": ["Python"], "preferred": []},
+            }
             created = client.post("/v1/requisitions", json=payload, headers=headers)
             assert created.status_code == 201 and created.json()["status"] == "draft"
             assert client.get("/v1/jobs").json()["items"] == []
-            published = client.post(f"/v1/requisitions/{created.json()['id']}/publish", headers=headers)
-            assert published.status_code == 200 and published.json()["status"] == "published"
-            assert datetime.fromisoformat(published.json()["updated_at"]).tzinfo is not None
-            assert [item["title"] for item in client.get("/v1/jobs").json()["items"]] == ["Synthetic created role"]
+            published = client.post(
+                f"/v1/requisitions/{created.json()['id']}/publish", headers=headers
+            )
+            assert (
+                published.status_code == 200
+                and published.json()["status"] == "published"
+            )
+            assert (
+                datetime.fromisoformat(published.json()["updated_at"]).tzinfo
+                is not None
+            )
+            assert [
+                item["title"] for item in client.get("/v1/jobs").json()["items"]
+            ] == ["Synthetic created role"]
         with TestClient(create_app(settings)) as client:
-            titles = {item["title"] for item in client.get("/v1/requisitions", headers=headers).json()["items"]}
-            assert "Synthetic backend role" in titles and "Synthetic created role" in titles
+            titles = {
+                item["title"]
+                for item in client.get("/v1/requisitions", headers=headers).json()[
+                    "items"
+                ]
+            }
+            assert (
+                "Synthetic backend role" in titles
+                and "Synthetic created role" in titles
+            )
             stored = db.job_requisitions.find_one({"title": "Synthetic created role"})
             assert stored["_audit"][0]["action"] == "requisition.created"
             assert stored["_audit"][1]["action"] == "requisition.published"
+    finally:
+        mongo.close()
+
+
+def test_del04_local_mongo_replay_scorecard_history_and_restart():
+    """Real MongoDB verifies CAS/replay persistence beyond the in-memory double."""
+    uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
+    if not uri:
+        pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
+    parsed = urlsplit(uri)
+    if (
+        parsed.scheme != "mongodb"
+        or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.path not in {"", "/"}
+    ):
+        pytest.fail(
+            "Integration test requires an unauthenticated localhost-only MongoDB URI"
+        )
+    db_name = "hiretrack_synthetic_del04_" + secrets.token_hex(8)
+    settings = synthetic_settings(mongodb_uri=SecretStr(uri), mongodb_database=db_name)
+    mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
+    try:
+        mongo.admin.command("ping")
+        db = mongo[db_name]
+        recruiter, _ = staff_headers(db)
+        interviewer, interviewer_id = staff_headers(db, "interviewer")
+        manager, manager_id = staff_headers(db, "hiring_manager")
+        now = datetime.now(UTC)
+        job_id = db.job_requisitions.insert_one(
+            {"status": "published", "title": "Synthetic DEL-04 role"}
+        ).inserted_id
+        app_id = db.applications.insert_one(
+            {
+                "job_id": job_id,
+                "candidate": {
+                    "full_name": "Synthetic Applicant",
+                    "email": "synthetic@example.test",
+                },
+                "state": "Applied",
+                "created_at": now,
+                "updated_at": now,
+            }
+        ).inserted_id
+        root = f"/v1/applications/{app_id}"
+        transition_body = operation(expected_state="Applied", target_state="Screened")
+        with TestClient(create_app(settings)) as client:
+            assert (
+                client.put(
+                    f"/v1/requisitions/{job_id}/responsible-managers",
+                    headers=recruiter,
+                    json=operation(manager_ids=[str(manager_id)]),
+                ).status_code
+                == 200
+            )
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                statuses = list(
+                    pool.map(
+                        lambda _: (
+                            client.post(
+                                root + "/transitions",
+                                headers=manager,
+                                json=transition_body,
+                            ).status_code
+                        ),
+                        range(8),
+                    )
+                )
+            assert statuses == [200] * 8
+            assert (
+                client.post(
+                    root + "/transitions",
+                    headers=manager,
+                    json=operation(
+                        1, expected_state="Screened", target_state="Technical Interview"
+                    ),
+                ).status_code
+                == 200
+            )
+            assert (
+                client.put(
+                    root + "/interviewers",
+                    headers=recruiter,
+                    json=operation(2, interviewer_ids=[str(interviewer_id)]),
+                ).status_code
+                == 200
+            )
+            created = client.post(
+                root + "/scorecards",
+                headers=interviewer,
+                json=operation(3, criteria=ratings()),
+            )
+            assert created.status_code == 201
+            card_id = created.json()["id"]
+            submit_body = operation(4)
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                statuses = list(
+                    pool.map(
+                        lambda _: (
+                            client.post(
+                                root + f"/scorecards/{card_id}/submit",
+                                headers=interviewer,
+                                json=submit_body,
+                            ).status_code
+                        ),
+                        range(8),
+                    )
+                )
+            assert statuses == [200] * 8
+        with TestClient(create_app(settings)) as restarted:
+            replayed = restarted.post(
+                root + "/transitions", headers=manager, json=transition_body
+            )
+            assert (
+                replayed.status_code == 200
+                and replayed.json()["workflow_revision"] == 1
+            )
+            assert replayed.json()["state"] == "Screened"
+            reopened = restarted.post(
+                root + f"/scorecards/{card_id}/reopen",
+                headers=recruiter,
+                json=operation(5),
+            )
+            assert reopened.status_code == 201
+            items = restarted.get(root + "/scorecards", headers=interviewer).json()[
+                "items"
+            ]
+            assert (
+                len(items) == 2
+                and items[0]["status"] == "submitted"
+                and items[1]["status"] == "draft"
+            )
+            assert items[1]["previous_version_id"] == items[0]["id"]
+            assert items[0]["criteria"] == ratings()
+            saved = db.applications.find_one({"_id": app_id})
+            assert (
+                saved["workflow_revision"] == 6
+                and saved["state"] == "Technical Interview"
+            )
+            assert len(saved["_transitions"]) == len(saved["_notification_events"]) == 2
+            assert len(saved["_workflow_operations"]) == len(saved["_audit"]) == 6
     finally:
         mongo.close()
 

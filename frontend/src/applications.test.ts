@@ -103,3 +103,65 @@ it('renews an expired PUT target after 403 while keeping the application', async
   expect(client.post.mock.calls.every(([path]) => path !== '/applications')).toBe(true);
   expect(current.applicationId).toBe('synthetic-application');
 });
+
+it.each(['put', 'completion'] as const)(
+  'replaces a same-name, same-size PDF after a failed %s without creating another application',
+  async failureStage => {
+    const current = grant();
+    const requestSignal = signal();
+    const originalFile = new File(['%PDF-A'], 'resume.PDF', { type: 'application/pdf' });
+    const replacementFile = new File(['%PDF-B'], 'resume.PDF', { type: 'application/pdf' });
+    // Independently precomputed digests for these fixed synthetic byte strings.
+    const originalDigest = '48f6ee2d23f683b66cbd5718c08846ab88f9842135497e4afbf549dd4febea6a';
+    const replacementDigest = '585ed6ba40a56b2b0cbb19115c181fb48a38047ab2d219c137739ada4009275e';
+    const originalTarget = {
+      ...target,
+      upload_headers: { ...target.upload_headers, 'x-amz-checksum-sha256': 'SPbuLSP2g7ZsvVcYwIhGq4j5hCE1SX5K+/VJ3U/r6mo=' },
+    };
+    const replacementTarget = {
+      ...target,
+      object_key: 'synthetic-replacement.pdf',
+      upload_url: 'https://synthetic-upload.example.test/replacement',
+      completion_token: 'synthetic-replacement-completion',
+      upload_headers: { ...target.upload_headers, 'x-amz-checksum-sha256': 'WF7WukClaysMuxkRXBgftIo4BHqy0hnBN3Oa2kAJJ14=' },
+    };
+    const initiationPath = '/applications/synthetic-application/resume-upload-initiation';
+    const completionPath = '/applications/synthetic-application/resume-upload-completion';
+
+    client.post.mockResolvedValueOnce({ data: originalTarget });
+    if (failureStage === 'put') {
+      client.put.mockRejectedValueOnce(new Error('synthetic lost PUT response'));
+    } else {
+      client.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } });
+    }
+    await expect(uploadAndCompleteResume(current, originalFile, requestSignal))
+      .rejects.toMatchObject({ kind: 'uploadFailed' });
+    expect(client.post.mock.calls[0][1].sha256).toBe(originalDigest);
+    const firstAttemptPostCount = client.post.mock.calls.length;
+
+    client.post.mockResolvedValueOnce({ data: replacementTarget })
+      .mockResolvedValueOnce({ data: { application_id: 'synthetic-application', processing_status: 'pending' } });
+    await expect(uploadAndCompleteResume(current, replacementFile, requestSignal))
+      .resolves.toEqual({ applicationId: 'synthetic-application', processingStatus: 'pending' });
+
+    expect(client.post.mock.calls.slice(firstAttemptPostCount)).toEqual([
+      [initiationPath, {
+        filename: 'resume.PDF', content_type: 'application/pdf', size_bytes: 6, sha256: replacementDigest,
+      }, { signal: requestSignal, headers: { 'X-Application-Upload-Secret': 'synthetic-upload-secret' } }],
+      [completionPath, {}, {
+        signal: requestSignal, headers: { 'X-Upload-Completion-Token': 'synthetic-replacement-completion' },
+      }],
+    ]);
+    expect(client.put).toHaveBeenCalledTimes(2);
+    const [url, bytes, options] = client.put.mock.calls[1];
+    expect(url).toBe('https://synthetic-upload.example.test/replacement');
+    expect(new TextDecoder().decode(bytes)).toBe('%PDF-B');
+    expect(options.headers).toEqual(replacementTarget.upload_headers);
+    expect(client.post.mock.calls.map(([path]) => path)).toEqual([
+      initiationPath, ...(failureStage === 'completion' ? [completionPath] : []),
+      initiationPath, completionPath,
+    ]);
+    expect(current.applicationId).toBe('synthetic-application');
+    expect(current.uploadSecret).toBe('synthetic-upload-secret');
+  },
+);

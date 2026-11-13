@@ -114,7 +114,7 @@ This supersedes the earlier local MongoDB-unavailable/skip limitation; earlier r
 
 ## AWS region decision follow-up
 
-Efe explicitly selected **Stockholm (`eu-north-1`)** in the current task conversation. [AWS-REGION-01](../../decisions.md#aws-region-01--stockholm-eu-north-1--13-november-2026) supersedes earlier Frankfurt wording for the region only and resolves the region-choice blocker. Emirhan's #102 SES/runtime handoff must use the selected region after regional identities, access and service configuration are verified. No AWS resource or Atlas location changed; SES/browser/independent acceptance and publishing remain open.
+Efe explicitly selected **Stockholm (`eu-north-1`)** in the current task conversation. [AWS-REGION-01](../../decisions.md#aws-region-01--confirmed-stockholm-staging-region) supersedes earlier Frankfurt wording for the region only and resolves the region-choice blocker. Emirhan's #102 SES/runtime handoff must use the selected region after regional identities, access and service configuration are verified. No AWS resource or Atlas location changed; SES/browser/independent acceptance and publishing remain open.
 
 ## PR publication handoff
 
