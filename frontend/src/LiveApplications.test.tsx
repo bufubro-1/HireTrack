@@ -561,3 +561,39 @@ it('assigns responsible hiring managers on /staff/jobs for a recruiter (#93)', a
     expect.anything(),
   );
 });
+
+it('loads all paginated /applications pages before filtering and navigating (PR #63)', async () => {
+  const firstPage = Array.from({ length: 20 }, (_, index) => ({
+    ...sampleApplication,
+    id: `app-${String(index + 1).padStart(3, '0')}`,
+    state: 'Applied' as const,
+    candidate: { full_name: `Early Candidate ${index + 1}`, email: `early${index + 1}@example.test` },
+  }));
+  const newestApplication = {
+    ...sampleApplication,
+    id: 'app-021',
+    state: 'Screened' as const,
+    candidate: { full_name: 'Twenty First Candidate', email: 'candidate21@example.test' },
+  };
+
+  client.get.mockImplementation((url: string, config?: { params?: { cursor?: string } }) => {
+    if (url === '/applications' && !config?.params?.cursor) {
+      return Promise.resolve({ data: { items: firstPage, filters: {}, next_cursor: 'app-020' } });
+    }
+    if (url === '/applications' && config?.params?.cursor === 'app-020') {
+      return Promise.resolve({ data: { items: [newestApplication], filters: {}, next_cursor: null } });
+    }
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  open('/staff/applications');
+  expect(await screen.findByText('Twenty First Candidate')).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText('Stage'), 'Screened');
+  expect(screen.getByText('Twenty First Candidate')).toBeTruthy();
+  expect(screen.queryByText('Early Candidate 1')).toBeNull();
+  const detailLink = screen.getByRole('link', { name: 'Review candidate: Twenty First Candidate' });
+  expect(detailLink.getAttribute('href')).toBe('/staff/applications/app-021');
+});

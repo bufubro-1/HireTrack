@@ -242,13 +242,16 @@ paths:
     get:
       tags: [Applications]
       summary: List applications
-      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. Only limit is currently supported; filters are deferred and unknown query parameters return 422.'
+      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. Supports limit and cursor pagination; filters are deferred and unknown query parameters return 422.'
       operationId: listApplications
       security: [{ bearerAuth: [] }]
       parameters:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 24 }
       responses:
         '200': { description: Scoped applications and active filters, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationList' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -640,7 +643,7 @@ components:
         state: { $ref: '#/components/schemas/PipelineState' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    ApplicationList: { type: object, required: [items, filters], properties: { items: { type: array, items: { $ref: '#/components/schemas/Application' } }, filters: { type: object, additionalProperties: { type: string } } } }
+    ApplicationList: { type: object, required: [items, filters], properties: { items: { type: array, items: { $ref: '#/components/schemas/Application' } }, filters: { type: object, additionalProperties: { type: string } }, next_cursor: { type: [string, 'null'], maxLength: 200 } } }
     ResumeUploadInitiation:
       type: object
       required: [filename, content_type, size_bytes, sha256]

@@ -41,6 +41,11 @@ Tasks:
     2. Preserved confirmed draft, submit, and reopen receipts in `frontend/src/Interviews.tsx` and `frontend/src/LiveApplications.tsx` when the follow-up `GET /v1/applications/{id}/scorecards` fails with `503`, retrying the `GET` before issuing any duplicate `POST`.
     3. Reconciled current authorized application state via `GET /v1/applications/{id}` after an uncertain-outcome transition replay before offering the next stage.
   - Added 4 regression tests in `frontend/src/LiveApplications.test.tsx` (12 tests) and `frontend/src/LiveInterviews.test.tsx` (4 tests); **12 test files (91 tests)**, ESLint, `tsc -b`, `vite build`, and `git diff --check` all pass.
+- **13 November 2026 (`PR #63` follow-up review fixes):**
+  - Addressed both P2 defects requested on `PR #63`:
+    1. Added `cursor` / `next_cursor` pagination to `GET /v1/applications` (`backend/app/applications.py`, `api/openapi.yaml`, `backend/tests/requirements/test_uc02_applications.py`) and updated `listStaffApplications` in `frontend/src/applications.ts` to follow all `next_cursor` pages before local role/stage filtering.
+    2. Updated `frontend/src/Application.tsx` so candidates can replace a PDF rejected with `422` at upload completion while retaining the existing application/upload grant and keeping contact details disabled/fixed.
+  - Added multi-page (`21` synthetic applications) and rejected-PDF replacement regression tests in `frontend/src/LiveApplications.test.tsx` and `frontend/src/LiveApplication.test.tsx`.
 
 ## Cross-team design & PR reviews (10–12 November 2026)
 

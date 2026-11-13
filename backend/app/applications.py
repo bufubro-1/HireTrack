@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from pymongo import ReturnDocument
 
 from app.ai.pdf_extraction import MAX_PDF_BYTES, PdfRejected, validate_pdf_bytes
-from app.recruitment import current_user, database
+from app.recruitment import current_user, database, parse_cursor
 from app.resume_storage import ResumeStore, StorageUnavailable
 
 router = APIRouter()
@@ -213,14 +213,25 @@ def list_applications(
     request: Request,
     user: Annotated[dict, Depends(application_reader)],
     limit: int = Query(default=20, ge=1, le=100),
+    cursor: Annotated[str | None, Query(min_length=1, max_length=24)] = None,
 ):
     # Avoid silently accepting unimplemented filters from older prototype tests.
-    if set(request.query_params) - {"limit"}:
+    if set(request.query_params) - {"limit", "cursor"}:
         raise HTTPException(422, "Unsupported application query")
     db = database(request)
-    docs = list(db.applications.find(staff_scope(user)).sort("_id", 1).limit(limit))
+    docs = list(
+        db.applications.find({**staff_scope(user), **parse_cursor(cursor)})
+        .sort("_id", 1)
+        .limit(limit + 1)
+    )
+    has_more = len(docs) > limit
+    docs = docs[:limit]
     audit_admin_read(db, user, docs)
-    return {"items": [public_application(doc) for doc in docs], "filters": {}}
+    return {
+        "items": [public_application(doc) for doc in docs],
+        "filters": {},
+        "next_cursor": str(docs[-1]["_id"]) if has_more else None,
+    }
 
 
 @router.get("/applications/{application_id}")

@@ -287,10 +287,10 @@ function mapStaffError(error: unknown, session: ReturnType<typeof activeStaffSes
   );
 }
 
-async function staffGet<T>(path: string, signal: AbortSignal, allowInterviewer = false): Promise<T> {
+async function staffGet<T>(path: string, signal: AbortSignal, allowInterviewer = false, params?: Record<string, string | number>): Promise<T> {
   const session = activeStaffSession(allowInterviewer);
   try {
-    const response = await api.get<T>(path, { signal, headers: { Authorization: `Bearer ${session.token}` } });
+    const response = await api.get<T>(path, { signal, headers: { Authorization: `Bearer ${session.token}` }, ...(params ? { params } : {}) });
     if (signal.aborted || useAuth.getState().session !== session || session.expiresAt <= Date.now()) {
       throw new DOMException('Aborted', 'AbortError');
     }
@@ -320,9 +320,23 @@ async function staffWrite<T>(
 }
 
 export async function listStaffApplications(signal: AbortSignal): Promise<StaffApplication[]> {
-  const data = await staffGet<{ items: StaffApplication[] }>('/applications', signal, true);
-  if (!Array.isArray(data?.items)) throw new StaffApplicationError('unavailable');
-  return data.items;
+  const items: StaffApplication[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = await staffGet<{ items: StaffApplication[]; next_cursor?: string | null }>(
+      '/applications',
+      signal,
+      true,
+      cursor ? { cursor } : undefined,
+    );
+    if (!Array.isArray(page?.items)) throw new StaffApplicationError('unavailable');
+    items.push(...page.items);
+    cursor = page.next_cursor || undefined;
+    if (cursor && seen.has(cursor)) throw new StaffApplicationError('unavailable');
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return items;
 }
 
 export const getStaffApplication = (id: string, signal: AbortSignal) =>
