@@ -42,7 +42,7 @@ runs inside the worker, an insert by a stale attempt could shadow the accepted r
 | # | Condition | Owner | Status |
 |---|---|---|---|
 | 1 | The pointer is set only by the conditional `applications` update, in the same write as the result, status and audit metadata, checking application, logical run, current lease ID and `processing` status. A failed conditional write publishes nothing and leaves application audit and attempt history unchanged. | Kaan (worker) | Proposed; not implemented |
-| 2 | For a worker-managed run, no pointer means no committed assessment. A missing, invalid or mismatched referenced document yields a safe unavailable/anomaly response, never a newest-document fallback. The existing role/scope checks and advisory-only filtering stay. | Efe (read side, `application_workflow.py`) | Proposed; not implemented |
+| 2 | For a worker-managed run, no pointer means no committed assessment. A missing, invalid or mismatched referenced document yields a safe unavailable/anomaly response, never a newest-document fallback. The reader validates that the referenced document belongs to both the requested application and its active resume run, and exposes no fit rating when the result is missing or invalid (workflow review by Oğuzhan on this PR). The existing role/scope checks and advisory-only filtering stay. | Efe (read side, `application_workflow.py`) | Proposed; not implemented |
 | 3 | Legacy handling. Kaan's position: no production worker has run and all data is synthetic, so remove the fallback entirely and make the seeded fixtures (`test_uc03_assessments.py`, `test_application_workflow.py`) publish through the pointer. | Efe, with the authors of those tests | **Open: needs Efe's confirmation** |
 | 4 | Expiry boundary. Kaan's position: agree with the strict rule from the [AWS-SHARED-06 review](architecture/AWS_UPLOAD_WORKER_REVIEW.md): publication requires `lease_expires_at > commit time`, and equality counts as expired. This matches the renewal and stale-cleanup checks (renewal requires `> now`, cleanup requires `<= now`). Long stages therefore must renew before publishing. | Kaan / Efe / Emirhan | **Open: Efe and Emirhan to confirm**; clock source and skew are Emirhan's |
 | 5 | Index: non-unique `ai_assessments(application_id)`; pointer lookup uses `_id`. Created through a controlled setup step under [#75](https://github.com/bufubro-1/HireTrack/issues/75); the worker role does not get index-creation privileges. Stored ID types must be consistent across writer, reader and cleanup. | Emirhan / Efe | **UNVERIFIED**: Atlas roles and the setup step are not confirmed |
@@ -60,7 +60,8 @@ an arbitrary newest result.
 - a crash after the insert and before the pointer commit leaves no visible result, and reclaim or retry keeps the logical run and can publish;
 - a worker-managed run with no pointer, a missing target, and a target belonging to another application or run never falls back to the newest document;
 - a wrong or replaced lease, and the chosen expiry boundary, reject publication without changing application result, audit or attempt history;
-- negative role and scope reads remain denied.
+- negative role and scope reads remain denied;
+- across successful publication, stale publication and a crash before publication, the application's human-controlled state and its transition and notification history stay unchanged (AI processing audit may still be recorded separately); an AI result or failure never initiates Offer or Rejected and never creates a candidate status notification (workflow assertion requested by Oğuzhan).
 
 **Not decided and not claimed.** No numeric lease or retry bound, retention period,
 Atlas role, index creation, deployment or provisioning is approved here. The lease
