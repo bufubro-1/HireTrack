@@ -68,3 +68,15 @@ Bu bölüm planı gösterir; canlı backend veya AWS staging kabulü anlamına g
 **5. Hafta Görev Dalı:** `feature/w5-candidate-application-upload` (yerelde hazır; kullanıcı onayı sonrası commit/push ve PR açılacak).<br/>
 **İnsan incelemesi ve kontroller:** Yerel `62/62` Vitest testi, `eslint` ve `tsc -b && vite build` PASS.<br/>
 **Main'e alınan commit:** 5. hafta dalı henüz birleşmedi.
+
+## Follow-up review fixes & main merge (13 November 2026 — PR #56)
+
+- **Resolved merge conflict with `origin/main`:** Merged `origin/main` into `feature/w5-candidate-application-upload` and preserved `origin/main`'s `frontend/src/applications.ts` and `frontend/src/applications.test.ts` (strict `Applied` response validation, expanded `ProcessingStatus`, `targetSha256` digest tracking, `403` expired-PUT renewal, `412` lost-PUT completion verification, and `401`/`422` upload-state reset), while reconciling `frontend/README.md`.
+- **Resolved all three P2 `CHANGES_REQUESTED` findings from `@bufubro-1`:**
+  1. **Expired signed PUT renewal (`403`):** Covered in `frontend/src/applications.ts` and `frontend/src/applications.test.ts` (`renews an expired PUT target after 403 while keeping the application`).
+  2. **Lost PUT acknowledgement (`412`) recovery:** Covered in `frontend/src/applications.ts` and `frontend/src/applications.test.ts` (`recovers a lost PUT acknowledgement by verifying the existing object after 412` and `does not accept a pre-existing object when backend verification rejects it`).
+  3. **Candidate replacement of `422`-rejected PDFs without duplicate application creation:** Updated `frontend/src/Application.tsx` (`ApplicationForm` locks contact inputs once `hasGrant` is true, resets `target` / `uploaded` / `targetSha256` on file change, and exposes `.file-picker` during `step === 'review'`) and added regression coverage in `frontend/src/LiveApplication.test.tsx`.
+- **Verification on `feature/w5-candidate-application-upload`:**
+  - `vitest run`: **10/10 test files, 74/74 tests passed** (`applications.test.ts`: 11/11, `LiveApplication.test.tsx`: 7/7).
+  - `eslint .`: **PASS**.
+  - `tsc -b && vite build`: **PASS** (`built in 3.32s`).

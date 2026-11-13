@@ -1,5 +1,8 @@
 import axios from 'axios';
 
+// Reused from Barkın's cached d238d28 client; W5 backend contract alignment.
+export type ProcessingStatus = 'pending' | 'processing' | 'completed' | 'uncertain' | 'failed';
+
 export const MAX_RESUME_BYTES = 5_000_000;
 export type CandidateInput = { name: string; email: string; phone: string };
 export type UploadTarget = {
@@ -16,6 +19,7 @@ export type ApplicationGrant = {
   uploadSecret: string;
   target?: UploadTarget;
   uploaded?: boolean;
+  targetSha256?: string;
 };
 export class ApplicationError extends Error {
   constructor(public kind: 'invalid' | 'missing' | 'uploadFailed' | 'unavailable') { super(kind); }
@@ -51,8 +55,8 @@ export async function createCandidateApplication(jobId: string, contact: Candida
     const candidate = { full_name: contact.name.trim(), email: contact.email.trim(), ...(contact.phone.trim() ? { phone: contact.phone.trim() } : {}) };
     const { data } = await api.post<{ application: { id: string; state: 'Applied' }; upload_secret: string }>('/applications', { job_id: jobId, candidate }, { signal });
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-    if (!data?.application?.id || !data?.upload_secret) throw new ApplicationError('unavailable');
-    return { applicationId: data.application.id, state: data.application.state || 'Applied', uploadSecret: data.upload_secret };
+    if (!data?.application?.id || !data?.upload_secret || data.application.state !== 'Applied') throw new ApplicationError('unavailable');
+    return { applicationId: data.application.id, state: data.application.state, uploadSecret: data.upload_secret };
   } catch (error) {
     if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw new DOMException('Aborted', 'AbortError');
     if (error instanceof ApplicationError) throw error;
@@ -61,32 +65,48 @@ export async function createCandidateApplication(jobId: string, contact: Candida
   }
 }
 
-export async function uploadAndCompleteResume(grant: ApplicationGrant, file: File, signal: AbortSignal): Promise<{ applicationId: string; processingStatus: 'pending' | 'processing' }> {
+export async function uploadAndCompleteResume(grant: ApplicationGrant, file: File, signal: AbortSignal): Promise<{ applicationId: string; processingStatus: ProcessingStatus }> {
   if (!isValidResumeFile(file)) throw new ApplicationError('invalid');
   try {
     const bytes = await readBytes(file);
     const digest = await crypto.subtle.digest('SHA-256', bytes);
     const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (grant.targetSha256 && grant.targetSha256 !== sha256) {
+      grant.target = undefined; grant.uploaded = false;
+    }
     if (!grant.target) {
       const { data } = await api.post<UploadTarget>(`/applications/${encodeURIComponent(grant.applicationId)}/resume-upload-initiation`, { filename: file.name, content_type: 'application/pdf', size_bytes: file.size, sha256 }, { signal, headers: { 'X-Application-Upload-Secret': grant.uploadSecret } });
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
       if (!data?.upload_url || !data?.completion_token || !data?.upload_headers) throw new ApplicationError('uploadFailed');
       grant.target = data;
+      grant.targetSha256 = sha256;
     }
+    const target = grant.target;
     if (!grant.uploaded) {
-      await api.put(grant.target.upload_url, bytes, { signal, baseURL: '', headers: { ...grant.target.upload_headers } });
+      try {
+        await api.put(target.upload_url, bytes, { signal, baseURL: '', headers: { ...target.upload_headers } });
+      } catch (error) {
+        const putStatus = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (putStatus === 403) {
+          // A presigned PUT can expire before its completion credential.
+          grant.target = undefined; grant.uploaded = false;
+        }
+        // A previous PUT may have succeeded while its response was lost.
+        // Only backend byte/version verification can accept the existing object.
+        if (putStatus !== 412) throw error;
+      }
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
       grant.uploaded = true;
     }
-    const { data } = await api.post<{ application_id: string; processing_status: 'pending' | 'processing' }>(`/applications/${encodeURIComponent(grant.applicationId)}/resume-upload-completion`, {}, { signal, headers: { 'X-Upload-Completion-Token': grant.target.completion_token } });
+    const { data } = await api.post<{ application_id: string; processing_status: ProcessingStatus }>(`/applications/${encodeURIComponent(grant.applicationId)}/resume-upload-completion`, {}, { signal, headers: { 'X-Upload-Completion-Token': target.completion_token } });
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     return { applicationId: data.application_id, processingStatus: data.processing_status };
   } catch (error) {
     if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw new DOMException('Aborted', 'AbortError');
     if (error instanceof ApplicationError) throw error;
     const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-    if (status === 401) { grant.target = undefined; grant.uploaded = false; }
+    if (status === 401 || status === 422) { grant.target = undefined; grant.uploaded = false; }
     throw new ApplicationError(status === 422 ? 'invalid' : status === 404 ? 'missing' : 'uploadFailed');
   }
 }

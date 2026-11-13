@@ -155,3 +155,28 @@ Kaan'ın değil; ilgili sahiple birlikte, ayrı PR ile yapılmalıdır.
 | `api/openapi.yaml` | `Assessment`: aşama özeti için `stages` dizisi (`stage`, `status`, `attempt`, `anomaly_code`) ve toplu `processing_status` kuralı (§1.3); ayrıca `service_name`, `model_version`, `prompt_version`, `schema_version`, `anomaly_code` (12 kodluk enum); `AuditRecord`: `service_name`, sürüm alanları, `anomaly_code` ve `masked_counts`; aday rollerine assessment erişimi kapalı. | Efe |
 | `docs/reports/efe/WEEK_02_EFE.md` (R-03 satırı) | Durum "Açık" yerine "Karar verildi: Gemini API ücretsiz kota, yalnız sentetik veri (W2-D08); gerçek veri için kapı listesi açık" olarak güncellenir. | Efe |
 | `docs/qa` / BDD senaryoları | Aday AI sonucunu göremez senaryosu; 5.000.000 bayt üzeri veya PDF olmayan dosya `422`; 10 sayfa / ~30.000 karakter aşımı `422` değil, `uncertain` + `PDF_TEXT_TRUNCATED` (W2-D10b). | Umut |
+
+## 4. Week 6 additions (11 November 2026)
+
+Written in English under the project language policy; the sections above are
+preserved as historical records. Source: the AI sections of the software design
+report on `docs/sdd-01-ta-review` (`4dd4c59`), reviewed by Kaan.
+
+Dated note (12 November 2026): the section 2 entries "Gemini model name and
+embedding model" and "G-07 (assessment versioning)" are kept above exactly as
+written in week 2. They are superseded by W6-D01 and W6-D02 below, decided
+on 11 November. Where the two sections differ, this section is current.
+
+| ID | Topic | Decision |
+|---|---|---|
+| W6-D01 | Gemini model IDs in the software design report | **Accepted as target IDs only, conditional on verification.** `gemini-3.6-flash` and `gemini-embedding-001` are not final model choices until (a) free-quota eligibility for the project account, (b) the current embedding model ID (the Gemini pricing page read on 15 Oct 2026 listed `gemini-embedding-2`, not `-001`) and (c) Turkish/English adequacy on synthetic resumes are verified with a real adapter. W2-D08 (free quota, synthetic data only, `allows_real_data=false`) is unchanged. |
+| W6-D02 | Reanalysis versioning (G-07) | **Accepted.** Every reanalysis creates a new `run_id` and a new assessment version; earlier results are preserved. The default display is the last successful assessment with its date and version, plus the separate status of any newer failed or pending run. An old result is never shown as new and no rating is fabricated when evidence is absent. Compatible with `run_assessment_pipeline`, which takes a caller-supplied `run_id`. |
+
+Open items raised by the same review (not decisions):
+
+- The design report says the existing bounded stage-retry rules are preserved.
+  That holds for `processing.py`/`runner.py`, not yet for `resume_processing.py`
+  (no 2 s / 8 s backoff; one `max_attempts` counter). Reconciliation proposal due
+  13 November (see PR #55 response).
+- After PR #66 merges, the report's AI module list and section 4.2 should mention
+  `run_assessment_pipeline`.

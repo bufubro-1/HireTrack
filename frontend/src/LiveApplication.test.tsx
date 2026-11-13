@@ -98,7 +98,7 @@ it('retries only the resume upload without creating a duplicate application when
   await user.click(screen.getByRole('button', { name: 'Submit application' }));
 
   expect(await screen.findByText(/Your application was recorded, but the PDF upload did not complete/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Edit details' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Edit details' })).toBeTruthy();
 
   await user.click(screen.getByRole('button', { name: 'Retry resume upload' }));
   expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
@@ -162,4 +162,44 @@ it('fetches a single published job via getJob and rejects non-published records'
   const job = await getJob(publishedJob.id, new AbortController().signal);
   expect(job.title).toBe('Live Frontend Engineer');
   await expect(getJob(publishedJob.id, new AbortController().signal)).rejects.toThrow('Job not found');
+});
+
+it('allows replacing a PDF rejected with 422 while preserving the existing grant and fixed contact details (PR #63)', async () => {
+  const rejectedPdf = new File(['not-really-a-pdf-payload'], 'corrupt.pdf', { type: 'application/pdf' });
+  const replacementPdf = new File(['%PDF-1.4 valid replacement bytes'], 'replacement.pdf', { type: 'application/pdf' });
+
+  client.post
+    .mockResolvedValueOnce({ data: { application: { id: '507f1f77bcf86cd799439012', state: 'Applied' }, upload_secret: 'secret-upload-grant-123' } })
+    .mockResolvedValueOnce({ data: uploadTarget })
+    .mockRejectedValueOnce(httpError(422))
+    .mockResolvedValueOnce({ data: { ...uploadTarget, object_key: 'resumes/507f1f77bcf86cd799439012/replacement.pdf', completion_token: 'replacement-completion-token' } })
+    .mockResolvedValueOnce({ data: { application_id: '507f1f77bcf86cd799439012', processing_status: 'pending' } });
+  client.put.mockResolvedValue({ status: 200 });
+
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={[`/jobs/${publishedJob.id}`]}><App /></MemoryRouter>);
+  await user.click(await screen.findByRole('link', { name: 'Start application' }));
+  await user.type(await screen.findByLabelText('Full name'), 'Synthetic Candidate');
+  await user.type(screen.getByLabelText('Email address'), 'candidate@example.test');
+  await user.type(screen.getByLabelText('Phone number (optional)'), '+905551112233');
+  await user.upload(screen.getByLabelText('Choose a PDF resume'), rejectedPdf);
+  await user.click(screen.getByRole('button', { name: 'Review application' }));
+  await user.click(screen.getByRole('button', { name: 'Submit application' }));
+
+  expect(await screen.findByText(/The server rejected the application or PDF details/)).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'Edit details' }));
+  expect((screen.getByLabelText('Full name') as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByLabelText('Email address') as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByLabelText('Phone number (optional)') as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('Synthetic Candidate');
+
+  await user.upload(screen.getByLabelText('Choose a PDF resume'), replacementPdf);
+  await user.click(screen.getByRole('button', { name: 'Review application' }));
+  await user.click(screen.getByRole('button', { name: 'Retry resume upload' }));
+
+  expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
+  expect(client.post.mock.calls.filter(call => call[0] === '/applications')).toHaveLength(1);
+  expect(client.post.mock.calls.filter(call => call[0] === '/applications/507f1f77bcf86cd799439012/resume-upload-initiation')).toHaveLength(2);
+  expect(client.put).toHaveBeenCalledTimes(2);
 });
