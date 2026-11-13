@@ -10,6 +10,55 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## AWS-REGION-2026-11-13 — Stockholm staging Region confirmation
+
+**Status:** Proposed; Efe's recorded review is requested through this PR.
+**Owner:** Emirhan Sandal (`@Emoli22`); PM/shared-design reviewer: Efe
+(`@bufubro-1`). **Tracking:** #101, parent #75; related #26, #81 and #102.
+
+### Requested decision and scope
+
+Confirm `eu-north-1` (Stockholm) as the Region for the current HireTrack AWS
+course demo and rehearsals, replacing the Frankfurt Region selection for this
+demo once the accountable human review is recorded. Preserve the accepted
+same-origin EC2 frontend/API, separate worker, private versioned S3, Atlas,
+SecureString, ECR/OIDC, SES sandbox and 14-day operational-log boundaries.
+This proposal does not change the product/API contract or authorize migration,
+resource deletion, provisioning, deployment or a paid-plan upgrade.
+
+### Rationale and evidence
+
+- The user selected Stockholm. The current delivery Issues and accepted design
+  still name Frankfurt; the mismatch needs an explicit shared decision.
+- The existing Arm64 smoke host, dedicated SSM profile, security group and
+  private ECR API/web repositories are already in Stockholm. Reuse avoids an
+  unnecessary cross-Region rebuild while preserving historical evidence.
+- Read-only AWS checks on 13 November verified the expected account, the
+  `t4g.small` host stopped in `eu-north-1a`, no public IPv4, zero ingress and no
+  tagged HTTPS Elastic IP. IMDSv2, Standard CPU credits and an encrypted
+  20 GiB gp3 root disk were confirmed; these are preflight facts, not full
+  staging acceptance.
+- Free Tier was FREE/ACTIVE with USD 159.87 remaining credit at the check.
+  This is not proof of cumulative project spending or future free operation.
+- Historical source: [Week 6 evidence](https://github.com/bufubro-1/HireTrack/blob/e538f21ede49023fa8be253ba73e2d53a2f889ab/docs/reports/emirhan/WEEK_06_REPORT.md)
+  and [handoff](https://github.com/bufubro-1/HireTrack/blob/e538f21ede49023fa8be253ba73e2d53a2f889ab/docs/reports/emirhan/CONTINUE_ON_NEW_COMPUTER.md).
+
+### Conditions and follow-through
+
+Retain one active host at most, bounded rehearsal windows of at most two hours,
+and the USD 160 project budget through 31 December 2026. Recheck actual cost,
+credit eligibility, capacity and cross-cloud Atlas latency before a live release.
+If capacity fails, evaluate another Stockholm Availability Zone under the same
+single-active-host boundary; preserve the stopped host/disk until separately
+authorized inventory and replacement validation. No fallback capacity is
+claimed available by this decision.
+
+After Efe's recorded decision, align the current Region wording in #75/#81/
+#101/#102 and current architecture references as a reviewed follow-up; preserve
+historical Frankfurt/GCP records. Public trusted HTTPS/renewal, scoped Atlas
+`ok/connected`, real S3 upload, same-revision worker and recovery evidence
+remain separate acceptance gates. No Issue acceptance checkbox is closed here.
+
 ## Açık ortak kararlar
 
 ### AWS-TEAM-01 — Ortak AWS entegrasyon kararları — 6 Kasım 2026
