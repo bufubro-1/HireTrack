@@ -10,53 +10,58 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
-## AWS-REGION-2026-11-13 — Stockholm staging Region confirmation
+## AWS-REGION-01 — Confirmed Stockholm staging Region
 
-**Status:** Proposed; Efe's recorded review is requested through this PR.
-**Owner:** Emirhan Sandal (`@Emoli22`); PM/shared-design reviewer: Efe
-(`@bufubro-1`). **Tracking:** #101, parent #75; related #26, #81 and #102.
+**Region selection:** Confirmed on 13 November 2026 by PM Efe Emin
+Uzundemir (`@bufubro-1`): [dated decision evidence](https://github.com/bufubro-1/HireTrack/pull/116#pullrequestreview-5890352534).
+**Documentation:** This alignment remains subject to independent PR review;
+Region confirmation is separate from implementation authorization and live acceptance.
+**Tracking:** #101, parent #75; related #26, #81, #102 and #72.
 
-### Requested decision and scope
+### Canonical decision and scope
 
-Confirm `eu-north-1` (Stockholm) as the Region for the current HireTrack AWS
-course demo and rehearsals, replacing the Frankfurt Region selection for this
-demo once the accountable human review is recorded. Preserve the accepted
-same-origin EC2 frontend/API, separate worker, private versioned S3, Atlas,
-SecureString, ECR/OIDC, SES sandbox and 14-day operational-log boundaries.
-This proposal does not change the product/API contract or authorize migration,
-resource deletion, provisioning, deployment or a paid-plan upgrade.
+Use `eu-north-1` (Stockholm) for the current HireTrack AWS course demo and
+rehearsals. `AWS-REGION-01` is the canonical identifier already used in
+#75, #81, #101 and #102. The initial PR label `AWS-REGION-2026-11-13` is
+superseded by this identifier; it does not represent a second decision.
+
+The existing confirmed Issue records supersede Frankfurt **for the Region
+selection only**. Preserve the accepted same-origin EC2 frontend/API,
+separate worker, private versioned S3, Atlas, SecureString, ECR/OIDC, SES
+sandbox and 14-day operational-log boundaries. No Atlas relocation, migration,
+provisioning, deployment, resource deletion or paid-plan upgrade is authorized
+by this Region decision.
 
 ### Rationale and evidence
 
-- The user selected Stockholm. The current delivery Issues and accepted design
-  still name Frankfurt; the mismatch needs an explicit shared decision.
-- The existing Arm64 smoke host, dedicated SSM profile, security group and
-  private ECR API/web repositories are already in Stockholm. Reuse avoids an
-  unnecessary cross-Region rebuild while preserving historical evidence.
-- Read-only AWS checks on 13 November verified the expected account, the
-  `t4g.small` host stopped in `eu-north-1a`, no public IPv4, zero ingress and no
-  tagged HTTPS Elastic IP. IMDSv2, Standard CPU credits and an encrypted
-  20 GiB gp3 root disk were confirmed; these are preflight facts, not full
-  staging acceptance.
+- The user selected Stockholm; Efe confirmed it in the linked PM review and
+  current AWS-REGION-01 Issue records. The Region-choice discrepancy is resolved.
+- The retained Arm64 smoke host, dedicated SSM profile, security group and
+  private ECR API/web repositories already reside in Stockholm. Reuse avoids
+  an unnecessary cross-Region rebuild while preserving historical evidence.
+- Read-only checks on 13 November verified the expected account, the
+  `t4g.small` host stopped in `eu-north-1a`, no public IPv4, zero ingress and
+  no tagged HTTPS Elastic IP. IMDSv2, Standard CPU credits and encrypted 20 GiB
+  gp3 were confirmed; these are preflight facts, not full staging acceptance.
 - Free Tier was FREE/ACTIVE with USD 159.87 remaining credit at the check.
   This is not proof of cumulative project spending or future free operation.
-- Historical source: [Week 6 evidence](https://github.com/bufubro-1/HireTrack/blob/e538f21ede49023fa8be253ba73e2d53a2f889ab/docs/reports/emirhan/WEEK_06_REPORT.md)
+- Historical sources: [Week 6 evidence](https://github.com/bufubro-1/HireTrack/blob/e538f21ede49023fa8be253ba73e2d53a2f889ab/docs/reports/emirhan/WEEK_06_REPORT.md)
   and [handoff](https://github.com/bufubro-1/HireTrack/blob/e538f21ede49023fa8be253ba73e2d53a2f889ab/docs/reports/emirhan/CONTINUE_ON_NEW_COMPUTER.md).
 
-### Conditions and follow-through
+### Operating boundaries and remaining alignment
 
-Retain one active host at most, bounded rehearsal windows of at most two hours,
-and the USD 160 project budget through 31 December 2026. Recheck actual cost,
-credit eligibility, capacity and cross-cloud Atlas latency before a live release.
-If capacity fails, evaluate another Stockholm Availability Zone under the same
+Retain one active host at most, rehearsal windows of at most two hours and
+USD 160 project budget through 31 December 2026. Recheck actual cost, credit
+eligibility, capacity and cross-cloud Atlas latency before a live release.
+If capacity fails, evaluate another Stockholm Availability Zone under the
 single-active-host boundary; preserve the stopped host/disk until separately
-authorized inventory and replacement validation. No fallback capacity is
-claimed available by this decision.
+authorized inventory and replacement validation. No available capacity is
+claimed by this decision.
 
-After Efe's recorded decision, align the current Region wording in #75/#81/
-#101/#102 and current architecture references as a reviewed follow-up; preserve
-historical Frankfurt/GCP records. Public trusted HTTPS/renewal, scoped Atlas
-`ok/connected`, real S3 upload, same-revision worker and recovery evidence
+Current delivery Issues already contain Efe's confirmed Region record. Align
+remaining current architecture/reference wording through reviewed follow-up
+work; preserve historical Frankfurt/GCP records. Public trusted HTTPS/renewal,
+scoped Atlas `ok/connected`, real S3 upload, same-revision worker and recovery
 remain separate acceptance gates. No Issue acceptance checkbox is closed here.
 
 ## Açık ortak kararlar
