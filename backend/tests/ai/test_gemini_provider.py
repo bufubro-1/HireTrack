@@ -2,7 +2,7 @@
 
 No network: every call goes through a scripted fake transport and all data is synthetic.
 The Gemini REST details used here (paths, request and response field names) come from the
-public reference pages read on 14 November 2026; the API-key header, the base host and the
+public reference pages read on 13 November 2026; the API-key header, the base host and the
 shape of error bodies were NOT confirmed there and stay inside the transport that is added
 with the live verification. Nothing here shows that a real call works.
 """

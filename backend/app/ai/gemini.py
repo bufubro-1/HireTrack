@@ -8,7 +8,7 @@ and Turkish/English adequacy on synthetic resumes (W6-D01). Both model IDs are r
 arguments on purpose: no unverified ID is baked in.
 
 The REST paths and the request and response field names used below follow the public
-Gemini API reference pages read on 14 November 2026. Candidate data may reach the provider
+Gemini API reference pages read on 13 November 2026. Candidate data may reach the provider
 only on the free quota for synthetic data (W2-D08), so ``allows_real_data`` is False and the
 pipeline refuses real data before any call.
 
