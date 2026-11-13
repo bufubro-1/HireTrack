@@ -1,5 +1,7 @@
 # HireTrack belgeleri
 
+Local integration QA: [INT-01 Docker runbook and setup checkpoint](reports/umut/INT01_DOCKER_RUNBOOK.md) (#79; prerequisite for #80).
+
 Bu dizin, ders teslimlerini, ürün sözleşmelerini ve haftalık çalışma kanıtlarını bir arada tutar. Güncel bir karar için önce aşağıdaki ana kaynağı okuyun; haftalık raporlar yazıldıkları tarihteki durumu gösterir. Bir raporda dalın veya dosyanın anılması, işin `main` dalına alındığı ya da kabul edildiği anlamına gelmez.
 
 ## Önce buradan başlayın
