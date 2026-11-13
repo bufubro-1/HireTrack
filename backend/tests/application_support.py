@@ -34,6 +34,7 @@ class MemoryResumeStore:
         return UploadTarget(
             "https://synthetic-upload.example.test/" + key,
             {"Content-Type": "application/pdf", "If-None-Match": "*"},
+            datetime.now(UTC) + timedelta(seconds=expires_in),
         )
 
     def put(self, key, data=SYNTHETIC_PDF, content_type="application/pdf"):
@@ -66,9 +67,9 @@ def synthetic_settings(**overrides):
         "mongodb_uri": SecretStr("mongodb://localhost"),
         "mongodb_database": "hiretrack_applications_test",
         "jwt_secret": SecretStr(SIGNING_KEY),
-        "application_upload_secret_ttl_seconds": 3600,
-        "resume_upload_url_ttl_seconds": 60,
-        "resume_completion_ttl_seconds": 120,
+        "application_upload_secret_ttl_seconds": 1800,
+        "resume_upload_url_ttl_seconds": 600,
+        "resume_completion_ttl_seconds": 900,
         "resume_upload_max_attempts": 3,
     }
     values.update(overrides)
