@@ -72,6 +72,64 @@ remain separate acceptance gates. No Issue acceptance checkbox is closed here.
 
 ## Açık ortak kararlar
 
+### DEL-03-02-D01 — Fencing the assessment publication (pointer commit) — 12 November 2026
+
+Written in English under the project language policy. Tracking:
+[#98](https://github.com/bufubro-1/HireTrack/issues/98) (DEL-03-02), parent
+[#70](https://github.com/bufubro-1/HireTrack/issues/70); related AWS-SHARED-06 and
+AWS-SHARED-05 below. **Decision point requested by the PM: 14 November 2026.**
+**Status:** direction recommended, conditions recorded, not implemented and not
+approved by every owner. A recommendation is not an approval.
+
+**Problem.** The worker commits only through a conditional update on `applications`
+(lease ID and status), but `read_assessment` takes the newest `ai_assessments`
+document for the application and run, independently of the claim. Once the pipeline
+runs inside the worker, an insert by a stale attempt could shadow the accepted result.
+(Static inspection on `main` `b6db386`; see `backend/app/resume_processing.py` and
+`backend/app/application_workflow.py`.)
+
+**Options considered.**
+
+| Option | Summary | Assessment |
+|---|---|---|
+| A | Unique `{application_id, run_id}`, insert once | The first writer wins even when it is the stale one; a stale failure would block a later success. |
+| B | Check the lease, then insert | Keeps a check/insert race and the shadowing problem. |
+| **C** | Each attempt inserts an immutable assessment document; only the fenced `applications` update publishes its ID | **Recommended direction.** Separates storing an attempt's result from publishing the authoritative one; no transaction or dependency. |
+| D | Multi-document transaction | Needs a replica set; the target Atlas setup is unverified and the tests use mongomock. |
+
+**Direction recorded (option C) and its conditions.**
+
+| # | Condition | Owner | Status |
+|---|---|---|---|
+| 1 | The pointer is set only by the conditional `applications` update, in the same write as the result, status and audit metadata, checking application, logical run, current lease ID and `processing` status. A failed conditional write publishes nothing and leaves application audit and attempt history unchanged. | Kaan (worker) | Proposed; not implemented |
+| 2 | For a worker-managed run, no pointer means no committed assessment. A missing, invalid or mismatched referenced document yields a safe unavailable/anomaly response, never a newest-document fallback. The reader validates that the referenced document belongs to both the requested application and its active resume run, and exposes no fit rating when the result is missing or invalid (workflow review by Oğuzhan on this PR). The existing role/scope checks and advisory-only filtering stay. | Efe (read side, `application_workflow.py`) | Proposed; not implemented |
+| 3 | Legacy handling. Kaan's position: no production worker has run and all data is synthetic, so remove the fallback entirely and make the seeded fixtures (`test_uc03_assessments.py`, `test_application_workflow.py`) publish through the pointer. | Efe, with the authors of those tests | **Open: needs Efe's confirmation** |
+| 4 | Expiry boundary. Kaan's position: agree with the strict rule from the [AWS-SHARED-06 review](architecture/AWS_UPLOAD_WORKER_REVIEW.md): publication requires `lease_expires_at > commit time`, and equality counts as expired. This matches the renewal and stale-cleanup checks (renewal requires `> now`, cleanup requires `<= now`). Long stages therefore must renew before publishing. | Kaan / Efe / Emirhan | **Open: Efe and Emirhan to confirm**; clock source and skew are Emirhan's |
+| 5 | Index: non-unique `ai_assessments(application_id)`; pointer lookup uses `_id`. Created through a controlled setup step under [#75](https://github.com/bufubro-1/HireTrack/issues/75); the worker role does not get index-creation privileges. Stored ID types must be consistent across writer, reader and cleanup. | Emirhan / Efe | **UNVERIFIED**: Atlas roles and the setup step are not confirmed |
+| 6 | Orphans. Within #98: show that abandoned or stale attempt documents cannot be served, do not block recovery, and can be identified by application and run; keep payloads minimized (no raw resume text, prompts or provider responses). | Kaan | Proposed |
+| 7 | Deletion and late writes (an insert after a `delete_many(application_id)`), periodic orphan cleanup, its owner and retention bounds are **not decided here**; they belong to AWS-SHARED-05, with deletion-test evidence from Umut. No retention duration or background service is approved. | Efe / Emirhan / Kaan / Umut | Open, separate |
+
+Ownership split proposed by the PM-requested assessment: Kaan implements worker
+insertion and publication, Efe owns the read-side change. They are tested as one
+integration contract, and the worker is not enabled while the reader can still expose
+an arbitrary newest result.
+
+**Required integration evidence** (synthetic fixtures, deterministic interleavings):
+
+- a current worker publishes; a stale worker inserts later but cannot replace the pointer or change the returned assessment;
+- a crash after the insert and before the pointer commit leaves no visible result, and reclaim or retry keeps the logical run and can publish;
+- a worker-managed run with no pointer, a missing target, and a target belonging to another application or run never falls back to the newest document;
+- a wrong or replaced lease, and the chosen expiry boundary, reject publication without changing application result, audit or attempt history;
+- negative role and scope reads remain denied;
+- across successful publication, stale publication and a crash before publication, the application's human-controlled state and its transition and notification history stay unchanged (AI processing audit may still be recorded separately); an AI result or failure never initiates Offer or Rejected and never creates a candidate status notification (workflow assertion requested by Oğuzhan).
+
+**Not decided and not claimed.** No numeric lease or retry bound, retention period,
+Atlas role, index creation, deployment or provisioning is approved here. The lease
+renewal helper ([PR #110](https://github.com/bufubro-1/HireTrack/pull/110)) is reviewed
+separately and does not complete #98. This entry changes no Issue checkbox or Project
+status. The outcome of conditions 3, 4 and 5 is to be recorded in this entry when the
+owners respond.
+
 ### AWS-TEAM-01 — Ortak AWS entegrasyon kararları — 6 Kasım 2026
 
 **Durum: Proposed / ilgili sahiplerin görüşü bekleniyor.** Kullanıcı, Emirhan'ın
