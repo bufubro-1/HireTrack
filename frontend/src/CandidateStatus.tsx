@@ -52,6 +52,7 @@ function StatusLookup() {
   const heading = useRef<HTMLDivElement>(null);
 
   function clearSession() {
+    mutation.current?.abort(); mutation.current = null; setBusy(false);
     token.current = null;
     if (expiry.current) { clearTimeout(expiry.current); expiry.current = null; }
     setView(null); setViewState('idle');
@@ -108,7 +109,7 @@ function StatusLookup() {
     setViewState('loading');
     try {
       const result = await getCandidateView(id, sessionToken, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || token.current !== sessionToken) return;
       setView(result); setViewState('idle');
       requestAnimationFrame(() => heading.current?.focus());
     } catch (reason) {
@@ -161,10 +162,10 @@ function StatusLookup() {
     {step === 'request' && <form className="application-form" onSubmit={sendCode} noValidate>
       <p>{t.requestIntro}</p>
       <TextField id="status-application-id" label={t.applicationId} hint={t.applicationIdHint} autoComplete="off" required maxLength={64}
-        value={applicationId} error={errors.applicationId ? t.required : undefined}
+        value={applicationId} error={errors.applicationId ? t.required : undefined} disabled={busy}
         onChange={event => setApplicationId(event.target.value)} />
       <TextField id="status-email" label={t.email} type="email" autoComplete="off" required maxLength={254}
-        value={email} error={errors.email ? (errors.email === 'required' ? t.required : t.invalidEmail) : undefined}
+        value={email} error={errors.email ? (errors.email === 'required' ? t.required : t.invalidEmail) : undefined} disabled={busy}
         onChange={event => setEmail(event.target.value)} />
       <div className="form-actions"><Button type="submit" disabled={busy}>{busy ? t.sending : t.sendCode}</Button></div>
     </form>}

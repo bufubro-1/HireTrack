@@ -193,3 +193,53 @@ it('localizes the lookup to Turkish', async () => {
   expect(await screen.findByRole('heading', { name: 'Başvuru durumunu sorgula' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Kod gönder' })).toBeTruthy();
 });
+
+it('disables request inputs while a verification code request is in flight', async () => {
+  let resolveRequest!: () => void;
+  client.post.mockImplementationOnce(() => new Promise(resolve => { resolveRequest = () => resolve({ status: 202, data: {} }); }));
+  const user = userEvent.setup();
+  open();
+  await user.type(await screen.findByLabelText('Application reference'), APP_ID);
+  await user.type(screen.getByLabelText('Email address'), 'candidate@example.test');
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
+
+  expect((screen.getByLabelText('Application reference') as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByLabelText('Email address') as HTMLInputElement).disabled).toBe(true);
+
+  await act(async () => { resolveRequest(); });
+  expect(await screen.findByLabelText('One-time code')).toBeTruthy();
+});
+
+it('aborts a pending status read when the session expires', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let resolveRetry!: (value: unknown) => void;
+  let readAttempt = 0;
+  client.get.mockImplementation((url: string) => {
+    if (!url.includes('candidate-view')) return Promise.resolve({ data: { items: [], next_cursor: null } });
+    readAttempt += 1;
+    if (readAttempt === 1) return Promise.reject(httpError(503));
+    return new Promise(resolve => { resolveRetry = resolve; });
+  });
+  client.post
+    .mockResolvedValueOnce({ status: 202, data: {} })
+    .mockResolvedValueOnce({ status: 200, data: { access_token: 'tok-1', token_type: 'bearer', expires_in: 900 } });
+
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  open();
+  await requestCode(user);
+  await exchange(user);
+  await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+  await waitFor(() => expect(viewCalls()).toHaveLength(2));
+  const retrySignal = viewCalls()[1][1].signal as AbortSignal;
+  expect(retrySignal.aborted).toBe(false);
+
+  await act(async () => { vi.advanceTimersByTime(900_000); });
+  expect(retrySignal.aborted).toBe(true);
+  expect(await screen.findByText(/secure session expired/)).toBeTruthy();
+
+  await act(async () => {
+    resolveRetry({ status: 200, data: { application_id: APP_ID, state: 'Offer', updated_at: '2026-11-12T10:00:00Z' } });
+  });
+  expect(screen.queryByText('Offer')).toBeNull();
+});
