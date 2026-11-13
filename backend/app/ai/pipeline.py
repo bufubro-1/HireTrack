@@ -7,12 +7,16 @@ inside run_assessment_pipeline and never appears in the result or audit events.
 
 from __future__ import annotations
 
+import re
 import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+
+from bson import ObjectId
+from bson.errors import InvalidId
 
 from app.ai.anomalies import AnomalyCode, StageName, StageStatus
 from app.ai.audit import SERVICE_NAME
@@ -25,6 +29,15 @@ from app.ai.schemas import CandidateProfile, CriterionResult
 from app.ai.scoring import RATING_BASIS, ScoreResult, score_criteria
 
 Embedder = Callable[[CandidateProfile], list[float]]
+
+_TERMINAL_STATUSES = {
+    StageStatus.COMPLETED.value,
+    StageStatus.UNCERTAIN.value,
+    StageStatus.FAILED.value,
+}
+_VERSION_FIELDS = ("model_version", "prompt_version", "schema_version")
+# Same grammar as StoredAssessment's version fields in application_workflow.py.
+_VERSION = re.compile(r"[A-Za-z0-9_.:-]{1,200}")
 
 
 @dataclass
@@ -88,6 +101,42 @@ class PipelineResult:
         if self.anomaly_code is not None:
             doc["anomaly_code"] = self.anomaly_code.value
         doc.update({key: value for key, value in self.versions.items() if value})
+        return doc
+
+    def to_persistence(
+        self, *, assessment_id: ObjectId | None = None, attempt: int | None = None
+    ) -> dict[str, Any]:
+        """Immutable ai_assessments document for one finished attempt.
+
+        Option C of DEL-03-02-D01: every attempt stores its own document, and only the
+        fenced application update publishes its `_id`; this method does not decide
+        visibility. The shape is what `StoredAssessment` (application_workflow.py)
+        reads. Only minimized structured fields are kept: no resume text, prompt,
+        provider response, audit events, masked counts or embedding.
+
+        Raises ValueError for an unfinished status, a malformed application id, an
+        invalid attempt number, or a missing or malformed model/prompt/schema version
+        (the reader would reject such a document).
+        """
+
+        if self.processing_status not in _TERMINAL_STATUSES:
+            raise ValueError("Only a finished assessment can be persisted")
+        if attempt is not None and (type(attempt) is not int or attempt < 1):
+            raise ValueError("attempt must be a positive integer")
+        try:
+            application_id = ObjectId(self.application_id)
+        except (InvalidId, TypeError):
+            raise ValueError("application_id must be an ObjectId") from None
+        for name in _VERSION_FIELDS:
+            value = self.versions.get(name)
+            if not isinstance(value, str) or _VERSION.fullmatch(value) is None:
+                raise ValueError(f"{name} is missing or malformed")
+        doc = self.to_assessment()
+        doc["_id"] = assessment_id if assessment_id is not None else ObjectId()
+        doc["application_id"] = application_id
+        doc["created_at"] = self.created_at
+        if attempt is not None:
+            doc["attempt"] = attempt
         return doc
 
 
