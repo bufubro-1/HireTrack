@@ -1,11 +1,37 @@
 # Continue Emirhan's work on a new computer
 
+## Latest handoff — end of 13 November 2026
+
+Read [the current session handoff](SESSION_HANDOFF_2026-11-13.md) first.
+It supersedes the operational status and next-action statements below;
+the earlier inventory and test results remain historical evidence.
+
+The exact continuity branch is **`emirhan_feat`**, not `emirhat_feat`.
+It still holds unique staging implementation and historical reports, so it
+has **not** been reset, pruned or converted into a documentation-only branch.
+The proposed future use is personal cross-computer continuity, with scoped
+implementation on authorized task branches. This is not a change to team
+GitHub Flow or permission to merge this personal branch into `main`.
+
+**Publication authorized by Emirhan.** This checkpoint becomes available on
+the other computer when its containing commit and existing local history
+are pushed and the resulting remote SHA is verified. Use the published commit
+containing this section as the handoff reference. Uncommitted AWS preparation in the
+separate worktree is an additional transfer blocker; it is not included by
+pushing `emirhan_feat`.
+
 **Prepared:** 13 November 2026<br/>
 **Branch:** `emirhan_feat`<br/>
 **Implementation baseline:** `dce5c79` — Stockholm staging and smoke evidence<br/>
 **Tracking:** W4-06 / [issue #26](https://github.com/bufubro-1/HireTrack/issues/26), AWS-01 and Emirhan's AWS-02 security/deployment contribution
 
 ## Start here
+
+**13 November local continuation:** `main` was merged locally into
+`emirhan_feat` as `6cefce1`. See the
+[local continuation verification](LOCAL_CONTINUATION_2026-11-13.md) for fresh
+checks, the Windows-only dependency adjustment and outstanding cloud gates.
+The inventory and earlier image results below remain historical observations.
 
 ```bash
 git clone --branch emirhan_feat https://github.com/bufubro-1/HireTrack.git

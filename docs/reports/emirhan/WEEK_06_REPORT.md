@@ -364,3 +364,85 @@ list does not confirm real-time capacity.
 **Week 6 PR and acceptance:** Pending. This record captures the assignment
 review and initial evidence. Existing PRs remain the source for their
 individual review states.
+
+## 13 November — AWS task reconciliation and rationale
+
+The user authorized explaining prior AWS actions and updating the related
+GitHub tasks. Dated progress sections were added to #26, #75, #81 and
+#101–#104. Original scope, owners, targets and acceptance checkboxes were
+preserved; no Issue was closed. The statuses below describe execution
+progress in Issue bodies, not a verified GitHub Project board status.
+
+### Actions, reasons and evidence boundaries
+
+| Action | Reason | Recorded result and limit |
+|---|---|---|
+| Use one Stockholm `t4g.small` rehearsal host, Standard CPU credits, encrypted 20 GB gp3 and IMDSv2 | Exercise the chosen Arm64 images on a small host within bounded demo operating windows; avoid unplanned CPU-credit exposure and protect disk/instance metadata access | Historical native Arm64 smoke passed. Full PDF/AI peak memory and live Atlas were not measured, so 2 GiB sizing remains provisional. |
+| Create a dedicated SSM role/profile and zero-ingress security group with TCP 443 egress | Avoid the broad default service role and inbound SSH for the initial credential-free test | Historical role/profile and private smoke path recorded; this does not establish S3 runtime permissions or a new live IAM audit. |
+| Create private API/web ECR repositories with immutable tags, encryption, scanning and scoped pull access | Keep images private and identify the exact artifacts executed by the host | Two historical digests are recorded above. The rehearsal images predate the local main integration and are not a reviewed integrated release. |
+| Install backend dependencies from the hash-checked lockfile and test both architectures | Prevent the observed PyMuPDF version drift between tests and built images | Historical health/PDF checks: 18 passed per architecture; the combined revision has not been rebuilt on this computer. |
+| Prepare same-origin API/web Compose and gate web startup on API readiness | Keep browser/API routing together, keep the API private and prevent the observed startup 502 | Historical SPA/API/missing-asset checks passed. Local 13 November staging-settings build passed; Docker is unavailable here. |
+| Test the actual Arm64 host through SSM with synthetic data and no Atlas secret | Verify image execution and routing before introducing database credentials or public access | Successful command `05217095-d2fc-49bd-83c8-8d2dec327bf3`; expected `degraded/not_configured`, three SPA routes, API JSON 404 and asset 404. |
+| Prepare Caddy with persistent certificate storage, loopback binding and ACME staging defaults | Rehearse TLS/routing and preserve certificate state before an explicitly public deployment | Historical local TLS checks passed. Two EC2 start attempts failed capacity checks, so public issuance/trust/renewal were not reached. |
+| Stop the host after smoke tests and release the temporary HTTPS Elastic IP after the failed attempt | Bound runtime cost and avoid retaining an unused address | Last observed host state was stopped, ingress empty and HTTPS Elastic IP released. EBS/ECR storage remains retained; current state and balance need rechecking. |
+
+These cloud results are observations from 10 November, not fresh AWS checks
+on 13 November. The configured project budget is USD 160 through 31 December;
+remaining credits and current retained-resource cost are unverified here.
+
+### Updated execution tracking
+
+| Task | Status | Next evidence / dependency |
+|---|---|---|
+| [W4-06 #26](https://github.com/bufubro-1/HireTrack/issues/26) | Work in progress; historical scope retained | Current AWS delivery continues in #75; Atlas `ok/connected`, public TLS and Project evidence remain pending. |
+| [DEL-08 #75](https://github.com/bufubro-1/HireTrack/issues/75) | Work in progress | Coordinate the focused children and same-revision cloud acceptance. |
+| [DEL-08-02 #101](https://github.com/bufubro-1/HireTrack/issues/101) | Work in progress; live completion blocked | Resolve Stockholm/Frankfurt records with Efe; establish AWS session; recheck credits, capacity and resources; complete public TLS and scoped Atlas validation. |
+| [DEL-02-01 #81](https://github.com/bufubro-1/HireTrack/issues/81) | To-do for live configuration/acceptance | Reviewed SDK, private versioned S3, IAM/CORS, expiry/replay handoff to Efe's #85, and real signed-PUT/checksum/VersionId evidence. |
+| [DEL-08-03 #102](https://github.com/bufubro-1/HireTrack/issues/102) | Work in progress | Current-source images, separate worker, AWS OIDC/ECR workflow, SecureString/SES/log setup and reviewed live revision. |
+| [DEL-09-01 #103](https://github.com/bufubro-1/HireTrack/issues/103) | To-do for required acceptance | Integrated cloud revision; actual security, SonarQube/tool-acceptance and k6/AI timing evidence with Umut. |
+| [DEL-08-04 #104](https://github.com/bufubro-1/HireTrack/issues/104) | To-do | Reviewed release and known-good digests; actual worker recovery, persistence, duplicate-effect and rollback rehearsal. |
+
+The Stockholm resources and user-confirmed Region conflict with the
+Frankfurt wording in current delivery tasks. This update records the gap
+for Efe and Emirhan; it does not change the shared architecture decision,
+migrate resources or authorize replacement capacity.
+
+The [local continuation record](LOCAL_CONTINUATION_2026-11-13.md) documents
+merge `6cefce1`, 312 backend tests passed/2 skipped, 67 frontend tests passed,
+lint/build checks and 14 automated BDD scenarios passed/31 skipped. Those
+checks were executed earlier in this chat; they were not rerun for these
+Issue/documentation edits. The merge and continuation documents remain
+local and unpushed. No AWS session, new provisioning or deployment was
+performed in this task. Independent review and live acceptance remain open.
+
+## End-of-day continuity checkpoint — 13 November 2026
+
+The user requested a cross-computer continuity inventory and proposed using
+`emirhan_feat` for personal daily handoff. The branch still contains unique
+staging implementation and historical reports; it was not reset or cleaned.
+The live comparison at main `a6dc0c6365a09fb2736b0ecafc69196f4d704331`
+found remote `emirhan_feat` `e538f21` 5 commits ahead and 74 behind.
+Local HEAD `6cefce1` is 27 commits ahead of that remote, including earlier
+main ancestry. No open PR from `emirhan_feat` was returned at this checkpoint.
+
+[The session handoff](SESSION_HANDOFF_2026-11-13.md) records the preservation
+inventory, publication prerequisites, exact continuation prompt and separate
+AWS worktree transfer gap. [The new-computer entry point](CONTINUE_ON_NEW_COMPUTER.md)
+now directs the next session to it. Older status/results above remain historical;
+Stockholm is confirmed by merged #116, and #54/#82 are now merged.
+
+The operator reported all SES demo identities verified and a CLI test received
+in spam. The [authorized #102 checkpoint](https://github.com/bufubro-1/HireTrack/issues/102#issuecomment-6856504808)
+distinguishes this from application/runtime acceptance. SDK/IAM/HMAC/proxy,
+Atlas/index/bootstrap and integrated mailbox-code testing remain open. Future
+SES production-access text must identify the university course project and be
+shown to Emirhan before submission.
+
+Documentation UTF-8, Markdown fences, relative links, preservation of the prior
+continuation guide and a limited signed-link/credential-marker scan passed;
+`git diff --check` passed. No application test, cloud change or release ran.
+Emirhan explicitly authorized the scoped documentation commit and normal push
+of the existing personal-branch history; exact remote checkpoint verification
+must follow successful publication. No destructive branch cleanup is authorized.
+The separate AWS preparation worktree is inaccessible, so full transfer remains
+PARTIAL even after publishing this personal documentation checkpoint.
