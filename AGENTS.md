@@ -32,7 +32,17 @@ Do not treat this document, a weekly plan, or a completed checklist as permissio
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the contributor workflow.
 
-## 3. Start of each task
+## 3. Start of each session and task
+
+At the beginning of every new Codex session for HireTrack, perform a read-only PR reminder check in `bufubro-1/HireTrack`:
+
+- Identify the current contributor and their GitHub account. Use the authenticated account only when it represents that contributor; do not infer identity from the repository owner or local Git author configuration.
+- Check all open PRs, including drafts, for pending review requests addressed to that contributor and PRs authored by that contributor whose current review decision is `CHANGES_REQUESTED`. Historical, superseded change requests do not trigger reminders.
+- Before starting task work, remind the contributor in Turkish of each matching PR's number, title, link and required action. Combine duplicate matches and state both reasons when applicable. If a successful, complete check finds no matches, briefly say so in Turkish.
+- If contributor identity, authentication, repository access or complete review data cannot be verified, report the check as `UNVERIFIED` and explain the limitation in Turkish. Never interpret an unavailable or incomplete check as proof that no PRs need attention.
+- These checks are read-only. Do not automatically submit reviews, resolve feedback, change reviewer assignments or merge PRs. Existing authorization and audit restrictions still apply.
+
+At the start of each task:
 
 1. Determine whether this is an **audit/planning** task or an **authorized implementation** task; respect the corresponding limits above.
 2. Inspect `git status`, current branch, and relevant recent changes using read-only commands. For implementation, compare against the latest *verified* `main` reference. A cached `origin/main` is not necessarily current; do not fetch silently. Preserve teammates' uncommitted work.
@@ -70,6 +80,14 @@ For newly authorized work:
 6. Record the merged commit/PR and acceptance evidence in the Issue/Project and weekly report. A merge is **not** proof of acceptance. Retire a branch only when its owner confirms unique work is preserved and deletion is explicitly approved.
 
 Do not create a permanent `develop` branch or repeat weekly main-to-personal-branch merges by default. Coordinate with the team if branch protection, course instructions, or release constraints require a different process.
+
+### Required reviewers, instructor requests and merge restrictions
+
+- The PM is Efe Emin Uzundemir, GitHub account `@bufubro-1`. Only the PM may request PR reviews from Tolga Ovatman or instructor Yeşim, or direct PRs to them for course submission. Other team members must route these requests through the PM. Do not guess instructor account names; verify recipients before an authorized request.
+- Every PR opened by a team member other than the PM, including a draft PR, must include `@bufubro-1` as a reviewer. Before an authorized PR creation or modification, verify the contributor's role and required reviewers; include the PM when creating the PR and verify the resulting assignment. Missing assignments on existing PRs must be reported and corrected only with authorization to modify the PR.
+- **A non-PM team member's PR MUST NOT be merged into `main` unless `@bufubro-1` has been added as a reviewer.** Immediately before an otherwise authorized merge, verify this through current GitHub review requests or recorded reviews by `@bufubro-1`. A completed review can establish this requirement after its pending request disappears. Missing or unverifiable evidence blocks the merge; do not bypass the requirement.
+- Reviewer assignment alone is not review approval or merge authorization. Independent human review, applicable passing checks and specific human authorization to merge remain required. PM-authored PRs require another independent human reviewer; the PM cannot review their own PR.
+- These rules define agent behavior; they do not establish that GitHub enforcement is configured or authorize PR creation, reviewer changes, instructor requests or merges. Do not add workflows, CODEOWNERS entries or repository rules as part of applying this policy without separate authorization.
 
 ## 6. Task delivery, validation and review
 
@@ -117,10 +135,11 @@ Superpowers skills are optional workflow helpers. They never override this AGENT
 
 ## 12. Project language
 
-English is the official language of HireTrack. This policy applies to all contributors and AI agents, including those not using Superpowers.
+English is the official language of HireTrack project artifacts. Codex conversational responses MUST be in Turkish. This policy applies to all contributors and AI agents, including those not using Superpowers.
 
+- Codex explanations, questions, progress updates, conversational summaries and PR reminders MUST be in Turkish, regardless of the language of the user's prompt. Preserve code, identifiers, commands and quoted source text in their original form when needed.
 - All project documentation, technical reports, weekly reports, audit reports, test reports, implementation plans, code review findings, and verification reports MUST be written in English.
 - Source comments, docstrings, commit messages, GitHub Issue descriptions, and PR descriptions MUST be written in English.
-- AI agents MUST produce project-related written deliverables in English regardless of the language of the user's prompt.
+- AI agents MUST produce project artifacts and formal written deliverables in English regardless of the language of the user's prompt or whether the artifact is presented in chat or saved to a file. Turkish conversation about those artifacts does not change their required language.
 - Existing Turkish documents MUST NOT be automatically translated without separate authorization.
 - Application UI localization MUST follow approved product requirements.

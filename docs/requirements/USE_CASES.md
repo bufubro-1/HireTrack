@@ -13,6 +13,11 @@ create-only upload, verified byte identity, scoped grants and idempotent
 completion to survive that adaptation. Use-case IDs and human decision
 boundaries are unchanged; no working AWS upload is claimed.
 
+**8 November 2026 — W5-E01–04:** The local UC-02 implementation and candidate
+S3 contract now use the provider-independent flow below. Production policy,
+bucket controls, SDK/runtime wiring and live acceptance remain open.
+See the [W5 evidence and gates](../reports/efe/WEEK_05_REPORT.md).
+
 AI output is advisory only. No use case allows an AI service to reject an applicant, issue an offer, or make a hiring decision without an authorised human actor.
 
 ## UC-01 — Create and publish a job requisition
@@ -39,11 +44,11 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-03, FR-04, FR-05, FR-18 |
 | Preconditions | The target job is published. |
 
-**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns a one-time, application-scoped upload secret. The candidate presents it with PDF metadata (including SHA-256) to request a GCS upload target and a short-lived completion token. After direct upload, the candidate calls the completion endpoint. The backend checks the stored object's actual size (at most 5 MB), MIME type, `%PDF-` signature and SHA-256 before linking it to the application and starting text extraction. The upload and completion secrets are stored only as hashes, never logged, and bound to this application and upload intent.
+**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns an application-scoped upload secret only in that response. The candidate presents it with PDF metadata (including SHA-256) to request a private object upload target and a short-lived completion token. After direct upload, the candidate calls completion. The backend reads an exact object version and checks actual size (at most 5 MB), MIME type, `%PDF-` signature and SHA-256. Only then does it atomically link metadata and persist one extraction job. A separately reviewed worker claims that durable job. Upload and completion secrets are stored only as hashes and never logged.
 
 **Alternates:** An unpublished job returns `404`; a non-PDF, oversized file, or post-upload byte/checksum mismatch returns `422` and no extraction starts. Missing/expired upload or completion secret returns `401`, and a valid secret for another application returns `404`. Repeated completion for the same verified object does not start another run. Text-extraction failure preserves the application and records a visible anomaly. The first 10 pages and at most approximately 30,000 extracted characters are processed; truncation is shown as `uncertain` with `PDF_TEXT_TRUNCATED`, subject to Kaan's prototype check.
 
-**Acceptance criteria:** Application ID alone cannot initiate or complete upload; the backend validates actual GCS bytes before linking a PDF, and completion creates at most one extraction run. The initial state is `Applied`, and processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; it never exposes an AI assessment (Kaan W2-D04a).
+**Acceptance criteria:** Application ID alone cannot initiate or complete upload; the backend validates actual stored bytes before linking a PDF, and completion creates at most one logical extraction run. Expired worker leases can retry computation under the same run; obsolete workers cannot commit results. The initial state is `Applied`, and processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; that subsequent feature never exposes an AI assessment (Kaan W2-D04a).
 
 ## UC-03 — View an AI-assisted assessment
 
@@ -89,6 +94,13 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 **Alternates:** An unassigned interviewer receives `403`; missing ratings or feedback returns `422`.
 
 **Acceptance criteria:** Only an assigned interviewer can submit; reviewers see the interviewer, time, ratings, and feedback.
+
+**8 November implementation proposal (WF-API-01):** At the user's request,
+`technical_score` and `communication_score` are strict integers 1–5 and
+`feedback` is required (1–2000 characters). Each assigned interviewer has
+one immutable submission; a second submission returns `409`. Submission
+requires `Technical Interview` and never changes the pipeline state.
+Assignment management remains a separate owner-review item.
 
 ## UC-06 — Filter applications within an authorised scope
 

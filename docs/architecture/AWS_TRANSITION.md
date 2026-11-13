@@ -5,6 +5,21 @@
 **Status:** AWS provider direction confirmed by the user; service selection open;
 AWS resources and deployment **UNVERIFIED**. Documentation change only.
 
+**8 November 2026 — W5 implementation checkpoint:** Local application/read/
+upload routes and a candidate S3 adapter now exist. The current
+[OpenAPI](../../api/openapi.yaml) describes conditional PUT/checksum headers,
+version-bound verification and durable extraction status. Later statements
+about an unchanged GCS draft describe the 6 November baseline.
+The adapter accepts an injected SDK client; no AWS SDK dependency, runtime
+composition, worker service or cloud resource has been activated by this work.
+The [W5 report](../reports/efe/WEEK_05_REPORT.md) records test evidence and the
+remaining AWS-SHARED-01/02/04/05/06/08 gates. Live acceptance is **UNVERIFIED**.
+
+The candidate SDK parameters were checked against
+[AWS PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html).
+Mocked adapter tests do not verify bucket policy, IAM, credentials or deployed
+SDK compatibility.
+
 **AWS-PLAN-02 scheduling update (6 November):** The user targets completing AWS
 setup **today, 6 November**, and reports implementation underway. AWS-01 covers
 setup and staging of the currently deployable API/frontend; AWS-02 covers

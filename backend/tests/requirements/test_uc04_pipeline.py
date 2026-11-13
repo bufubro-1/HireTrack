@@ -1,24 +1,25 @@
 """Acceptance test for UC-04: human-controlled pipeline transitions."""
 
-import pytest
-from fastapi.testclient import TestClient
-
-from app.config import Settings
-from app.main import create_app
+from tests.application_support import staff_headers
+from tests.workflow_support import workflow_environment
 
 
-pytestmark = pytest.mark.pending_endpoint
-
-
-def test_uc04_ai_identity_cannot_reject_an_application() -> None:
-    app = create_app(Settings(mongodb_uri=None))
-
-    with TestClient(app) as client:
-        response = client.post(
-            "/v1/applications/application-1/transitions",
-            json={"target_state": "Rejected", "reason": "AI recommendation"},
-            headers={"Authorization": "Bearer ai-service-token"},
+def test_uc04_ai_identity_cannot_reject_an_application(monkeypatch) -> None:
+    with workflow_environment(monkeypatch) as (client, db, application_id):
+        headers, actor_id = staff_headers(db, "recruiter")
+        db.internal_users.update_one(
+            {"_id": actor_id}, {"$set": {"actor_type": "service"}}
         )
+        response = client.post(
+            f"/v1/applications/{application_id}/transitions",
+            json={"target_state": "Rejected", "reason": "AI recommendation"},
+            headers=headers,
+        )
+        assert db.applications.find_one()["state"] == "Applied"
+        assert "_notification_events" not in db.applications.find_one()
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "Only authorized human users may make this transition."
+    assert (
+        response.json()["detail"]
+        == "Only authorized human users may make this transition."
+    )
