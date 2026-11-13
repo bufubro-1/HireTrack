@@ -7,7 +7,9 @@ remain AWS-02 review gates; the default application has no storage adapter.
 
 from base64 import b64encode
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
+from urllib.parse import parse_qs, urlsplit
 
 from app.ai.pdf_extraction import MAX_PDF_BYTES
 
@@ -20,6 +22,7 @@ class StorageUnavailable(Exception):
 class UploadTarget:
     url: str
     headers: dict[str, str]
+    expires_at: datetime
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,17 @@ class S3ResumeStore:
                 ExpiresIn=expires_in,
                 HttpMethod="PUT",
             )
+            # Preserve the signer's expiry, not the API request's earlier clock.
+            # Temporary credentials may shorten validity; this signed boundary
+            # is not permission to delete objects or race in-flight uploads.
+            query = parse_qs(urlsplit(url).query)
+            if len(query.get("X-Amz-Date", [])) != 1 or len(query.get("X-Amz-Expires", [])) != 1:
+                raise StorageUnavailable()
+            signed_at = datetime.strptime(query["X-Amz-Date"][0], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+            duration = int(query["X-Amz-Expires"][0])
+            if duration < 1 or duration > expires_in:
+                raise StorageUnavailable()
+            expires_at = signed_at + timedelta(seconds=duration)
         except Exception:  # noqa: BLE001 - injected SDK failures must not expose provider details
             raise StorageUnavailable() from None
         return UploadTarget(
@@ -72,6 +86,7 @@ class S3ResumeStore:
                 "If-None-Match": "*",
                 "x-amz-checksum-sha256": checksum,
             },
+            expires_at,
         )
 
     def read(self, key: str, version: str | None = None) -> StoredResume:

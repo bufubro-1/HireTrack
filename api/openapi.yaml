@@ -282,8 +282,13 @@ paths:
         The candidate S3 adapter signs If-None-Match and x-amz-checksum-sha256.
         The bucket must be private and versioned; live acceptance awaits security review.
         Policy values must be configured explicitly; no production defaults are supplied.
+        The upload-start secret lasts 30 minutes from application creation.
+        The signed PUT lasts 10 minutes from signing and the completion token
+        lasts 15 minutes from initiation, independently of the upload-start secret.
+        expires_at is the signer's PUT expiry; temporary credentials may expire earlier.
         Re-initiation invalidates the previous completion token and counts toward
-        the configured per-application attempt cap. One accepted resume is allowed.
+        a persistent cap of three successful intent issuances per application.
+        Completion retries do not consume attempts. One accepted resume is allowed.
       operationId: initiateResumeUpload
       security: [{ applicationUploadSecret: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
@@ -308,8 +313,11 @@ paths:
         application, expected object, size and SHA-256. The backend reads the
         exact storage object version and verifies actual content type, size
         (at most 5,000,000 bytes), %PDF- signature and SHA-256 before linking
-        resume metadata or persisting the extraction job. Invalid uploads are rejected
-        and removed from the upload location. A repeated valid completion for
+        resume metadata or persisting the extraction job. Invalid uploads are durably
+        rejected; their private object version is retained for separately reviewed
+        cleanup, preserving the create-only PUT condition while the URL is valid.
+        No object deletion or cleanup schedule is implemented by completion.
+        A repeated valid completion for
         the same object returns the existing run's current status without starting another one.
         Metadata and job state are committed atomically in the application document.
         A reviewed worker runtime must claim the durable pending record; BackgroundTasks
@@ -320,7 +328,7 @@ paths:
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
       responses:
         '202': { description: Verified upload accepted for processing, including an idempotent repeat with the current pending or terminal status, content: { application/json: { schema: { $ref: '#/components/schemas/ResumeUploadCompletionResult' } } } }
-        '409': { description: Upload was superseded concurrently; retry initiation. }
+        '409': { description: Upload changed concurrently; retry initiation. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }

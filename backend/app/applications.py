@@ -256,11 +256,8 @@ def initiate_resume(
     if doc["_upload_attempts"] >= max_attempts:
         raise HTTPException(429, "Upload attempt limit reached")
     now = utcnow()
-    remaining = int((aware(doc["_upload_secret_expires_at"]) - now).total_seconds())
-    if remaining < 1:
+    if aware(doc["_upload_secret_expires_at"]) <= now:
         raise HTTPException(401, "Invalid upload credentials")
-    url_ttl = min(url_ttl, remaining)
-    completion_ttl = min(completion_ttl, remaining)
     intent_id = secrets.token_hex(16)
     key = f"resumes/{doc['_id']}/{intent_id}.pdf"
     token = secrets.token_urlsafe(32)
@@ -268,11 +265,16 @@ def initiate_resume(
         target = store.create_target(key, body.sha256, url_ttl)
     except StorageUnavailable:
         raise HTTPException(503, "Resume storage unavailable") from None
+    # Signing can outlast the caller's start grant; do not issue a new intent
+    # after that grant has expired or retire a concurrently rejected intent.
+    if aware(doc["_upload_secret_expires_at"]) <= utcnow():
+        raise HTTPException(401, "Invalid upload credentials")
     intent = {
         "id": intent_id,
         "object_key": key,
         "size_bytes": body.size_bytes,
         "sha256": body.sha256,
+        "put_expires_at": target.expires_at,
         "completion_hash": digest(token),
         "completion_expires_at": now + timedelta(seconds=completion_ttl),
         "state": "awaiting_upload",
@@ -282,6 +284,10 @@ def initiate_resume(
             "_id": doc["_id"],
             "resume": {"$exists": False},
             "_upload_attempts": doc["_upload_attempts"],
+            **({
+                "_upload.id": doc["_upload"]["id"],
+                "_upload.state": doc["_upload"]["state"],
+            } if "_upload" in doc else {"_upload": {"$exists": False}}),
         },
         {
             "$set": {"_upload": intent},
@@ -290,10 +296,12 @@ def initiate_resume(
                 {
                     "$push": {
                         "_retired_uploads": {
-                            "object_key": doc["_upload"]["object_key"],
-                            "completion_expires_at": doc["_upload"][
-                                "completion_expires_at"
-                            ],
+                            **{field: doc["_upload"][field] for field in (
+                                "id", "object_key", "state", "completion_expires_at",
+                                "rejected_version", "rejected_at",
+                            ) if field in doc["_upload"]},
+                            # Legacy expiry is unknown, never derived from a token.
+                            "put_expires_at": doc["_upload"].get("put_expires_at"),
                         }
                     }
                 }
@@ -308,7 +316,7 @@ def initiate_resume(
         "object_key": key,
         "upload_url": target.url,
         "upload_headers": target.headers,
-        "expires_at": now + timedelta(seconds=url_ttl),
+        "expires_at": target.expires_at,
         "completion_token": token,
         "completion_expires_at": intent["completion_expires_at"],
     }
@@ -348,16 +356,30 @@ def complete_resume(
         except PdfRejected:
             valid = False
         if not valid:
-            # Delete the exact rejected version, never a later object at this key.
-            store.delete(intent["object_key"], stored.version)
-            db.applications.update_one(
+            # Retain the private current version: deleting it can make a still
+            # valid create-only PUT reusable. Cleanup is a separate reviewed gate.
+            rejected = db.applications.update_one(
                 {
                     "_id": doc["_id"],
                     "_upload.id": intent["id"],
+                    "_upload.state": "awaiting_upload",
                     "resume": {"$exists": False},
                 },
-                {"$set": {"_upload.state": "rejected"}},
+                {"$set": {
+                    "_upload.state": "rejected",
+                    "_upload.rejected_version": stored.version,
+                    "_upload.rejected_at": utcnow(),
+                }},
             )
+            if not rejected.modified_count:
+                current = db.applications.find_one({
+                    "_id": doc["_id"],
+                    "_upload.id": intent["id"],
+                    "_upload.state": "rejected",
+                    "resume": {"$exists": False},
+                })
+                if current is None:
+                    raise HTTPException(409, "Upload changed; retry initiation")
             raise HTTPException(422, "Invalid PDF upload")
     except StorageUnavailable:
         raise HTTPException(503, "Resume storage unavailable") from None
