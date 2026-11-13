@@ -171,3 +171,11 @@ Final-head remote CI and publication are tracked in PR #115. Local frontend chec
 A fresh separate read-only agent review found no actionable integration defects; it did not rerun tests or grant human approval. Details are in the linked handoff.
 
 **Latest-base follow-up — 13 November 2026:** While publication was in progress, #112 advanced `main` to `03cf0738058b3b298d923284dd250aa7b30c1568`. That documentation-only decision entry was also merged without conflicts and preserved alongside the single canonical region decision. The follow-up changes only documentation; SHA-256 assertions confirm every backend/API source and test remains identical to the tested `b2e06de` tree, so the passing runtime checks were not repeated. Its staged whitespace check passed. The final publication SHA and final-head CI results are recorded in PR #115; the separate agent review above covers `b2e06de` and the initial evidence follow-up.
+
+## Post-54 integration follow-up — 13 November 2026
+
+PR #115 / #72 now integrates verified main `fff646b5b6dbe6d301cdef19e8419287fe17418b` as `94db0d177c8add4b5f90718296567691d39442e8`. Two conflicts from #82 upload settings/tests overlapping DEL-05 were resolved while retaining both behaviors; #54's historical documents and canonical Stockholm/fencing decisions are preserved. Current-main upload tests and all original candidate-access tests are retained.
+
+Fresh Python 3.14.7 / localhost MongoDB verification: **511 passed, 1 browser test skipped**, all four real-MongoDB tests executed; **16 automated BDD scenarios / 54 steps passed**, 31 scenarios / 115 steps skipped; Ruff and whitespace checks passed. [Exact commands, tested source and limits](DEL05_IMPLEMENTATION_HANDOFF.md#post-54-current-main-integration--13-november-2026). These results supersede the earlier integration counts for current readiness; earlier records stay historical. Final-head CI/publication is tracked in PR #115. Live-service and independent human acceptance remain open; no Issue checkbox, deployment, hiring automation or main merge is claimed.
+
+A separate read-only review found no actionable integration issue; details and verification limits are in the handoff.
