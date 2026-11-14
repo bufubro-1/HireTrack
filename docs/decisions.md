@@ -177,18 +177,36 @@ NFR-06, with AWS-SHARED-05/06 and runtime coordination under
    | `max_attempts` | **3 total worker attempts** | Includes the initial attempt and at most two reclaims/retries under the same logical run; not three additional retries. |
    | Provider-call timeout | **45 seconds per call** | Must bound each call used by a stage, including optional embedding; transport behavior must be verified. |
 
-   The current worker renews between stages, not during a blocking stage. With
+   Worker attempts advance only when pending work is first claimed or a
+   `PROCESSING_INTERRUPTED` failure is reclaimed (expired lease, unavailable
+   storage or an unexpected error). A provider, schema or PDF failure after its
+   applicable stage-level retries is terminal and is not reclaimed. Three total
+   worker attempts therefore do not give those failures three full pipeline tries.
+
+   The current worker renews before each stage, not during a blocking stage. With
    three transient provider attempts and the existing 2- and 8-second backoffs,
-   the call-and-backoff budget is `3 × 45 + 2 + 8 = 145 seconds`, leaving 35
-   seconds within the 180-second lease for other work. This is a sizing rationale,
-   not a tested upper bound: verify storage, PDF parsing, masking, database waits
-   and scheduling overhead as well. The existing stage-level retry policy remains
-   separate: transient failures allow three total attempts, schema mismatch two,
-   and deterministic failures are not retried. The 600-second ceiling is per
-   worker attempt, not an overall deadline for all three worker attempts. The
-   existing ten-minute stage-staleness constant alone does not enforce runtime
-   cancellation. Kaan and Emirhan must validate policy wiring and enforcement;
-   Umut supplies interruption, boundary and recovery test evidence.
+   the call-and-backoff budget is `3 × 45 + 2 + 8 = 145 seconds` **per provider
+   stage**, leaving 35 seconds within that 180-second lease window for other work.
+   Three provider stages, including optional embedding, can consume 435 seconds
+   in total; renewal before each stage is needed to span multiple lease windows.
+   PDF parsing and masking currently have no enforced time bound. Neither the
+   35-second stage margin nor fitting the whole attempt within 600 seconds is
+   established: verify parsing, masking, storage, database waits and scheduling
+   overhead as well. This is a sizing rationale, not a tested upper bound.
+   The existing stage-level retry policy remains separate: transient failures
+   allow three total attempts, schema mismatch two, and deterministic failures
+   are not retried. The 600-second ceiling is per worker attempt, not an overall
+   deadline for all three worker attempts. The existing ten-minute stage-staleness
+   constant alone does not enforce runtime cancellation.
+
+   **Explicit implementation task — policy wiring (Kaan/Emirhan, #98/#99/#75):**
+   configure the worker's 180/600/3 values and the 45-second provider-call timeout,
+   then validate enforcement with Umut's interruption, boundary and recovery
+   tests. As verified on main `144189925358f4e402c8b7619751894b3ab0db3b`, after
+   [PR #125](https://github.com/bufubro-1/HireTrack/pull/125), `GeminiProvider`
+   defaults to 30 seconds (configurable up to 120), while the worker receives `lease_seconds`,
+   `max_lease_seconds` and `max_attempts` as caller arguments without a settings
+   object. This documentation change does not wire or enforce the accepted values.
 
 **Why the worker must remain disabled.** Worker-side publication was merged in
 [#124](https://github.com/bufubro-1/HireTrack/pull/124), reviewed head
