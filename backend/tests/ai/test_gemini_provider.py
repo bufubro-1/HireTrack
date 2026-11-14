@@ -315,6 +315,15 @@ def test_the_configured_timeout_reaches_the_transport():
     assert transport.requests[0]["timeout"] == 12.5
 
 
+@pytest.mark.parametrize("literal", ["1e400", "-1e400", "Infinity", "-Infinity", "NaN"])
+def test_non_finite_numbers_in_a_profile_answer_are_schema_mismatches(literal):
+    raw = json.dumps(PROFILE).replace('"total_experience_years": 4', f'"total_experience_years": {literal}')
+    assert literal in raw
+    gemini, _ = provider(generated(raw))
+    with pytest.raises(SchemaMismatch):
+        gemini.extract_profile("text")
+
+
 # --- inside the pipeline --------------------------------------------------------
 
 
@@ -378,3 +387,33 @@ def test_nothing_from_the_provider_leaks_into_the_result():
     gemini, _ = provider(TransportResponse(500, {"error": {"message": secret}}))
     result, _ = pipeline(gemini)
     assert secret not in repr(result) and secret not in repr(result.to_assessment())
+
+
+def test_non_finite_profile_through_the_pipeline_fails_with_one_retry_and_no_document():
+    raw = json.dumps(PROFILE).replace('"total_experience_years": 4', '"total_experience_years": 1e400')
+    gemini, transport = provider(generated(raw))
+    result, sleeps = pipeline(gemini)
+    assert result.processing_status == "failed" and result.anomaly_code is AnomalyCode.SCHEMA_MISMATCH
+    assert len(transport.requests) == 2 and sleeps == [] and result.profile is None
+
+
+def test_the_embedding_model_version_is_kept_through_the_pipeline():
+    gemini, _ = provider(generated(PROFILE), generated(CRITERIA), embedded([0.1, 0.2]))
+    result, _ = pipeline(gemini, embedder=gemini.embed)
+    assert result.embedding == [0.1, 0.2]
+    assert result.versions["embedding_model_version"] == EMBEDDING_MODEL
+    assert result.to_assessment()["embedding_model_version"] == EMBEDDING_MODEL
+    assert result.to_persistence()["embedding_model_version"] == EMBEDDING_MODEL
+    events = {event["action"]: event for event in result.audit_events}
+    assert events["ai.embedding.generated"]["embedding_model_version"] == EMBEDDING_MODEL
+    for action in ("ai.profile.generated", "ai.assessment.generated"):
+        assert events[action].get("embedding_model_version") is None  # only the embedding stage
+
+
+def test_a_failed_embedding_records_no_embedding_model_version_on_the_result():
+    gemini, _ = provider(generated(PROFILE), generated(CRITERIA))
+    gemini._transport.items.append(TransportResponse(503, None))
+    result, _ = pipeline(gemini, embedder=gemini.embed)
+    assert result.embedding is None and result.processing_status == "completed"
+    assert "embedding_model_version" not in result.versions
+    assert "embedding_model_version" not in result.to_assessment()

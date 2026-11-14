@@ -163,9 +163,15 @@ class GeminiProvider:
             },
         )
         try:
-            return json.loads(_answer_text(response.body))
+            return json.loads(_answer_text(response.body), parse_constant=_reject_constant)
         except ValueError:
             raise SchemaMismatch("answer is not JSON") from None
+
+
+def _reject_constant(name: str) -> Any:
+    """json.loads accepts NaN and Infinity by default; an answer must be strict JSON."""
+
+    raise ValueError(name)
 
 
 def _answer_text(body: Any) -> str:

@@ -399,3 +399,56 @@ def test_well_formed_reference_to_an_existing_item_is_accepted():
     result, provider, _ = run_scripted([GOOD])
     assert provider.assess_calls == 1
     assert result.criteria[0].evidence_refs == ["skills[0]"]
+
+
+# --- embedding model version (PR #125 review) ---------------------------------
+
+
+class Embedding:
+    """An embedder owner that carries its model version, like GeminiProvider."""
+
+    embedding_model_version = "owner-embedding-1"
+
+    def embed(self, profile_):
+        return [0.5]
+
+
+def test_an_explicit_embedding_model_version_is_recorded_everywhere():
+    result, _ = run(embedder=lambda p: [0.1], embedding_model_version="explicit-1")
+    assert result.versions["embedding_model_version"] == "explicit-1"
+    assert result.to_assessment()["embedding_model_version"] == "explicit-1"
+    event = [e for e in result.audit_events if e["action"] == "ai.embedding.generated"][0]
+    assert event["embedding_model_version"] == "explicit-1"
+    assert _schema_errors(result.to_assessment()) == []  # the contract allows the field
+
+
+def test_the_version_is_taken_from_the_owner_of_a_bound_embedder():
+    result, _ = run(embedder=Embedding().embed)
+    assert result.versions["embedding_model_version"] == "owner-embedding-1"
+
+
+def test_the_version_is_taken_from_an_attribute_of_the_embedder():
+    def embedder(p):
+        return [0.1]
+
+    embedder.embedding_model_version = "attribute-1"
+    assert run(embedder=embedder)[0].versions["embedding_model_version"] == "attribute-1"
+
+
+def test_an_explicit_version_wins_over_the_owner():
+    result, _ = run(embedder=Embedding().embed, embedding_model_version="explicit-1")
+    assert result.versions["embedding_model_version"] == "explicit-1"
+
+
+def test_an_embedder_without_a_version_keeps_the_previous_behaviour():
+    result, _ = run(embedder=lambda p: [0.1])
+    assert "embedding_model_version" not in result.versions
+    assert "embedding_model_version" not in result.to_assessment()
+
+
+@pytest.mark.parametrize("version", ["has space", "x" * 201, "", "semi;colon", "id\n"])
+def test_a_malformed_embedding_version_is_refused_before_any_work(version):
+    provider = FlakyProvider([], profile=profile(["python"]))
+    with pytest.raises(ValueError):
+        run(provider=provider, embedder=lambda p: [0.1], embedding_model_version=version)
+    assert provider.calls == 0
