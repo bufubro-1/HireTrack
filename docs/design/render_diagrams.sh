@@ -24,11 +24,20 @@ if [[ "$version" != *'PlantUML version 1.2025.10 '* ]]; then
 fi
 
 sources=("$design_dir"/arch/*.puml "$design_dir"/class/*.puml "$design_dir"/sequence/*.puml)
-if [[ ${#sources[@]} -ne 13 ]]; then
-  printf 'Expected thirteen design sources; found %s.\n' "${#sources[@]}" >&2
+if [[ ${#sources[@]} -ne 17 ]]; then
+  printf 'Expected seventeen design sources; found %s.\n' "${#sources[@]}" >&2
+  exit 1
+fi
+if ! command -v rsvg-convert >/dev/null; then
+  printf 'PNG previews require rsvg-convert (librsvg).\n' >&2
   exit 1
 fi
 java -Djava.awt.headless=true -jar "$PLANTUML_JAR" -checkonly "${sources[@]}"
 mkdir -p "$design_dir/rendered"
 java -Djava.awt.headless=true -jar "$PLANTUML_JAR" -tsvg -o "$design_dir/rendered" "${sources[@]}"
-printf 'Validated and rendered %s diagrams with PlantUML 1.2025.10.\n' "${#sources[@]}"
+for source in "${sources[@]}"; do
+  name="$(basename "$source" .puml)"
+  rsvg-convert --background-color white --width 1800 \
+    --output "$design_dir/rendered/$name.png" "$design_dir/rendered/$name.svg"
+done
+printf 'Validated and rendered %s SVGs and PNG previews with PlantUML 1.2025.10.\n' "${#sources[@]}"

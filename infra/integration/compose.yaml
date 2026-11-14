@@ -1,0 +1,31 @@
+name: hiretrack-int-baseline
+services:
+  mongo:
+    image: mongo:7.0
+    command: ["mongod", "--bind_ip", "127.0.0.1"]
+    volumes:
+      - synthetic-mongo:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  runner:
+    image: hiretrack-int-runner:local
+    build:
+      context: ${HIRETRACK_TEST_SOURCE:-../..}
+      dockerfile: ${HIRETRACK_RUNNER_DOCKERFILE:-infra/integration/Dockerfile}
+      args:
+        DEBIAN_SECURITY_SNAPSHOT: ${HIRETRACK_DEBIAN_SECURITY_SNAPSHOT:-}
+    network_mode: service:mongo
+    depends_on:
+      mongo:
+        condition: service_healthy
+    init: true
+    shm_size: 1gb
+    environment:
+      HIRETRACK_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+      HIRETRACK_RUN_BROWSER_TEST: "1"
+      VITE_USE_MOCKS: "false"
+volumes:
+  synthetic-mongo:

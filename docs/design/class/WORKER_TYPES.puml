@@ -1,0 +1,54 @@
+@startuml WORKER_TYPES
+!pragma layout smetana
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+title Worker module — extraction claims and recovery boundaries (a6dc0c6)
+class "resume_processing.py" as Worker <<Python module>> {
+  +process_one_resume(db, store, lease_seconds, max_attempts, ...)
+  +renew_lease(db, application_id, lease_id, lease_seconds, max_lease_seconds, ...): bool
+}
+class "Application.resume" as Work <<embedded dict>> {
+  object_key / object_version / sha256
+  size_bytes / run_id
+  processing_status / anomaly_code
+  lease_id / lease_expires_at
+  started_at / finished_at / attempt
+}
+class "Resume attempt" as Attempt <<embedded dict>> {
+  attempt: int
+  status: StageStatus
+  started_at / finished_at
+  anomaly_code: AnomalyCode | None
+}
+interface ResumeStore <<Protocol reference>> {
+  +read(key, version): StoredResume
+}
+class "ai.pdf_extraction" as Pdf <<Python module>> {
+  +validate_pdf_bytes(data): None
+  +extract_text(data): ExtractionResult
+}
+class ExtractionResult <<frozen dataclass reference>> {
+  status: StageStatus
+  text: str
+  page_count: int
+  anomaly_code: AnomalyCode | None
+}
+Worker ..> Work : claim / renew / conditional result write
+Work "1" *-- "0..*" Attempt : attempts
+Worker ..> ResumeStore : reads verified object version
+Worker ..> Pdf : rechecks integrity / extracts text
+Pdf ..> ExtractionResult : returns transient text
+note bottom of Worker
+  Expired claims become PROCESSING_INTERRUPTED; reclaim keeps run_id.
+  Result write checks lease_id and processing status.
+  Strict unexpired-lease check at result commit remains target work.
+  This baseline extracts only; full AI pipeline wiring remains pending.
+end note
+note bottom of Work
+  Document shapes are not Python classes or separate collections.
+  Only status, safe anomaly codes and attempt metadata are persisted.
+  Extraction text and exception strings are excluded from audit.
+end note
+@enduml

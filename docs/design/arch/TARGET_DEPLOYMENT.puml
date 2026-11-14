@@ -6,7 +6,7 @@ skinparam shadowing false
 skinparam backgroundColor #FFFFFF
 title AWS-MVP-01 / SDD-D01 — accepted demo design; implementation unverified
 actor "Candidate / staff browser" as Browser
-cloud "AWS Frankfurt — eu-central-1" {
+cloud "AWS Stockholm — eu-north-1 (AWS-REGION-01)" {
   node "One EC2 demo host — Docker\n2 vCPU / 4 GiB starting candidate; SKU pending" as Host {
     component "Public-IP HTTPS entry\nReverse proxy / certificate renewal config pending" as Entry
     artifact "React / Vite build\n/ and SPA routes" as Web

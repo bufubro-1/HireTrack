@@ -1,27 +1,41 @@
 # HireTrack — Software Design Report
 
-**Task:** SDD-01 — course software-design announcement, steps 1–5.
+**Task:** SDD-01 / DEL-01 · [Issue #68](https://github.com/bufubro-1/HireTrack/issues/68)
+**Prepared:** 10 November 2026 · **Revised:** 14 November 2026 · **Version:** 1.3 review draft
+**Coordinator:** Efe Emin Uzundemir, Project Manager
+**Review:** [PR #62](https://github.com/bufubro-1/HireTrack/pull/62) · TA approval pending
 
-**Date:** 10 November 2026. **Version:** 1.2 review draft — AWS-MVP-01 and SDD-D01 accepted design.
+The report covers architecture, module responsibilities, use-case interactions
+and non-functional design. Efe Emin Uzundemir approved the AWS-MVP-01 and
+SDD-D01 target designs on 10 November. [Decision attribution](../decisions.md#sdd-review-01--decision-attribution--14-november-2026)
+names each domain owner and distinguishes required approval from recorded
+approval. Target design is separate from implemented behavior and live acceptance.
 
-**Coordinator:** Efe Emin Uzundemir, as recorded in the [personnel plan](../PERSONEL_PLAN.md).
+## Contents
 
-**Preparation:** AI-assisted documentation; independent human review and acceptance pending.
+1. [Purpose, scope and sources](#1-purpose-scope-and-sources)
+2. [Implementation baseline and conventions](#2-implementation-baseline-and-design-conventions)
+3. [Architecture](#3-architecture)
+4. [Static design — module class diagrams](#4-static-design)
+5. [Dynamic design — use-case sequences](#5-dynamic-design-and-use-case-traceability)
+6. [Non-functional decisions and tools](#6-non-functional-design-decisions-and-tools)
+7. [Decision ownership and remaining verification](#7-accepted-decisions-and-remaining-verification)
+8. [Verification record](#8-verification-and-handoff)
 
-**Code baseline:** `65c4a52cde367199fc836bb3ec6e2555bd6946b7`. Local `main` matched the live GitHub `main` SHA before branch creation, checked with `gh api repos/bufubro-1/HireTrack/commits/main --jq .sha`.
+## Figure Index
 
-**Delivery branch:** `docs/sdd-01-software-design`. No GitHub Issue number has been assigned for SDD-01; this report records the explicitly tracked task.
+Each figure has an embedded PNG preview, a full-size SVG and its editable
+PlantUML source. Open the SVG for zooming; source links support model changes.
 
-**Design decision update:** The user accepted AWS-MVP-01 and public-IP AWS
-self-hosting in this conversation on 10 November. This approves the target
-direction below; independent team review, implementation and live acceptance
-remain pending. Runtime/code evidence still uses the unchanged code baseline.
-
-**Behavior/data decision update:** The user subsequently accepted SDD-D01,
-resolving the report-level workflow, role, scorecard, upload, durable-work,
-notification, retention, audit, AI-version and quality choices below. This is
-target-design approval; earlier source alternatives are preserved and contract
-alignment/independent owner review remain pending.
+| Figures | Design view | Report section |
+|---|---|---|
+| 1–2 | Components and deployment | [Architecture](#3-architecture) |
+| 3–5 | Recruitment, AI/PDF and conceptual domain | [Static design](#4-static-design) |
+| 6 | Workflow | [Workflow types](#44-workflow-module) |
+| 7 | Interview and scorecard versions | [Interview/scorecard types](#45-interview-and-scorecard-module) |
+| 8 | Storage protocol and S3 adapter | [Storage types](#46-storage-module) |
+| 9 | Worker claims and extraction | [Worker types](#47-worker-module) |
+| 10–17 | UC-01–UC-08 sequences | [Dynamic design](#5-dynamic-design-and-use-case-traceability) |
 
 ## 1. Purpose, Scope and Sources
 
@@ -46,13 +60,23 @@ DFDs and historical exports are preserved; a DFD is not a sequence diagram.
 | [Decision queue](../decisions.md) and [AWS transition](../architecture/AWS_TRANSITION.md) | Open owners, provider migration, approval and live acceptance gates |
 | [AI decisions](../reports/kaan/WEEK_02_DECISIONS.md) and [assessment schema](../ai/PROFILE_ASSESSMENT_SCHEMA.md) | Data minimization, structured output, uncertainty, retry and advisory scoring |
 
-The supplied course announcement sets **11 November 2026** for the PR/reviewer
-step and **15 November 2026** for PDF submission after approval. This task
-prepares steps 1–5 only. PR creation, reviewer assignment, PDF generation and LMS
-submission are separate work. A later PDF must contain the diagram images
-directly; links to editable sources supplement those images.
+The course announcement sets **11 November 2026** for the PR/reviewer step
+and **15 November 2026** for PDF submission. Submission approval and PDF/Learn
+receipt are separate deliverable evidence; neither is established by this report.
 
 ## 2. Implementation Baseline and Design Conventions
+
+The original architecture, recruitment/AI models and sequence descriptions use
+code baseline `65c4a52cde367199fc836bb3ec6e2555bd6946b7` (10 November).
+Their implementation statements describe that dated snapshot. Sections 4.4–4.7
+add module-level static inspection of verified `main`
+[`a6dc0c6`](https://github.com/bufubro-1/HireTrack/commit/a6dc0c6365a09fb2736b0ecafc69196f4d704331)
+(13 November), with pinned code links. They show later module types without
+claiming the entire original baseline was revalidated or live-deployed.
+The deployment view incorporates [AWS-REGION-01](https://github.com/bufubro-1/HireTrack/blob/a6dc0c6365a09fb2736b0ecafc69196f4d704331/docs/decisions.md#aws-region-01--confirmed-stockholm-staging-region):
+Efe Emin Uzundemir confirmed Stockholm (`eu-north-1`) on 13 November,
+superseding the original Frankfurt (`eu-central-1`) selection. Other deployment
+choices are unchanged; the model remains a design, not live-resource evidence.
 
 | Area | Inspected code evidence | Boundary |
 |---|---|---|
@@ -73,9 +97,9 @@ shown for readability rather than as exhaustive generated API documentation.
 
 ### 3.1 Component and Interface Design
 
-![Component architecture showing current code and target integrations](../design/rendered/COMPONENT_ARCHITECTURE.svg)
+![Component architecture showing current code and target integrations](../design/rendered/COMPONENT_ARCHITECTURE.png)
 
-*Figure 1. Components and implementation boundaries. [PlantUML source](../design/arch/COMPONENT_ARCHITECTURE.puml).*
+*Figure 1. Components and implementation boundaries. [PlantUML source](../design/arch/COMPONENT_ARCHITECTURE.puml). [Full-size SVG](../design/rendered/COMPONENT_ARCHITECTURE.svg).*
 
 The current backend is one FastAPI application with a recruitment router and
 Python AI/PDF modules. The design documents these existing boundaries instead
@@ -103,11 +127,11 @@ in the existing E-R model; conceptual classes below do not create collections.
 
 ### 3.2 Target Deployment
 
-![Accepted EC2 public-IP demo deployment with retained GCP Atlas](../design/rendered/TARGET_DEPLOYMENT.svg)
+![Accepted EC2 public-IP demo deployment with retained GCP Atlas](../design/rendered/TARGET_DEPLOYMENT.png)
 
-*Figure 2. Target deployment, not evidence of live resources. [PlantUML source](../design/arch/TARGET_DEPLOYMENT.puml).*
+*Figure 2. Target deployment, not evidence of live resources. [PlantUML source](../design/arch/TARGET_DEPLOYMENT.puml). [Full-size SVG](../design/rendered/TARGET_DEPLOYMENT.svg).*
 
-The user accepted [AWS-MVP-01](../architecture/AWS_TRANSITION.md#aws-mvp-01--accepted-course-demo-design--10-november-2026)
+Efe Emin Uzundemir (Project Manager) approved [AWS-MVP-01](../architecture/AWS_TRANSITION.md#aws-mvp-01--accepted-course-demo-design--10-november-2026)
 after reporting **USD 160 in AWS credits**, intermittent classroom/demo use,
 and an existing Atlas cluster on **GCP Belgium (`europe-west1`)**. The later
 clarification explicitly selects access through an **AWS public IP**. The
@@ -115,7 +139,7 @@ credit balance, covered services and expiry have not been independently checked.
 
 | Design decision | Selected direction | Rationale / tradeoff |
 |---|---|---|
-| Compute | One Docker-based EC2 host in Frankfurt, `eu-central-1`; initial 2 vCPU / 4 GiB candidate | Small course deployment with limited setup. Exact instance SKU and capacity need rehearsal/cost validation. One host is a shared failure domain. |
+| Compute | One Docker-based EC2 host in Stockholm, `eu-north-1` (AWS-REGION-01); initial 2 vCPU / 4 GiB candidate | Small course deployment with limited setup. Exact instance SKU and capacity need rehearsal/cost validation. One host is a shared failure domain. |
 | Frontend | Serve built React/Vite files on that EC2 host at `/`, with API at `/v1` | Matches self-hosting and avoids a separate Amplify or CloudFront deployment. Requires SPA fallback and same-origin API configuration. |
 | Access / HTTPS | Public AWS IP, with publicly trusted IP certificate and automatic renewal; no purchased domain required | Supports the chosen demo address. Exact stable-IP allocation, reverse proxy/ACME tooling and intermittent-host renewal must be tested. |
 | PDF storage | Private versioned S3 with direct, scoped, create-only upload; persist verified VersionId | Keep PDF bytes outside the host/database and process the exact verified version. SDD-D01 grant durations and integrity checks appear in §3.3; GCS contract alignment remains pending. |
@@ -123,7 +147,7 @@ credit balance, covered services and expiry have not been independently checked.
 | Secrets | Parameter Store `SecureString`, accessed with scoped runtime identity | Fits a small demo secret set. IAM/KMS delivery and rotation details need security review. |
 | Database / network | Retain GCP Belgium Atlas; TLS, scoped DB identity and server-IP allowlist | Avoids migration work. Measure cross-cloud latency and verify any plan-dependent transfer charges; cross-cloud VPC peering is not assumed. |
 | Release | GitHub Actions with OIDC, ECR and version-identifiable container images | Preserve common frontend/backend source revision and known rollback version. SDD-D01 selects ECR; trust policy, workflow and live rollback validation remain pending. |
-| Operation / budget | Run for classroom/rehearsal windows using the user-reported USD 160 credit | No continuous availability promise. Estimate retained disk/IP/storage/log/transfer costs and confirm credit eligibility before provisioning. |
+| Operation / budget | Run for classroom/rehearsal windows using the PM-reported USD 160 credit | No continuous availability promise. Estimate retained disk/IP/storage/log/transfer costs and confirm credit eligibility before provisioning. |
 
 Public-IP access does not remove the TLS requirement. Let's Encrypt supports
 public-IP certificates, but compatible tooling and automatic short-lived renewal
@@ -155,7 +179,7 @@ health response alone is insufficient: deployment acceptance requires
 
 ### 3.3 Accepted Behavior and Data Design — SDD-D01
 
-The [dated user acceptance](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
+Efe Emin Uzundemir's [dated target-design acceptance](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
 selects the following behavior. These are design rules to review and implement,
 not results of runtime testing or edits to existing source contracts.
 
@@ -187,7 +211,7 @@ contract alignment. No automatic score threshold is introduced.
 | Candidate | Verified own-status read; no AI profile, score, gap, stage or anomaly disclosure. |
 
 Role and job-responsibility relationships are resolved server-side. Organization
-read visibility does not confer transition permission. This user-approved target
+read visibility does not confer transition permission. This PM-approved target
 resolves the earlier UC-05 assignment conflict; it does not retroactively amend
 requirements or claim Oğuzhan/QA review.
 
@@ -305,9 +329,9 @@ design choices and an unmeasured acceptance target, not implemented controls.
 
 ### 4.1 Implemented Recruitment Types
 
-![Actual recruitment request types and Python module operations](../design/rendered/RECRUITMENT_TYPES.svg)
+![Actual recruitment request types and Python module operations](../design/rendered/RECRUITMENT_TYPES.png)
 
-*Figure 3. Pydantic types and module dependencies. [PlantUML source](../design/class/RECRUITMENT_TYPES.puml).*
+*Figure 3. Pydantic types and module dependencies. [PlantUML source](../design/class/RECRUITMENT_TYPES.puml). [Full-size SVG](../design/rendered/RECRUITMENT_TYPES.svg).*
 
 `UserCreate` extends `RoleAssignment`; requisition models reference nested
 `QualificationSet` data. Validators constrain roles, required text and password
@@ -323,9 +347,9 @@ grant administrators pipeline-transition authority.
 
 ### 4.2 Implemented AI/PDF Types
 
-![Actual AI profile, provider, processing and result types](../design/rendered/AI_PROCESSING_TYPES.svg)
+![Actual AI profile, provider, processing and result types](../design/rendered/AI_PROCESSING_TYPES.png)
 
-*Figure 4. Selected AI/PDF types. [PlantUML source](../design/class/AI_PROCESSING_TYPES.puml).*
+*Figure 4. Selected AI/PDF types. [PlantUML source](../design/class/AI_PROCESSING_TYPES.puml). [Full-size SVG](../design/rendered/AI_PROCESSING_TYPES.svg).*
 
 `AiProvider` is a structural protocol; `MockProvider` supplies deterministic
 synthetic behavior. Strict Pydantic profile/criterion models validate structured
@@ -348,9 +372,9 @@ These existing code constants describe advisory behavior, not hiring thresholds.
 
 ### 4.3 Target Domain Responsibilities
 
-![Conceptual target domain relationships and storage boundaries](../design/rendered/TARGET_DOMAIN.svg)
+![Conceptual target domain relationships and storage boundaries](../design/rendered/TARGET_DOMAIN.png)
 
-*Figure 5. Target domain entities, not implemented Python classes. [PlantUML source](../design/class/TARGET_DOMAIN.puml).*
+*Figure 5. Target domain entities, not implemented Python classes. [PlantUML source](../design/class/TARGET_DOMAIN.puml). [Full-size SVG](../design/rendered/TARGET_DOMAIN.svg).*
 
 Applications connect jobs, verified resumes, processing attempts and advisory
 results. Interview assignments control access to scorecards. Notifications
@@ -359,6 +383,70 @@ related entities, safe references and versions. Resume references show possible
 history, not an approved multiple-active-resume policy. SDD-D01 defines role assignment, immutable submitted scorecard versions,
 version-bound resumes and canonical audit. Their concrete persistence wiring
 remains implementation work; these classes do not claim existing Python types.
+
+### 4.4 Workflow Module
+
+![Workflow request types, atomic operations and notification intents](../design/rendered/WORKFLOW_TYPES.png)
+
+*Figure 6. Human-controlled transitions and atomic mutation boundaries. [Full-size SVG](../design/rendered/WORKFLOW_TYPES.svg) · [PlantUML source](../design/class/WORKFLOW_TYPES.puml).*
+
+`TransitionInput` extends `OperationInput` with expected and target states.
+Module functions authenticate the human actor, enforce recruiter/assigned-manager
+scope, check the six allowed transitions and use actor-bound replay plus a
+revision-conditional write. Application state, audit and pending notification
+intent are written together. Embedded documents are labelled separately from
+Python classes; these routes do not send email or permit AI transitions.
+
+Inspected code: [application_workflow.py](https://github.com/bufubro-1/HireTrack/blob/a6dc0c6365a09fb2736b0ecafc69196f4d704331/backend/app/application_workflow.py),
+[workflow_operations.py](https://github.com/bufubro-1/HireTrack/blob/a6dc0c6365a09fb2736b0ecafc69196f4d704331/backend/app/workflow_operations.py).
+
+### 4.5 Interview and Scorecard Module
+
+![Interview assignment schemas, draft criteria and immutable scorecard versions](../design/rendered/INTERVIEW_SCORECARD_TYPES.png)
+
+*Figure 7. Assignment and scorecard schemas, operations and version relationships. [Full-size SVG](../design/rendered/INTERVIEW_SCORECARD_TYPES.svg) · [PlantUML source](../design/class/INTERVIEW_SCORECARD_TYPES.puml).*
+
+Recruiters assign interviewers and responsible managers. Assigned interviewers
+create/edit drafts and submit all four criteria, each with an integer rating
+from 1 to 5 and a non-empty justification. Submitted versions are immutable;
+recruiter-authorized reopening appends a draft linked to the previous version.
+Server authorization and assignment checks apply on each request. Scorecards
+are embedded dictionaries in the application, not independent ORM classes.
+
+Inspected code: [interview_workflow.py](https://github.com/bufubro-1/HireTrack/blob/a6dc0c6365a09fb2736b0ecafc69196f4d704331/backend/app/interview_workflow.py).
+
+### 4.6 Storage Module
+
+![ResumeStore protocol, S3 adapter, upload target and stored version types](../design/rendered/STORAGE_TYPES.png)
+
+*Figure 8. Storage abstraction, immutable transfer types and sanitized failure boundary. [Full-size SVG](../design/rendered/STORAGE_TYPES.svg) · [PlantUML source](../design/class/STORAGE_TYPES.puml).*
+
+`ResumeStore` defines upload-target creation, exact-version reads and
+version-specific deletion. `S3ResumeStore` structurally implements that protocol
+using an injected client. `UploadTarget` carries the signed URL, required headers
+and expiry; `StoredResume` carries a version, MIME and bounded bytes for
+verification. Provider failures become `StorageUnavailable`. These types do not
+establish live SDK wiring, bucket policies, IAM, CORS or a retention scheduler.
+
+Inspected code: [resume_storage.py](https://github.com/bufubro-1/HireTrack/blob/a6dc0c6365a09fb2736b0ecafc69196f4d704331/backend/app/resume_storage.py).
+
+### 4.7 Worker Module
+
+![Extraction worker functions, durable claim metadata and transient extraction result](../design/rendered/WORKER_TYPES.png)
+
+*Figure 9. Extraction-worker dependencies and persisted claim/attempt shapes. [Full-size SVG](../design/rendered/WORKER_TYPES.svg) · [PlantUML source](../design/class/WORKER_TYPES.puml).*
+
+`process_one_resume` claims pending or interrupted work, reads the recorded
+object version, rechecks integrity and extracts text. `renew_lease` extends
+only live ownership within a maximum runtime. Recovery keeps the logical run ID
+and records safe attempt metadata. Result persistence checks the lease ID and
+processing status; a strict unexpired-lease predicate at commit is still a target
+requirement. Raw text and parser exception strings are not stored in audit.
+This inspected worker performs extraction only: connecting masking, hosted AI,
+assessment publication and stage retries remains separate integration work.
+
+Inspected code: [resume_processing.py](https://github.com/bufubro-1/HireTrack/blob/a6dc0c6365a09fb2736b0ecafc69196f4d704331/backend/app/resume_processing.py),
+[pdf_extraction.py](https://github.com/bufubro-1/HireTrack/blob/a6dc0c6365a09fb2736b0ecafc69196f4d704331/backend/app/ai/pdf_extraction.py).
 
 ## 5. Dynamic Design and Use-Case Traceability
 
@@ -380,15 +468,15 @@ order while keeping incomplete integrations and owner decisions visible.
 
 ### UC-01 — Create and Publish a Job Requisition
 
-![UC-01 sequence diagram](../design/rendered/UC-01.svg)
+![UC-01 sequence diagram](../design/rendered/UC-01.png)
 
-*Figure 6. [Source](../design/sequence/UC-01.puml). Current writes retain embedded `_audit`; the target standalone audit read API is not implied.*
+*Figure 10. [Source](../design/sequence/UC-01.puml). Current writes retain embedded `_audit`; the target standalone audit read API is not implied. [Full-size SVG](../design/rendered/UC-01.svg).*
 
 ### UC-02 — Submit an Application and PDF Resume
 
-![UC-02 sequence diagram](../design/rendered/UC-02.svg)
+![UC-02 sequence diagram](../design/rendered/UC-02.png)
 
-*Figure 7. [Source](../design/sequence/UC-02.puml). Verification precedes linking/extraction; repeated completion reuses the existing run. Scheduling and atomic registration are target obligations.*
+*Figure 11. [Source](../design/sequence/UC-02.puml). Verification precedes linking/extraction; repeated completion reuses the existing run. Scheduling and atomic registration are target obligations. [Full-size SVG](../design/rendered/UC-02.svg).*
 
 Candidate own-status access is a separate target subflow already contracted:
 `POST /v1/candidate-access-requests` returns a uniform accepted response;
@@ -400,15 +488,15 @@ remaining request-rate configuration requires later security validation.
 
 ### UC-03 — View an AI-Assisted Assessment
 
-![UC-03 sequence diagram](../design/rendered/UC-03.svg)
+![UC-03 sequence diagram](../design/rendered/UC-03.png)
 
-*Figure 8. [Source](../design/sequence/UC-03.puml). A successful authorized read is audited and labelled advisory; it never starts a state transition.*
+*Figure 12. [Source](../design/sequence/UC-03.puml). A successful authorized read is audited and labelled advisory; it never starts a state transition. [Full-size SVG](../design/rendered/UC-03.svg).*
 
 ### UC-04 — Perform a Human-Controlled Pipeline Transition
 
-![UC-04 sequence diagram](../design/rendered/UC-04.svg)
+![UC-04 sequence diagram](../design/rendered/UC-04.png)
 
-*Figure 9. [Source](../design/sequence/UC-04.puml). Accepted atomic state/outbox design; replay and conflict behavior still require contract alignment and implementation.*
+*Figure 13. [Source](../design/sequence/UC-04.puml). Accepted atomic state/outbox design; replay and conflict behavior still require contract alignment and implementation. [Full-size SVG](../design/rendered/UC-04.svg).*
 
 SDD-D01 accepts the six-transition matrix previously proposed in the
 [workflow report](../reports/oguzhan/WEEK_03_REPORT.md), the target competing-update
@@ -418,27 +506,27 @@ OpenAPI still needs the target conflict/replay contract; no endpoint was changed
 
 ### UC-05 — Assign an Interviewer and Submit a Scorecard
 
-![UC-05 sequence diagram](../design/rendered/UC-05.svg)
+![UC-05 sequence diagram](../design/rendered/UC-05.png)
 
-*Figure 10. [Source](../design/sequence/UC-05.puml). Recruiter assignment and fixed rating/version rules are accepted; logical operations avoid inventing unaligned HTTP routes.*
+*Figure 14. [Source](../design/sequence/UC-05.puml). Recruiter assignment and fixed rating/version rules are accepted; logical operations avoid inventing unaligned HTTP routes. [Full-size SVG](../design/rendered/UC-05.svg).*
 
 ### UC-06 — Filter Applications Within an Authorized Scope
 
-![UC-06 sequence diagram](../design/rendered/UC-06.svg)
+![UC-06 sequence diagram](../design/rendered/UC-06.png)
 
-*Figure 11. [Source](../design/sequence/UC-06.puml). The business job filter maps to contracted `requisition_id`; authorization scope is always added server-side.*
+*Figure 15. [Source](../design/sequence/UC-06.puml). The business job filter maps to contracted `requisition_id`; authorization scope is always added server-side. [Full-size SVG](../design/rendered/UC-06.svg).*
 
 ### UC-07 — Administer Users and Role Assignments
 
-![UC-07 sequence diagram](../design/rendered/UC-07.svg)
+![UC-07 sequence diagram](../design/rendered/UC-07.png)
 
-*Figure 12. [Source](../design/sequence/UC-07.puml). Current role changes update the user document and embedded audit together; password hashes are excluded from public responses.*
+*Figure 16. [Source](../design/sequence/UC-07.puml). Current role changes update the user document and embedded audit together; password hashes are excluded from public responses. [Full-size SVG](../design/rendered/UC-07.svg).*
 
 ### UC-08 — Send a Status-Change Notification
 
-![UC-08 sequence diagram](../design/rendered/UC-08.svg)
+![UC-08 sequence diagram](../design/rendered/UC-08.png)
 
-*Figure 13. [Source](../design/sequence/UC-08.puml). Accepted SES sandbox, bounded known-failure retries and manual reconciliation of ambiguous acceptance; delivery remains distinct from provider acceptance.*
+*Figure 17. [Source](../design/sequence/UC-08.puml). Accepted SES sandbox, bounded known-failure retries and manual reconciliation of ambiguous acceptance; delivery remains distinct from provider acceptance. [Full-size SVG](../design/rendered/UC-08.svg).*
 
 ## 6. Non-functional Design Decisions and Tools
 
@@ -475,14 +563,18 @@ essential boundaries. No raw provider response is used as an audit message.
 
 ## 7. Accepted Decisions and Remaining Verification
 
+[The named decision/approval matrix](../decisions.md#sdd-review-01--decision-attribution--14-november-2026)
+records responsible people, required domain approvals and scoped evidence.
+A domain owner's responsibility does not establish that they approved the report.
+
 AWS-MVP-01 and [SDD-D01](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
-are user-approved target design. Earlier alternatives are preserved as history,
+record Efe Emin Uzundemir's target-design approval. Earlier alternatives are preserved as history,
 not silently treated as the current report's open choices. This does not claim
 independent team approval, implementation acceptance or a working deployment.
 
 | Area | Accepted report decision | Remaining implementation / review evidence |
 |---|---|---|
-| Deployment | EC2 Frankfurt, same-host frontend/API/worker, public-IP HTTPS, S3, Parameter Store, ECR, CloudWatch 14 days | Exact instance/IP, reverse proxy/ACME setup, IAM/KMS, workflow, measured cost/credit eligibility, cold start and rollback. |
+| Deployment | EC2 Stockholm (AWS-REGION-01), same-host frontend/API/worker, public-IP HTTPS, S3, Parameter Store, ECR, CloudWatch 14 days | Exact instance/IP, reverse proxy/ACME setup, IAM/KMS, workflow, measured cost/credit eligibility, cold start and rollback. |
 | Roles / workflow | Single-organization manager reads, explicitly assigned-job transitions, recruiter-only interviewer assignment, six transitions and replay/conflict rules | Oğuzhan/Efe/Umut review and later source-contract alignment; server authorization/negative tests. |
 | Scorecards | Four fixed criteria, 1–5 plus justification, editable drafts and immutable submitted versions | Wire schema/routes, storage and recruiter-authorized reopening tests. |
 | Upload / worker | Version-bound S3 verification, accepted grant durations, atomic work intent, renewable claims and outbox | GCS-to-S3 wire adaptation, exact claim timing, stale-worker fencing and interruption/duplicate tests. |
@@ -493,7 +585,7 @@ independent team approval, implementation acceptance or a working deployment.
 
 Efe coordinates; Oğuzhan reviews workflow/scorecards, Kaan AI/PDF, Emirhan
 cloud/security, Barkın UI and Umut test evidence. Their review state is not
-inferred from the user's acceptance. Existing requirements/OpenAPI still contain
+inferred from the PM's target-design approval. Existing requirements/OpenAPI still contain
 older alternatives and gaps: follow-up implementation work must align them with
 the approved report, including target `409` behavior and scorecard/S3 wire
 contracts. This documentation task does not change those source contracts.
@@ -505,63 +597,10 @@ retroactively closed. No remediation checkbox or old acceptance status changes.
 
 ## 8. Verification and Handoff
 
-### 8.1 Documentation Verification
+[The companion verification record](../design/VERIFICATION.md) preserves dated
+checks and records this revision's diagram/link validation. It is separate from
+the technical design narrative. Models have editable sources, embedded PNGs and
+full-size SVGs; static validation does not establish runtime or TA acceptance.
 
-Initial SDD-01 checks on 10 November 2026, before the AWS-MVP-01 revision:
-
-| Command / inspection | Actual result and limit |
-|---|---|
-| `PLANTUML_JAR=/tmp/hiretrack-plantuml-1.2025.10.jar bash docs/design/render_diagrams.sh` | PASS: all 13 sources passed PlantUML syntax validation and produced SVGs locally. |
-| `python3 docs/design/check_design.py` | PASS: 13 named sources, 13 valid SVGs, all 13 images embedded once, task-local links, balanced fences, 8 use-case traceability rows and 9 NFR decision rows. This does not validate runtime behavior or every UML semantic. |
-| `bash -n docs/design/render_diagrams.sh` | PASS: shell syntax. A separate invocation without `PLANTUML_JAR` returned exit 1 with the expected actionable diagnostic. |
-| OpenAPI completion-response comparison | PASS after correction: both UC-02 `202` response labels expose contracted `application_id` and `processing_status`; run lookup stays internal. Verified against the parsed `ResumeUploadCompletionResult` schema. |
-| Visual inspection | Inspected all 13 SVG-derived previews using `rsvg-convert` and white-background contact sheets; checked participant labels, branches, relationships and diagram boundaries. Architecture/class layout was adjusted for readability. PDF page layout has not been tested. |
-| Agent review | One read-only reviewer inspected models/report against code and contracts. It found one upload-response mismatch, corrected as described above. It did not verify runtime behavior, live settings or human acceptance; no second agent review is claimed. |
-
-Tool provenance: PlantUML **1.2025.10**, downloaded from the official release
-linked in the [rendering guide](../design/README.md), SHA-256
-`4a01ea09b317180fb8e7eef712dfdca725409d2ee1919e4b5adfe9d8362b6fe5`.
-The JAR and PNG inspection previews are temporary files outside the repository.
-The version diagnostic reports missing Graphviz with exit 16; the script accepts
-only that known diagnostic, then requires successful syntax/rendering checks.
-Architecture/class sources explicitly use Smetana and need no Graphviz install.
-
-Final staged-diff/whitespace and scope checks accompany the delivery commit.
-Runtime suites, k6, SonarCloud and deployment checks were not run for this
-documentation-only change. Historical CI reports are not fresh test results.
-
-### 8.2 AWS-MVP-01 Revision Verification — 10 November 2026
-
-- `PLANTUML_JAR=/tmp/hiretrack-plantuml-1.2025.10.jar bash docs/design/render_diagrams.sh`: PASS, all 13 sources validated and rendered; the two architecture images and UC-02 image changed.
-- `python3 docs/design/check_design.py`: PASS, source/image/report matches, task links and heading anchors, 8/8 use-case rows, 9/9 NFR rows, and selected AWS-MVP-01 values across the report and decision records.
-- `git diff --check`: PASS for this documentation revision. Existing decision-queue entries after the new dated record are preserved.
-- The changed architecture and UC-02 previews were visually inspected. One read-only agent review of this revision found an obsolete index anchor; it was reproduced with the expanded checker, repaired to the current deployment model, and the checker passed. Legacy transition heading IDs are retained for historical links. There was no second review of this revision after that repair.
-- No application, OpenAPI, deployment workflow, cloud resource, credit-balance or live TLS check was performed. User-approved direction is distinguished from pending implementation, team review and operational acceptance.
-
-### 8.3 SDD-D01 Revision Verification — 10 November 2026
-
-- `PLANTUML_JAR=/tmp/hiretrack-plantuml-1.2025.10.jar bash docs/design/render_diagrams.sh`: PASS, all 13 sources validated and rendered. Ten changed images reflect accepted decisions; three baseline images remain unchanged.
-- `python3 docs/design/check_design.py`: PASS, all model/image/report matches, task links/anchors, 8/8 use-case rows, 9/9 NFR rows and accepted AWS-MVP-01/SDD-D01 values in report/records. The checker verifies document structure and selected terms, not complete UML semantics.
-- `git diff --check`: PASS. The historical decision queue after its new current records is preserved byte-for-byte. Application/API/CI/dependency files are outside this revision.
-- Changed diagrams were visually inspected from white-background SVG previews. The deployment legend was repositioned for readability. PDF layout is still a separate unchecked export task.
-- One read-only agent review found two target-sequence gaps: fresh scorecard authorization per request, and a durable send-start marker plus unknown-outcome recovery after an SES crash. Both are now explicit in the report and diagrams; source inspection and successful rendering/checks verified the revisions. No second agent review after those corrections is claimed.
-- There were no runtime, provider, cloud, identity-verification, performance or deployment checks. The proposed p95 target, account quotas and actual recovery/security behavior remain unmeasured implementation acceptance work.
-
-### 8.4 Acceptance and Deferred Delivery
-
-The package is ready for human acceptance only after the recorded documentation
-checks and independent review. The coordinator owns the final acceptance record;
-relevant backend, frontend, AI, workflow, DevOps/security and QA owners review
-their design boundaries. Agent review supplements, and never replaces, human
-review. There is no assumed approval from a named teammate or the course TA.
-
-Review evidence belongs with **SDD-01**, its eventual Issue/PR and the relevant
-owners' current weekly reports when updates are authorized. This task leaves
-application behavior, API schemas, dependencies, CI, cloud resources, historical
-reports and remediation acceptance checkboxes unchanged. Security impact is
-documentation only: diagrams use no credentials or real candidate records.
-
-Remaining delivery actions are to open the PR and request Yeşim's review by
-11 November, resolve comments, obtain approval, then generate a PDF containing
-the images and submit it over learn.bilgi by 15 November. Those external actions
-and PDF export have not been performed as part of steps 1–5.
+Design review remains with Yeşim Yiğitbaşı. Final approval, authorization to merge,
+PDF layout inspection and Learn submission are separate pending actions.

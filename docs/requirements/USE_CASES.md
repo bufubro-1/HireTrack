@@ -13,6 +13,11 @@ create-only upload, verified byte identity, scoped grants and idempotent
 completion to survive that adaptation. Use-case IDs and human decision
 boundaries are unchanged; no working AWS upload is claimed.
 
+**8 November 2026 — W5-E01–04:** The local UC-02 implementation and candidate
+S3 contract now use the provider-independent flow below. Production policy,
+bucket controls, SDK/runtime wiring and live acceptance remain open.
+See the [W5 evidence and gates](../reports/efe/WEEK_05_REPORT.md).
+
 AI output is advisory only. No use case allows an AI service to reject an applicant, issue an offer, or make a hiring decision without an authorised human actor.
 
 ## UC-01 — Create and publish a job requisition
@@ -39,11 +44,11 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-03, FR-04, FR-05, FR-18 |
 | Preconditions | The target job is published. |
 
-**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns a one-time, application-scoped upload secret. The candidate presents it with PDF metadata (including SHA-256) to request a GCS upload target and a short-lived completion token. After direct upload, the candidate calls the completion endpoint. The backend checks the stored object's actual size (at most 5 MB), MIME type, `%PDF-` signature and SHA-256 before linking it to the application and starting text extraction. The upload and completion secrets are stored only as hashes, never logged, and bound to this application and upload intent.
+**Main flow:** The candidate submits contact details and a job ID. The system creates an application in `Applied` and returns an application-scoped upload secret only in that response. The candidate presents it with PDF metadata (including SHA-256) to request a private object upload target and a short-lived completion token. After direct upload, the candidate calls completion. The backend reads an exact object version and checks actual size (at most 5 MB), MIME type, `%PDF-` signature and SHA-256. Only then does it atomically link metadata and persist one extraction job. A separately reviewed worker claims that durable job. Upload and completion secrets are stored only as hashes and never logged.
 
 **Alternates:** An unpublished job returns `404`; a non-PDF, oversized file, or post-upload byte/checksum mismatch returns `422` and no extraction starts. Missing/expired upload or completion secret returns `401`, and a valid secret for another application returns `404`. Repeated completion for the same verified object does not start another run. Text-extraction failure preserves the application and records a visible anomaly. The first 10 pages and at most approximately 30,000 extracted characters are processed; truncation is shown as `uncertain` with `PDF_TEXT_TRUNCATED`, subject to Kaan's prototype check.
 
-**Acceptance criteria:** Application ID alone cannot initiate or complete upload; the backend validates actual GCS bytes before linking a PDF, and completion creates at most one extraction run. The initial state is `Applied`, and processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; it never exposes an AI assessment (Kaan W2-D04a).
+**Acceptance criteria:** Application ID alone cannot initiate or complete upload; the backend validates actual stored bytes before linking a PDF, and completion creates at most one logical extraction run. Expired worker leases can retry computation under the same run; obsolete workers cannot commit results. The initial state is `Applied`, and processing failure never deletes the application. Later own-status read requires a code sent to the application's email and a scoped candidate token; that subsequent feature never exposes an AI assessment (Kaan W2-D04a).
 
 ## UC-03 — View an AI-assisted assessment
 
@@ -69,11 +74,11 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 | Requirements | FR-09, FR-10, FR-11, FR-15, FR-18 |
 | Preconditions | The actor is authenticated and the application exists. |
 
-**Main flow:** A recruiter or hiring manager assigned to the relevant application submits a target state and optional reason. The system validates the transition, role and application scope, records actor/time/reason in the audit trail, and creates an appropriate notification event.
+**Main flow:** A recruiter or hiring manager explicitly responsible for the application's job submits a target state, expected state/revision, operation identifier and optional reason. The system validates current authority, conditionally changes state and atomically records replay metadata and safe audit/notification intents. The private human reason is retained only in the decision record, not the audit or notification payload.
 
 **Alternates:** An invalid transition returns `422`; an administrator, unrelated hiring manager, or AI identity attempting any pipeline transition receives `403` (or `404` to hide an out-of-scope application).
 
-**Acceptance criteria:** Only a recruiter or relevant hiring manager can transition an application, including offer/reject; every transition is auditable; notifications expose no confidential AI rationale. Oğuzhan's review of the relevant-application rule remains open.
+**Acceptance criteria:** Only a recruiter or explicitly responsible job manager can transition, including offer/reject. All six permitted and nineteen denied pairs are verified. A stale request returns `409`; identical authorized replay returns its recorded outcome without new effects. Notifications expose no confidential AI rationale. The accepted SDD-D01 decision resolves the authority rule; Oğuzhan has no DEL-04 delivery/review responsibility. Independent acceptance remains with Umut.
 
 ## UC-05 — Assign an interviewer and submit a scorecard
 
@@ -89,6 +94,27 @@ AI output is advisory only. No use case allows an AI service to reject an applic
 **Alternates:** An unassigned interviewer receives `403`; missing ratings or feedback returns `422`.
 
 **Acceptance criteria:** Only an assigned interviewer can submit; reviewers see the interviewer, time, ratings, and feedback.
+
+**12 November 2026 — DEL-04 / accepted SDD-D01:** This supersedes the
+8 November proposal below for new writes. Recruiters alone assign/revoke
+interviewers and reopen scorecards. An assigned interviewer creates/edits a
+draft, then submits four fixed criteria (`technical_knowledge`, `problem_solving`,
+`solution_reasoning`, `technical_communication`), each with a strict integer
+rating 1–5 and nonblank justification. Submissions are immutable; reopening
+creates a linked new draft while retaining all earlier submissions. Every
+request checks current identity, role, assignment, resource and revision.
+Legacy two-rating submissions remain explicitly read-only; recruiter reopening
+starts a blank four-criterion draft rather than inventing converted values.
+Scorecards never change pipeline state or create candidate notifications.
+Implementation and developer-test evidence are separate from independent QA
+and live acceptance; see [DEL-04 handoff](../reports/efe/DEL04_IMPLEMENTATION_HANDOFF.md).
+
+**8 November implementation proposal (WF-API-01):** At the user's request,
+`technical_score` and `communication_score` are strict integers 1–5 and
+`feedback` is required (1–2000 characters). Each assigned interviewer has
+one immutable submission; a second submission returns `409`. Submission
+requires `Technical Interview` and never changes the pipeline state.
+Assignment management remains a separate owner-review item.
 
 ## UC-06 — Filter applications within an authorised scope
 

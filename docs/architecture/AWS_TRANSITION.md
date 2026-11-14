@@ -2,6 +2,64 @@
 
 **Tracking:** AWS-DOC-01 · **Date:** 6 November 2026<br/>
 **Coordination:** Efe Emin Uzundemir · **Cloud/security:** Emirhan Sandal<br/>
+**Status on 13 November 2026:** PR #54 preserves the earlier synthetic Lambda
+pilot. It is historical input to [DEL-08 #75](https://github.com/bufubro-1/HireTrack/issues/75),
+not the current application delivery design or permission to deploy that pilot.
+The remaining sections retain the 6 November proposal and verification record;
+their future-tense procedures and open choices describe that historical snapshot.
+
+Current delivery uses the accepted EC2 same-origin frontend/API and separate
+worker, Parameter Store `SecureString`, private versioned S3 and 14-day
+operational logs. See [feasibility #101](https://github.com/bufubro-1/HireTrack/issues/101)
+and [release preparation #102](https://github.com/bufubro-1/HireTrack/issues/102).
+Stockholm (`eu-north-1`) is confirmed by Efe's
+[13 November region decision](https://github.com/bufubro-1/HireTrack/pull/116#pullrequestreview-5890352534);
+the canonical decision record was merged through [PR #116](https://github.com/bufubro-1/HireTrack/pull/116).
+The accepted design reference [PR #62](https://github.com/bufubro-1/HireTrack/pull/62)
+still requires its designated TA review; design choices are not live acceptance.
+
+The [review follow-up](../../infra/aws/README.md#review-follow-up) answers
+Efe's three outstanding #54 requests: concrete secret/version delivery,
+dated ownership and evidence, and cost monitoring/escalation. Implementation
+details there are proposals for Efe/Emirhan review. They add no SDK, IAM
+permissions, resources, deployment, accepted test exception or completed gate.
+The original seven-day pilot templates and historical records are preserved;
+they must not configure the current 14-day EC2 release.
+
+**13 November 2026 — AWS-REGION-01:** Efe explicitly selected Stockholm
+(`eu-north-1`) as the AWS delivery region. This supersedes earlier Frankfurt
+region wording and resolves the region-choice discrepancy recorded in #75,
+#81, #101 and #102. See the [decision record](../decisions.md#aws-region-01--confirmed-stockholm-staging-region).
+SES identities/client configuration and runtime/storage handoffs must use the
+selected region after region-specific availability and access are verified.
+This is a region decision only: existing design constraints, Atlas location,
+resource preservation, separate provisioning/deployment authorization and live
+acceptance gates remain unchanged. No cloud resource was changed by this update.
+
+**8 November 2026 — W5 implementation checkpoint:** Local application/read/
+upload routes and a candidate S3 adapter now exist. The current
+[OpenAPI](../../api/openapi.yaml) describes conditional PUT/checksum headers,
+version-bound verification and durable extraction status. Later statements
+about an unchanged GCS draft describe the 6 November baseline.
+The adapter accepts an injected SDK client; no AWS SDK dependency, runtime
+composition, worker service or cloud resource has been activated by this work.
+The [W5 report](../reports/efe/WEEK_05_REPORT.md) records test evidence and the
+remaining AWS-SHARED-01/02/04/05/06/08 gates. Live acceptance is **UNVERIFIED**.
+
+The candidate SDK parameters were checked against
+[AWS PutObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html).
+Mocked adapter tests do not verify bucket policy, IAM, credentials or deployed
+SDK compatibility.
+
+## Historical report-design snapshot — 10 November 2026
+
+The following dated text preserves the reviewed AWS-MVP-01 / SDD-D01
+snapshot. Its implementation-status statements describe 10 November only;
+Frankfurt was superseded by the confirmed Stockholm AWS-REGION-01 decision
+above. See [named decision attribution](../decisions.md#sdd-review-01--decision-attribution--14-november-2026)
+for responsible people and recorded approval. Current implementation and
+pilot boundaries remain those in the 13 November status above.
+
 **Current status — 10 November 2026:** AWS-MVP-01 records user-approved
 course-demo service choices below. AWS resources, credits and deployment remain
 **UNVERIFIED**. Documentation change only; the dated 6 November records are
@@ -66,9 +124,7 @@ defines owners, dependencies and acceptance. These are targets, not completed
 work. Service choices must be recorded by Efe/Emirhan before today's setup;
 this documentation task does not execute cloud or application changes.
 
-<a id="decision-and-sources"></a>
-
-## Historical provider decision and sources — 6 November 2026
+## Decision and sources
 
 The original AWS-DOC-01 request covered the urgent move from GCP to AWS and confirmed that service
 selection should remain open. Management and technical documents are included;
@@ -87,14 +143,77 @@ Related delivery work: **W4-06 / [Issue #26](https://github.com/bufubro-1/HireTr
 DEP-01, R-01/R-02/R-06 and W2-D02/D03. This record does not close them or change
 their acceptance status. No new GitHub Issue or Project update is claimed.
 
-<a id="target-capabilities-and-unresolved-service-choices"></a>
+## Synthetic staging decisions — 6 November 2026
 
-## Historical service options — 6 November 2026
+The user authorized continuing the migration in the renamed HireTrack project
+and requested that open decisions be addressed before inventorying GCS. The
+CLI confirmed `HireTrack`, profile `hiretrack`, selected Region `eu-north-1`
+and an active Free plan. These choices apply to synthetic staging. The initial
+options table below is retained as the baseline for this follow-up.
 
-The table below preserves the 6 November options; AWS-MVP-01 above supersedes
-hosting, region, storage, secrets, worker and access choices. At that earlier
-date every service below was an **option, not an accepted selection**. Efe coordinates the decision;
-Emirhan prepares feasibility, security, operating effort and cost evidence.
+| Area | Staging design decision | Remaining gate |
+|---|---|---|
+| Project, region and cost scope | Use HireTrack in `eu-north-1` under the existing Free plan. Avoid a plan upgrade, fixed idle capacity and cross-region resources. CloudFront is global. | Check remaining credits in AWS Settings before deployment. No paid budget or alert threshold has been approved. |
+| FastAPI and container images | Use on-demand AWS Lambda with the AWS Lambda Web Adapter, API Gateway HTTP API and private ECR. Use an image digest tied to the source SHA. The synthetic smoke-test API requires IAM invocation. | Prove packaging, deployment, auth and rollback. Browser-to-live-API auth and reliable PDF/AI processing require separate design and acceptance. |
+| React/Vite frontend | Use CloudFront with origin access control and a private S3 origin. The first frontend build uses synthetic demo data. | Prove HTTPS, deep links and same-SHA build. Enable live API mode only after auth and CORS checks. |
+| Resume storage | Use a separate private, versioned S3 bucket when the upload implementation is ready. | R-01/R-06 and W2-D02/D03 remain open until the conditional-write and verified-object contract is reviewed and tested. |
+| Secrets and logs | Use Secrets Manager for runtime credentials and CloudWatch Logs with sanitized fields and bounded retention. Use a scoped runtime role. | Confirm secret delivery, log retention and negative access tests before acceptance. |
+| Deployment and Atlas | Use manual CLI deployment for the first staging validation. Future CI uses GitHub OIDC with a separate deploy role. Keep MongoDB Atlas; initially omit the DB connection for synthetic smoke tests. | W4-06 and DEP-01 remain open. Atlas needs a scoped user, approved network route without a global allowlist, runtime secret injection and `ok/connected` evidence. |
+
+On-demand Lambda avoids continuously running staging capacity. HTTP API
+provides the HTTPS entry point and throttling needed for smoke tests without
+the additional management features and request cost of REST API.
+[Free plan services](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html),
+[API Gateway API types](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html),
+[AWS Lambda Web Adapter](https://github.com/aws/aws-lambda-web-adapter).
+
+GCP remains the rollback baseline. The existing authenticated Cloud Run health
+check returned `degraded/not_configured`; Atlas connectivity has no verified
+staging baseline. The design choices above do not record independent
+Efe/Barkın/Kaan/Umut approval or live AWS acceptance.
+
+### GCS inventory and copy decision — 6 November 2026
+
+The authenticated Cloud Storage JSON API metadata inventory for
+`hiretrack-hiretrack-staging-resumes` in `europe-west3` found zero live objects,
+zero objects across all non-soft-deleted generations, and zero soft-deleted
+objects. All three listings totaled zero bytes. The API projection requested
+only object sizes and pagination tokens. Object names and contents were not
+retrieved. Bucket metadata shows that public access prevention is enforced,
+uniform bucket-level access is enabled, and soft-delete retention is seven days.
+[Cloud Storage object-list API](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/list).
+
+Skip GCS-to-S3 object copying for this inventory snapshot. Recheck before
+cutover if any uploads may have occurred since the inventory. Keep the source
+bucket and existing GCP staging available. R-02 retention and deletion policy,
+GCP shutdown and schedule re-estimation still require their own decisions.
+
+For the first synthetic deployment procedure, see the
+[AWS staging runbook](../../infra/aws/README.md).
+
+### Synthetic staging verification — 6 November 2026
+
+The application source baseline is `28fa3d15d28a183a09030af15c396b4ae732a53c`.
+The Lambda container built for `linux/amd64` with the backend lockfile and
+the pinned Web Adapter. Uvicorn returned HTTP 200 and
+`degraded/not_configured` in the local container smoke test. The frontend
+demo build, lint and all 56 frontend tests passed. Backend CI scope passed
+with 189 pytest tests and six automated BDD scenarios. The full pytest run
+returned 189 passed, two skipped and
+eight failures on unimplemented endpoints (HTTP 404). The same eight failed
+when run from a clean archive of the source baseline.
+
+The ECR and staging templates passed cfn-lint, the repository's scoped
+cfn-guard checks and AWS CloudFormation `validate-template`. Seven local
+viewer-request cases passed, including the deep link and missing-asset paths.
+Change-set execution, live IAM behavior and staging acceptance remain to be
+verified. The first AWS deployment is held at the backend test gate.
+
+## Original capabilities and service options
+
+The table records the original options, before the staging choices above.
+Efe coordinates the decision; Emirhan prepares feasibility, security,
+operating effort and cost evidence.
 
 | Capability | GCP baseline / retained dependency | AWS options to evaluate | Decision evidence needed |
 |---|---|---|---|
@@ -111,9 +230,7 @@ Database provider, application framework, AI/embedding provider decisions and
 email provider choices are unchanged. Moving hosting to AWS does not select
 Bedrock, DocumentDB, SES or a new queue, nor authorize an Atlas migration.
 
-<a id="capability-diagram--target-only"></a>
-
-### Historical capability diagram — 6 November, target only
+### Capability diagram — target only
 
 ```plantuml
 @startuml AWS_TRANSITION
@@ -150,11 +267,6 @@ end note
 
 ## Contract and implementation boundary
 
-**10 November clarification:** AWS-MVP-01 selects S3 and the MongoDB-backed
-worker, but does not approve replacement wire schemas or complete integration.
-The earlier conditional-write discussion below remains a mechanism to review,
-not a silently implemented API contract.
-
 The [OpenAPI draft](../../api/openapi.yaml) still specifies signed GCS PUT,
 `x-goog-if-generation-match: 0`, and verification of an exact GCS object
 generation. It is **not an AWS-ready upload contract**. Endpoint paths,
@@ -178,7 +290,7 @@ Rejected or unavailable uploads must not start extraction; processing failures
 preserve the application. Secret expiry, retry/abuse limits and retention remain
 owner decisions, not invented defaults.
 
-If S3 is selected, a presigned URL alone does not provide create-only or
+For the selected S3 staging design, a presigned URL alone does not provide create-only or
 single-use semantics. AWS documents that a URL may be reused while valid and
 can replace an existing object. Keep signed URLs out of logs and persisted
 client state. [S3 presigned URL behavior](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)
@@ -195,14 +307,7 @@ by this change. Legacy cloud architecture, OIDC and CI plans remain historical
 guides; GCP resource names, IAM roles and billing evidence cannot be reused as
 AWS configuration or proof.
 
-<a id="decision-owners-risks-and-delivery-gates"></a>
-
-## Historical decision gates and schedule — 6 November 2026
-
-The table preserves the earlier targets and ownership. AWS-MVP-01 now records
-the selected demo direction; account/service setup, operational policy and live
-acceptance still require the listed owners' evidence. Past target dates are not
-new completion claims or automatically rescheduled commitments.
+## Decision owners, risks and delivery gates
 
 | Open decision / risk | Owner and review | Required evidence before AWS acceptance |
 |---|---|---|

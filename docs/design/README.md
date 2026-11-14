@@ -1,70 +1,75 @@
 # Software Design Models
 
-**Task:** SDD-01 — Software Design Document, course announcement steps 1–5.
+**Tracking:** SDD-01 / DEL-01 / [Issue #68](https://github.com/bufubro-1/HireTrack/issues/68).
+**Revision:** 14 November 2026; [PR #62 TA feedback](https://github.com/bufubro-1/HireTrack/pull/62#pullrequestreview-5902684086).
 
-**Date:** 10 November 2026. **Status:** AWS-MVP-01 direction accepted by the user;
-independent team review and live deployment acceptance pending.
+Read the [Software Design Report](../CMPE331/SOFTWARE_DESIGN_REPORT.md) for the
+technical design. Its contents and figure index link to every view. The
+[decision attribution matrix](../decisions.md#sdd-review-01--decision-attribution--14-november-2026)
+names domain owners, required approvers and recorded evidence. Ownership alone
+does not establish approval; TA approval remains pending.
 
-**SDD-D01 update:** The user also accepted the target workflow/roles, fixed
-versioned scorecards, version-bound S3 upload, durable jobs/outbox, SES sandbox,
-synthetic retention/access policy, canonical audit, fixed AI model IDs and
-ECR/CloudWatch/quality choices. [Current design decision](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026).
-This selects report behavior; it does not change application code or OpenAPI.
+The package contains **17 diagrams**: two architecture views, seven class/module
+views and eight sequence views. Every figure is embedded as a PNG preview with
+links to the full-size SVG and editable PlantUML source. UC-01–UC-08 coverage is
+8/8 design coverage, not runtime/test acceptance.
 
-**AWS-MVP-01 update:** The user approved one EC2 host in Frankfurt for the
-frontend, API and separate worker, public-IP HTTPS, private S3, Parameter Store
-SecureString and retained Atlas in GCP Belgium. See the [dated decision](../architecture/AWS_TRANSITION.md#aws-mvp-01--accepted-course-demo-design--10-november-2026).
-Implementation/live acceptance and independent team review remain pending.
+## Model Index
 
-The [Software Design Report](../CMPE331/SOFTWARE_DESIGN_REPORT.md) explains the
-models, requirements, implementation evidence, accepted choices and remaining
-review/verification gates. All eight
-[use cases](../requirements/USE_CASES.md) have a sequence model: **8/8 = 100%
-design coverage**, not implementation or test coverage.
-
-| Folder | Models | Interpretation |
+| Figures | Folder | Models |
 |---|---|---|
-| [arch](arch/) | `COMPONENT_ARCHITECTURE`, `TARGET_DEPLOYMENT` | Current components and planned integrations; target AWS capabilities |
-| [class](class/) | `RECRUITMENT_TYPES`, `AI_PROCESSING_TYPES`, `TARGET_DOMAIN` | Actual Python types/modules; separately labelled conceptual target entities |
-| [sequence](sequence/) | `UC-01` through `UC-08` | Ordered interactions, authorization, failures and implementation status |
-| [rendered](rendered/) | Thirteen SVG images | Generated from the corresponding `.puml` sources; embedded in the report |
+| 1–2 | [arch](arch/) | `COMPONENT_ARCHITECTURE`, `TARGET_DEPLOYMENT` |
+| 3–5 | [class](class/) | `RECRUITMENT_TYPES`, `AI_PROCESSING_TYPES`, `TARGET_DOMAIN` |
+| 6 | [class](class/WORKFLOW_TYPES.puml) | `WORKFLOW_TYPES`: request types, human operations, conditional writes and pending events |
+| 7 | [class](class/INTERVIEW_SCORECARD_TYPES.puml) | `INTERVIEW_SCORECARD_TYPES`: assignments, drafts, fixed criteria and submitted versions |
+| 8 | [class](class/STORAGE_TYPES.puml) | `STORAGE_TYPES`: protocol, S3 adapter, transfer types and safe storage errors |
+| 9 | [class](class/WORKER_TYPES.puml) | `WORKER_TYPES`: worker functions, leases, attempts and extraction dependencies |
+| 10–17 | [sequence](sequence/) | `UC-01` through `UC-08` |
 
-## Rendering
+[Rendered images](rendered/) contain an SVG and white-background PNG for each
+source. Original implementation models describe the 10 November code baseline;
+the four added module models inspect verified main `a6dc0c6` from 13 November.
+The report links each supplemental module to its exact code revision. Embedded
+documents and module functions are explicitly distinguished from Python classes.
+Deployment uses the later confirmed Stockholm AWS-REGION-01 selection.
 
-Use Java and **PlantUML 1.2025.10** from its
-[official release](https://github.com/plantuml/plantuml/releases/tag/v1.2025.10).
-Keep the JAR outside the repository. Smetana handles architecture/class layout;
-Graphviz is not required. Rendering is local: no source or candidate data is
-sent to an online diagram service. No application dependency changes are needed.
+## Reproduce and Check
+
+Use Java, **PlantUML 1.2025.10** from the
+[official release](https://github.com/plantuml/plantuml/releases/tag/v1.2025.10)
+and `rsvg-convert` (librsvg). Keep the JAR outside the repository. Smetana handles
+architecture/class layout; Graphviz is not required. No model source or candidate
+data is sent to an online renderer, and no application dependency is added.
 
 From the repository root:
 
 ```bash
 PLANTUML_JAR=/tmp/hiretrack-plantuml-1.2025.10.jar bash docs/design/render_diagrams.sh
 python3 docs/design/check_design.py
+bash -n docs/design/render_diagrams.sh
 git diff --check
 ```
 
-The script checks the tool version and every source before exporting SVGs.
-The Python checker uses only the standard library to verify local links,
-the thirteen source/image/report matches, UC/NFR table coverage and the selected
-AWS-MVP-01 values across the report and dated decision records.
-After changing a source, regenerate its image and visually inspect the layout.
-Future PDF export must embed the diagram images, rather than replacing them
-with artifact links. PDF export and submission are a separate task.
-Use a white page background when rasterizing SVGs; for example,
-`rsvg-convert --background-color white -o preview.png diagram.svg`.
+The renderer checks the pinned tool version and all 17 model sources, generates
+SVGs and derives 1800-pixel-wide white-background PNG previews. After changing a
+source, regenerate both formats and visually inspect it. The standard-library
+Python checker verifies the named sources/SVGs/PNGs, one report embedding per
+model, caption order, links/heading anchors, UC/NFR rows and selected decision
+values. It does not establish complete UML semantics or runtime correctness.
 
-## Reading conventions
+## Verification and Reading Conventions
 
-- `Implemented` refers to inspected code at the report's baseline commit, not
-  live staging verification or fresh runtime-test results.
-- `Target` identifies required behavior not integrated into the running API.
-- `OPEN` identifies an owner decision; a diagram never grants team approval.
-- Sequence participants such as “workflow operation” describe responsibilities,
-  not new classes, services, HTTP endpoints, or deployed infrastructure.
-- Current GCS upload headers and generations remain a retained contract draft.
-  Provider-neutral storage arrows do not silently convert that contract to AWS.
+[The companion verification record](VERIFICATION.md) preserves historical checks
+and records fresh checks for this revision. Historical results are dated; they
+are not reused as proof of a new run. GitHub-rendered Markdown has not been
+checked until the exact revision is published. PDF layout inspection and Learn
+submission require separate evidence.
 
-Historical analysis models, exports, and reports remain unchanged. DFDs explain
-data movement; these sequence diagrams add message ordering and failure paths.
+- `Implemented` refers to static code at the explicitly stated baseline.
+- `Target` refers to intended behavior and does not claim runtime integration.
+- `Python module` boxes list functions, not methods of invented service classes.
+- `Embedded dict` / `MongoDB document` boxes describe stored data shapes.
+- Sequence participants describe responsibilities rather than new services.
+- AI results assist humans; only authorized humans initiate pipeline transitions.
+
+Historical analysis models, exports and weekly reports remain unchanged.

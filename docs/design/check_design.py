@@ -19,16 +19,26 @@ def main() -> None:
         "RECRUITMENT_TYPES",
         "AI_PROCESSING_TYPES",
         "TARGET_DOMAIN",
+        "WORKFLOW_TYPES",
+        "INTERVIEW_SCORECARD_TYPES",
+        "STORAGE_TYPES",
+        "WORKER_TYPES",
         *(f"UC-{index:02}" for index in range(1, 9)),
     }
     sources = sorted(design.glob("*/*.puml"))
     images = sorted((design / "rendered").glob("*.svg"))
+    previews = sorted((design / "rendered").glob("*.png"))
     problems: list[str] = []
 
-    if len(sources) != 13 or {path.stem for path in sources} != expected:
-        problems.append("Expected exactly the thirteen named model sources")
-    if len(images) != 13 or {path.stem for path in images} != expected:
+    if len(sources) != len(expected) or {path.stem for path in sources} != expected:
+        problems.append("Expected exactly the seventeen named model sources")
+    if len(images) != len(expected) or {path.stem for path in images} != expected:
         problems.append("Expected exactly one SVG per named model source")
+    if len(previews) != len(expected) or {path.stem for path in previews} != expected:
+        problems.append("Expected exactly one PNG preview per named model source")
+    for path in previews:
+        if not path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+            problems.append(f"Not a PNG preview: {path.name}")
 
     for path in sources:
         source = path.read_text()
@@ -51,8 +61,11 @@ def main() -> None:
     report_text = report.read_text()
     embedded = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", report_text)
     resolved = {(report.parent / target).resolve() for target in embedded}
-    if len(embedded) != 13 or resolved != {path.resolve() for path in images}:
-        problems.append("Report must embed every model image exactly once")
+    if len(embedded) != len(expected) or resolved != {path.resolve() for path in previews}:
+        problems.append("Report must embed every PNG preview exactly once")
+    figure_numbers = re.findall(r"^\*Figure (\d+)\.", report_text, re.MULTILINE)
+    if figure_numbers != [str(index) for index in range(1, len(expected) + 1)]:
+        problems.append("Report figure captions must be numbered 1 through 17 in order")
 
     index = root / "docs/README.md"
     index_entry = "\n".join(
@@ -71,6 +84,19 @@ def main() -> None:
         for selected in ("AWS-MVP-01", "eu-central-1", "europe-west1", "EC2", "S3", "SecureString", "OIDC", "160"):
             if selected not in content:
                 problems.append(f"Missing accepted choice {selected} in {path.relative_to(root)}")
+    # Frankfurt remains in the original dated records; current design is Stockholm.
+    deployment = design / "arch/TARGET_DEPLOYMENT.puml"
+    for path, content in (
+        (report, report_text),
+        (decision, decision_text),
+        (transition, transition_text),
+        (deployment, deployment.read_text()),
+    ):
+        for selected in ("AWS-REGION-01", "eu-north-1"):
+            if selected not in content:
+                problems.append(f"Missing current region {selected} in {path.relative_to(root)}")
+    if "eu-central-1" in deployment.read_text() or "Frankfurt" in deployment.read_text():
+        problems.append("Deployment model still uses the superseded Frankfurt region")
     behavior_text = decision_text.split("## SDD-D01", 1)[-1].split("## AWS-MVP-01", 1)[0]
     for path, content in ((report, report_text), (decision, behavior_text)):
         for selected in ("SDD-D01", "gemini-3.6-flash", "gemini-embedding-001", "SES", "ECR", "CloudWatch", "30 days", "409", "422"):
@@ -79,22 +105,27 @@ def main() -> None:
                 continue
             if selected not in content:
                 problems.append(f"Missing accepted behavior {selected} in {path.relative_to(root)}")
+    verification = design / "VERIFICATION.md"
+    if not verification.exists():
+        problems.append("Missing companion verification record")
     for path, content in (
         (report, report_text),
         (design / "README.md", (design / "README.md").read_text()),
+        (verification, verification.read_text() if verification.exists() else ""),
         (index, index_entry),
         (decision, decision_text),
         (transition, transition_text),
     ):
         for target in re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", content):
-            if target.startswith(("https://", "http://", "#")):
+            if target.startswith(("https://", "http://")):
                 continue
             relative = target.split("#", 1)[0]
-            if not (path.parent / relative).exists():
+            linked_path = path.parent / relative if relative else path
+            if not linked_path.exists():
                 problems.append(f"Missing link in {path.relative_to(root)}: {target}")
-            elif "#" in target and relative.endswith(".md"):
+            elif "#" in target and linked_path.suffix == ".md":
                 fragment = target.split("#", 1)[1]
-                headings = re.findall(r"^#{1,6}\s+(.+)$", (path.parent / relative).read_text(), re.MULTILINE)
+                headings = re.findall(r"^#{1,6}\s+(.+)$", linked_path.read_text(), re.MULTILINE)
                 anchors = {
                     re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
                     for heading in headings
@@ -113,7 +144,7 @@ def main() -> None:
 
     if problems:
         raise SystemExit("FAIL:\n" + "\n".join(problems))
-    print("PASS: 13 sources/SVGs/embedded images; task links/anchors; UC 8/8; NFR 9/9; AWS-MVP-01 / SDD-D01 choices in report/records.")
+    print("PASS: 17 sources/SVGs/PNG previews/embedded images; figures 1–17; task links/anchors; UC 8/8; NFR 9/9; AWS-MVP-01 / SDD-D01 choices in report/records.")
 
 
 if __name__ == "__main__":

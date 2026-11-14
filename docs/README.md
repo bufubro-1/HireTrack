@@ -1,5 +1,9 @@
 # HireTrack belgeleri
 
+**14 November 2026 — SDD-01 TA revision:** The [design report](CMPE331/SOFTWARE_DESIGN_REPORT.md) now has a contents list, figure index and 17 embedded PNG diagrams with SVG/source links, including workflow, interview/scorecard, storage and worker module views. [Named decision attribution](decisions.md#sdd-review-01--decision-attribution--14-november-2026) separates responsibility from recorded approval; [verification evidence](design/VERIFICATION.md) is separate from the report narrative. The deployment model follows the already confirmed Stockholm AWS-REGION-01 decision. TA approval and external submission remain pending.
+
+Local integration QA: [INT-01 Docker runbook and setup checkpoint](reports/umut/INT01_DOCKER_RUNBOOK.md) (#79; prerequisite for #80).
+
 Bu dizin, ders teslimlerini, ürün sözleşmelerini ve haftalık çalışma kanıtlarını bir arada tutar. Güncel bir karar için önce aşağıdaki ana kaynağı okuyun; haftalık raporlar yazıldıkları tarihteki durumu gösterir. Bir raporda dalın veya dosyanın anılması, işin `main` dalına alındığı ya da kabul edildiği anlamına gelmez.
 
 ## Önce buradan başlayın
@@ -60,7 +64,8 @@ bağımlılık ve GitHub kanıtlarını taşır. Kişisel raporlar için
 | 2. hafta | [Efe](reports/efe/WEEK_02_EFE.md), [Barkın](reports/barkin/WEEK_02_BARKIN.md), [Oğuzhan](reports/oguzhan/WEEK_02_WORKFLOW.md), [Kaan](reports/kaan/WEEK_02_DECISIONS.md), [Emirhan](reports/emirhan/EMIRHAN_WEEK_02.md) | [16 Ekim ekip durumu](reports/backlog/WEEK_02_TEAM_STATUS_2026-10-16.md), [18 Ekim kapanış](reports/closure/WEEK_02_CLOSURE_2026-10-18.md), [QA izlenebilirliği](reports/umut/WeekTwoTraceability.md) |
 | 3. hafta | [Başlama ve kabul planı](reports/weekly_plan/WEEK_03_PLAN.md), [Efe](reports/efe/WEEK_03_REPORT.md), [Oğuzhan](reports/oguzhan/WEEK_03_REPORT.md), [Barkın](reports/barkin/WEEK_03_REPORT.md), [Kaan](reports/kaan/WEEK_03_REPORT.md), [Umut QA](reports/umut/WeekThreeQAReport.md) | [25 Ekim kapanışı](reports/closure/WEEK_03_CLOSURE_2026-10-25.md); Kaan raporu entegrasyonda, main aktarımı bekliyor; Emirhan 3. hafta raporu doğrulanamadı. |
 | 4. hafta | [Ekip planı](reports/weekly_plan/WEEK_04_PLAN.md), [backlog](reports/backlog/WEEK_04_BACKLOG.md) | 1 Kasım kontrolünde gerçek kanıtla güncellenecek. |
-| 5–9. hafta | [Güncel proje/AWS görev planı](PROJECT_PLAN.md), [personel hedefleri](PERSONEL_PLAN.md) | AWS-01 bugün kurulum hedefi; sonraki haftalar AWS-02–05 ile izlenir. Gerçek kişi/hafta kabul kanıtı ilgili sahibin raporunda beklenir. |
+| 5. hafta | [Efe başvuru/upload raporu](reports/efe/WEEK_05_REPORT.md), [inceleme paketi](reports/efe/W5_REVIEW_HANDOFF.md), [personel hedefleri](PERSONEL_PLAN.md) | Yerel uygulama/test kanıtı; AWS-02 canlı kabul ve ortak karar kapıları açık. |
+| 5–9. hafta | [Güncel proje/AWS görev planı](PROJECT_PLAN.md), [personel hedefleri](PERSONEL_PLAN.md) | AWS-01 6 Kasım kurulum hedefi; sonraki haftalar AWS-02–05 ile izlenir. Gerçek kişi/hafta kabul kanıtı ilgili sahibin raporunda izlenir. |
 
 Her ekip üyesi haftalık planını işe başlamadan önce
 `reports/<isim>/WEEK_XX_REPORT.md` altında açar ve çalıştıkça günceller.
@@ -73,6 +78,7 @@ haftaların konu bazlı raporları tarihsel kanıt olarak kalır.
 - **Frontend:** [API entegrasyon rehberi](frontend/FRONTEND_API_INTEGRATION.md), [kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [tasarım özeti](frontend/MOCKUP_BRIEF.md), [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **AI/PDF:** [Güvenlik ve veri sınırları](ai/AI_PDF_BOUNDARIES.md), [profil ve assessment şeması](ai/PROFILE_ASSESSMENT_SCHEMA.md), [2. hafta kararları](reports/kaan/WEEK_02_DECISIONS.md).
 - **DevOps:** [Bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.md), [CI ve kalite planı](reports/emirhan/EMIRHAN_CI_QUALITY_PLAN.md), [OIDC staging yönergesi](reports/emirhan/EMIRHAN_OIDC_RUNBOOK.md), [Project backlog aktarım verisi](planning/PROJECT_BACKLOG_IMPORT.json).
+- **AWS-02 teknik inceleme:** [Emirhan upload/worker karar paketi](architecture/AWS_UPLOAD_WORKER_REVIEW.md); W5 kod PR #57 ve ortak karar PR #55 ile ilişkili, canlı kabul bekliyor.
 - **Test:** [1. hafta QA](reports/umut/WeekOneReport.md) ve [2. hafta gereksinim/test izlenebilirliği](reports/umut/WeekTwoTraceability.md).
 
 Dosya adında üye adı bulunan belgeleri ve sahibi açıkça belirtilmiş haftalık

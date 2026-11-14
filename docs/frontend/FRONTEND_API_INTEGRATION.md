@@ -155,20 +155,40 @@ uygulamalıdır.
 
 Canlı PDF yükleme akışında istemci dosyanın SHA-256 değerini hesaplar, 5 MB
 (API taslağında 5.000.000 bayt) sınırını kontrol eder ve upload başlatma
-yanıtındaki imzalı URL ile **tüm** `upload_headers` değerlerini GCS PUT isteğine
+yanıtındaki imzalı URL ile **tüm** `upload_headers` değerlerini nesne deposuna PUT isteğine
 gönderir. Ardından `X-Upload-Completion-Token` ile tamamlama endpoint'ini
-çağırır. Backend gerçek GCS baytlarını doğrulamadan çıkarım başlamaz;
+çağırır. Backend gerçek nesne sürümünün baytlarını doğrulamadan çıkarım başlamaz;
 istemciye gelen `202` yalnız kabul edilen işlem durumudur. Upload sırrı,
 completion token ve imzalı URL kalıcı depolamaya veya loga yazılmaz.
 `candidate-view` yalnız başvuru durumunu gösterir; AI assessment yetkili iç
 kullanıcı ekranına aittir.
 
-**Upload geçiş bağımlılığı:** Yukarıdaki GCS PUT akışı korunan API taslağıdır;
-AWS'de çalışır bir yükleme tarifi değildir. `x-goog-if-generation-match` ve
-GCS generation doğrulaması AWS başlığı/nesne sürümüyle yalnız ad değiştirilerek
-eşleştirilmez. Efe/Emirhan'ın sözleşme uyarlaması, Kaan/Barkın/Umut incelemesi,
-imzalı zorunlu başlık/CORS ve negatif upload testleri tamamlanmadan canlı
-upload açılmaz. İstemci AWS kalıcı kimlik bilgisi almaz.
+**8 Kasım 2026 — W5-E01–04:** Yerel API ve AWS-02 S3 adaptör taslağı eklendi.
+S3 taslağı `Content-Type`, `If-None-Match: *` ve Base64
+`x-amz-checksum-sha256` başlıklarını imzalar. İstemci bunları değiştirmeden
+iletir; checksum girişindeki hex SHA-256 ile imzalı başlıktaki Base64 değeri
+aynı kodlama değildir. API CORS her iki upload credential başlığına izin verir;
+S3 bucket CORS ve API Gateway ayarları ayrıca doğrulanacaktır.
+
+Completion `202` yanıtının `processing_status` alanı tekrar çağrıda
+`completed`, `uncertain` veya `failed` de olabilir; aynı işlem tekrar
+başlatılmaz. Upload hatasında mevcut başvuru korunur; `401` veya `422`
+sonrasında yeni upload intent alınır. `409` kabul edilmiş resume/eşzamanlı
+değişim, `429` yapılandırılmış deneme sınırıdır. Başvuru tekrar oluşturulmaz.
+İmzalı PUT'tan `403` gelirse hedef yenilenebilir. Önceki PUT yanıtı
+kaybolup retry `412` döndürürse istemci completion'a geçer; mevcut
+nesneye ancak backend'in sürüm ve byte doğrulaması başarılı olursa kabul verilir.
+
+`frontend/src/applications.ts`, Barkın'ın önceden alınmış `d238d28` istemcisi
+temelinde bu sözleşmeye uyarlandı. Bu daldaki aday formu hâlâ demo akışını
+kullanır; Barkın'ın ayrı W5 UI dalıyla birleşme ve gerçek tarayıcı kabulü açık.
+Personel başvuru okumaları güvenli `processing_status` ve varsa
+`processing_anomaly_code` döndürür; token/nesne anahtarı döndürmez.
+
+**Canlı açılış kapısı:** Efe/Emirhan güvenlik süreleri, saklama ve gerçek
+SDK/runtime bileşimini; Kaan iş yürütme/toparlanmasını; Barkın/Umut canlı
+başlık/CORS/tekrar akışını doğrular. Bu kararlar ve staging kanıtı gelmeden
+varsayılan backend upload için `503` döndürür. İstemci AWS kimliği almaz.
 
 ## 7. İnsan kontrolü kuralı
 
@@ -186,3 +206,68 @@ geçiş veya otomatik karar veren bir UI akışı oluşturulmaz.
 - [ ] Tarayıcı isteğinde CORS hatası yoktur.
 - [ ] Atlas URI'si, database user parolası veya JWT anahtarı frontend kodunda
       ya da Git'te yoktur.
+
+## DEL-04 contract handoff — 12 November 2026
+
+Tracking: #87/#88 backend; Barkın owns #93/#94 UI; Umut owns independent
+#105/#106 acceptance. Oğuzhan has no responsibility or dependency.
+The [OpenAPI contract](../../api/openapi.yaml) defines the new mandatory write
+payloads. This section describes backend behavior, not completed UI integration.
+
+- All workflow mutations require a UUID `operation_id` and strict integer
+  `expected_revision`. Applications and scorecard-list envelopes expose
+  `workflow_revision`; assignment GET responses expose the owning document's
+  revision. A job has its own revision independent of application revisions.
+- A transition additionally requires `expected_state` and `target_state`.
+  Retry an uncertain outcome with the **same identifier and identical body**.
+  Authorized replay returns the original state/revision; other Application
+  fields are read from the current record. Refresh the application before a
+  new action. A different actor/body reusing the identifier receives `409`.
+- On `409`, reload current state/version before creating a new operation.
+  A lost response or `503` may be retried identically. A new operation identifier
+  is not a safe substitute for reconciling an uncertain prior outcome.
+  Invalid transition pairs return `422`; removed authority remains `403/404`,
+  even when replaying a formerly successful request.
+- Recruiter-only GET/PUT `/requisitions/{id}/responsible-managers` reads/replaces
+  `manager_ids`. Only active human hiring managers are assignable. Responsibility
+  controls manager transitions but does not broaden their organization-wide reads;
+  old application-local `transition_manager_ids` grants no authority.
+- Recruiter-only GET/PUT `/applications/{id}/interviewers` reads/replaces
+  `interviewer_ids`. PUT requires Technical Interview; an empty list revokes
+  assignments. Public job responses contain no responsibility membership.
+- POST `/applications/{id}/scorecards` creates an assigned author's draft.
+  PATCH `/applications/{id}/scorecards/{card_id}` replaces draft `criteria`.
+  The four keys are `technical_knowledge`, `problem_solving`,
+  `solution_reasoning`, `technical_communication`; values contain `rating` and
+  `justification`. Draft criteria may be incomplete; omission/empty criteria
+  clears the draft. Ratings, when provided, must be integers 1–5.
+- POST `.../{card_id}/submit` requires all four complete criteria. POST
+  `.../{card_id}/reopen` is recruiter-only and creates the next linked draft.
+  Both take only operation/revision metadata. Submitted versions cannot be edited;
+  the author must remain assigned. All scorecard writes require Technical Interview.
+- Scorecard mutations return a stable receipt (`id`, `application_id`,
+  `interviewer_id`, `version`, `status`, `previous_version_id`, `workflow_revision`),
+  not feedback content. GET scorecards supplies current authorized content.
+  Recruiter/manager reviewers see submissions; assigned interviewers also see
+  their own drafts. Administrator reads remain audited. `format: legacy`
+  records are read-only and retain the original two-rating fields; reopening
+  one starts an empty version-one draft without inferred four-criterion values.
+
+Old transition payloads and two-rating scorecard writes now return `422`.
+AI assessments and scorecards remain advisory and never initiate transitions.
+
+## DEL-05 candidate own-status handoff — 13 November 2026
+
+Tracking: #72 backend; #95 frontend; #102 SES/security runtime; #105/#106 independent acceptance. The implementation is published in [PR #115](https://github.com/bufubro-1/HireTrack/pull/115); deployment and independent acceptance remain pending.
+
+1. POST `/v1/candidate-access-requests` with `{application_id, email}`. Every syntactically valid matched/unmatched/throttled request receives the same empty 202; do not parse JSON or claim email delivery/existence. Candidate-access configuration/service unavailability may return sanitized 503; invalid payloads return sanitized 422.
+2. POST `/v1/candidate-access-sessions` with `{application_id, code}`. Eight-digit codes expire after 600 seconds, are single-use and exhaust after five incorrect attempts. Invalid/expired/consumed/exhausted codes return the same 401. A successful exchange returns `{access_token, token_type: "bearer", expires_in: 900}`. A lost exchange response may leave the code consumed; request a fresh code rather than assuming replay returns the original token.
+3. GET `/v1/applications/{application_id}/candidate-view` with `Authorization: Bearer <candidate token>`. The allowlist is `id`, `job_id`, `state`, `created_at`, optional `updated_at`. Pipeline state is public to the verified candidate; AI processing stages and all contact/resume/assessment/scorecard/audit data are excluded. Invalid/expired credentials return 401; a valid cross-application token or absent application returns 404.
+
+All three operations use `Cache-Control: no-store`. Keep codes/tokens only in memory, separate from the staff session. Never use URLs, browser storage, logs or analytics payloads for credentials. Requesting another code does not revoke existing read sessions; new issuance supersedes the prior code. Tokens have fixed 900-second expiry and no refresh operation.
+
+Selected rolling limits: three requests per application and normalized email per 900 seconds, 60-second issuance cooldown and twenty requests per trusted source IP per 900 seconds. Throttled requests still receive 202. The UI may display the resend timer but must not infer remaining server budget or application existence. No constant-time response guarantee is claimed.
+
+Background delivery retains no plaintext code for restart recovery. Interrupted or uncertain sending is never automatically retried; the user can request a new code subject to the same limits. SES acceptance is not proof of mailbox receipt. Barkin owns UI behavior; Emirhan reviews runtime/proxy/SDK/secret configuration; Umut verifies the actual synthetic browser/email journey. Local captured-sender tests do not complete these gates.
+
+Runtime/SES preparation follows the single [AWS-REGION-01 decision](../decisions.md#aws-region-01--confirmed-stockholm-staging-region): Stockholm (`eu-north-1`). This does not authorize provisioning or establish live email delivery.
