@@ -3,8 +3,9 @@
 **Owner:** Kaan Efe Taş, AI Pipeline<br/>
 **Period:** 9-15 November 2026<br/>
 **First plan date:** 11 November 2026 (created on the third day of the week)<br/>
-**Last update:** 12 November 2026 (dated additions only; 11 November entries are kept as written)<br/>
-**Working branch:** `feature/ai-assessment-pipeline` (code), created from `origin/main` `eab765c`
+**Last update:** 14 November 2026 (dated additions only; earlier entries are kept as written)<br/>
+**Working branch:** `feature/ai-assessment-pipeline` (code), created from `origin/main` `eab765c`<br/>
+**Working branches after 12 November (all from `main`):** `feature/98-ai-worker-integration` (#110), `docs/98-fencing-decision-record` (#112), `feature/98-pipeline-persistence-shape` (#114), `feature/98-worker-pipeline-publication` (#124), `feature/99-provider-adapter-skeleton` (#125), `docs/70-kaan-week6-report-update` (this update)
 
 **Start-of-week branch state.** The team uses GitHub Flow, so no personal-branch
 sync was done. On 11 November the local `main` was fast-forwarded from `005f2bc`
@@ -47,6 +48,15 @@ This section shows the plan only; it is not evidence of completion.
 | 12 Nov | CI failure on PR #66 after the fix | The Backend job failed on the merge ref because Efe's OpenAPI pattern fix is now in `main`, so the `xfail(strict=True)` test passed unexpectedly. `43fa9bf` removes the marker and the `evidence_refs` filter in the schema test. | PR #66 | Fixed; CI green after `43fa9bf` (per Kaan, from the PR page) |
 | 12 Nov | Review finding on PR #67 (this report's PR) | The PM objected that two week-two entries in `WEEK_02_DECISIONS.md` section 2 had been rewritten. They are restored to their original wording and a dated note in section 4 records that W6-D01 and W6-D02 supersede them. The diff against `main` is now an append only. | [PR #67](https://github.com/bufubro-1/HireTrack/pull/67), `e757278` | Fixed and pushed; re-review pending |
 | 12 Nov | Delivery issues assigned to Kaan | DEL-03 (#70) and its tasks DEL-03-01 (#97, 13 Nov), DEL-03-02 (#98, 15 Nov), DEL-03-03 (#99, 16 Nov), DEL-03-04 (#100, 18 Nov). Only #97 has implementation work in progress; #98 to #100 are not started. | [#70](https://github.com/bufubro-1/HireTrack/issues/70) | Planned; no acceptance established |
+| 12 Nov | Merges and issue #97 | PRs #66 and #67 were approved and merged into `main` on 12 Nov (`37fb34f`, `b6db386`). Issue #97 (DEL-03-01) shows CLOSED as completed on 12 Nov 14:14 UTC (read with `gh` on 13 Nov); Kaan reports that the PM approved and ticked its acceptance boxes. | [#97](https://github.com/bufubro-1/HireTrack/issues/97), [PR #66](https://github.com/bufubro-1/HireTrack/pull/66), [PR #67](https://github.com/bufubro-1/HireTrack/pull/67) | Merged; #97 closed by the PM side, not by this author |
+| 13 Nov | Format-boundary regression for evidence references | Parametrized tests pin the evidence-reference format boundary in the pipeline (5 valid and 16 malformed forms, schema and pipeline level), complementing the OpenAPI-side regression in PR #83. | [PR #108](https://github.com/bufubro-1/HireTrack/pull/108), merged 13 Nov (`9ab85c4`) | Merged; human approval recorded by the PM |
+| 13 Nov | Bounded lease renewal | `renew_lease` in `backend/app/resume_processing.py`: extension never passes `started_at + max_lease_seconds`, an expired or lost lease is never revived. Two reviewer-found races were fixed and covered (an older renewal could shorten a newer grant; a renewal landing between the stale scan and its cleanup write was invalidated); cleanup now revalidates expiry. | [PR #110](https://github.com/bufubro-1/HireTrack/pull/110), merged 13 Nov (`c9959cf`) | Merged; helper only, not wired to a worker until PR #124 |
+| 13 Nov | Decision record DEL-03-02-D01 | Fencing the assessment publication: option C (each attempt stores its own document; only the fenced application update publishes its ID through `resume.assessment_id`) recorded with seven conditions and owners, plus the workflow assertion requested by Oğuzhan. The PM-requested assessment on #98 recommended C as the direction; conditions 3 (legacy fallback), 4 (expiry boundary) and 5 (index and privileges) are **open**. | [PR #112](https://github.com/bufubro-1/HireTrack/pull/112), merged 13 Nov (`03cf073`); [`decisions.md`](../../decisions.md) | Recorded; owner answers not recorded as of 14 Nov |
+| 13 Nov | Per-attempt assessment document | `PipelineResult.to_persistence()`: immutable, minimized `ai_assessments` document that the existing reader (`StoredAssessment`, `assessment_view`) validates; refuses unfinished results, malformed IDs and versions. | [PR #114](https://github.com/bufubro-1/HireTrack/pull/114), merged 13 Nov (`361bb11`) | Merged; nothing calls it until PR #124 |
+| 13 Nov | Worker runs the pipeline and publishes by pointer | `backend/app/assessment_worker.py`: one claim for the whole pipeline on the verified object version, lease renewal before every stage (new `heartbeat` hook and `LeaseLost` in the pipeline), one stored document per attempt, publication only through the fenced update (lease, logical run, `processing` status, strict expiry). Claim and verified-object read were extracted from `process_one_resume` without changing its behavior. | [PR #124](https://github.com/bufubro-1/HireTrack/pull/124); progress comment on [#98](https://github.com/bufubro-1/HireTrack/issues/98) | Open; **must not be enabled**: the reader still returns the newest document and ignores the pointer |
+| 13 Nov | Gemini adapter skeleton | `backend/app/ai/gemini.py` and `gemini_prompts.py`: transport-based adapter behind `AiProvider` (`allows_real_data` is False), versioned prompts, failure mapping, strict validation of answers. No network code, no concrete transport, no real call; no unverified model ID is hard-coded. The reference pages confirmed the paths and response fields but not the host, the API-key header or the 429 body. | [PR #125](https://github.com/bufubro-1/HireTrack/pull/125); progress comment on [#99](https://github.com/bufubro-1/HireTrack/issues/99) | Open; DEL-03-03 acceptance not met |
+| 14 Nov | PM change requests on PR #124 and PR #125, addressed | #124 (reviewed at `fa9a9d1`): the publication expiry check used the time captured before the document insert, so a slow insert could publish after expiry; it is now judged at publication time, after the insert (`3171959`). #125 (reviewed at `eeeb6c9`): non-finite profile numbers (`1e400`, `Infinity`) were accepted, and the embedding model version was lost at the pipeline boundary; the shared schema now rejects them and the version is kept in the result, the persisted document and the embedding audit event (`740e8a9`). Replies were posted on both PRs (per the review records, 14 Nov 12:02 and 12:04 UTC). | [PR #124](https://github.com/bufubro-1/HireTrack/pull/124), [PR #125](https://github.com/bufubro-1/HireTrack/pull/125) | Fixed and pushed; re-review pending, both still show CHANGES_REQUESTED |
+| 14 Nov | This report | Updated with dated entries for 12 to 14 Nov. | this PR | Open |
 
 ## Tests and review evidence
 
@@ -59,10 +69,25 @@ This section shows the plan only; it is not evidence of completion.
 | 11 Nov | `behave tests/bdd/features --tags @automated --format progress --no-snippets` | 6 scenarios passed, 36 skipped | Skipped scenarios belong to endpoints not yet implemented |
 | 12 Nov | `python -m pytest tests -q` (Python 3.12) on `git merge-tree` of `origin/feature/ai-assessment-pipeline` (`43fa9bf`) and `origin/main` (`e65a9b1`), extracted to a scratch directory | **312 passed, 2 skipped, 0 failed** | Local run; the cause of the 2 skips was not inspected; no Atlas, hosted model or running API |
 | 12 Nov | Same merged tree: `ruff check --select E9,F63,F7,F82 app tests`; base files; four requirement files; `tests/ai`; `behave --tags @automated` | ruff pass; 75 passed; 4 passed; **139 passed**; 14 scenarios passed, 31 skipped | The `origin/main` ref is the locally cached one fetched on 12 Nov |
+| 12 Nov | PR #110 at `a68ddfe`: `pytest tests/requirements/test_del0302_lease_renewal.py tests/requirements/test_nfr06_processing_resilience.py -q`; `pytest tests -q`; the reviewer's two interleaving probes (unchanged) | 16 passed; **322 passed, 2 skipped**; probes: 2 failed on the earlier head, 2 passed on `a68ddfe` | `mongomock` interleavings, not real MongoDB concurrency |
+| 13 Nov | `pytest tests -q` on a snapshot of `origin/main` (`a6dc0c6`) extracted to a scratch directory; `ruff check --select E9,F63,F7,F82 app tests` | **519 passed, 5 skipped**; ruff pass | Local run; baseline before PRs #124 and #125 |
+| 13 Nov | PR #114 at `d0a6209`: `pytest tests/ai/test_persistence.py -q`; `pytest tests -q`; 3 mutation checks | 21 passed; **333 passed, 2 skipped**; each mutation failed at least one test | Local, `mongomock` |
+| 13 Nov | PR #124 at `fa9a9d1`: new worker and heartbeat tests; `pytest tests -q`; `behave --tags @automated`; mutation checks on the fence conditions | 20 + 5 passed; **544 passed, 5 skipped**; 21 scenarios passed, 26 skipped; the lease-ID and run-ID fences were first not caught and two tests were added | Local, `mongomock`, mock provider; `ci.yml` does not list the two new worker and renewal test files |
+| 13 Nov | PR #125 at `2a3931b`: `pytest tests/ai/test_gemini_provider.py -q`; `pytest tests -q`; 9 mutation checks | 65 passed; **584 passed, 5 skipped**; each mutation failed at least one test | Fake transport only; no network, no real call |
+| 14 Nov | PR #124 at `3171959`: `pytest tests/requirements/test_del0302_assessment_worker.py -q`; `pytest tests -q`; `behave`; 3 mutation checks on the write-time clock | 23 passed; **547 passed, 5 skipped**; 21 scenarios passed; mutations failed 2, 1 and 3 tests | Local, `mongomock`; CI for this head reported SUCCESS on both jobs (read with `gh`) |
+| 14 Nov | PR #125 at `740e8a9`: `pytest tests/ai -q`; `pytest tests -q`; `behave`; 5 mutation checks | 354 passed; **619 passed, 5 skipped**; 21 scenarios passed; mutations failed 1 to 8 tests | Local, fake transport; CI for this head reported SUCCESS on both jobs (read with `gh`) |
+| 14 Nov | PRs #124 head `3171959` and #125 head `740e8a9` combined with `git merge-tree` in a scratch directory, then `pytest tests -q`, `ruff`, `behave` | **no merge conflict**; **647 passed, 5 skipped**; ruff pass; 21 scenarios passed | Local; shows only that the two branches combine cleanly |
 
 **Corrections (12 Nov), without rewriting the 11 Nov records above:**
 - The 11 Nov `tests/ai` result (124 passed, 1 xfailed) and the `xfail` description of the OpenAPI pattern defect are superseded: Efe fixed the patterns in `main`, and the marker was removed in `43fa9bf`.
 - "Efe's worker was read, not run" and "Efe's branch must reach `main` first" are outdated: the worker is in `main` (PR #57, `e65a9b1`). It has still not been run by this author, and the worker proposal is not updated yet.
+
+**Corrections (14 Nov), without rewriting earlier records:**
+- "Efe's answer to the worker and pipeline proposal" and the proposal's "one fenced write" design are superseded by `DEL-03-02-D01` (PR #112): the direction is the pointer design (option C), conditions 3 to 5 stay open. `WORKER_PIPELINE_PROPOSAL.md` still says the worker is not in `main` and was not run; it was not updated and is historical.
+- "Wire the stage pipeline to the worker ... Efe's branch must reach `main` first": the worker is in `main` (PR #57); the wiring is in PR #124 (open, not enabled).
+- "Gemini adapter ... Week 7": a skeleton is in PR #125 (open); live verification is not done.
+- The two skipped tests in the full run were inspected by the PM's review of PR #108: they need an opt-in browser flag and a local MongoDB URI. In that review's own run with an isolated local MongoDB 7.0.45 and the browser flag, 352 tests passed with 0 skipped (reported in the PR review, not run by this author).
+- Setup: the GitHub CLI was installed with Homebrew and authenticated as `kaant7` on 13 Nov; it is used read-only for PR and issue status. No repository file changed.
 
 Setup note: project dependencies were installed into the local, git-ignored
 `backend/.venv` from `requirements.lock` with `--require-hashes`; no repository
@@ -71,6 +96,8 @@ file changed.
 **Not verified.** No hosted model, Atlas, S3 or running API was used; every input
 is synthetic. Efe's worker was read, not run. Thresholds and weights are not
 calibrated against real resumes. Only the AI sections of the software design report were read (the AWS, workflow and notification parts were not).
+
+**Not verified (14 Nov addition).** The worker was run only against `mongomock` with the mock provider: no real MongoDB concurrency, no Atlas index or privileges (#75), no S3, no hosted model. The Gemini adapter ran only against a scripted fake transport; model access, quota, Turkish and English adequacy, the API-key header, the host and the 429 body are unverified, and the two target model IDs stay targets (W6-D01). The reader ignores the pointer, so no end-to-end assessment through the worker is shown. CI green on #124 and #125 does not exercise the worker and renewal test files, because `ci.yml` does not list them. Human acceptance of DEL-03-02 and DEL-03-03 is not claimed.
 
 ## Carried-over work, blockers and decisions
 
@@ -85,13 +112,25 @@ calibrated against real resumes. Only the AI sections of the software design rep
 | Efe's answer to the worker and pipeline proposal (accept, change or reject) | Efe | Before the 13 Nov commitment lapses; record in `decisions.md` (AWS-SHARED-06) | [proposal](WORKER_PIPELINE_PROPOSAL.md) |
 | Design report wording on model IDs and stage-retry rules (findings sent to Efe) | Efe | Before 15 Nov | [decision record §4](WEEK_02_DECISIONS.md) |
 | Weekly team plans for weeks 5 and 6 are not in `main` | Efe (PM) | Efe to publish | [decision queue](../../decisions.md) |
+| Re-review of PR #124 and PR #125 after the 14 Nov fixes | PM (reviewer), Kaan | Pending | [PR #124](https://github.com/bufubro-1/HireTrack/pull/124), [PR #125](https://github.com/bufubro-1/HireTrack/pull/125) |
+| Reader honors `resume.assessment_id` and shows no uncommitted newest document (`DEL-03-02-D01` conditions 2 and 3), plus negative read cases | Efe | Before the worker can be enabled; no date recorded | [decisions.md](../../decisions.md), [#98](https://github.com/bufubro-1/HireTrack/issues/98) |
+| `DEL-03-02-D01` conditions 3, 4, 5: legacy fallback, strict expiry boundary, index and runtime privileges; reviewed lease, maximum-runtime and attempt bounds | Efe, Emirhan, Kaan | The PM asked for a decision by 14 Nov; no answer is recorded as of 14 Nov | [#98](https://github.com/bufubro-1/HireTrack/issues/98), [#75](https://github.com/bufubro-1/HireTrack/issues/75) |
+| CI coverage of `test_del0302_lease_renewal.py` and `test_del0302_assessment_worker.py` | CI owner (Emirhan) | Not requested by a change in this report | `.github/workflows/ci.yml` |
+| Orphan documents, deletion and late inserts | Efe, Emirhan, Kaan, Umut | Separate work under AWS-SHARED-05; no retention value approved | [decisions.md](../../decisions.md) |
+| #99 live verification: free-tier key for synthetic data only (not committed or shared), explicit authorization for a live call, and a decision on the transport dependency (`httpx` is installed in both images but listed under development dependencies in `requirements.txt`) | Kaan, Emirhan, Efe | Target 16 Nov (#99); not started | [#99](https://github.com/bufubro-1/HireTrack/issues/99) |
+| #100 semantic matching, Atlas vector index and assessment version history | Kaan with Emirhan and Efe | Target 18 Nov; depends on #98 and on #75 | [#100](https://github.com/bufubro-1/HireTrack/issues/100) |
 
 ## Weekend PR and merge
 
 **PR:** [#66](https://github.com/bufubro-1/HireTrack/pull/66) (code), `feature/ai-assessment-pipeline` to `main`; [#65](https://github.com/bufubro-1/HireTrack/pull/65) (week 5 report)<br/>
 **Reviewers:** Efe and Umut intended for #66, Efe for #65; assignment to be confirmed on each PR<br/>
 **Independent review and checks:** on 11 Nov the PM requested changes on #66 and #67 (both addressed on 12 Nov, see above); no approval recorded yet. Fresh local checks for `43fa9bf` are in the test table; CI for `43fa9bf` was reported green by Kaan.<br/>
-**Commit merged into `main`:** none yet
+**Commit merged into `main`:** none yet (as written on 12 Nov; see the update below)
+
+**Update (14 Nov).**
+- PRs #65, #66 and #67 are merged into `main` (11 Nov `36362e2`; 12 Nov `37fb34f`, `b6db386`). PRs #108, #110, #112 and #114 were approved and merged on 13 Nov (`9ab85c4`, `c9959cf`, `03cf073`, `361bb11`).
+- Open: [PR #124](https://github.com/bufubro-1/HireTrack/pull/124) (worker, head `3171959`) and [PR #125](https://github.com/bufubro-1/HireTrack/pull/125) (adapter skeleton, head `740e8a9`). The PM is the requested reviewer on both and requested changes on 14 Nov at the earlier heads; the fixes are pushed and CI is green on both jobs for the new heads, re-review pending.
+- A merge or green CI is not acceptance. #98 (DEL-03-02), #99 (DEL-03-03), #100 (DEL-03-04) and #70 (DEL-03) stay open.
 
 Shared decisions are tracked in [decisions.md](../../decisions.md). This report
 does not record another member's work as completed.
