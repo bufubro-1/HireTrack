@@ -16,7 +16,7 @@ from app.application_workflow import StoredAssessment
 from app.assessment_worker import process_one_assessment
 from app.resume_processing import claim_resume_job
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
-from tests.application_support import accepted_resume, application_environment
+from tests.application_support import accepted_resume, application_environment, staff_headers
 
 NOW = datetime(2026, 11, 14, 9, 0, tzinfo=UTC)
 REQUIRED = ["Python experience", "Kubernetes experience"]
@@ -124,8 +124,8 @@ def crash_on_publication(update):
 class HookedProvider(MockProvider):
     """Runs `hook` once inside the chosen provider stage."""
 
-    def __init__(self, *, on_profile=None, on_assess=None):
-        super().__init__(candidate_profile())
+    def __init__(self, *, on_profile=None, on_assess=None, profile=None):
+        super().__init__(profile or candidate_profile())
         self.on_profile, self.on_assess = on_profile, on_assess
         self.assess_calls = 0
 
@@ -160,6 +160,12 @@ def test_current_worker_publishes_the_assessment_through_the_pointer(monkeypatch
         StoredAssessment.model_validate(stored)
         stages = resume["attempts"][0]["stages"]
         assert [s["stage"] for s in stages] == ["text_extraction", "profile_extraction", "assessment"]
+        headers, _ = staff_headers(db)
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["run_id"] == resume["run_id"]
+        assert response.json()["fit_rating"] == 65
+        assert response.json()["advisory_only"] is True
         assert human_state(db) == before  # no human state, transition or notification change
 
 
@@ -192,7 +198,12 @@ def test_a_stale_worker_stores_an_orphan_but_cannot_publish(monkeypatch):
             clock.advance(61)  # the first worker's 60 s lease is now expired
             winner["result"] = work(db, store, clock=clock)
 
-        stale = work(db, store, HookedProvider(on_assess=take_over), clock)
+        stale_profile = CandidateProfile(
+            skills=["synthetic-unpublished"], experience=[], education=[], total_experience_years=3
+        )
+        stale = work(
+            db, store, HookedProvider(on_assess=take_over, profile=stale_profile), clock
+        )
         assert stale["committed"] is False and winner["result"]["committed"] is True
         resume = resume_of(db)
         documents = list(db.ai_assessments.find({"application_id": app_id}))
@@ -204,6 +215,12 @@ def test_a_stale_worker_stores_an_orphan_but_cannot_publish(monkeypatch):
         assert [a["status"] for a in resume["attempts"]] == ["failed", "completed"]
         actions = [e["action"] for e in db.applications.find_one()["_audit"]]
         assert actions.count("ai.assessment.generated") == 1  # only the winner's events
+        headers, _ = staff_headers(db)
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["fit_rating"] == 65
+        assert response.json()["profile"]["skills"] == ["python", "fastapi"]
+        assert "synthetic-unpublished" not in response.text
         assert human_state(db) == before
 
 
@@ -253,6 +270,11 @@ def test_a_crash_between_insert_and_pointer_commit_leaves_no_visible_result(monk
         resume = resume_of(db)
         assert "assessment_id" not in resume  # nothing is published
         assert db.ai_assessments.count_documents({"application_id": app_id}) == 1  # orphan
+        headers, _ = staff_headers(db)
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["processing_status"] == "processing"
+        assert not {"profile", "criteria", "fit_rating"} & response.json().keys()
         assert human_state(db) == before
         clock.advance(61)
         retry = work(db, store, clock=clock)
@@ -262,6 +284,11 @@ def test_a_crash_between_insert_and_pointer_commit_leaves_no_visible_result(monk
         assert resume["assessment_id"] != db.ai_assessments.find_one({"attempt": 1})["_id"]
         assert db.ai_assessments.find_one({"_id": resume["assessment_id"]})["attempt"] == 2
         assert [a["status"] for a in resume["attempts"]] == ["failed", "completed"]
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["processing_status"] == "completed"
+        assert response.json()["run_id"] == retry["run_id"]
+        assert response.json()["fit_rating"] == 65
         assert human_state(db) == before
 
 
