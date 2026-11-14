@@ -22,7 +22,7 @@ ALLOWED_KEYS = {
     "_id", "application_id", "run_id", "attempt", "processing_status", "advisory_only",
     "stages", "service_name", "created_at", "profile", "criteria", "qualification_gaps",
     "rating_basis", "fit_rating", "uncertainty", "anomaly_code",
-    "model_version", "prompt_version", "schema_version",
+    "model_version", "prompt_version", "schema_version", "embedding_model_version",
 }
 
 SYNTHETIC_EMAIL = "ayse@example.com"
