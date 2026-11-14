@@ -1,0 +1,448 @@
+"""DEL-03-02 / DEL-03-02-D01: the durable worker runs the AI pipeline and publishes by pointer.
+
+Deterministic mongomock interleavings with the mock provider and synthetic data only; they
+are not a demonstration against a real MongoDB server or a hosted model.
+"""
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from app.ai.provider import MockProvider, RealDataNotAllowed
+from app.ai.runner import ProviderError
+from app.ai.schemas import CandidateProfile
+from app.application_workflow import StoredAssessment
+from app.assessment_worker import process_one_assessment
+from app.resume_processing import claim_resume_job
+from tests.ai.synthetic_pdf import LONG_EN, make_pdf
+from tests.application_support import accepted_resume, application_environment
+
+NOW = datetime(2026, 11, 14, 9, 0, tzinfo=UTC)
+REQUIRED = ["Python experience", "Kubernetes experience"]
+PREFERRED = ["FastAPI knowledge"]
+POLICY = dict(lease_seconds=60, max_lease_seconds=600, max_attempts=3, real_data=False)
+HUMAN_FIELDS = ("state", "_transitions", "_notification_events")
+
+
+class Clock:
+    def __init__(self):
+        self.now = NOW
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += timedelta(seconds=seconds)
+
+
+class Crash(Exception):
+    """Stands in for a worker process dying at a chosen point."""
+
+
+def candidate_profile():
+    return CandidateProfile(
+        skills=["python", "fastapi"], experience=[], education=[], total_experience_years=3
+    )
+
+
+def prepared(client, store, db, job_id, *, qualifications=True):
+    app_id, _, target = accepted_resume(client, store, job_id, make_pdf([LONG_EN]))
+    if qualifications:
+        db.job_requisitions.update_one(
+            {}, {"$set": {"qualifications": {"required": REQUIRED, "preferred": PREFERRED}}}
+        )
+    return app_id, target
+
+
+def work(db, store, provider=None, clock=None, **overrides):
+    return process_one_assessment(
+        db,
+        store,
+        provider or MockProvider(candidate_profile()),
+        clock=clock or Clock(),
+        sleep=lambda seconds: None,
+        **{**POLICY, **overrides},
+    )
+
+
+def human_state(db):
+    doc = db.applications.find_one()
+    return {name: doc.get(name) for name in HUMAN_FIELDS}
+
+
+def resume_of(db):
+    return db.applications.find_one()["resume"]
+
+
+class Apps:
+    def __init__(self, collection, on_update=None):
+        self.collection = collection
+        self.on_update = on_update
+
+    def update_one(self, query, update, *args, **kwargs):
+        if self.on_update:
+            self.on_update(update)
+        return self.collection.update_one(query, update, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.collection, name)
+
+
+class FailingJobs:
+    def find_one(self, *args, **kwargs):
+        raise RuntimeError("synthetic-private-content")
+
+
+class SlowInserts:
+    """Advances the injected clock while an assessment document is being stored."""
+
+    def __init__(self, collection, clock, seconds):
+        self.collection, self.clock, self.seconds = collection, clock, seconds
+
+    def insert_one(self, document, *args, **kwargs):
+        self.clock.advance(self.seconds)
+        return self.collection.insert_one(document, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.collection, name)
+
+
+def wrapped(db, *, on_update=None, jobs=None, assessments=None):
+    return SimpleNamespace(
+        applications=Apps(db.applications, on_update),
+        ai_assessments=assessments or db.ai_assessments,
+        job_requisitions=jobs or db.job_requisitions,
+    )
+
+
+def crash_on_publication(update):
+    if "resume.assessment_id" in update.get("$set", {}):
+        raise Crash()
+
+
+class HookedProvider(MockProvider):
+    """Runs `hook` once inside the chosen provider stage."""
+
+    def __init__(self, *, on_profile=None, on_assess=None):
+        super().__init__(candidate_profile())
+        self.on_profile, self.on_assess = on_profile, on_assess
+        self.assess_calls = 0
+
+    def extract_profile(self, masked_text):
+        hook, self.on_profile = self.on_profile, None
+        if hook:
+            hook()
+        return super().extract_profile(masked_text)
+
+    def assess(self, profile, required, preferred):
+        self.assess_calls += 1
+        hook, self.on_assess = self.on_assess, None
+        if hook:
+            hook()
+        return super().assess(profile, required, preferred)
+
+
+# --- publication by pointer -------------------------------------------------
+
+
+def test_current_worker_publishes_the_assessment_through_the_pointer(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, target = prepared(client, store, db, job_id)
+        before = human_state(db)
+        outcome = work(db, store)
+        assert outcome["committed"] is True and outcome["processing_status"] == "completed"
+        resume = resume_of(db)
+        stored = db.ai_assessments.find_one({"application_id": app_id})
+        assert resume["assessment_id"] == stored["_id"] and str(stored["_id"]) == outcome["assessment_id"]
+        assert resume["processing_status"] == "completed" and "lease_id" not in resume
+        assert stored["run_id"] == resume["run_id"] and stored["attempt"] == resume["attempt"] == 1
+        StoredAssessment.model_validate(stored)
+        stages = resume["attempts"][0]["stages"]
+        assert [s["stage"] for s in stages] == ["text_extraction", "profile_extraction", "assessment"]
+        assert human_state(db) == before  # no human state, transition or notification change
+
+
+def test_worker_reads_only_the_verified_object_version(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        _, target = prepared(client, store, db, job_id)
+        original = resume_of(db)["object_version"]
+        store.put(target["object_key"], b"not the verified object")
+        assert work(db, store)["processing_status"] == "completed"
+        assert store.reads[-1] == (target["object_key"], original)
+
+
+def test_stored_documents_carry_no_resume_text_or_prompts(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        work(db, store)
+        dump = repr(db.ai_assessments.find_one()) + repr(db.applications.find_one())
+        assert LONG_EN[:40] not in dump
+
+
+# --- stale and crashed attempts ---------------------------------------------
+
+
+def test_a_stale_worker_stores_an_orphan_but_cannot_publish(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before, clock, winner = human_state(db), Clock(), {}
+
+        def take_over():
+            clock.advance(61)  # the first worker's 60 s lease is now expired
+            winner["result"] = work(db, store, clock=clock)
+
+        stale = work(db, store, HookedProvider(on_assess=take_over), clock)
+        assert stale["committed"] is False and winner["result"]["committed"] is True
+        resume = resume_of(db)
+        documents = list(db.ai_assessments.find({"application_id": app_id}))
+        assert len(documents) == 2  # the stale attempt left an identifiable orphan
+        assert sorted(d["attempt"] for d in documents) == [1, 2]
+        assert {d["run_id"] for d in documents} == {resume["run_id"]}
+        published = db.ai_assessments.find_one({"_id": resume["assessment_id"]})
+        assert published["attempt"] == 2
+        assert [a["status"] for a in resume["attempts"]] == ["failed", "completed"]
+        actions = [e["action"] for e in db.applications.find_one()["_audit"]]
+        assert actions.count("ai.assessment.generated") == 1  # only the winner's events
+        assert human_state(db) == before
+
+
+def test_a_stale_worker_cannot_publish_while_the_new_owner_is_still_running(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before, clock, owner = human_state(db), Clock(), {}
+
+        def new_owner_claims():
+            clock.advance(61)
+            # The new owner holds a live lease (to +121 s) and has not finished yet.
+            owner["claim"] = claim_resume_job(db, lease_seconds=60, max_attempts=3, clock=clock)
+
+        stale = work(db, store, HookedProvider(on_assess=new_owner_claims), clock)
+        assert stale["committed"] is False
+        resume = resume_of(db)
+        # Run, status and expiry would all pass; only the lease id tells the owners apart.
+        assert resume["processing_status"] == "processing"
+        assert resume["lease_id"] == owner["claim"][1] and "assessment_id" not in resume
+        assert [a["status"] for a in resume["attempts"]] == ["failed"]  # the cleanup record only
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1  # orphan
+        assert human_state(db) == before
+
+
+def test_publication_is_refused_when_the_logical_run_changed_mid_flight(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before = human_state(db)
+
+        def run_replaced():  # e.g. a future reanalysis gives the application a new run
+            db.applications.update_one({}, {"$set": {"resume.run_id": "replacement-run"}})
+
+        outcome = work(db, store, HookedProvider(on_assess=run_replaced))
+        assert outcome["committed"] is False
+        resume = resume_of(db)
+        assert resume["run_id"] == "replacement-run" and "assessment_id" not in resume
+        assert resume["processing_status"] == "processing" and "attempts" not in resume
+        assert human_state(db) == before
+
+
+def test_a_crash_between_insert_and_pointer_commit_leaves_no_visible_result(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before, clock = human_state(db), Clock()
+        with pytest.raises(Crash):
+            work(wrapped(db, on_update=crash_on_publication), store, clock=clock)
+        resume = resume_of(db)
+        assert "assessment_id" not in resume  # nothing is published
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1  # orphan
+        assert human_state(db) == before
+        clock.advance(61)
+        retry = work(db, store, clock=clock)
+        assert retry["committed"] is True
+        resume = resume_of(db)
+        assert resume["run_id"] == retry["run_id"] and resume["attempt"] == 2
+        assert resume["assessment_id"] != db.ai_assessments.find_one({"attempt": 1})["_id"]
+        assert db.ai_assessments.find_one({"_id": resume["assessment_id"]})["attempt"] == 2
+        assert [a["status"] for a in resume["attempts"]] == ["failed", "completed"]
+        assert human_state(db) == before
+
+
+def test_a_worker_that_lost_its_lease_stops_before_storing_anything(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        clock = Clock()
+
+        def take_over():
+            clock.advance(61)
+            work(db, store, clock=clock)
+
+        provider = HookedProvider(on_profile=take_over)
+        outcome = work(db, store, provider, clock)
+        # The heartbeat before the next stage notices the lost lease and stops the run.
+        assert outcome["committed"] is False and provider.assess_calls == 0
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1  # winner only
+
+
+def test_publication_is_refused_at_the_exact_expiry_instant(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before, clock = human_state(db), Clock()
+        provider = HookedProvider(on_assess=lambda: clock.advance(60))  # lease 60 s: expires now
+        outcome = work(db, store, provider, clock)
+        assert outcome["committed"] is False
+        resume = resume_of(db)
+        assert "assessment_id" not in resume and resume["processing_status"] == "processing"
+        assert "attempts" not in resume and "_audit" not in db.applications.find_one()
+        assert human_state(db) == before
+        retry = work(db, store, clock=clock)  # reclaimed under the same logical run
+        assert retry["committed"] is True and retry["run_id"] == outcome["run_id"]
+
+
+@pytest.mark.parametrize("insert_seconds", [60, 61])
+def test_publication_is_refused_when_the_lease_expires_during_the_insert(monkeypatch, insert_seconds):
+    # Expiry is judged at publication time, after the document is stored, not at the moment
+    # the pipeline finished. No takeover happens: the lease id and status still match.
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before, clock = human_state(db), Clock()
+        slow = wrapped(db, assessments=SlowInserts(db.ai_assessments, clock, insert_seconds))
+        outcome = work(slow, store, clock=clock)
+        assert outcome["committed"] is False and outcome["assessment_id"] is None
+        resume = resume_of(db)
+        assert "assessment_id" not in resume and resume["processing_status"] == "processing"
+        assert resume["lease_id"] and "attempts" not in resume
+        assert "_audit" not in db.applications.find_one()
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1  # orphan only
+        assert human_state(db) == before
+        retry = work(db, store, clock=clock)  # reclaimed under the same logical run
+        assert retry["committed"] is True and retry["run_id"] == outcome["run_id"]
+
+
+def test_publication_during_a_slow_insert_is_accepted_while_the_lease_is_live(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock = Clock()
+        slow = wrapped(db, assessments=SlowInserts(db.ai_assessments, clock, 59))
+        assert work(slow, store, clock=clock)["committed"] is True
+        resume = resume_of(db)
+        # The recorded finish time is the publication instant, after the insert.
+        assert resume["finished_at"].replace(tzinfo=UTC) == NOW + timedelta(seconds=59)
+        assert resume["attempts"][0]["finished_at"].replace(tzinfo=UTC) == NOW + timedelta(seconds=59)
+
+
+def test_publication_just_before_expiry_is_accepted(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock = Clock()
+        provider = HookedProvider(on_assess=lambda: clock.advance(59))
+        assert work(db, store, provider, clock)["committed"] is True
+
+
+# --- renewal and competition -------------------------------------------------
+
+
+def test_the_lease_is_renewed_between_stages(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock, seen = Clock(), {}
+
+        def observe():
+            seen["expires_at"] = resume_of(db)["lease_expires_at"]
+
+        provider = HookedProvider(
+            on_profile=lambda: clock.advance(40), on_assess=observe
+        )
+        assert work(db, store, provider, clock)["committed"] is True
+        assert seen["expires_at"].replace(tzinfo=UTC) == NOW + timedelta(seconds=100)
+
+
+def test_a_competing_worker_cannot_start_the_same_run(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock, rival = Clock(), {}
+        provider = HookedProvider(on_assess=lambda: rival.update(result=work(db, store, clock=clock)))
+        assert work(db, store, provider, clock)["committed"] is True
+        assert rival["result"] is None  # live lease: nothing to claim
+        assert resume_of(db)["attempt"] == 1
+        assert db.ai_assessments.count_documents({}) == 1
+
+
+# --- failures keep the application ------------------------------------------
+
+
+def test_storage_interruption_is_retried_under_the_same_run(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        before = human_state(db)
+        store.available = False
+        first = work(db, store)
+        assert first["processing_status"] == "failed"
+        assert resume_of(db)["anomaly_code"] == "PROCESSING_INTERRUPTED"
+        assert db.ai_assessments.count_documents({}) == 0
+        store.available = True
+        second = work(db, store)
+        assert second["processing_status"] == "completed" and second["run_id"] == first["run_id"]
+        assert "anomaly_code" not in resume_of(db)  # the earlier interruption is cleared
+        assert human_state(db) == before
+
+
+def test_provider_failure_preserves_the_application_without_a_rating(monkeypatch):
+    class Failing(MockProvider):
+        def extract_profile(self, masked_text):
+            raise ProviderError("candidate@example.test private resume text")
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        before = human_state(db)
+        outcome = work(db, store, Failing(candidate_profile()))
+        assert outcome["processing_status"] == "failed"
+        resume = resume_of(db)
+        assert resume["anomaly_code"] == "PROVIDER_ERROR" and "assessment_id" not in resume
+        assert db.ai_assessments.count_documents({}) == 0
+        assert "candidate@example.test" not in repr(db.applications.find_one())
+        assert human_state(db) == before
+        assert work(db, store) is None  # a terminal pipeline failure is not re-claimed
+
+
+def test_an_unexpected_error_is_interrupted_without_leaking_its_message(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        broken = wrapped(db, jobs=FailingJobs())
+        assert work(broken, store)["processing_status"] == "failed"
+        assert resume_of(db)["anomaly_code"] == "PROCESSING_INTERRUPTED"
+        assert "synthetic-private-content" not in repr(db.applications.find_one())
+        assert work(db, store)["processing_status"] == "completed"  # same run, next attempt
+
+
+def test_a_requisition_without_criteria_is_uncertain_and_never_asks_the_provider(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id, qualifications=False)
+        provider = HookedProvider()
+        outcome = work(db, store, provider)
+        assert outcome["processing_status"] == "uncertain" and provider.assess_calls == 0
+        assert resume_of(db)["anomaly_code"] == "LOW_CONFIDENCE"
+
+
+# --- guards -----------------------------------------------------------------
+
+
+def test_real_data_is_refused_before_claiming_anything(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(RealDataNotAllowed):
+            work(db, store, real_data=True)
+        assert resume_of(db)["attempt"] == 0 and resume_of(db)["processing_status"] == "pending"
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        {"lease_seconds": 0},
+        {"max_attempts": 0},
+        {"max_lease_seconds": 59},  # shorter than one lease
+    ],
+)
+def test_invalid_policy_is_rejected_before_claiming_anything(monkeypatch, policy):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(db, store, **policy)
+        assert resume_of(db)["attempt"] == 0

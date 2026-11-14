@@ -30,6 +30,10 @@ from app.ai.scoring import RATING_BASIS, ScoreResult, score_criteria
 
 Embedder = Callable[[CandidateProfile], list[float]]
 
+
+class LeaseLost(Exception):
+    """The caller's claim on this run ended; stop before any further stage."""
+
 _TERMINAL_STATUSES = {
     StageStatus.COMPLETED.value,
     StageStatus.UNCERTAIN.value,
@@ -192,13 +196,21 @@ def run_assessment_pipeline(
     input_reference: str | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    heartbeat: Callable[[], bool] | None = None,
 ) -> PipelineResult:
     """Run extraction, profile, assessment and (optionally) embedding.
 
     Raises RealDataNotAllowed before any work when real data would reach a provider
     that is not approved for it, and PdfRejected for a file the upload must refuse.
     Every other problem becomes a stage attempt with an anomaly code.
+
+    `heartbeat` is called before every stage; a worker uses it to renew its lease. When
+    it returns False the run stops with LeaseLost and nothing further is attempted.
     """
+
+    def beat() -> None:
+        if heartbeat is not None and not heartbeat():
+            raise LeaseLost()
 
     ensure_provider_allowed(provider, real_data=real_data)
     validate_pdf_bytes(pdf_bytes)
@@ -232,6 +244,7 @@ def run_assessment_pipeline(
         extraction = extract_text(pdf_bytes)
         return StageResult(extraction.status, extraction.text, extraction.anomaly_code)
 
+    beat()
     outcome = run_stage(
         stage=StageName.TEXT_EXTRACTION,
         call=extract,
@@ -250,6 +263,7 @@ def run_assessment_pipeline(
     del outcome  # drop the only reference to the unmasked resume text
 
     # 2. Structured profile from masked text.
+    beat()
     outcome = run_stage(
         stage=StageName.PROFILE_EXTRACTION,
         call=lambda: StageResult(
@@ -283,6 +297,7 @@ def run_assessment_pipeline(
         status = StageStatus.UNCERTAIN if score.uncertain else StageStatus.COMPLETED
         return StageResult(status, (criteria, score), score.anomaly_code)
 
+    beat()
     outcome = run_stage(
         stage=StageName.ASSESSMENT,
         call=assess,
@@ -312,6 +327,7 @@ def run_assessment_pipeline(
 
     # 4. Embedding is optional and never fails the assessment.
     if embedder is not None:
+        beat()
         outcome = run_stage(
             stage=StageName.EMBEDDING,
             call=lambda: StageResult(StageStatus.COMPLETED, embedder(result.profile)),
