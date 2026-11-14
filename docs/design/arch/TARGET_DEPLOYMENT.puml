@@ -1,0 +1,48 @@
+@startuml TARGET_DEPLOYMENT
+!pragma layout smetana
+top to bottom direction
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+title AWS-MVP-01 / SDD-D01 — accepted demo design; implementation unverified
+actor "Candidate / staff browser" as Browser
+cloud "AWS Stockholm — eu-north-1 (AWS-REGION-01)" {
+  node "One EC2 demo host — Docker\n2 vCPU / 4 GiB starting candidate; SKU pending" as Host {
+    component "Public-IP HTTPS entry\nReverse proxy / certificate renewal config pending" as Entry
+    artifact "React / Vite build\n/ and SPA routes" as Web
+    component "FastAPI /v1\nServer-side RBAC" as API
+    component "Separate PDF / AI worker\nDurable integration pending" as Worker
+  }
+  storage "Private versioned S3\nCreate-only upload / verified VersionId\nContract adaptation pending" as Store
+  component "Parameter Store SecureString\nScoped runtime identity" as Secrets
+  component "CloudWatch Logs\nSanitized operations; retention 14 days" as Logs
+  component "Amazon SES sandbox\nVerified sender / demo recipients" as Email
+  component "Amazon ECR\nVersion-identifiable images" as Images
+}
+database "MongoDB Atlas — GCP Belgium europe-west1\nTLS / scoped DB user / server-IP allowlist\nDurable job records and claims: target" as Atlas
+component "Gemini 3.6 Flash / embedding-001\nSynthetic-only target; account access unverified" as Providers
+component "GitHub Actions\nPR CI exists\nAWS OIDC deployment planned" as CI
+Browser --> Entry : HTTPS through AWS public IP\npublicly trusted IP certificate
+Entry --> Web : serve built assets / SPA fallback
+Entry --> API : proxy /v1; same browser origin
+Browser --> Store : short-lived scoped upload; target
+API --> Store : authorize / verify exact bytes
+Worker --> Store : read that same verified object
+API --> Atlas : metadata / audit / durable job registration
+Worker --> Atlas : atomic job claim / status / recovery
+API --> Secrets : runtime secret retrieval
+Worker --> Secrets : runtime secret retrieval
+API --> Logs : safe codes / references only
+Worker --> Providers : approved minimized AI payload
+API --> Email : target candidate-safe notification\ndurable outbox dispatch
+CI ..> Images : planned image push / reviewed source revision
+Images ..> Host : planned image pull / rollback\ncommon frontend/backend revision
+CI ..> Host : planned deployment via scoped OIDC role
+legend bottom
+  Classroom / rehearsal windows; USD 160 credit is user-reported.
+  Single-host failure interrupts API and worker; durable jobs must survive.
+  No purchased domain required. IP allocation, trusted TLS renewal,
+  cost, connected health and recovery still require live acceptance.
+  Existing deploy-staging.yml remains GCP-specific.
+endlegend
+@enduml

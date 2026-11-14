@@ -51,6 +51,69 @@ The candidate SDK parameters were checked against
 Mocked adapter tests do not verify bucket policy, IAM, credentials or deployed
 SDK compatibility.
 
+## Historical report-design snapshot — 10 November 2026
+
+The following dated text preserves the reviewed AWS-MVP-01 / SDD-D01
+snapshot. Its implementation-status statements describe 10 November only;
+Frankfurt was superseded by the confirmed Stockholm AWS-REGION-01 decision
+above. See [named decision attribution](../decisions.md#sdd-review-01--decision-attribution--14-november-2026)
+for responsible people and recorded approval. Current implementation and
+pilot boundaries remain those in the 13 November status above.
+
+**Current status — 10 November 2026:** AWS-MVP-01 records user-approved
+course-demo service choices below. AWS resources, credits and deployment remain
+**UNVERIFIED**. Documentation change only; the dated 6 November records are
+preserved as history.
+
+**Subsequent SDD-D01 acceptance — 10 November:** The user also approved ECR,
+CloudWatch Logs (14 days), SES sandbox for verified demo email identities,
+version-bound S3 upload, scoped grant durations and MongoDB outbox/worker
+behavior. See the [current behavior/data decision](../decisions.md#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
+and [report](../CMPE331/SOFTWARE_DESIGN_REPORT.md). These choices supersede the
+corresponding open details in the AWS-MVP-01 snapshot below. Nothing is deployed.
+
+## AWS-MVP-01 — Accepted course-demo design — 10 November 2026
+
+The user accepted the revised recommendations after reporting USD 160 in AWS
+credits, classroom/demo-only use and an existing MongoDB Atlas cluster on
+GCP Belgium (`europe-west1`). The user subsequently confirmed AWS public-IP
+self-hosting. [Decision source and ownership](../decisions.md#aws-mvp-01--accepted-course-demo-deployment-design--10-november-2026)
+are recorded separately from implementation or team review.
+
+| Capability | User-approved design | Rationale / remaining acceptance |
+|---|---|---|
+| API compute | One EC2 host, Dockerized FastAPI; Frankfurt `eu-central-1` | Limit setup for intermittent course use. Start with a 2 vCPU / 4 GiB candidate; exact SKU, rehearsal capacity, cost and availability need confirmation. No high-availability or continuous-service promise. |
+| Frontend | Built React/Vite files on the same host, `/`; API under `/v1` | Self-hosted same-origin delivery replaces Amplify/S3+CloudFront options for this demo. Verify SPA deep links and actual frontend API-base configuration. |
+| Public access | AWS public IP with publicly trusted HTTPS; no purchased domain required | Stable address is needed for access, certificate and Atlas allowlisting. Exact allocation and reverse proxy/ACME tooling remain to be configured and tested. |
+| PDF storage | Private Amazon S3 bucket | Preserve direct upload, create-only semantics, byte verification and exact-object identity. S3 selection does not complete the GCS contract adaptation. |
+| Runtime secrets | Systems Manager Parameter Store `SecureString` | Small demo secret set; use scoped runtime identity. Key/IAM access, secure runtime delivery and rotation procedure require review. |
+| Background work | Durable MongoDB job records; a separate worker process/container on the same EC2 host | Avoid adding a queue service for this scale. Atomic job registration/claiming, lease/reclaim behavior and idempotency still require implementation and interruption tests. |
+| Database | Keep Atlas on GCP Belgium `europe-west1`; TLS, scoped DB user and server-IP allowlist | No cluster migration. AWS-to-GCP latency and any tier-dependent transfer costs need verification; ordinary cross-cloud VPC peering is not assumed. |
+| Release | GitHub Actions, OIDC and version-identifiable container images | Separate deployment/runtime permissions, same source revision for frontend/backend and a known rollback version. Image registry and actual workflow adaptation remain pending. |
+| Operation / funds | Open the host for rehearsals/classes; user reports USD 160 AWS credit | Credit balance, expiry and covered services are not independently verified. Estimate compute, storage, IP, transfer and logging charges; stopping EC2 does not remove retained-resource charges. |
+
+Accepted design does not mean implemented or accepted in staging. Account/IAM
+access, exact instance/IP, certificate renewal, cost alarms, image registry,
+operational log service/retention, data deletion dates and grant lifetimes remain
+owner details. The earlier 10-minute URL / 14-day log suggestions are not adopted
+as policy by this record. Existing AI/email provider decisions, privacy and
+human-controlled hiring boundaries remain unchanged.
+
+Public-IP certificates are available from Let's Encrypt, but require a compatible
+ACME client and automated short-lived renewal. A reverse proxy's default local
+CA/self-signed IP certificate is not equivalent to browser-trusted HTTPS.
+[IP certificate availability](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability),
+[Caddy IP/local certificate defaults](https://caddyserver.com/docs/automatic-https).
+Verify cold-start reachability and certificate renewal for an intermittently
+running host before a demo; no live certificate is claimed.
+
+The [current deployment model](../design/arch/TARGET_DEPLOYMENT.puml) and
+[Software Design Report](../CMPE331/SOFTWARE_DESIGN_REPORT.md) reflect this
+decision. The approved implementation direction is separate from permission to
+create resources, deploy, migrate data or change application/API/CI behavior.
+
+## Historical schedule update — 6 November 2026
+
 **AWS-PLAN-02 scheduling update (6 November):** The user targets completing AWS
 setup **today, 6 November**, and reports implementation underway. AWS-01 covers
 setup and staging of the currently deployable API/frontend; AWS-02 covers

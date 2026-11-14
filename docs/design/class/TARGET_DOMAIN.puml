@@ -1,0 +1,86 @@
+@startuml TARGET_DOMAIN
+!pragma layout smetana
+left to right direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+title Target domain — conceptual entities, not implemented Python classes
+class InternalUser <<target entity>> {
+  id
+  roles[]
+  active
+}
+class JobRequisition <<target entity>> {
+  id
+  status
+  required / preferred qualifications
+  responsible manager references
+}
+class Application <<target entity>> {
+  id / job_id
+  embedded minimum candidate contact
+  state / timestamps
+  operation result / work intent / outbox
+  +request_human_transition(actor, target, operation)
+}
+class CandidateAccess <<target entity>> {
+  purpose / application_id
+  tokenHash / expiry
+}
+class ResumeMetadata <<target entity>> {
+  verified object identity
+  S3 VersionId
+  actual size / MIME / SHA-256
+}
+class AIProcessing <<target entity>> {
+  application_id / run_id
+  stage / attempt / status
+}
+class AIAssessment <<target entity>> {
+  embedded structured profile
+  criterion evidence / gaps
+  advisory rating / uncertainty
+  run_id / version / generated_at
+}
+class InterviewAssignment <<target relationship>> {
+  application reference
+  interviewer reference
+  recruiter assignment reference
+}
+class Scorecard <<target entity>> {
+  four fixed 1-5 ratings / justifications
+  interviewer / timestamp
+  draft or submitted / version / previous version
+  +submit()
+  +reopen_by_recruiter()
+}
+class NotificationEvent <<target entity>> {
+  transition reference
+  recipient / delivery status
+  stable event ID / attempt count / unknown outcome
+}
+class AuditRecord <<target entity>> {
+  actor / action / time
+  entity and safe I/O references
+  versions / anomaly code
+}
+JobRequisition "1" -- "0..*" Application : receives
+Application "1" -- "0..*" CandidateAccess : scopes
+Application "1" -- "0..*" ResumeMetadata : verified references
+Application "1" -- "0..*" AIProcessing : attempts
+Application "1" -- "0..*" AIAssessment : advisory results
+Application "1" -- "0..*" InterviewAssignment
+InternalUser "1" -- "0..*" InterviewAssignment : interviewer
+Application "1" -- "0..*" Scorecard
+InternalUser "1" -- "0..*" Scorecard : author
+Application "1" -- "0..*" NotificationEvent
+Application "1" -- "0..*" AuditRecord : referenced by
+note bottom of Application
+  Candidate contact is embedded; no separate candidate account implied.
+  SDD-D01 defines recruiter assignment and immutable submitted scorecard versions.
+  Owning-document work/outbox intents are materialized by idempotent dispatch.
+  Canonical audit is append-only in ordinary operation; retention deletion is separate.
+  Audit also references jobs, users and role changes (edges abbreviated).
+  Only authorized recruiter / relevant manager input changes pipeline state.
+end note
+@enduml

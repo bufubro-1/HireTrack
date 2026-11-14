@@ -1,0 +1,45 @@
+@startuml STORAGE_TYPES
+!pragma layout smetana
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+title Storage module — version-bound protocol and injected S3 adapter (a6dc0c6)
+interface ResumeStore <<Protocol>> {
+  +create_target(key, sha256, expires_in): UploadTarget
+  +read(key, version = None): StoredResume
+  +delete(key, version): None
+}
+class S3ResumeStore {
+  client: Any
+  bucket: str
+  +create_target(key, sha256, expires_in): UploadTarget
+  +read(key, version = None): StoredResume
+  +delete(key, version): None
+}
+class UploadTarget <<frozen dataclass>> {
+  url: str
+  headers: dict[str, str]
+  expires_at: datetime
+}
+class StoredResume <<frozen dataclass>> {
+  version: str
+  content_type: str
+  data: bytes
+}
+class StorageUnavailable <<Exception>>
+ResumeStore <|.. S3ResumeStore : structural conformance
+ResumeStore ..> UploadTarget : returns upload grant
+ResumeStore ..> StoredResume : returns exact object version
+S3ResumeStore ..> StorageUnavailable : sanitizes provider failures
+note bottom of S3ResumeStore
+  create_target signs PDF MIME, SHA-256 and If-None-Match: *.
+  read requires a non-null VersionId and bounds downloaded bytes.
+  delete targets one explicit version; it is not a retention scheduler.
+  Client is injected; live IAM, CORS and runtime wiring are separate.
+end note
+note bottom of StoredResume
+  PDF bytes are transient input to verification/extraction.
+  Never persist bytes, signed URLs or provider errors in audit.
+end note
+@enduml
