@@ -78,8 +78,10 @@ Written in English under the project language policy. Tracking:
 [#98](https://github.com/bufubro-1/HireTrack/issues/98) (DEL-03-02), parent
 [#70](https://github.com/bufubro-1/HireTrack/issues/70); related AWS-SHARED-06 and
 AWS-SHARED-05 below. **Decision point requested by the PM: 14 November 2026.**
-**Status:** direction recommended, conditions recorded, not implemented and not
-approved by every owner. A recommendation is not an approval.
+**Initial status (12 November; historical):** direction recommended, conditions
+recorded, not implemented and not approved by every owner. A recommendation is
+not an approval. See the **14 November PM confirmation and enablement hold** below
+for the current PM decisions and remaining gates.
 
 **Problem.** The worker commits only through a conditional update on `applications`
 (lease ID and status), but `read_assessment` takes the newest `ai_assessments`
@@ -97,7 +99,7 @@ runs inside the worker, an insert by a stale attempt could shadow the accepted r
 | **C** | Each attempt inserts an immutable assessment document; only the fenced `applications` update publishes its ID | **Recommended direction.** Separates storing an attempt's result from publishing the authoritative one; no transaction or dependency. |
 | D | Multi-document transaction | Needs a replica set; the target Atlas setup is unverified and the tests use mongomock. |
 
-**Direction recorded (option C) and its conditions.**
+**Initial direction and conditions (12 November; historical).**
 
 | # | Condition | Owner | Status |
 |---|---|---|---|
@@ -123,12 +125,116 @@ an arbitrary newest result.
 - negative role and scope reads remain denied;
 - across successful publication, stale publication and a crash before publication, the application's human-controlled state and its transition and notification history stay unchanged (AI processing audit may still be recorded separately); an AI result or failure never initiates Offer or Rejected and never creates a candidate status notification (workflow assertion requested by Oğuzhan).
 
-**Not decided and not claimed.** No numeric lease or retry bound, retention period,
+**Initial decision boundary (12 November; historical).** No numeric lease or retry bound, retention period,
 Atlas role, index creation, deployment or provisioning is approved here. The lease
 renewal helper ([PR #110](https://github.com/bufubro-1/HireTrack/pull/110)) is reviewed
 separately and does not complete #98. This entry changes no Issue checkbox or Project
 status. The outcome of conditions 3, 4 and 5 is to be recorded in this entry when the
 owners respond.
+
+#### PM confirmation and enablement hold — 14 November 2026
+
+**Decision authority and evidence.** Efe Emin Uzundemir (`@bufubro-1`) explicitly
+accepted the recommendations in the Codex-assisted discussion on 14 November and
+requested a PR recording his acceptance and why the worker must remain disabled.
+This PR is the reviewable repository record of that instruction. It records the
+PM's decision only; it does not claim Emirhan's operational confirmation, another
+owner's approval, implementation completion or permission to enable the worker.
+The dated update below supersedes the initial status above only where stated.
+Tracking: [#98](https://github.com/bufubro-1/HireTrack/issues/98), parent
+[#70](https://github.com/bufubro-1/HireTrack/issues/70); UC-03, FR-05–08/18 and
+NFR-06, with AWS-SHARED-05/06 and runtime coordination under
+[#75](https://github.com/bufubro-1/HireTrack/issues/75).
+
+**Accepted decisions and ownership.**
+
+1. **Remove the newest-document fallback entirely (condition 3: PM confirmed).**
+   The reader must use `resume.assessment_id` and match the referenced document's
+   application and active `run_id`. An absent, malformed, missing or mismatched
+   pointer must return a safe unavailable/anomaly response without a fit rating;
+   it must never select another document by recency. Preserve server-side RBAC,
+   scope checks and advisory-only filtering. Efe owns the reader change in
+   `backend/app/application_workflow.py` and coordinates pointer-based synthetic
+   seeds in `backend/tests/requirements/test_uc03_assessments.py` and
+   `backend/tests/test_application_workflow.py` with the test owners. The target
+   is **15 November 2026, Europe/Istanbul**, before worker enablement; this is a
+   delivery target, not evidence of completion or a guaranteed merge date. Kaan
+   owns worker insertion/publication; both sides require integration evidence.
+2. **Use strict expiry (condition 4: PM confirmed; Emirhan confirmation pending).**
+   Publication requires `lease_expires_at > now`; equality is expired, even if no
+   other worker has reclaimed the job. Evaluate publication time after storing
+   the assessment, immediately before the fenced application update. An expired
+   lease must not be revived. Emirhan must confirm the operational clock source,
+   clock-skew handling and runtime arrangement under #75 before enablement.
+3. **Adopt the following initial MVP policy for implementation and validation.**
+   These are PM-accepted starting values, not measured performance guarantees or
+   proof that runtime limits are configured and enforced.
+
+   | Parameter | Accepted initial value | Meaning |
+   |---|---|---|
+   | `lease_seconds` | **180 seconds** | Renewable claim; renewal cannot revive an expired lease. |
+   | `max_lease_seconds` / maximum attempt runtime | **600 seconds** | Ceiling from the start of each worker attempt, across all stages; runtime termination/cancellation must also be enforced and verified. |
+   | `max_attempts` | **3 total worker attempts** | Includes the initial attempt and at most two reclaims/retries under the same logical run; not three additional retries. |
+   | Provider-call timeout | **45 seconds per call** | Must bound each call used by a stage, including optional embedding; transport behavior must be verified. |
+
+   The current worker renews between stages, not during a blocking stage. With
+   three transient provider attempts and the existing 2- and 8-second backoffs,
+   the call-and-backoff budget is `3 × 45 + 2 + 8 = 145 seconds`, leaving 35
+   seconds within the 180-second lease for other work. This is a sizing rationale,
+   not a tested upper bound: verify storage, PDF parsing, masking, database waits
+   and scheduling overhead as well. The existing stage-level retry policy remains
+   separate: transient failures allow three total attempts, schema mismatch two,
+   and deterministic failures are not retried. The 600-second ceiling is per
+   worker attempt, not an overall deadline for all three worker attempts. The
+   existing ten-minute stage-staleness constant alone does not enforce runtime
+   cancellation. Kaan and Emirhan must validate policy wiring and enforcement;
+   Umut supplies interruption, boundary and recovery test evidence.
+
+**Why the worker must remain disabled.** Worker-side publication was merged in
+[#124](https://github.com/bufubro-1/HireTrack/pull/124), reviewed head
+`3171959eff0241204631a206d81409a18c90b13e`, merge/main baseline
+`71b6d44b89cbbbf0341016cfd628923b6cfe05f4`. That merge does not complete #98.
+At this baseline `read_assessment` still selects the newest assessment for a run
+and ignores the published pointer. A stale attempt, or a crash after insertion
+but before publication, can leave an uncommitted document that this reader would
+serve. Enabling the worker would therefore defeat the publication fence.
+
+Keep the worker disabled until the coordinated owners record reviewed evidence
+for these remaining gates:
+
+- **Reader and integration — Efe/Kaan, with Umut:** merge the pointer-only reader
+  and updated seeds; cover absent/invalid/missing/cross-application/cross-run
+  pointers, a stale insert after a valid publication, crash-before-publication,
+  negative RBAC/scope reads and unchanged human hiring state/notifications.
+- **Runtime policy — Kaan/Emirhan, with Efe/Umut:** confirm clock/expiry behavior;
+  configure and verify 180/600/3 and the 45-second call bound, including retries,
+  long stages, deadline enforcement, interruption and restart recovery.
+- **Index and privileges — Emirhan/Efe, #75 (condition 5 remains UNVERIFIED):**
+  verify a controlled setup of non-unique `ai_assessments(application_id)`,
+  consistent ID types and the actual Atlas role. The worker must not receive
+  index-creation privileges merely to use the index.
+- **Concurrency and repeatable verification — Kaan/Umut/CI owner:** supply real
+  MongoDB worker competition, lease-renewal/reclaim and stale-publication evidence.
+  The CI baseline omits `test_del0302_assessment_worker.py` and
+  `test_del0302_lease_renewal.py`; record explicit coverage before acceptance.
+  Historical green tests, including general MongoDB checks, do not by themselves
+  establish real worker concurrency acceptance or validate the new policy values.
+- **Orphans and deletion — Efe/Emirhan/Kaan/Umut, AWS-SHARED-05:** establish how all
+  application assessments are removed, including late inserts after deletion,
+  cleanup ownership and retention bounds, with deletion/recovery evidence. This
+  decision does not select a retention duration or approve a cleanup service.
+- **Live provider path — Kaan/Emirhan, #99/#75:** before live-provider enablement,
+  verify transport, model access/quota, timeout enforcement and synthetic-data
+  worker integration. A transport skeleton or mock result is not live evidence;
+  real candidate data remains subject to the existing provider approval boundary.
+
+**Handoff and limits.** This is a documentation-only confirmation. It changes no
+code, runtime configuration, dependencies, CI controls, cloud resources, Issue
+acceptance checkboxes or Project status. AI remains advisory and cannot initiate
+Offer or Rejected. Independent human review is still required. Record this PR,
+the reader PR, exact tested revisions/environments/commands/results and remaining
+owner confirmations in #98 and the responsible owners' current weekly reports;
+make a separate, explicit enablement decision after the gates are satisfied.
 
 ### AWS-TEAM-01 — Ortak AWS entegrasyon kararları — 6 Kasım 2026
 
