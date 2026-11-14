@@ -489,6 +489,77 @@ def test_the_policy_lease_length_is_applied_to_the_claim(monkeypatch):
         assert seen["expires"].replace(tzinfo=UTC) == NOW + timedelta(seconds=180)
 
 
+@pytest.mark.parametrize("embedding_timeout", [46.0, 60.0, 120.0])
+def test_an_embedder_with_a_timeout_above_the_policy_is_refused_before_claiming(
+    monkeypatch, embedding_timeout
+):
+    # PR #130 review: the optional embedding provider is a different object than the main one.
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        claims = []
+        embedder = gemini_with_timeout(embedding_timeout).embed
+        with pytest.raises(ValueError):
+            work(
+                wrapped(db, on_claim=claims.append), store, gemini_with_timeout(30.0),
+                policy=INITIAL_MVP_POLICY, embedder=embedder,
+            )
+        assert claims == []  # refused before the claim write
+        assert resume_of(db)["attempt"] == 0 and resume_of(db)["processing_status"] == "pending"
+
+
+@pytest.mark.parametrize("embedding_timeout", [30.0, 45.0])
+def test_an_embedder_within_the_policy_is_accepted(monkeypatch, embedding_timeout):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        embedder = gemini_with_timeout(embedding_timeout).embed
+        work(db, store, gemini_with_timeout(30.0), policy=INITIAL_MVP_POLICY, embedder=embedder)
+        assert resume_of(db)["attempt"] == 1  # claimed and ran
+
+
+def test_a_main_provider_above_the_policy_is_still_refused_when_the_embedder_is_fine(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(
+                db, store, gemini_with_timeout(120.0), policy=INITIAL_MVP_POLICY,
+                embedder=gemini_with_timeout(30.0).embed,
+            )
+        assert resume_of(db)["attempt"] == 0
+
+
+def plain_embedder(timeout):
+    def embedder(profile):
+        return [0.1]
+
+    embedder.timeout_seconds = timeout
+    return embedder
+
+
+@pytest.mark.parametrize("timeout", [46.0, 120.0])
+def test_a_plain_embedder_declaring_a_timeout_above_the_policy_is_refused(monkeypatch, timeout):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(db, store, policy=INITIAL_MVP_POLICY, embedder=plain_embedder(timeout))
+        assert resume_of(db)["attempt"] == 0
+
+
+@pytest.mark.parametrize("timeout", ["45", True, float("nan"), float("inf"), -1.0, 0, [45]])
+def test_a_malformed_declared_timeout_is_refused_before_claiming(monkeypatch, timeout):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(db, store, policy=INITIAL_MVP_POLICY, embedder=plain_embedder(timeout))
+        assert resume_of(db)["attempt"] == 0
+
+
+def test_an_embedder_that_declares_no_timeout_is_not_checked(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        outcome = work(db, store, policy=INITIAL_MVP_POLICY, embedder=lambda profile: [0.1])
+        assert outcome["committed"] is True
+
+
 def test_the_policy_lease_length_is_applied_to_the_claim_itself(monkeypatch):
     # The first heartbeat would hide a wrong claim length, so the claim write is captured directly.
     with application_environment(monkeypatch) as (client, db, store, job_id, _):

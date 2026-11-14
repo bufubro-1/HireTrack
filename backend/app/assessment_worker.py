@@ -18,6 +18,7 @@ before this step is enabled (DEL-03-02-D01 conditions 2 and 3).
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 
@@ -40,6 +41,31 @@ def _qualifications(db, application) -> tuple[list[str], list[str]]:
     return list(qualifications.get("required", [])), list(qualifications.get("preferred", []))
 
 
+def _declared_timeouts(provider, embedder) -> list[float]:
+    """Call timeouts the provider and the optional embedder declare, if they declare any.
+
+    The embedder may be a bound method of a different provider (for example another
+    GeminiProvider), so its own attribute and the object it belongs to are both inspected.
+    A declared value must be a positive finite number; anything else is refused. An object
+    that declares nothing is not checked.
+    """
+
+    declared: list[float] = []
+    for candidate in (provider, embedder, getattr(embedder, "__self__", None)):
+        value = getattr(candidate, "timeout_seconds", None)
+        if value is None:
+            continue
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int | float)
+            or not math.isfinite(value)
+            or value <= 0
+        ):
+            raise ValueError("declared provider timeout must be a positive finite number")
+        declared.append(float(value))
+    return declared
+
+
 def process_one_assessment(
     db,
     store,
@@ -58,13 +84,13 @@ def process_one_assessment(
     ``run_id``, ``processing_status``, ``assessment_id`` (the published document, if any)
     and ``committed`` (False when this attempt lost its lease or its window and
     published nothing). The policy is an explicit, validated WorkerPolicy (no defaults). It is
-    checked, together with the provider's declared call timeout and the real-data guard,
-    before any state changes: a provider whose timeout exceeds the policy is refused.
+    checked, together with the declared call timeouts of the provider and of the optional
+    embedder and the real-data guard, before any state changes: a timeout above the policy is
+    refused.
     """
     if not isinstance(policy, WorkerPolicy):
         raise TypeError("policy must be a WorkerPolicy")
-    declared_timeout = getattr(provider, "timeout_seconds", None)
-    if declared_timeout is not None and declared_timeout > policy.provider_timeout_seconds:
+    if any(value > policy.provider_timeout_seconds for value in _declared_timeouts(provider, embedder)):
         raise ValueError("provider timeout exceeds the worker policy")
     ensure_provider_allowed(provider, real_data=real_data)
     claimed = claim_resume_job(
