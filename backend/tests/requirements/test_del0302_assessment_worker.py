@@ -94,10 +94,24 @@ class FailingJobs:
         raise RuntimeError("synthetic-private-content")
 
 
-def wrapped(db, *, on_update=None, jobs=None):
+class SlowInserts:
+    """Advances the injected clock while an assessment document is being stored."""
+
+    def __init__(self, collection, clock, seconds):
+        self.collection, self.clock, self.seconds = collection, clock, seconds
+
+    def insert_one(self, document, *args, **kwargs):
+        self.clock.advance(self.seconds)
+        return self.collection.insert_one(document, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.collection, name)
+
+
+def wrapped(db, *, on_update=None, jobs=None, assessments=None):
     return SimpleNamespace(
         applications=Apps(db.applications, on_update),
-        ai_assessments=db.ai_assessments,
+        ai_assessments=assessments or db.ai_assessments,
         job_requisitions=jobs or db.job_requisitions,
     )
 
@@ -280,6 +294,38 @@ def test_publication_is_refused_at_the_exact_expiry_instant(monkeypatch):
         assert human_state(db) == before
         retry = work(db, store, clock=clock)  # reclaimed under the same logical run
         assert retry["committed"] is True and retry["run_id"] == outcome["run_id"]
+
+
+@pytest.mark.parametrize("insert_seconds", [60, 61])
+def test_publication_is_refused_when_the_lease_expires_during_the_insert(monkeypatch, insert_seconds):
+    # Expiry is judged at publication time, after the document is stored, not at the moment
+    # the pipeline finished. No takeover happens: the lease id and status still match.
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before, clock = human_state(db), Clock()
+        slow = wrapped(db, assessments=SlowInserts(db.ai_assessments, clock, insert_seconds))
+        outcome = work(slow, store, clock=clock)
+        assert outcome["committed"] is False and outcome["assessment_id"] is None
+        resume = resume_of(db)
+        assert "assessment_id" not in resume and resume["processing_status"] == "processing"
+        assert resume["lease_id"] and "attempts" not in resume
+        assert "_audit" not in db.applications.find_one()
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1  # orphan only
+        assert human_state(db) == before
+        retry = work(db, store, clock=clock)  # reclaimed under the same logical run
+        assert retry["committed"] is True and retry["run_id"] == outcome["run_id"]
+
+
+def test_publication_during_a_slow_insert_is_accepted_while_the_lease_is_live(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock = Clock()
+        slow = wrapped(db, assessments=SlowInserts(db.ai_assessments, clock, 59))
+        assert work(slow, store, clock=clock)["committed"] is True
+        resume = resume_of(db)
+        # The recorded finish time is the publication instant, after the insert.
+        assert resume["finished_at"].replace(tzinfo=UTC) == NOW + timedelta(seconds=59)
+        assert resume["attempts"][0]["finished_at"].replace(tzinfo=UTC) == NOW + timedelta(seconds=59)
 
 
 def test_publication_just_before_expiry_is_accepted(monkeypatch):

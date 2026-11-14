@@ -4,9 +4,10 @@ DEL-03-02 and DEL-03-02-D01 (option C). One claim covers the whole pipeline for 
 verified resume object. Every finished attempt stores its own minimized ai_assessments
 document, but only the fenced application update publishes it: that update names the
 document in ``resume.assessment_id`` and succeeds only for the current lease, the same
-logical run, the ``processing`` status and an unexpired lease (expiry is strict: a write
-at the exact expiry instant is refused). A stale or crashed attempt therefore leaves, at
-worst, an identifiable orphan document that nothing points to.
+logical run, the ``processing`` status and an unexpired lease. Expiry is strict and judged
+at publication time, after the document has been stored: a write at the exact expiry
+instant, or after time lost in storage, is refused. A stale or crashed attempt therefore
+leaves, at worst, an identifiable orphan document that nothing points to.
 
 This module never changes the human-controlled application state, its transition history
 or notifications, and never initiates Offer or Rejected. The caller chooses the provider
@@ -114,7 +115,7 @@ def process_one_assessment(
     except Exception:  # noqa: BLE001 - never persist exception text or input content
         anomaly = AnomalyCode.PROCESSING_INTERRUPTED
 
-    finished = clock()
+    finished = clock()  # when the pipeline result existed; only dates the failure event below
     if result is not None:
         status, anomaly = result.processing_status, result.anomaly_code
         events, stages = result.audit_events, result.stages()
@@ -137,10 +138,14 @@ def process_one_assessment(
         db.ai_assessments.insert_one(document)
         assessment_id = document["_id"]
 
+    # Write-time clock: read after the document is stored and immediately before the fenced
+    # update, so time spent in storage counts against the lease. Everything the commit records
+    # and the expiry predicate use this instant, never the pipeline's finish time.
+    committed_at = clock()
     fields = {
         "resume.processing_status": status,
-        "resume.finished_at": finished,
-        "updated_at": finished,
+        "resume.finished_at": committed_at,
+        "updated_at": committed_at,
     }
     if anomaly is not None:
         fields["resume.anomaly_code"] = str(anomaly)
@@ -150,7 +155,7 @@ def process_one_assessment(
         "attempt": resume["attempt"],
         "status": status,
         "started_at": resume["started_at"],
-        "finished_at": finished,
+        "finished_at": committed_at,
     }
     if anomaly is not None:
         attempt["anomaly_code"] = str(anomaly)
@@ -169,7 +174,7 @@ def process_one_assessment(
             "resume.run_id": resume["run_id"],
             "resume.lease_id": lease_id,
             "resume.processing_status": "processing",
-            "resume.lease_expires_at": {"$gt": finished},
+            "resume.lease_expires_at": {"$gt": committed_at},
         },
         update,
     )
