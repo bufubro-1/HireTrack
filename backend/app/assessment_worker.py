@@ -29,6 +29,7 @@ from app.ai.provider import AiProvider, ensure_provider_allowed
 from app.applications import utcnow
 from app.resume_processing import claim_resume_job, read_verified_object, renew_lease
 from app.resume_storage import StorageUnavailable
+from app.worker_policy import WorkerPolicy
 
 _PUBLISHED = {StageStatus.COMPLETED.value, StageStatus.UNCERTAIN.value}
 
@@ -44,9 +45,7 @@ def process_one_assessment(
     store,
     provider: AiProvider,
     *,
-    lease_seconds: int,
-    max_lease_seconds: int,
-    max_attempts: int,
+    policy: WorkerPolicy,
     real_data: bool,
     application_id=None,
     embedder: Embedder | None = None,
@@ -58,16 +57,20 @@ def process_one_assessment(
     Returns None when nothing is claimable; otherwise a dict with ``application_id``,
     ``run_id``, ``processing_status``, ``assessment_id`` (the published document, if any)
     and ``committed`` (False when this attempt lost its lease or its window and
-    published nothing). Policy values must be explicit; they are checked, and the
-    real-data guard is applied, before any state changes.
+    published nothing). The policy is an explicit, validated WorkerPolicy (no defaults). It is
+    checked, together with the provider's declared call timeout and the real-data guard,
+    before any state changes: a provider whose timeout exceeds the policy is refused.
     """
-    if lease_seconds < 1 or max_attempts < 1 or max_lease_seconds < lease_seconds:
-        raise ValueError("Explicit positive worker policy is required")
+    if not isinstance(policy, WorkerPolicy):
+        raise TypeError("policy must be a WorkerPolicy")
+    declared_timeout = getattr(provider, "timeout_seconds", None)
+    if declared_timeout is not None and declared_timeout > policy.provider_timeout_seconds:
+        raise ValueError("provider timeout exceeds the worker policy")
     ensure_provider_allowed(provider, real_data=real_data)
     claimed = claim_resume_job(
         db,
-        lease_seconds=lease_seconds,
-        max_attempts=max_attempts,
+        lease_seconds=policy.lease_seconds,
+        max_attempts=policy.max_attempts,
         application_id=application_id,
         clock=clock,
     )
@@ -82,8 +85,8 @@ def process_one_assessment(
             db,
             doc["_id"],
             lease_id,
-            lease_seconds=lease_seconds,
-            max_lease_seconds=max_lease_seconds,
+            lease_seconds=policy.lease_seconds,
+            max_lease_seconds=policy.max_lease_seconds,
             clock=clock,
         )
 
