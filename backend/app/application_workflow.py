@@ -104,11 +104,14 @@ def human_audit(user, action, *, application_id, reference=None):
 
 def assessment_view(doc, record):
     resume = doc.get("resume", {})
+    run_id = resume.get("run_id")
     response = {
         "application_id": str(doc["_id"]),
         "job_id": str(doc["job_id"]),
         "advisory_only": True,
-        "run_id": resume.get("run_id", "not-started"),
+        "run_id": run_id
+        if isinstance(run_id, str) and 0 < len(run_id) <= 128
+        else "not-started",
         "created_at": aware(doc["created_at"]),
         "qualification_gaps": [],
         "uncertainty": "Assessment is not yet available.",
@@ -178,13 +181,16 @@ def read_assessment(
 ):
     db = database(request)
     doc = scoped_application(db, application_id, user)
-    run_id = doc.get("resume", {}).get("run_id")
+    resume = doc.get("resume", {})
+    run_id, assessment_id = resume.get("run_id"), resume.get("assessment_id")
+    # Only the worker's fenced pointer publishes a result; recency cannot do so.
     record = (
         db.ai_assessments.find_one(
-            {"application_id": doc["_id"], "run_id": run_id},
-            sort=[("created_at", -1), ("_id", -1)],
+            {"_id": assessment_id, "application_id": doc["_id"], "run_id": run_id},
         )
-        if run_id
+        if isinstance(assessment_id, ObjectId)
+        and isinstance(run_id, str)
+        and 0 < len(run_id) <= 128
         else None
     )
     result = assessment_view(doc, record)

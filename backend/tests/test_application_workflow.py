@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from bson import ObjectId
@@ -263,7 +263,7 @@ def test_assessment_pending_and_corrupt_data_never_fabricates_a_rating(monkeypat
                 }
             },
         )
-        db.ai_assessments.insert_one(
+        assessment_id = db.ai_assessments.insert_one(
             {
                 "application_id": app_id,
                 "run_id": "synthetic-run",
@@ -273,6 +273,9 @@ def test_assessment_pending_and_corrupt_data_never_fabricates_a_rating(monkeypat
                 "raw_ai_output": "synthetic-private-provider-output",
                 "fit_rating": 100,
             }
+        ).inserted_id
+        db.applications.update_one(
+            {"_id": app_id}, {"$set": {"resume.assessment_id": assessment_id}}
         )
         response = client.get(path, headers=headers)
         assert response.json()["anomaly_code"] == "SCHEMA_MISMATCH"
@@ -302,7 +305,7 @@ def test_assessment_scope_and_score_are_server_computed(monkeypatch):
                 }
             },
         )
-        db.ai_assessments.insert_one(
+        assessment_id = db.ai_assessments.insert_one(
             {
                 "application_id": app_id,
                 "run_id": "synthetic-run",
@@ -325,6 +328,9 @@ def test_assessment_scope_and_score_are_server_computed(monkeypatch):
                 "fit_rating": 3,
                 "raw_ai_output": "synthetic-private-provider-output",
             }
+        ).inserted_id
+        db.applications.update_one(
+            {"_id": app_id}, {"$set": {"resume.assessment_id": assessment_id}}
         )
         path = f"/v1/applications/{app_id}/assessment"
         response = client.get(path, headers=headers)
@@ -356,7 +362,7 @@ def test_assessment_with_invalid_evidence_index_fails_closed(monkeypatch):
                 }
             },
         )
-        db.ai_assessments.insert_one(
+        assessment_id = db.ai_assessments.insert_one(
             {
                 "application_id": app_id,
                 "run_id": "synthetic-run",
@@ -377,6 +383,9 @@ def test_assessment_with_invalid_evidence_index_fails_closed(monkeypatch):
                     }
                 ],
             }
+        ).inserted_id
+        db.applications.update_one(
+            {"_id": app_id}, {"$set": {"resume.assessment_id": assessment_id}}
         )
         response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
         assert response.json()["anomaly_code"] == "SCHEMA_MISMATCH"
@@ -410,6 +419,209 @@ def test_old_run_assessment_is_not_returned_as_current_result(monkeypatch):
         assert response.json()["processing_status"] == "pending"
         assert response.json()["run_id"] == "current-synthetic-run"
         assert "fit_rating" not in response.json()
+
+
+def assessment_record(app_id, *, run_id="synthetic-run"):
+    """A synthetic, rateable document; insertion alone does not publish it."""
+    return {
+        "_id": ObjectId(),
+        "application_id": app_id,
+        "run_id": run_id,
+        "processing_status": "completed",
+        "created_at": datetime.now(UTC),
+        "profile": {
+            "skills": ["Python"],
+            "experience": [],
+            "education": [],
+            "total_experience_years": 0,
+        },
+        "criteria": [
+            {
+                "criterion": "Python",
+                "type": "required",
+                "result": "met",
+                "evidence_refs": ["skills[0]"],
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "pointer_fields",
+    [
+        pytest.param({}, id="absent"),
+        pytest.param({"assessment_id": None}, id="null"),
+        pytest.param({"assessment_id": ""}, id="empty"),
+        pytest.param({"assessment_id": "a" * 24}, id="string-id"),
+        pytest.param({"assessment_id": {"$ne": None}}, id="query-operator"),
+        pytest.param({"assessment_id": []}, id="list"),
+        pytest.param({"assessment_id": 7}, id="integer"),
+        pytest.param({"assessment_id": ObjectId()}, id="missing-target"),
+    ],
+)
+def test_unpublished_assessments_are_unavailable_without_a_valid_pointer(
+    monkeypatch, pointer_fields
+):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        headers, actor_id = staff_headers(db)
+        db.ai_assessments.insert_one(assessment_record(app_id))
+        db.applications.update_one(
+            {"_id": app_id},
+            {
+                "$set": {
+                    "resume": {
+                        "run_id": "synthetic-run",
+                        "processing_status": "completed",
+                        **pointer_fields,
+                    }
+                }
+            },
+        )
+        before = db.applications.find_one({"_id": app_id})
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        body = response.json()
+        validate_payload(body, "Assessment")
+        assert body["processing_status"] == "pending"
+        assert body["advisory_only"] is True and body["uncertainty"]
+        assert not {"profile", "criteria", "fit_rating", "rating_basis"} & body.keys()
+        after = db.applications.find_one({"_id": app_id})
+        for field in ("state", "resume", "_transitions", "_notification_events"):
+            assert after.get(field) == before.get(field)
+        assert after["_audit"][-1]["action"] == "ai.assessment.viewed"
+        assert after["_audit"][-1]["actor_id"] == str(actor_id)
+
+
+def test_only_the_published_assessment_is_visible_after_a_newer_orphan_insert(
+    monkeypatch,
+):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        headers, _ = staff_headers(db)
+        published = assessment_record(app_id)
+        db.ai_assessments.insert_one(published)
+        orphan = assessment_record(app_id)
+        orphan["created_at"] += timedelta(days=1)
+        orphan["criteria"][0]["result"] = "not_met"
+        orphan["profile"]["skills"] = ["synthetic-unpublished"]
+        db.ai_assessments.insert_one(orphan)
+        db.applications.update_one(
+            {"_id": app_id},
+            {
+                "$set": {
+                    "resume": {
+                        "run_id": "synthetic-run",
+                        "processing_status": "completed",
+                        "assessment_id": published["_id"],
+                    }
+                }
+            },
+        )
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        body = response.json()
+        validate_payload(body, "Assessment")
+        assert body["fit_rating"] == 100
+        assert body["profile"]["skills"] == ["Python"]
+        assert "synthetic-unpublished" not in response.text
+
+
+@pytest.mark.parametrize("mismatch", ["application", "run"])
+def test_a_pointer_to_another_application_or_run_never_falls_back(
+    monkeypatch, mismatch
+):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        headers, _ = staff_headers(db)
+        foreign = assessment_record(app_id)
+        if mismatch == "application":
+            foreign["application_id"] = ObjectId()
+        else:
+            foreign["run_id"] = "another-synthetic-run"
+        db.ai_assessments.insert_one(foreign)
+        db.ai_assessments.insert_one(assessment_record(app_id))
+        db.applications.update_one(
+            {"_id": app_id},
+            {
+                "$set": {
+                    "resume": {
+                        "run_id": "synthetic-run",
+                        "processing_status": "completed",
+                        "assessment_id": foreign["_id"],
+                    }
+                }
+            },
+        )
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["processing_status"] == "pending"
+        assert not {"profile", "criteria", "fit_rating"} & response.json().keys()
+
+
+@pytest.mark.parametrize("run_id", [None, "", "x" * 129, {"$ne": None}, []])
+def test_a_published_pointer_requires_a_valid_active_run(monkeypatch, run_id):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        headers, _ = staff_headers(db)
+        published = assessment_record(app_id)
+        db.ai_assessments.insert_one(published)
+        db.applications.update_one(
+            {"_id": app_id},
+            {
+                "$set": {
+                    "resume": {
+                        "run_id": run_id,
+                        "processing_status": "completed",
+                        "assessment_id": published["_id"],
+                    }
+                }
+            },
+        )
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        validate_payload(response.json(), "Assessment")
+        assert response.json()["run_id"] == "not-started"
+        assert "fit_rating" not in response.json()
+        assert "profile" not in response.json()
+
+
+@pytest.mark.parametrize(
+    ("role", "assigned", "expected_status"),
+    [
+        ("hiring_manager", False, 200),
+        ("administrator", False, 200),
+        ("interviewer", True, 200),
+        ("interviewer", False, 404),
+        ("service", False, 403),
+    ],
+)
+def test_published_assessments_preserve_role_and_scope_checks(
+    monkeypatch, role, assigned, expected_status
+):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        headers, actor_id = staff_headers(db, role)
+        published = assessment_record(app_id)
+        db.ai_assessments.insert_one(published)
+        db.applications.update_one(
+            {"_id": app_id},
+            {
+                "$set": {
+                    "resume": {
+                        "run_id": "synthetic-run",
+                        "processing_status": "completed",
+                        "assessment_id": published["_id"],
+                    },
+                    "interviewer_ids": [actor_id] if assigned else [],
+                }
+            },
+        )
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == expected_status
+        if expected_status == 200:
+            assert response.json()["fit_rating"] == 100
+            assert response.json()["advisory_only"] is True
+        else:
+            assert (
+                "profile" not in response.json() and "fit_rating" not in response.json()
+            )
+            assert "_audit" not in db.applications.find_one({"_id": app_id})
 
 
 def test_transition_replay_restores_recorded_result_without_duplicate_effects(
