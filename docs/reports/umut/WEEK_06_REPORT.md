@@ -337,3 +337,8 @@ Ruff, both staged/unstaged `git diff --check`, the 18 local document links,
 preserved report histories, 152 matching test inputs and the rendered six-page
 draft PDF were verified. The MongoDB container was stopped and synthetic volumes
 retained. The unrelated PR-template blob remains unchanged and excluded.
+
+Subsequent owner clarification, 15 November: Barkin says the cloud environment
+is not ready, and Umut instructed completion of local QA and the report. The
+local QA/report package is published in PR #123; #106 remains blocked, with no
+cloud case executed. This supersedes any expectation of an imminent handoff.
