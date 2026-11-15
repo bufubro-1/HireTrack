@@ -388,3 +388,49 @@ must preserve the PM reviewer and must not auto-resolve review threads, claim
 full acceptance or close #105. Suggested follow-up summary: add independent
 page-completeness/scope/audit BDD checks, document RED task source versus GREEN
 unmerged implementation, and retain the outstanding product decisions/interfaces.
+
+## Dated follow-up - 15 November 2026: integrated QA checkpoint
+
+The user authorized fetching current main and integrating it into the existing
+#123 task branch, without committing/pushing. `git fetch origin main` verified
+`0b75b4b0b82faaeefbdc0d0b2d104e3de29099c7`; the subsequent
+`git merge --no-commit --no-ff origin/main` is locally resolved but uncommitted.
+Both independent weekly-report appendices were preserved during the sole conflict.
+The unrelated PR-template edit is unchanged. No new branch or worktree was created.
+
+Added `backend/tests/test_del0902_candidate_mongodb.py` (blob
+`8b0fc68922feebd3b87fe517d91d64de42fe0d05`): two opt-in, localhost-only real-MongoDB
+tests independently verify shared code-request/attempt budgets, supersession,
+privacy/scope, no application mutation, API restarts and fixed session expiries.
+Both passed; deliberately extended lifetime and loosened attempt-limit mutations
+failed their intended assertions in disposable copies. No production code was
+mutated. The unmodified tests subsequently passed with the remaining local
+service checks.
+
+Fresh test inputs were current main plus this PR's test delta and the new cases.
+A normalized-byte comparison after the authorized merge found zero mismatches
+across all 152 candidate backend app/test, API and frontend files. See the
+[testing-report draft](DEL09_TESTING_REPORT.md) for exact commands, source identities,
+all retained skips, setup mistakes and environment limits.
+
+- Offline full pytest: 818 passed / 14 skipped; separate opt-in local MongoDB and
+  Chromium/API run: all 10 previously environment-gated cases passed. Four SDK
+  cases remain unverified because boto3 is absent from the existing runner.
+- Full Behave: 44 passed / 5 failed / 3 error, 11 undefined steps; actual CI
+  selection: 44 passed / 8 skipped; all five UC07 cases also passed separately.
+- Main frontend default `pnpm test`: 90 passed / 5 failed. Serial diagnostic:
+  95 passed. Lint/build passed. No configuration, timeout or assertion was weakened.
+- [PR #111 review](PR111_INDEPENDENT_REVIEW.md): 114 committed frontend tests pass
+  serially; the separate uncertain-scorecard-operation probe fails at the intended
+  assertion. The shared unmerged pagination dependency is independently reproduced.
+- [Cloud checkpoint](DEL0903_CLOUD_ACCEPTANCE.md): BLOCKED before navigation;
+  no verified same-release origin is available in inspected sources. Zero cloud
+  cases executed. Local results do not close #106.
+
+#105 remains PARTIAL. Existing #86/#138, recruiter-scope, #89/#90 and #106 gates
+are unchanged; #76 also needs reviewed security/performance/Sonar and quantitative
+coverage evidence. The two earlier PR #123 corrections are already addressed at
+code/test level; the human reviewer still controls the current review decision.
+No commit, push, review/Issue/PR change, acceptance checkbox, main merge, deployment
+or external submission was performed in this follow-up. New QA changes are tests
+and evidence only; upstream main changes are imported work, not QA implementation.
