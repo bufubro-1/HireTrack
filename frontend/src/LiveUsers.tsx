@@ -61,8 +61,12 @@ function LiveUserManagement() {
         setState('ready');
         if (pendingVerifyUserId.current) {
           const verified = loadedUsers.some(item => item.id === pendingVerifyUserId.current);
-          pendingVerifyUserId.current = null;
-          setNotice(verified ? 'userCreated' : 'userCreatedUnverified');
+          if (verified) {
+            pendingVerifyUserId.current = null;
+            setNotice('userCreated');
+          } else {
+            setNotice('userCreatedUnverified');
+          }
         }
       })
       .catch(reason => {
@@ -70,7 +74,6 @@ function LiveUserManagement() {
         setError(reason instanceof UserManagementError && reason.kind === 'denied' ? 'denied' : 'unavailable');
         setState('error');
         if (pendingVerifyUserId.current) {
-          pendingVerifyUserId.current = null;
           setNotice('userCreatedPending');
         }
       });
@@ -94,6 +97,7 @@ function LiveUserManagement() {
     const nameValid = trimmedName.length >= 1 && trimmedName.length <= 120;
 
     if (!nameValid || !emailValid || !validatePasswordBytes(password) || !selectedRoles.length) {
+      pendingVerifyUserId.current = null;
       setFormError('invalidInput');
       setNotice(null);
       setPassword('');
@@ -103,6 +107,7 @@ function LiveUserManagement() {
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
+    pendingVerifyUserId.current = null;
     setFormError(null);
     setNotice(null);
 
@@ -145,6 +150,7 @@ function LiveUserManagement() {
     if (mutation.current || busy) return;
     const draft = normalizeRoles(roleDrafts[target.id] ?? []);
     if (!draft.length) {
+      pendingVerifyUserId.current = null;
       setFormError('rolesRequired');
       setNotice(null);
       return;
@@ -153,6 +159,7 @@ function LiveUserManagement() {
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
+    pendingVerifyUserId.current = null;
     setFormError(null);
     setNotice(null);
 

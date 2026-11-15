@@ -275,19 +275,34 @@ it('recovers from server errors in Turkish without exposing internal details', a
   await waitFor(() => expect(screen.getByText('staff@example.test')).toBeTruthy());
 });
 
-it('does not claim verification when post-create reload fails or omits the new user', async () => {
+it('verifies persistence on manual refresh after post-create reload fails or omits the new user', async () => {
+  const pendingUser: InternalUser = {
+    id: 'user-99',
+    email: 'pending@example.test',
+    display_name: 'Pending User',
+    roles: ['recruiter'],
+    active: true,
+  };
+  const delayedUser: InternalUser = {
+    id: 'user-100',
+    email: 'delayed@example.test',
+    display_name: 'Delayed User',
+    roles: ['recruiter'],
+    active: true,
+  };
   let failReload = false;
+  let directory: InternalUser[] = [adminUser];
   client.get.mockImplementation((path: string) => {
     if (path === '/users') {
       if (failReload) return Promise.reject(httpError(503));
-      return Promise.resolve({ data: { items: [adminUser] } });
+      return Promise.resolve({ data: { items: directory } });
     }
     if (path === '/roles') return Promise.resolve({ data: allRoleRecords });
     return Promise.resolve({ data: { items: [], next_cursor: null } });
   });
-  client.post.mockResolvedValue({
-    data: { id: 'user-99', email: 'pending@example.test', display_name: 'Pending User', roles: ['recruiter'], active: true },
-  });
+  client.post
+    .mockResolvedValueOnce({ data: pendingUser })
+    .mockResolvedValueOnce({ data: delayedUser });
 
   open();
   await screen.findByText('Synthetic Admin');
@@ -303,11 +318,25 @@ it('does not claim verification when post-create reload fails or omits the new u
   expect(screen.queryByText('Internal user created and verified.')).toBeNull();
 
   failReload = false;
-  await user.type(screen.getByLabelText('Display name'), 'Pending User');
-  await user.type(screen.getByLabelText('Work email'), 'pending@example.test');
+  directory = [adminUser, pendingUser];
+  await user.click(screen.getByRole('button', { name: 'Refresh users' }));
+
+  expect(await screen.findByText('Internal user created and verified.')).toBeTruthy();
+  expect(screen.queryByText('Internal user created, but directory verification failed. Refresh to verify persistence.')).toBeNull();
+  expect(screen.getByText('pending@example.test')).toBeTruthy();
+
+  await user.type(screen.getByLabelText('Display name'), 'Delayed User');
+  await user.type(screen.getByLabelText('Work email'), 'delayed@example.test');
   await user.type(screen.getByLabelText('Temporary password'), 'synthetic-pass-1234');
   await user.click(screen.getByRole('button', { name: 'Create user' }));
 
   expect(await screen.findByText('Internal user created, but the reloaded directory did not include the account yet. Refresh to verify.')).toBeTruthy();
   expect(screen.queryByText('Internal user created and verified.')).toBeNull();
+
+  directory = [adminUser, pendingUser, delayedUser];
+  await user.click(screen.getByRole('button', { name: 'Refresh users' }));
+
+  expect(await screen.findByText('Internal user created and verified.')).toBeTruthy();
+  expect(screen.queryByText('Internal user created, but the reloaded directory did not include the account yet. Refresh to verify.')).toBeNull();
+  expect(screen.getByText('delayed@example.test')).toBeTruthy();
 });
