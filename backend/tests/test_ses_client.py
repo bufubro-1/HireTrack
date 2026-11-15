@@ -121,29 +121,6 @@ def test_invalid_ses_settings_are_rejected(monkeypatch, name, value):
         Settings(_env_file=None)
 
 
-def _refuse_network(*args, **kwargs):
-    raise AssertionError("An offline SES test attempted network access")
-
-
-@pytest.fixture
-def isolated_aws_environment(monkeypatch, tmp_path):
-    """Detach the SDK from host AWS configuration and refuse all network access.
-
-    Explicit synthetic credentials alone skip the default provider chain, but
-    host profiles, config files and environment settings would still be read.
-    """
-
-    for name in list(os.environ):
-        if name.startswith(("AWS_", "BOTO_")):
-            monkeypatch.delenv(name)
-    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "absent-config"))
-    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "absent-credentials"))
-    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
-    monkeypatch.setattr(socket, "create_connection", _refuse_network)
-    monkeypatch.setattr(socket, "getaddrinfo", _refuse_network)
-    monkeypatch.setattr(socket.socket, "connect", _refuse_network)
-
-
 def test_isolated_aws_environment_refuses_network(isolated_aws_environment):
     with pytest.raises(AssertionError, match="network access"):
         socket.create_connection(("192.0.2.1", 443), timeout=0.1)

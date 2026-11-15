@@ -3,7 +3,7 @@
 **Owner:** Umut (`@umuterginkaya`)<br/>
 **Period:** 9–15 November 2026<br/>
 **Initial plan date:** 13 November 2026 (plan agreed in chat before implementation)<br/>
-**Last updated:** 13 November 2026
+**Last updated:** 15 November 2026
 
 **Branch baseline:** With explicit user authorization, fetched `origin/main` and
 created `fix/119-persistence-privacy-tests` in a separate worktree at
@@ -196,3 +196,66 @@ Tests are synthetic; server RBAC and human hiring authority are unchanged.
 No fetch/merge, dependency installation, commit/push, remote Issue/PR change or
 closure was performed in this follow-up. Publication needs separate task-specific
 authorization; independent review remains pending.
+
+## Dated addendum — 15 November 2026: DEL-10-01 preparation
+
+Tracking: [#107](https://github.com/bufubro-1/HireTrack/issues/107), owner
+@umuterginkaya; parent [#77](https://github.com/bufubro-1/HireTrack/issues/77).
+Requirements: UC-01–UC-08, AWS-04/05, NFR-07. Earlier entries above retain their
+original execution/review context and are not fresh November 15 results.
+
+Plan agreed before work: prepare the freeze acceptance procedure, identify
+release/test/rollback entry gates, run available early regression and preserve
+all failures/skips. The user authorized fetching current main and opening
+`docs/107-freeze-acceptance`. Verified baseline:
+`a6cba4ab7dc675ad6ac47e299ec8a4fc4a70aea5`. Existing PR-template edits were
+preserved. No application/test source, dependency, CI or architecture change.
+
+Output: [freeze acceptance procedure and checkpoint](DEL10_FREEZE_ACCEPTANCE.md),
+including the release identity record, complete regression commands, deployed
+journeys, archive/rollback comparisons and actual early results. This is
+preparation; 27 November freeze / 28–29 November final acceptance remain NOT RUN.
+
+Fresh checks executed by Codex used the existing Windows Python 3.14 environment
+and existing local Docker QA image with Python 3.12.16 / Node 22.13.0 /
+pnpm 11.28.5. Current backend app/tests were mounted read-only. All 43 frontend
+build/test input files matched the runner image byte for byte before execution.
+Detailed commands, versions, counts, image IDs, retained skips and scope limits
+are in the linked checkpoint; no historical result was substituted for a run.
+
+- Full host pytest: exit 0, 772 passed / 10 skipped; four missing-boto3 SDK skips
+  remain unverified. No dependency was installed.
+- Full Behave: exit 1, 21 scenarios passed / 26 error, 80 undefined steps.
+  Coverage gaps remain with #105/#123; they block complete release regression.
+- CI tag selection: exit 0, 21 scenarios passed / 26 skipped, including all five
+  UC-07 scenarios. This does not replace the full Behave result.
+- Real local MongoDB: 5 passed; local browser/API/MongoDB: 1 passed. Storage
+  remains explicit doubles; neither run establishes real S3/provider/cloud acceptance.
+- Frontend first full run: 74 passed / 3 failed in `JobManagement.test.tsx` under
+  concurrent workload; unchanged focused rerun: 5 passed. Lint/build passed.
+- Full frontend retry after competing jobs ended: exit 1, 76 passed / 1 failed;
+  create/publish/close still exceeded the unchanged 5s timeout. Scheduling
+  diagnostic with `pnpm exec vitest run --maxWorkers=1 --no-file-parallelism`:
+  exit 0, all 77 passed. Default `pnpm test` remains an unresolved local failure;
+  no test/configuration change or root-cause fix is claimed. Barkın investigates,
+  Umut reproduces and verifies before freeze.
+- Final documentation verification: `git diff --check` passed. The stdlib check
+  documented in the checkpoint passed for 2 documents / 5 local links, whitespace
+  and fenced blocks. A separate comparison preserved the full earlier report
+  prefix except its last-updated date, verified the unchanged PR-template blob
+  `393201429f31a60ee3b8d86ad5cabe0e77020799`, and found no backend/frontend/CI diff.
+
+Blockers: Efe supplies the frozen source/archive/release under #77; Umut supplies
+reviewed #76 evidence and complete coverage; Emirhan supplies verified same-source
+runtime access and actual #104 rollback proof with component owners. Existing
+#106 entry-gate evidence is a dated blocked observation. No cloud tests or human
+acceptance were performed here. Route the final #107/#77 evidence and subsequent
+review links to the owner's actual execution-week report.
+
+Security/privacy: synthetic fixtures only; no raw resumes/provider responses,
+credentials or signed URLs in the report. Server RBAC and advisory-only AI
+boundaries are unchanged. Synthetic MongoDB was stopped with its volume retained;
+Docker Desktop remains running. No commit, push, Issue/PR/reviewer/Project change,
+release, deployment, data deletion or course submission was performed.
+Independent human review is pending; a future authorized non-PM PR requires
+@bufubro-1. Suggested PR text is in the linked checkpoint.
