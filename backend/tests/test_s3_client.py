@@ -1,10 +1,13 @@
 """DEL-02-01 (#81): reviewed S3 runtime-client construction.
 
 Synthetic only: no network and no real credentials. The optional SDK checks
-presign offline with obviously fake keys and never contact S3.
+presign with obviously fake keys, are isolated from host AWS configuration,
+refuse network access and never contact S3.
 """
 
 import importlib
+import os
+import socket
 import sys
 from types import ModuleType, SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
@@ -120,19 +123,51 @@ def test_invalid_s3_settings_are_rejected(monkeypatch, name, value):
         Settings(_env_file=None)
 
 
+def _refuse_network(*args, **kwargs):
+    raise AssertionError("An offline S3 test attempted network access")
+
+
+@pytest.fixture
+def isolated_aws_environment(monkeypatch, tmp_path):
+    """Detach the SDK from host AWS configuration and refuse all network access.
+
+    Explicit synthetic credentials skip the provider chain, but host profiles,
+    config files and settings such as AWS_ENDPOINT_URL_S3 would still be read
+    and could change the presigned URL.
+    """
+
+    for name in list(os.environ):
+        if name.startswith(("AWS_", "BOTO_")):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "absent-config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "absent-credentials"))
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    monkeypatch.setattr(socket, "create_connection", _refuse_network)
+    monkeypatch.setattr(socket, "getaddrinfo", _refuse_network)
+    monkeypatch.setattr(socket.socket, "connect", _refuse_network)
+
+
+def test_isolated_aws_environment_refuses_network(isolated_aws_environment):
+    with pytest.raises(AssertionError, match="network access"):
+        socket.create_connection(("192.0.2.1", 443), timeout=0.1)
+    assert not [name for name in os.environ if name.startswith("AWS_") and ("KEY" in name or "ENDPOINT" in name)]
+
+
 def _offline_sdk_store():
     boto3 = pytest.importorskip("boto3")
     from app.s3_client import build_s3_client
 
-    # Obviously fake keys: presigning is local and nothing is sent.
+    # Obviously fake keys: presigning is local and nothing is sent. Production
+    # code keeps the default credential chain; only these tests inject a session.
     session = boto3.session.Session(
         aws_access_key_id="synthetic-access-key-id",
         aws_secret_access_key="synthetic-secret-not-real",
     )
+    assert session.get_credentials().method == "explicit"
     return S3ResumeStore(build_s3_client("eu-north-1", session=session), SYNTHETIC_BUCKET)
 
 
-def test_real_sdk_presigns_against_the_regional_virtual_host_offline():
+def test_real_sdk_presigns_against_the_regional_virtual_host_offline(isolated_aws_environment):
     target = _offline_sdk_store().create_target("synthetic.pdf", "0" * 64, 600)
     url = urlsplit(target.url)
     assert url.scheme == "https"
@@ -143,7 +178,7 @@ def test_real_sdk_presigns_against_the_regional_virtual_host_offline():
     assert "/eu-north-1/s3/aws4_request" in query["X-Amz-Credential"][0]
 
 
-def test_real_sdk_signed_headers_match_the_browser_headers_offline():
+def test_real_sdk_signed_headers_match_the_browser_headers_offline(isolated_aws_environment):
     target = _offline_sdk_store().create_target("synthetic.pdf", "0" * 64, 600)
     query = parse_qs(urlsplit(target.url).query)
     signed = set(query["X-Amz-SignedHeaders"][0].split(";"))
