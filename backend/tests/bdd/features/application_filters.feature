@@ -35,3 +35,22 @@ Feature: Application filtering and access control
     Given a recruiter has access to a limited set of jobs
     When the recruiter requests applications outside that scope
     Then the request should be denied or return no unauthorized records
+
+  @pending_implementation @pagination_contract
+  Scenario: Recruiter follows combined filters across every page and clears them
+    Given a recruiter has more than twenty matching applications across several jobs
+    When the recruiter follows all filtered pages and then clears the filters
+    Then every matching application should appear exactly once with active filters
+    And clearing the filters should start a fresh unfiltered first page
+
+  @pending_implementation @pagination_contract
+  Scenario: Interviewer scope is applied before pagination
+    Given an interviewer has assigned applications after earlier unassigned records
+    When the interviewer follows every two-item application page
+    Then every assigned application and no unassigned application should be returned
+
+  @pending_implementation @pagination_contract
+  Scenario: Administrator audit includes only the returned application pages
+    Given an administrator can read more applications than fit in two pages
+    When the administrator reads the first two seven-item application pages
+    Then only applications returned on those pages should have one read audit record

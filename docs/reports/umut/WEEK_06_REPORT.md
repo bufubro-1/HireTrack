@@ -162,3 +162,37 @@ After verification, the user authorized committing/pushing these #105 correction
 and publishing the updated evidence through existing PR #123. The PR records
 the published revision and subsequent CI state; no issue closure or main merge
 is authorized. The unrelated PR-template edit is excluded from this delivery.
+
+## Dated follow-up — 15 November 2026: #105 pagination-contract coverage
+
+Reused the existing task worktree at PR #123 head `03f681d`, preserving the
+unrelated PR-template modification and the main checkout's #107 changes.
+Added three meaningful BDD scenarios: combined-filter 20/7 page completeness
+and clearing; interviewer authorization before pagination; administrator audit
+for returned pages only. No production code, API, dependency or CI setting changed.
+
+The new scenarios are fully executable in full Behave and retain
+`@pending_implementation` until #86 integration. On task source, all three
+reproduce the limit-only endpoint's missing filters/cursor contract. In a
+separate temporary candidate containing this task's tests and only the
+`applications.py`/OpenAPI files from PR #138 head `5493a5f`, they all pass, as do
+the two original positive-filter scenarios. This is not a Git merge or full
+PR #138 acceptance. Deliberately truncated pagination, removed scope and excess
+admin audit each caused the corresponding scenario to fail; candidate source
+was restored and its original blob verified before final execution.
+
+Fresh results: full pytest **818 passed / 12 skipped** in existing Python 3.12
+Docker runner; task full Behave **44 passed / 5 failed / 3 error**, 11 undefined
+steps; actual CI tag selection **44 passed / 8 skipped**, all five UC07 scenarios
+also selected and passed separately. Composed-candidate full Behave **49 passed /
+0 failed / 3 error**, 11 undefined steps. Ruff passed. Exact commands, tested
+blobs, environment limits, mutation probes and pinned frontend CI review are in
+the [dated pagination follow-up](DEL0902_ACCEPTANCE_COVERAGE.md#dated-follow-up--15-november-2026-independent-pagination-acceptance).
+No fresh frontend or live-service acceptance is claimed.
+
+#105 remains PARTIAL: #86 backend integration, Efe's recruiter-scope decision,
+#90 content/retry interfaces and #106 live evidence remain accountable gaps.
+Tests are synthetic; server RBAC and human hiring authority are unchanged.
+No fetch/merge, dependency installation, commit/push, remote Issue/PR change or
+closure was performed in this follow-up. Publication needs separate task-specific
+authorization; independent review remains pending.

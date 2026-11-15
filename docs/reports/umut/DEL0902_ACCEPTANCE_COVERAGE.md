@@ -235,3 +235,156 @@ Publication authorization: after the checks above, the user authorized sending
 the corrections and report to GitHub. The final published revision and CI state
 belong in PR #123. This authorization does not close #105, resolve review threads,
 establish human acceptance, or authorize a merge into main.
+
+## Dated follow-up — 15 November 2026: independent pagination acceptance
+
+Status remains **PARTIAL** for #105. The earlier two PR #123 review corrections
+are already published in `03f681d84d8afc39146ac64640dfb60550edae4e`; this follow-up
+does not repeat them or claim that a new reviewer accepted them.
+
+### Scope and source identities
+
+The existing `feature/105-acceptance-coverage` worktree was reused at `03f681d`.
+Its product baseline is `c5cb9eab9b1913a0b244bf1c327fbe005d08d831`. Verified
+GitHub main is now `ebbe6959a5c1a1ba7148e99b42ae4645353346a0`; it is not present
+locally and was not fetched/merged. These results describe the pinned task
+source, not a fresh execution of moving main. No application/API, dependency,
+CI/security setting or existing PR-template edit was changed.
+
+Added three executable BDD scenarios for the frontend-confirmed #86/#138
+`job_id`/`state`/`cursor` contract (UC-06; FR-11/16/18; NFR-02/04/07):
+
+1. Follow a 27-record combined-filter result through default 20/7 pages among
+   81 out-of-order records. Require no missing/duplicate records, stable order,
+   active filters on every page, final null cursor and a fresh unfiltered first
+   page when clearing filters. Wrong-job and wrong-state distractors are separate.
+2. Follow nine interviewer assignments through 2/2/2/2/1 pages, with 25 earlier
+   unassigned records. Require exactly the assigned records, demonstrating that
+   authorization applies before pagination, rather than truncating the global list.
+3. Read two seven-record pages as administrator out of 23 applications. Require
+   exactly one actor/time/action audit record on the 14 returned records and no
+   audit entries on the other nine.
+
+The new scenarios are tagged `@pagination_contract @pending_implementation`.
+They execute real HTTP assertions in full Behave and fail on the task's old
+limit-only endpoint; `pending_implementation` does not skip them in the full run.
+They are not labeled `@automated` or accepted until the backend integration gate
+is satisfied. Existing scenarios/assertions and undefined steps were retained.
+Fixtures are synthetic; FastAPI routing/authentication use mongomock and the
+existing isolated application fixture. No cloud/real-MongoDB proof is claimed.
+
+Tested Git blobs (working-tree contents, not commits):
+
+| File | Blob |
+|---|---|
+| `backend/tests/bdd/features/application_filters.feature` | `ea3ced5903ee54faad59e74d48f6fb16baf73725` |
+| `backend/tests/bdd/features/steps/application_pagination_steps.py` | `f0e6bb09d19e698c15355d06f0c26051b5411e43` |
+
+### Separate unmerged implementation candidate
+
+PR #138's description still says contract-only, but its file diff and Efe's
+[#86 handoff](https://github.com/bufubro-1/HireTrack/issues/86#issuecomment-6893934877)
+identify implemented code at `5493a5fc29adc42887a589a23554d9cf9051c2e0`.
+That code was not copied into this task branch or merged into main.
+
+An allowlisted temporary directory was populated with this task's backend
+app/tests plus `api/openapi.yaml` (98 files, including the new step module),
+excluding Git history, `.env`, virtualenvs, candidate data and personal reports.
+Only these two files were overlaid from PR #138's exact SHA through read-only
+GitHub content retrieval:
+
+| Overlay | Git blob |
+|---|---|
+| `backend/app/applications.py` | `e76bd8984b5823e780f93ef5272315084dab862a` |
+| `api/openapi.yaml` | `a288f9d0debadd83fd5659e002bb2775f0dfa137` |
+
+Candidate backend directory:
+`C:/Users/Msi/AppData/Local/Temp/hiretrack-105-pagination-7674436169/backend`.
+This is a composed local contract/implementation probe, not the complete PR #138
+checkout, not a merged release and not approval of PR #138. Its full pytest suite
+was not executed; the full-pytest result below belongs to the unchanged task
+product source plus the new BDD tests.
+
+### Fresh commands and actual outcomes
+
+Host commands use the existing
+`C:/Users/Msi/Desktop/HireTrack/backend/.venv/Scripts/python.exe` in place of
+`python`: Windows Python 3.14.0 / Behave 1.3.3. Working directory is
+`HireTrack-105/backend` unless marked candidate. No dependencies were installed.
+
+| Source / command | Actual result |
+|---|---|
+| Task before new scenarios: `python -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` | Exit 1; 44 passed / 2 failed / 3 error; 11 undefined steps; no scenarios skipped; 4.362s |
+| Task with new scenarios: `python -m behave tests/bdd/features/application_filters.feature --tags '@pagination_contract' --format pretty --no-snippets --logging-level ERROR` | RED, exit 1; 3 failed / 5 skipped. Combined filters return 422; other cases lack `next_cursor` |
+| Candidate: `python -m behave tests/bdd/features/application_filters.feature --tags '@pagination_contract' --format progress --no-snippets --logging-level ERROR` | GREEN; all 3 new scenarios passed; other scenarios excluded by the diagnostic tag |
+| Candidate: `python -m behave tests/bdd/features/application_filters.feature --tags 'not @pagination_contract' --format progress --no-snippets --logging-level ERROR` | Exit 1; 4 passed / 1 error / 3 skipped; both original positive-filter scenarios passed; recruiter-scope decision still has 3 undefined steps |
+| Task with new scenarios: `python -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` | Exit 1; **44 passed / 5 failed / 3 error**, 0 scenarios skipped; 168 steps passed / 5 failed / 4 skipped / 11 undefined; 9.366s |
+| Task with new scenarios: `python -m behave tests/bdd/features --tags '@automated' --format progress --no-snippets` | Exit 0; **44 passed / 8 skipped**; 159 steps passed / 29 skipped; 5.015s. This is the actual CI expression/options, not full acceptance |
+| Task: `python -m behave tests/bdd/features --tags '@automated and @uc07' --format progress --no-snippets --logging-level ERROR` | Exit 0; all **5 UC07** scenarios passed; 47 other scenarios skipped |
+| Candidate: `python -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` | Exit 1; **49 passed / 0 failed / 3 error**, 0 scenarios skipped; 177 steps passed / 11 undefined; 9.911s |
+| Task: `python -m ruff check --select E9,F63,F7,F82 app tests` | Exit 0 |
+
+Final `git diff --check` passed. A stdlib-only document check verified both
+appended report prefixes against HEAD, all five local file links, whitespace
+and balanced fenced blocks; the new step module's whitespace also passed.
+The preserved PR-template blob remains `393201429f31a60ee3b8d86ad5cabe0e77020799`;
+product/API/frontend/CI paths have no working-tree diff. Git's existing LF/CRLF
+normalization notice was retained and is not a test failure.
+
+Full pytest used the existing Linux QA image, Python 3.12.16 / pytest 9.2.0,
+with network disabled and only app/tests/API mounted read-only. From the task root:
+
+```powershell
+docker run --rm --network none --volume 'C:/Users/Msi/Desktop/HireTrack-105/backend/app:/workspace/backend/app:ro' --volume 'C:/Users/Msi/Desktop/HireTrack-105/backend/tests:/workspace/backend/tests:ro' --volume 'C:/Users/Msi/Desktop/HireTrack-105/api:/workspace/api:ro' sha256:58e8d873f0f0cbf548a79351533fabc55d92edd508f4448ac083007f301e1779 python -m pytest tests -q -rs --tb=short -p no:cacheprovider
+```
+
+Result: exit 0, **818 passed / 12 skipped**, one retained Starlette/httpx warning,
+50.73s. Skips remain one browser, seven opt-in real-MongoDB and four missing-boto3
+SDK cases. No image build/pull or install was performed; the reused image is not a
+fresh reproduction of the current backend dependency lockfile.
+
+Frontend code was unchanged, so no new frontend runtime pass is claimed. Reviewed
+[CI run 43712395437](https://github.com/bufubro-1/HireTrack/actions/runs/43712395437)
+on published PR #123 head `03f681d`: backend and frontend jobs SUCCESS. Its frontend
+job runs `pnpm test`, `pnpm lint`, `pnpm build`; it predates these uncommitted BDD
+changes. The earlier recorded local default frontend failures remain disclosed;
+this task did not fix them or use green CI as full-product acceptance.
+
+### Mutation sensitivity and residual gates
+
+In the temporary candidate only, three deliberate changes were applied separately:
+force `next_cursor` to null; omit interviewer scope from the query; audit all
+documents instead of the returned page. The corresponding scenario at
+`application_filters.feature:40`, `:47`, or `:53` was executed with:
+
+```powershell
+python -m behave tests/bdd/features/application_filters.feature:40 --format progress --no-snippets --logging-level ERROR
+python -m behave tests/bdd/features/application_filters.feature:47 --format progress --no-snippets --logging-level ERROR
+python -m behave tests/bdd/features/application_filters.feature:53 --format progress --no-snippets --logging-level ERROR
+```
+
+Each mutation caused its scenario to FAIL, exit 1, without an undefined-step
+error. The implementation was restored after each probe; original bytes were
+restored and the `applications.py` Git blob reverified before the final candidate
+full-Behave run. Initial harness setup/summary-matching mistakes were corrected;
+they were not product failures or included in the test counts above.
+
+The five task-branch assertion failures are the two original filters plus three
+new pagination-contract checks. They all pass in the unmerged implementation
+candidate. This narrows the next integration check; it does not establish that
+the task branch/main now implements pagination or that PR #138 may be merged.
+
+The remaining 11 undefined steps still belong to recruiter job-limited scope (3),
+actual notification content privacy (4), and failed-notification retry (4).
+Recruiter scope needs Efe's recorded product/API decision; interviewer scope was
+tested separately and was not substituted for that unresolved requirement.
+Content/dispatch/reconciliation interfaces remain #90, Efe with Emirhan/Umut.
+Full live acceptance remains #106; canonical audit remains #89.
+
+Changes are test/evidence only and remain local until separately authorized
+commit/push/PR updates. Keep #105 open and record these actual failures, candidate
+limits and unresolved owners in any handoff. A future authorized PR #123 update
+must preserve the PM reviewer and must not auto-resolve review threads, claim
+full acceptance or close #105. Suggested follow-up summary: add independent
+page-completeness/scope/audit BDD checks, document RED task source versus GREEN
+unmerged implementation, and retain the outstanding product decisions/interfaces.
