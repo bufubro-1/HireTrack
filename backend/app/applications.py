@@ -10,7 +10,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -19,10 +19,12 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from pymongo import ReturnDocument
 
 from app.ai.pdf_extraction import MAX_PDF_BYTES, PdfRejected, validate_pdf_bytes
-from app.recruitment import current_user, database
+from app.recruitment import current_user, database, parse_cursor
 from app.resume_storage import ResumeStore, StorageUnavailable
 
 router = APIRouter()
+
+PipelineState = Literal["Applied", "Screened", "Technical Interview", "Offer", "Rejected"]
 
 
 class CandidateContact(BaseModel):
@@ -209,19 +211,46 @@ def audit_admin_read(db, user, documents):
             )
 
 
+LIST_QUERY_PARAMETERS = frozenset({"limit", "cursor", "job_id", "state"})
+
+
 @router.get("/applications")
 def list_applications(
     request: Request,
     user: Annotated[dict, Depends(application_reader)],
     limit: int = Query(default=20, ge=1, le=100),
+    cursor: str | None = Query(default=None, min_length=1, max_length=24),
+    job_id: str | None = Query(default=None, pattern=r"^[a-fA-F0-9]{24}$"),
+    state: PipelineState | None = Query(default=None),
 ):
-    # Avoid silently accepting unimplemented filters from older prototype tests.
-    if set(request.query_params) - {"limit"}:
+    # Unknown or repeated parameters must not be silently ignored.
+    params = request.query_params
+    if set(params) - LIST_QUERY_PARAMETERS or any(
+        len(params.getlist(name)) > 1 for name in params
+    ):
         raise HTTPException(422, "Unsupported application query")
+    filters = {}
+    clauses = [staff_scope(user), parse_cursor(cursor)]
+    if job_id is not None:
+        filters["job_id"] = job_id.lower()
+        clauses.append({"job_id": ObjectId(job_id)})
+    if state is not None:
+        filters["state"] = state
+        clauses.append({"state": state})
+    # Role scope, keyset cursor and filters must all hold; $and keeps them
+    # from overwriting each other when they constrain the same field.
+    clauses = [clause for clause in clauses if clause]
+    query = {"$and": clauses} if clauses else {}
     db = database(request)
-    docs = list(db.applications.find(staff_scope(user)).sort("_id", 1).limit(limit))
+    docs = list(db.applications.find(query).sort("_id", 1).limit(limit + 1))
+    has_more = len(docs) > limit
+    docs = docs[:limit]
     audit_admin_read(db, user, docs)
-    return {"items": [public_application(doc) for doc in docs], "filters": {}}
+    return {
+        "items": [public_application(doc) for doc in docs],
+        "filters": filters,
+        "next_cursor": str(docs[-1]["_id"]) if has_more else None,
+    }
 
 
 @router.get("/applications/{application_id}")

@@ -823,7 +823,7 @@ components:
         state: { $ref: '#/components/schemas/PipelineState' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    ApplicationList: { type: object, required: [items, filters, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/Application' } }, filters: { type: object, description: Active filters echoed by name (job_id and/or state); empty when unfiltered., additionalProperties: { type: string } }, next_cursor: { type: [string, 'null'], maxLength: 200, description: Cursor for the next page; null on the last page. } } }
+    ApplicationList: { type: object, required: [items, filters, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/Application' } }, filters: { type: object, description: Active filters echoed by name (job_id and/or state); empty when unfiltered., additionalProperties: { type: string } }, next_cursor: { type: [string, 'null'], minLength: 1, maxLength: 24, description: Opaque cursor for the next page; null on the last page. Always valid as the next request's cursor parameter. } } }
     ResumeUploadInitiation:
       type: object
       required: [filename, content_type, size_bytes, sha256]
