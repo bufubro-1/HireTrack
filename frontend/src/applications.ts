@@ -187,15 +187,34 @@ async function staffGet<T>(path: string, signal: AbortSignal, params?: Record<st
   }
 }
 
-export async function listStaffApplications(signal: AbortSignal): Promise<StaffApplication[]> {
+export type StaffApplicationFilters = {
+  job_id?: string;
+  state?: PipelineState;
+};
+
+export async function listStaffApplications(
+  signal: AbortSignal,
+  filters?: StaffApplicationFilters,
+): Promise<StaffApplication[]> {
   const items: StaffApplication[] = [];
   const seen = new Set<string>();
   let cursor: string | undefined;
+  const activeFilters: Record<string, string> = {};
+  if (filters?.job_id) activeFilters.job_id = filters.job_id;
+  if (filters?.state) activeFilters.state = filters.state;
   do {
-    const page = await staffGet<{ items: StaffApplication[]; next_cursor?: string | null }>(
+    const params: Record<string, string> = {
+      ...activeFilters,
+      ...(cursor ? { cursor } : {}),
+    };
+    const page = await staffGet<{
+      items: StaffApplication[];
+      filters?: Record<string, string>;
+      next_cursor?: string | null;
+    }>(
       '/applications',
       signal,
-      cursor ? { cursor } : undefined,
+      Object.keys(params).length > 0 ? params : undefined,
     );
     if (!Array.isArray(page?.items)) throw new StaffApplicationError('unavailable');
     items.push(...page.items);

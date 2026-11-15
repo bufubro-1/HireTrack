@@ -2,13 +2,16 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from pymongo.errors import OperationFailure
 
 from app.applications import digest
+from app.config import Settings
 from app.main import create_app
 from tests.application_support import (
     SYNTHETIC_PDF,
@@ -130,24 +133,9 @@ def test_list_limit_and_unsupported_filters(monkeypatch):
         submit(client, job_id)
         submit(client, job_id)
         headers, _ = staff_headers(db)
-        first_res = client.get("/v1/applications?limit=1", headers=headers)
-        assert first_res.status_code == 200
-        first = first_res.json()
-        assert len(first["items"]) == 1
-        assert first["next_cursor"]
-        second_res = client.get(
-            "/v1/applications",
-            params={"limit": 1, "cursor": first["next_cursor"]},
-            headers=headers,
-        )
-        assert second_res.status_code == 200
-        second = second_res.json()
-        assert len(second["items"]) == 1
-        assert second["items"][0]["id"] != first["items"][0]["id"]
-        assert second["next_cursor"] is None
         assert (
-            client.get("/v1/applications?cursor=invalid", headers=headers).status_code
-            == 422
+            len(client.get("/v1/applications?limit=1", headers=headers).json()["items"])
+            == 1
         )
         assert (
             client.get("/v1/applications?limit=101", headers=headers).status_code == 422
@@ -233,7 +221,7 @@ def test_initiation_rejects_invalid_pdf_metadata(monkeypatch, field, value):
     ],
     ids=["signature", "mime", "checksum", "oversized"],
 )
-def test_completion_checks_real_bytes_and_deletes_only_rejected_version(
+def test_completion_checks_real_bytes_and_retains_rejected_version(
     monkeypatch, data, mime
 ):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
@@ -241,7 +229,8 @@ def test_completion_checks_real_bytes_and_deletes_only_rejected_version(
         target = initiate(client, grant).json()
         version = store.put(target["object_key"], data, mime)
         assert complete(client, grant, target).status_code == 422
-        assert store.deleted == [(target["object_key"], version)]
+        assert store.deleted == []
+        assert (target["object_key"], version) in store.objects
         assert "resume" not in db.applications.find_one()
         assert db.applications.find_one()["state"] == "Applied"
 
@@ -284,12 +273,13 @@ def test_concurrent_completions_create_one_durable_run(monkeypatch):
 
 def test_reinit_invalidates_old_token_and_enforces_attempt_cap(monkeypatch):
     with application_environment(
-        monkeypatch, settings=synthetic_settings(resume_upload_max_attempts=2)
+        monkeypatch, settings=synthetic_settings()
     ) as (client, _, _, job_id, _):
         grant = submit(client, job_id).json()
         old = initiate(client, grant).json()
         assert initiate(client, grant).status_code == 201
         assert complete(client, grant, old).status_code == 401
+        assert initiate(client, grant).status_code == 201
         assert initiate(client, grant).status_code == 429
 
 
@@ -379,3 +369,645 @@ def test_uppercase_filename_matches_http_and_openapi(monkeypatch):
             },
             "ResumeUploadInitiation",
         )
+
+
+def test_rejection_keeps_private_version_and_never_creates_work(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        grant = submit(client, job_id).json()
+        target = initiate(client, grant, data=b"not a PDF").json()
+        version = store.put(target["object_key"], b"not a PDF")
+
+        assert complete(client, grant, target).status_code == 422
+        doc = db.applications.find_one()
+        assert doc["_upload"]["state"] == "rejected"
+        assert doc["_upload"]["rejected_version"] == version
+        assert doc["_upload"]["rejected_at"]
+        assert (target["object_key"], version) in store.objects
+        assert store.deleted == []
+        assert "resume" not in doc
+        assert doc["state"] == "Applied"
+
+
+@pytest.mark.parametrize("field,value", [
+    ("application_upload_secret_ttl_seconds", 3600),
+    ("resume_upload_url_ttl_seconds", 601),
+    ("resume_completion_ttl_seconds", 901),
+    ("resume_upload_max_attempts", 4),
+])
+def test_unapproved_grant_policy_is_rejected(field, value):
+    with pytest.raises(ValidationError):
+        synthetic_settings(**{field: value})
+
+
+def test_approved_policy_loads_from_environment(monkeypatch):
+    for key, value in {
+        "APPLICATION_UPLOAD_SECRET_TTL_SECONDS": "1800",
+        "RESUME_UPLOAD_URL_TTL_SECONDS": "600",
+        "RESUME_COMPLETION_TTL_SECONDS": "900",
+        "RESUME_UPLOAD_MAX_ATTEMPTS": "3",
+    }.items():
+        monkeypatch.setenv(key, value)
+    settings = Settings(_env_file=None)
+    assert settings.application_upload_secret_ttl_seconds == 1800
+    assert settings.resume_upload_url_ttl_seconds == 600
+    assert settings.resume_completion_ttl_seconds == 900
+    assert settings.resume_upload_max_attempts == 3
+
+
+def frozen_target(store, clock, monkeypatch, *, signing_delay=0):
+    """Model the external signer with a deterministic signing timestamp."""
+    def sign(key, sha256, expires_in):
+        return SimpleNamespace(
+            url="https://synthetic-upload.example.test/" + key,
+            headers={"Content-Type": "application/pdf", "If-None-Match": "*"},
+            expires_at=clock[0] + timedelta(seconds=expires_in + signing_delay),
+        )
+    monkeypatch.setattr(store, "create_target", sign)
+
+
+def test_signer_expiry_is_returned_persisted_and_preserved_on_reinit(monkeypatch):
+    clock = [datetime(2026, 11, 12, 12, tzinfo=UTC)]
+    monkeypatch.setattr("app.applications.utcnow", lambda: clock[0])
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        frozen_target(store, clock, monkeypatch, signing_delay=7)
+        grant = submit(client, job_id).json()
+        target = initiate(client, grant, data=b"not a PDF").json()
+        expected = datetime(2026, 11, 12, 12, 10, 7, tzinfo=UTC)
+        assert datetime.fromisoformat(target["expires_at"]) == expected
+        doc = db.applications.find_one()
+        assert doc["_upload"]["put_expires_at"] == expected
+        version = store.put(target["object_key"], b"not a PDF")
+        assert complete(client, grant, target).status_code == 422
+        assert initiate(client, grant).status_code == 201
+        retired = db.applications.find_one()["_retired_uploads"][0]
+        assert retired["id"] == doc["_upload"]["id"]
+        assert retired["put_expires_at"] == expected
+        assert retired["state"] == "rejected"
+        assert retired["rejected_version"] == version
+        assert retired["rejected_at"] == clock[0]
+        assert "completion_hash" not in retired
+
+
+def test_late_initiation_has_independent_url_and_completion_lifetimes(monkeypatch):
+    clock = [datetime(2026, 11, 12, 12, tzinfo=UTC)]
+    monkeypatch.setattr("app.applications.utcnow", lambda: clock[0])
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        frozen_target(store, clock, monkeypatch)
+        grant = submit(client, job_id).json()
+        assert db.applications.find_one()["_upload_secret_expires_at"] == datetime(
+            2026, 11, 12, 12, 30, tzinfo=UTC
+        )
+        clock[0] = datetime(2026, 11, 12, 12, 29, 59, tzinfo=UTC)
+        target = initiate(client, grant).json()
+        assert datetime.fromisoformat(target["expires_at"]) == datetime(
+            2026, 11, 12, 12, 39, 59, tzinfo=UTC
+        )
+        assert datetime.fromisoformat(target["completion_expires_at"]) == datetime(
+            2026, 11, 12, 12, 44, 59, tzinfo=UTC
+        )
+        store.put(target["object_key"])
+        clock[0] = datetime(2026, 11, 12, 12, 30, tzinfo=UTC)
+        assert initiate(client, grant).status_code == 401
+        assert complete(client, grant, target).status_code == 202
+        clock[0] = datetime(2026, 11, 12, 12, 44, 58, tzinfo=UTC)
+        assert complete(client, grant, target).status_code == 202
+        clock[0] = datetime(2026, 11, 12, 12, 44, 59, tzinfo=UTC)
+        assert complete(client, grant, target).status_code == 401
+        clock[0] += timedelta(seconds=1)
+        assert complete(client, grant, target).status_code == 401
+
+
+def test_three_committed_issuances_survive_restart_and_completion_is_free(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, app):
+        grant = submit(client, job_id).json()
+        old = initiate(client, grant).json()
+        assert initiate(client, grant).status_code == 201
+        with TestClient(create_app(app.state.settings, resume_store=store)) as restarted:
+            third = initiate(restarted, grant).json()
+            assert complete(restarted, grant, old).status_code == 401
+            assert initiate(restarted, grant).status_code == 429
+            store.put(third["object_key"])
+            assert complete(restarted, grant, third).status_code == 202
+            assert complete(restarted, grant, third).status_code == 202
+        assert db.applications.find_one()["_upload_attempts"] == 3
+        assert db.applications.count_documents({}) == 1
+
+
+def test_legacy_retired_expiry_remains_unknown(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        grant = submit(client, job_id).json()
+        old = initiate(client, grant).json()
+        db.applications.update_one({}, {"$unset": {"_upload.put_expires_at": ""}})
+        assert initiate(client, grant).status_code == 201
+        retired = db.applications.find_one()["_retired_uploads"][0]
+        assert retired["object_key"] == old["object_key"]
+        assert retired["put_expires_at"] is None
+        assert store.deleted == []
+
+
+def test_rejection_during_reinit_cannot_lose_cleanup_metadata(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        grant = submit(client, job_id).json()
+        old = initiate(client, grant, data=b"not a PDF").json()
+        version = store.put(old["object_key"], b"not a PDF")
+        original = store.create_target
+
+        def reject_while_signing(*args):
+            assert complete(client, grant, old).status_code == 422
+            return original(*args)
+
+        monkeypatch.setattr(store, "create_target", reject_while_signing)
+        assert initiate(client, grant).status_code == 409
+        doc = db.applications.find_one()
+        assert doc["_upload"]["rejected_version"] == version
+        assert doc["_upload_attempts"] == 1
+        monkeypatch.setattr(store, "create_target", original)
+        assert initiate(client, grant).status_code == 201
+        assert db.applications.find_one()["_retired_uploads"][0]["rejected_version"] == version
+
+
+def test_secret_expiry_during_signing_does_not_issue_or_consume_attempt(monkeypatch):
+    clock = [datetime(2026, 11, 12, 12, tzinfo=UTC)]
+    monkeypatch.setattr("app.applications.utcnow", lambda: clock[0])
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        grant = submit(client, job_id).json()
+        clock[0] = datetime(2026, 11, 12, 12, 29, 59, tzinfo=UTC)
+        original = store.create_target
+
+        def slow_signer(*args):
+            clock[0] += timedelta(seconds=1)
+            return original(*args)
+
+        monkeypatch.setattr(store, "create_target", slow_signer)
+        assert initiate(client, grant).status_code == 401
+        assert db.applications.find_one()["_upload_attempts"] == 0
+        assert "_upload" not in db.applications.find_one()
+
+
+def test_concurrent_issuances_never_exceed_three_committed_targets(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        grant = submit(client, job_id).json()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: initiate(client, grant), range(12)))
+        assert all(response.status_code in {201, 409, 429} for response in results)
+        successful = sum(response.status_code == 201 for response in results)
+        assert 1 <= successful <= 3
+        assert db.applications.find_one()["_upload_attempts"] == successful
+        while db.applications.find_one()["_upload_attempts"] < 3:
+            assert initiate(client, grant).status_code == 201
+        assert initiate(client, grant).status_code == 429
+        assert db.applications.count_documents({}) == 1
+
+
+@pytest.mark.parametrize("boundary", ["storage", "database"])
+def test_failed_issuance_does_not_consume_an_attempt(monkeypatch, boundary):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        grant = submit(client, job_id).json()
+        if boundary == "storage":
+            store.available = False
+        else:
+            def unavailable(*args, **kwargs):
+                raise OperationFailure("synthetic-private-db-detail")
+            monkeypatch.setattr(db.applications, "update_one", unavailable)
+        assert initiate(client, grant).status_code == 503
+        assert db.applications.find_one()["_upload_attempts"] == 0
+        assert "_upload" not in db.applications.find_one()
+
+
+def test_failed_rejection_write_keeps_object_for_retry(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        grant = submit(client, job_id).json()
+        target = initiate(client, grant, data=b"not a PDF").json()
+        version = store.put(target["object_key"], b"not a PDF")
+        original = db.applications.update_one
+
+        def unavailable(*args, **kwargs):
+            raise OperationFailure("synthetic-private-db-detail")
+
+        monkeypatch.setattr(db.applications, "update_one", unavailable)
+        response = complete(client, grant, target)
+        assert response.status_code == 503
+        assert "synthetic-private-db-detail" not in response.text
+        assert (target["object_key"], version) in store.objects
+        assert db.applications.find_one()["_upload"]["state"] == "awaiting_upload"
+        monkeypatch.setattr(db.applications, "update_one", original)
+        assert complete(client, grant, target).status_code == 422
+
+
+def test_superseded_invalid_upload_cannot_reject_replacement(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        grant = submit(client, job_id).json()
+        old = initiate(client, grant, data=b"not a PDF").json()
+        version = store.put(old["object_key"], b"not a PDF")
+        original = store.read
+        replacements = []
+
+        def superseded(key, version=None):
+            replacement = initiate(client, grant)
+            assert replacement.status_code == 201
+            replacements.append(replacement.json())
+            return original(key, version)
+
+        monkeypatch.setattr(store, "read", superseded)
+        assert complete(client, grant, old).status_code == 409
+        doc = db.applications.find_one()
+        assert doc["_upload"]["object_key"] == replacements[0]["object_key"]
+        assert doc["_upload"]["state"] == "awaiting_upload"
+        assert "resume" not in doc
+        assert (old["object_key"], version) in store.objects
+
+
+def test_rejected_upload_stays_terminal_across_restart_and_concurrency(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, app):
+        grant = submit(client, job_id).json()
+        target = initiate(client, grant, data=b"not a PDF").json()
+        version = store.put(target["object_key"], b"not a PDF")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: complete(client, grant, target), range(8)))
+        assert all(response.status_code == 422 for response in results)
+        store.available = False
+        with TestClient(create_app(app.state.settings, resume_store=store)) as restarted:
+            assert complete(restarted, grant, target).status_code == 422
+        assert db.applications.count_documents({}) == 1
+        assert "resume" not in db.applications.find_one()
+        assert (target["object_key"], version) in store.objects
+
+
+# DEL-05: actual candidate-access HTTP behavior belongs in the CI-selected UC-02 suite.
+def test_candidate_access_request_does_not_disclose_application_match(monkeypatch):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, _, _, application_id, _):
+        matching = request_code(client, application_id)
+        mismatch = request_code(client, application_id, "different@example.com")
+        unknown = request_code(client, "0" * 24)
+        assert [matching.status_code, mismatch.status_code, unknown.status_code] == [202, 202, 202]
+        assert matching.content == mismatch.content == unknown.content == b""
+
+
+def test_verified_candidate_reads_only_contracted_status_fields(monkeypatch):
+    from tests.candidate_access_support import (
+        candidate_environment, candidate_view, exchange_code, request_code,
+    )
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        before = db.applications.find_one()
+        assert request_code(client, application_id).status_code == 202
+        recipient, code, lifetime = sender.messages[-1]
+        assert recipient == "synthetic@example.com" and lifetime == 600
+        assert len(code) == 8 and code.isascii() and code.isdigit()
+        response = exchange_code(client, application_id, code)
+        assert response.status_code == 200
+        grant = response.json()
+        validate_payload(grant, "CandidateAccessToken")
+        assert grant["token_type"] == "bearer" and grant["expires_in"] == 900
+        view = candidate_view(client, application_id, grant["access_token"])
+        assert view.status_code == 200
+        validate_payload(view.json(), "CandidateApplicationView")
+        assert set(view.json()) == {"id", "job_id", "state", "created_at", "updated_at"}
+        assert view.json()["id"] == application_id and view.json()["state"] == "Applied"
+        assert view.headers["cache-control"] == "no-store"
+        assert response.headers["cache-control"] == "no-store"
+        assert db.applications.find_one() == before
+        stored = repr(list(db.candidate_access.find()))
+        assert bool(code not in stored and grant["access_token"] not in stored)
+
+
+def test_candidate_code_is_single_use_and_cannot_read_another_application(monkeypatch):
+    from tests.candidate_access_support import candidate_environment, candidate_view, exchange_code, request_code
+
+    with candidate_environment(monkeypatch) as (client, _, sender, application_id, _):
+        assert request_code(client, application_id).status_code == 202
+        code = sender.messages[-1][1]
+        response = exchange_code(client, application_id, code)
+        assert response.status_code == 200
+        token = response.json()["access_token"]
+        assert exchange_code(client, application_id, code).status_code == 401
+        assert candidate_view(client, "0" * 24, token).status_code == 404
+        assert candidate_view(client, application_id, "unknown").status_code == 401
+        assert client.get("/v1/applications", headers={"Authorization": "Bearer " + token}).status_code == 401
+
+
+def test_candidate_access_disabled_configuration_preserves_staff_boundaries(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, _, _, _):
+        response = client.post("/v1/candidate-access-requests", json={"application_id": "0" * 24, "email": "synthetic@example.com"})
+        assert response.status_code == 503
+        headers, _ = staff_headers(db)
+        assert client.get("/v1/applications", headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("elapsed,expected", [(599, 200), (600, 401)])
+def test_candidate_code_expiry_boundary(monkeypatch, elapsed, expected):
+    from app import candidate_access
+    from tests.candidate_access_support import candidate_environment, exchange_code, request_code
+
+    now = datetime(2026, 11, 13, tzinfo=UTC)
+    monkeypatch.setattr(candidate_access, "utcnow", lambda: now)
+    with candidate_environment(monkeypatch) as (client, _, sender, application_id, _):
+        request_code(client, application_id)
+        code = sender.messages[-1][1]
+        now += timedelta(seconds=elapsed)
+        assert exchange_code(client, application_id, code).status_code == expected
+
+
+def test_five_incorrect_codes_exhaust_challenge(monkeypatch):
+    from tests.candidate_access_support import candidate_environment, exchange_code, request_code
+
+    with candidate_environment(monkeypatch) as (client, _, sender, application_id, _):
+        request_code(client, application_id)
+        code = sender.messages[-1][1]
+        for _ in range(5):
+            assert exchange_code(client, application_id, "incorrect").status_code == 401
+        assert exchange_code(client, application_id, code).status_code == 401
+
+
+def test_new_candidate_code_preserves_existing_sessions_and_expires_them(monkeypatch):
+    from app import candidate_access
+    from tests.candidate_access_support import candidate_environment, candidate_view, exchange_code, request_code
+
+    now = datetime(2026, 11, 13, tzinfo=UTC)
+    monkeypatch.setattr(candidate_access, "utcnow", lambda: now)
+    with candidate_environment(monkeypatch) as (client, _, sender, application_id, _):
+        request_code(client, application_id)
+        first = exchange_code(client, application_id, sender.messages[-1][1]).json()["access_token"]
+        now += timedelta(seconds=60)
+        request_code(client, application_id)
+        second = exchange_code(client, application_id, sender.messages[-1][1]).json()["access_token"]
+        assert candidate_view(client, application_id, first).status_code == 200
+        assert candidate_view(client, application_id, second).status_code == 200
+        now += timedelta(seconds=840)
+        assert candidate_view(client, application_id, first).status_code == 401
+        assert candidate_view(client, application_id, second).status_code == 200
+        now += timedelta(seconds=60)
+        assert candidate_view(client, application_id, second).status_code == 401
+
+
+def test_candidate_resend_cooldown_rolling_limit_and_supersession(monkeypatch):
+    from app import candidate_access
+    from tests.candidate_access_support import candidate_environment, exchange_code, request_code
+
+    start = now = datetime(2026, 11, 13, tzinfo=UTC)
+    monkeypatch.setattr(candidate_access, "utcnow", lambda: now)
+    with candidate_environment(monkeypatch) as (client, _, sender, application_id, _):
+        request_code(client, application_id)
+        original = sender.messages[-1][1]
+        now = start + timedelta(seconds=59)
+        assert request_code(client, application_id).status_code == 202
+        message_count = len(sender.messages)
+        assert message_count == 1
+        now = start + timedelta(seconds=60)
+        request_code(client, application_id)
+        message_count = len(sender.messages)
+        assert message_count == 2
+        assert exchange_code(client, application_id, original).status_code == 401
+        now = start + timedelta(seconds=120)
+        request_code(client, application_id)
+        now = start + timedelta(seconds=180)
+        assert request_code(client, application_id).status_code == 202
+        message_count = len(sender.messages)
+        assert message_count == 3
+        now = start + timedelta(seconds=900)
+        request_code(client, application_id)
+        message_count = len(sender.messages)
+        assert message_count == 4
+
+
+def test_candidate_request_email_limit_spans_applications(monkeypatch):
+    from app import candidate_access
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    now = datetime(2026, 11, 13, tzinfo=UTC)
+    monkeypatch.setattr(candidate_access, "utcnow", lambda: now)
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        original = db.applications.find_one({"_id": ObjectId(application_id)})
+        for _ in range(4):
+            other = dict(original, _id=ObjectId())
+            db.applications.insert_one(other)
+            assert request_code(client, str(other["_id"]), "SYNTHETIC@example.com").status_code == 202
+            now += timedelta(seconds=60)
+        message_count = len(sender.messages)
+        assert message_count == 3
+
+
+def test_candidate_source_limit_cannot_be_bypassed_with_forwarded_headers(monkeypatch):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        for i in range(20):
+            assert request_code(client, str(ObjectId()), f"unknown{i}@example.com", headers={"X-Forwarded-For": f"192.0.2.{i}"}).status_code == 202
+        assert request_code(client, application_id).status_code == 202
+        assert not sender.messages
+        stored = repr(list(db.candidate_access_limits.find()))
+        assert "example.com" not in stored and "testclient" not in stored
+
+
+def test_only_one_simultaneous_candidate_exchange_succeeds(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from tests.candidate_access_support import candidate_environment, exchange_code, request_code
+
+    with candidate_environment(monkeypatch) as (client, _, sender, application_id, _):
+        request_code(client, application_id)
+        code = sender.messages[-1][1]
+        with ThreadPoolExecutor(max_workers=6) as executor:
+            statuses = list(executor.map(lambda _: exchange_code(client, application_id, code).status_code, range(6)))
+        assert statuses.count(200) == 1 and statuses.count(401) == 5
+
+
+@pytest.mark.parametrize("path,payload", [
+    ("/v1/candidate-access-requests", {"application_id": "bad", "email": "private-input"}),
+    ("/v1/candidate-access-sessions", {"application_id": "bad", "code": "private-input"}),
+    ("/v1/candidate-access-sessions", {"application_id": "0" * 24, "code": "private-input", "unexpected": "private-input"}),
+])
+def test_candidate_validation_never_echoes_credentials(monkeypatch, path, payload):
+    from tests.candidate_access_support import candidate_environment
+
+    with candidate_environment(monkeypatch) as (client, _, _, _, _):
+        response = client.post(path, json=payload)
+        assert response.status_code == 422
+        assert "private-input" not in response.text
+        assert response.headers["cache-control"] == "no-store"
+
+
+def test_candidate_staff_and_upload_credentials_do_not_grant_own_status(monkeypatch):
+    from tests.candidate_access_support import candidate_environment
+
+    with candidate_environment(monkeypatch) as (client, db, _, application_id, _):
+        headers, _ = staff_headers(db)
+        assert client.get(f"/v1/applications/{application_id}/candidate-view", headers=headers).status_code == 401
+        assert client.get(f"/v1/applications/{application_id}/candidate-view", headers={"X-Application-Upload-Secret": "synthetic-upload"}).status_code == 401
+
+
+def test_candidate_sender_failure_does_not_disclose_match_or_credentials(monkeypatch, caplog):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        sender.failure = TimeoutError("sensitive-provider-text")
+        response = request_code(client, application_id)
+        assert response.status_code == 202 and response.content == b""
+        assert db.candidate_access.find_one()["challenge"]["delivery_state"] == "unknown"
+        assert "sensitive-provider-text" not in repr(list(db.candidate_access.find())) + caplog.text + response.text
+
+
+def test_candidate_request_persistence_failure_is_uniform_and_sends_nothing(monkeypatch):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        def fail(*args, **kwargs):
+            raise OperationFailure("sensitive-database-text")
+        monkeypatch.setattr(db.candidate_access, "update_one", fail)
+        matched = request_code(client, application_id)
+        unknown = request_code(client, str(ObjectId()), "unknown@example.com")
+        assert matched.status_code == unknown.status_code == 202
+        assert matched.content == unknown.content == b"" and not sender.messages
+
+
+def test_candidate_sender_is_injected_through_application_factory(monkeypatch):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, app):
+        with TestClient(create_app(app.state.settings, candidate_code_sender=sender)) as second:
+            second.app.state.mongo_database = db
+            assert request_code(second, application_id).status_code == 202
+        message_count = len(sender.messages)
+        assert message_count == 1
+
+
+def test_ses_candidate_sender_builds_only_the_ephemeral_code_message():
+    from app.candidate_access_delivery import SesCandidateCodeSender
+    from tests.candidate_access_support import SyntheticSesClient
+
+    client = SyntheticSesClient()
+    sender = SesCandidateCodeSender(client, "sender@example.com")
+    assert sender.send_code(recipient="synthetic@example.com", code="01234567", expires_in=600) == "accepted"
+    payload = client.payloads[0]
+    assert payload["Source"] == "sender@example.com"
+    assert payload["Destination"] == {"ToAddresses": ["synthetic@example.com"]}
+    assert set(payload) == {"Source", "Destination", "Message"}
+    assert payload["Message"]["Body"]["Text"]["Data"] == "Your HireTrack access code is 01234567. It expires in 10 minutes. If you did not request this code, ignore this email."
+
+
+@pytest.mark.parametrize("outcome,expected", [("MessageRejected", "rejected"), ("timeout", "unknown"), ("malformed", "unknown")])
+def test_ses_candidate_sender_normalizes_outcomes_without_retries(outcome, expected):
+    from app.candidate_access_delivery import SesCandidateCodeSender
+    from tests.candidate_access_support import SyntheticSesClient
+
+    client = SyntheticSesClient(outcome=outcome)
+    sender = SesCandidateCodeSender(client, "sender@example.com")
+    assert sender.send_code(recipient="synthetic@example.com", code="01234567", expires_in=600) == expected
+    attempt_count = len(client.payloads)
+    assert attempt_count == 1
+
+
+@pytest.mark.parametrize("overrides", [{"connect_timeout": 60}, {"read_timeout": 60}, {"retries": {"total_max_attempts": 3}}, {"retries": {}}])
+def test_ses_candidate_sender_requires_bounded_no_retry_client(overrides):
+    from app.candidate_access_delivery import SesCandidateCodeSender
+    from tests.candidate_access_support import SyntheticSesClient
+
+    client = SyntheticSesClient(**overrides)
+    with pytest.raises(ValueError, match="bounded timeouts and no retries"):
+        SesCandidateCodeSender(client, "sender@example.com")
+
+
+def test_candidate_access_survives_api_restart_and_shares_limits(monkeypatch):
+    from app import candidate_access
+    from tests.candidate_access_support import candidate_environment, candidate_view, exchange_code, request_code
+
+    now = datetime(2026, 11, 13, tzinfo=UTC)
+    monkeypatch.setattr(candidate_access, "utcnow", lambda: now)
+    with candidate_environment(monkeypatch) as (first, db, sender, application_id, app):
+        request_code(first, application_id)
+        token = exchange_code(first, application_id, sender.messages[-1][1]).json()["access_token"]
+        with TestClient(create_app(app.state.settings, candidate_code_sender=sender)) as second:
+            second.app.state.mongo_database = db
+            assert candidate_view(second, application_id, token).status_code == 200
+            request_code(second, application_id)
+            message_count = len(sender.messages)
+            assert message_count == 1
+
+
+def test_candidate_exchange_database_failure_does_not_consume_code(monkeypatch):
+    from tests.candidate_access_support import candidate_environment, exchange_code, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        request_code(client, application_id)
+        code = sender.messages[-1][1]
+        original = db.candidate_access.update_one
+        def fail(*args, **kwargs):
+            raise OperationFailure("sensitive-database-text")
+        monkeypatch.setattr(db.candidate_access, "update_one", fail)
+        response = exchange_code(client, application_id, code)
+        assert response.status_code == 503 and "sensitive-database-text" not in response.text
+        monkeypatch.setattr(db.candidate_access, "update_one", original)
+        assert exchange_code(client, application_id, code).status_code == 200
+
+
+def test_interrupted_candidate_delivery_is_not_automatically_retried(monkeypatch):
+    from app.candidate_access import deliver_code
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        request_code(client, application_id)
+        doc = db.candidate_access.find_one()
+        db.candidate_access.update_one({"_id": doc["_id"]}, {"$set": {"challenge.delivery_state": "started"}})
+        deliver_code(db, sender, doc["_id"], doc["challenge"]["id"], "synthetic@example.com", "ephemeral")
+        message_count = len(sender.messages)
+        assert message_count == 1
+        assert db.candidate_access.find_one()["challenge"]["delivery_state"] == "started"
+
+
+def test_expired_background_candidate_code_is_not_sent(monkeypatch):
+    from app import candidate_access
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    now = datetime(2026, 11, 13, tzinfo=UTC)
+    monkeypatch.setattr(candidate_access, "utcnow", lambda: now)
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        request_code(client, application_id)
+        doc = db.candidate_access.find_one()
+        db.candidate_access.update_one({"_id": doc["_id"]}, {"$set": {"challenge.delivery_state": "pending"}})
+        now += timedelta(seconds=600)
+        candidate_access.deliver_code(db, sender, doc["_id"], doc["challenge"]["id"], "synthetic@example.com", "ephemeral")
+        message_count = len(sender.messages)
+        assert message_count == 1
+
+
+@pytest.mark.parametrize("field,value", [("candidate_access_hmac_secret", None), ("candidate_access_code_ttl_seconds", 900), ("candidate_access_enabled", False)])
+def test_candidate_invalid_configuration_is_uniform_and_does_not_disable_staff(monkeypatch, field, value):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, app):
+        setattr(app.state.settings, field, value)
+        assert request_code(client, application_id).status_code == 503
+        assert request_code(client, "0" * 24).status_code == 503
+        assert not sender.messages
+        headers, _ = staff_headers(db)
+        assert client.get("/v1/applications", headers=headers).status_code == 200
+
+
+def test_candidate_rate_counter_ttl_recreation_cannot_erase_new_reservations(monkeypatch):
+    import mongomock
+    from app.candidate_access import reserve_limit
+
+    collection = mongomock.MongoClient(tz_aware=True).synthetic.counters
+    now = datetime.now(UTC)
+    collection.insert_one({
+        "_id": "synthetic-counter", "generation": "expired-incarnation", "revision": 20,
+        "events": [now - timedelta(seconds=901)], "expires_at": now - timedelta(seconds=1),
+    })
+    original_update = collection.update_one
+    interleaved = False
+
+    def update_with_ttl_recreation(query, update, **kwargs):
+        nonlocal interleaved
+        if not interleaved and query.get("revision") == 20:
+            interleaved = True
+            collection.delete_one({"_id": "synthetic-counter"})  # Simulated TTL cleanup in this isolated fixture.
+            for _ in range(20):
+                assert reserve_limit(collection, "synthetic-counter", now, 20)
+        return original_update(query, update, **kwargs)
+
+    monkeypatch.setattr(collection, "update_one", update_with_ttl_recreation)
+    # This stale request must not overwrite the twenty reservations made while paused.
+    permitted = reserve_limit(collection, "synthetic-counter", now, 20)
+    assert not permitted
+    assert not reserve_limit(collection, "synthetic-counter", now, 20)

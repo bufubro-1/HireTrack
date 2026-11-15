@@ -1,5 +1,6 @@
 """HTTP entry point for the HireTrack backend."""
 
+import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Literal
 
@@ -18,7 +19,14 @@ from app.config import Settings, get_settings
 from app.recruitment import router as recruitment_router
 from app.applications import router as applications_router
 from app.application_workflow import router as workflow_router
-from app.resume_storage import ResumeStore
+from app.interview_workflow import router as interview_router
+from app.resume_storage import ResumeStore, S3ResumeStore
+from app.s3_client import build_s3_client
+from app.candidate_access import router as candidate_access_router
+from app.candidate_access_delivery import CandidateCodeSender
+
+
+logger = logging.getLogger(__name__)
 
 
 class DatabaseHealth(BaseModel):
@@ -42,15 +50,51 @@ def get_database(request: Request) -> Database:
     return database
 
 
-def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | None = None) -> FastAPI:
+def require_complete_storage_settings(settings: Settings) -> bool:
+    """Return whether S3 resume storage is configured; reject half configuration.
+
+    The message names the settings only, never their values.
+    """
+
+    configured = (settings.s3_region is not None, settings.s3_resume_bucket is not None)
+    if any(configured) and not all(configured):
+        raise ValueError("S3_REGION and S3_RESUME_BUCKET must be configured together")
+    return all(configured)
+
+
+def configured_resume_store(settings: Settings) -> ResumeStore | None:
+    """Compose the reviewed S3 adapter from secret-free settings (DEL-02-02 / #85).
+
+    Credentials come only from the AWS default chain (the runtime instance
+    profile). A construction failure leaves storage unavailable, so upload
+    endpoints answer with the existing safe 503 instead of provider details.
+    """
+
+    try:
+        client = build_s3_client(settings.s3_region)
+    except Exception:  # noqa: BLE001 - SDK/provider errors must not reach logs or HTTP
+        logger.warning("Resume storage unavailable: S3 client construction failed")
+        return None
+    return S3ResumeStore(client, settings.s3_resume_bucket)
+
+
+def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | None = None, candidate_code_sender: CandidateCodeSender | None = None) -> FastAPI:
     """Build the app without making a database connection at import time."""
 
     runtime_settings = settings or get_settings()
+    # Fail at startup on half-configured storage; absent storage stays a 503.
+    storage_configured = require_complete_storage_settings(runtime_settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = runtime_settings
         app.state.resume_store = resume_store
+        if resume_store is None and storage_configured:
+            app.state.resume_store = await run_in_threadpool(
+                configured_resume_store, runtime_settings
+            )
+        app.state.candidate_code_sender = candidate_code_sender
+        app.state.candidate_access_indexes_ready = False
         app.state.mongo_client = None
         app.state.mongo_database = None
 
@@ -93,6 +137,16 @@ def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | 
     app.include_router(recruitment_router, prefix=runtime_settings.api_prefix)
     app.include_router(applications_router, prefix=runtime_settings.api_prefix)
     app.include_router(workflow_router, prefix=runtime_settings.api_prefix)
+    app.include_router(interview_router, prefix=runtime_settings.api_prefix)
+    app.include_router(candidate_access_router, prefix=runtime_settings.api_prefix)
+
+    @app.middleware("http")
+    async def candidate_no_store(request: Request, call_next):
+        response = await call_next(request)
+        if (request.url.path in {f"{runtime_settings.api_prefix}/candidate-access-requests", f"{runtime_settings.api_prefix}/candidate-access-sessions"}
+                or request.url.path.endswith("/candidate-view")):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.exception_handler(PyMongoError)
     async def safe_database_error(request: Request, exc: PyMongoError):
@@ -100,7 +154,7 @@ def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | 
 
     @app.exception_handler(RequestValidationError)
     async def safe_validation_error(request: Request, exc: RequestValidationError):
-        if (request.url.path in {f"{runtime_settings.api_prefix}/auth/login", f"{runtime_settings.api_prefix}/users"}
+        if (request.url.path in {f"{runtime_settings.api_prefix}/auth/login", f"{runtime_settings.api_prefix}/users", f"{runtime_settings.api_prefix}/candidate-access-requests", f"{runtime_settings.api_prefix}/candidate-access-sessions"}
                 or request.url.path.startswith(f"{runtime_settings.api_prefix}/applications")):
             return JSONResponse(status_code=422, content={"detail": "Invalid request"})
         return await request_validation_exception_handler(request, exc)

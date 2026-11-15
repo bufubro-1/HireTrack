@@ -21,7 +21,7 @@ def test_uc03_recruiter_sees_an_advisory_assessment_with_uncertainty(
                 }
             },
         )
-        db.ai_assessments.insert_one(
+        assessment_id = db.ai_assessments.insert_one(
             {
                 "application_id": application_id,
                 "run_id": "synthetic-run",
@@ -42,6 +42,9 @@ def test_uc03_recruiter_sees_an_advisory_assessment_with_uncertainty(
                     }
                 ],
             }
+        ).inserted_id
+        db.applications.update_one(
+            {"_id": application_id}, {"$set": {"resume.assessment_id": assessment_id}}
         )
         headers, _ = staff_headers(db)
         response = client.get(

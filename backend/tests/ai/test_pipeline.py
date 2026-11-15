@@ -339,3 +339,116 @@ def test_requisition_without_criteria_is_uncertain_not_a_clean_result():
     assert result.anomaly_code is AnomalyCode.LOW_CONFIDENCE
     assert result.fit_rating is None and result.criteria == []
     assert result.uncertainty == "The requisition has no qualification criteria to assess."
+
+
+# --- evidence reference format boundary (DEL-03-01 / #97; mirrors the OpenAPI regression in PR #83) ---
+# Syntax and existence are separate checks: the schema pattern decides whether a reference is
+# well formed, reconcile_criteria decides whether the item exists in the profile.
+
+VALID_REFERENCES = ["skills[0]", "skills[10]", "experience[0]", "education[0]", "skills[00]"]
+INVALID_REFERENCES = [
+    "skills[0]\n",
+    "skills[0]\r\n",
+    "skills[0]\r",
+    "\nskills[0]",
+    " skills[0]",
+    "skills[0] ",
+    "skills[-1]",
+    "skills[]",
+    "skills[a]",
+    "skills[0",
+    "skills 0",
+    "SKILLS[0]",
+    "projects[0]",
+    "skills[0][1]",
+    "skills[0];",
+    "",
+]
+
+
+def _criterion_document(reference):
+    return {
+        "criterion": "Python experience",
+        "type": "required",
+        "result": "met",
+        "evidence_refs": [reference],
+    }
+
+
+@pytest.mark.parametrize("reference", VALID_REFERENCES)
+def test_schema_accepts_well_formed_evidence_references(reference):
+    assert CriterionResult.model_validate(_criterion_document(reference)).evidence_refs == [reference]
+
+
+@pytest.mark.parametrize("reference", INVALID_REFERENCES)
+def test_schema_rejects_malformed_evidence_references(reference):
+    with pytest.raises(ValueError):
+        CriterionResult.model_validate(_criterion_document(reference))
+
+
+@pytest.mark.parametrize("reference", INVALID_REFERENCES)
+def test_pipeline_rejects_malformed_reference_from_provider_even_when_the_item_exists(reference):
+    # skills[0] exists in the profile; a variant that is not exactly that reference must not
+    # be accepted as evidence just because it resembles an existing item.
+    bad = [_criterion_document(reference), *GOOD[1:]]
+    result, provider, _ = run_scripted([bad])
+    assert_rejected_after_one_retry(result, provider)
+
+
+def test_well_formed_reference_to_an_existing_item_is_accepted():
+    result, provider, _ = run_scripted([GOOD])
+    assert provider.assess_calls == 1
+    assert result.criteria[0].evidence_refs == ["skills[0]"]
+
+
+# --- embedding model version (PR #125 review) ---------------------------------
+
+
+class Embedding:
+    """An embedder owner that carries its model version, like GeminiProvider."""
+
+    embedding_model_version = "owner-embedding-1"
+
+    def embed(self, profile_):
+        return [0.5]
+
+
+def test_an_explicit_embedding_model_version_is_recorded_everywhere():
+    result, _ = run(embedder=lambda p: [0.1], embedding_model_version="explicit-1")
+    assert result.versions["embedding_model_version"] == "explicit-1"
+    assert result.to_assessment()["embedding_model_version"] == "explicit-1"
+    event = [e for e in result.audit_events if e["action"] == "ai.embedding.generated"][0]
+    assert event["embedding_model_version"] == "explicit-1"
+    assert _schema_errors(result.to_assessment()) == []  # the contract allows the field
+
+
+def test_the_version_is_taken_from_the_owner_of_a_bound_embedder():
+    result, _ = run(embedder=Embedding().embed)
+    assert result.versions["embedding_model_version"] == "owner-embedding-1"
+
+
+def test_the_version_is_taken_from_an_attribute_of_the_embedder():
+    def embedder(p):
+        return [0.1]
+
+    embedder.embedding_model_version = "attribute-1"
+    assert run(embedder=embedder)[0].versions["embedding_model_version"] == "attribute-1"
+
+
+def test_an_explicit_version_wins_over_the_owner():
+    result, _ = run(embedder=Embedding().embed, embedding_model_version="explicit-1")
+    assert result.versions["embedding_model_version"] == "explicit-1"
+
+
+def test_an_embedder_without_a_version_keeps_the_previous_behaviour():
+    result, _ = run(embedder=lambda p: [0.1])
+    assert "embedding_model_version" not in result.versions
+    assert "embedding_model_version" not in result.to_assessment()
+
+
+@pytest.mark.parametrize("version", ["has space", "x" * 201, "", "semi;colon", "id\n"])
+def test_a_malformed_embedding_version_is_refused_before_any_work(version):
+    provider = FlakyProvider([], profile=profile(["python"]))
+    with pytest.raises(ValueError):
+        run(provider=provider, embedder=lambda p: [0.1], embedding_model_version=version)
+    assert provider.calls == 0

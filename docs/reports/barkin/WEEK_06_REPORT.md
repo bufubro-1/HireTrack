@@ -60,3 +60,19 @@ Tasks:
   - Updated `ApplicationForm` (`frontend/src/Application.tsx`) so once `hasGrant` is true, contact fields (`fullName`, `email`, `phone`) remain locked while selecting a replacement `.pdf` resets only the upload target/checksum state (`target`, `uploaded`, `targetSha256`) and allows resubmitting the PDF against the existing application/grant without creating a duplicate application.
   - Updated `frontend/src/LiveApplication.test.tsx` with regression coverage for replacing a `422`-rejected PDF while keeping the existing grant and fixed contact details.
 - **Verification on `feature/w6-live-applications-assessment`:** `vitest` passed `11` files / `81` tests (`7/7` in `LiveApplication.test.tsx`, `7/7` in `LiveApplications.test.tsx`), `eslint .`, `tsc -b`, and `vite build` passed. Python `pytest` was not run locally because `backend/.venv` is absent on this workstation.
+
+## Dated progress (15 November 2026 — main reconciliation & `#86` / PR `#138` alignment)
+
+- **Main reconciliation & documentation preservation:**
+  - Merged `origin/main` (`c5cb9ea`, incorporating PRs `#56`, `#82`, `#83`, `#109`, `#115`, `#132`) into `feature/w6-live-applications-assessment` while preserving `docs/reports/barkin/WEEK_05_REPORT.md` untouched against `origin/main`, restoring the historical Week 2–5 sections in `frontend/README.md`, and updating `docs/frontend/FRONTEND_HANDOFF.md` to reflect both the merged candidate upload recovery/in-flight replacement protections and the Week 6 live recruiter screens.
+- **Dropped backend/OpenAPI edits per `#86` / PR `#138`:**
+  - Confirmed the `GET /v1/applications` pagination and filter contract (`limit`, `cursor`, `job_id`, `state`, and `ApplicationList` `{ items, filters, next_cursor }`) in Issue `#86` and draft PR `#138`.
+  - Restored `api/openapi.yaml`, `backend/app/applications.py`, and `backend/tests/requirements/test_uc02_applications.py` to match `origin/main` so `#86` / PR `#138` remains the single backend/contract source of truth and PR `#63` carries only frontend and documentation changes.
+- **Server-side filtering & cursor pagination alignment (`#92` / `#63`):**
+  - Updated `listStaffApplications` (`frontend/src/applications.ts`) to accept optional `{ job_id?: string; state?: PipelineState }` filters alongside `cursor` pagination, omitting empty values so `422` is not triggered on unfiltered or single-filter requests.
+  - Updated `LiveApplicationsContent` (`frontend/src/LiveApplications.tsx`) to pass selected `job_id` and `state` filters to `listStaffApplications`, retain known role IDs across filter switches (`knownJobIds`), and render server-filtered results directly.
+  - Updated `frontend/src/LiveApplications.test.tsx` to assert server-side `job_id` and `state` query parameters, multi-page `next_cursor` traversal, and role-dropdown preservation.
+- **Verification on `feature/w6-live-applications-assessment` (reconciled with `origin/main` `c5cb9ea`):**
+  - `vitest.cmd run --maxWorkers 1 --no-file-parallelism`: **11/11 test files, 84/84 tests passed** (`applications.test.ts`: 13/13, `LiveApplication.test.tsx`: 8/8, `LiveApplications.test.tsx`: 7/7).
+  - `eslint.cmd .`, `tsc.cmd -b`, `vite.cmd build`, and `git diff --check`: **PASS** (exit `0`).
+  - **Skipped / pending checks:** Backend `pytest` was not executed locally because PR `#63` no longer modifies any `backend/` or `api/` files (all restored to `origin/main`); live server-side pagination/filter execution against `#86` and integrated cloud/browser acceptance remain pending `#86` merge and `#106`.

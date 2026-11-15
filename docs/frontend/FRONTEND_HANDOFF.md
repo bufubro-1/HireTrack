@@ -1,6 +1,6 @@
 # Frontend handoff — HireTrack
 
-Verified snapshot: **10 November 2026**, Europe/Istanbul. Owner: **Barkın Yılmaz**. This is a continuation map, not an acceptance certificate or permission to perform remote actions. Recheck GitHub and Git before acting; facts below can become stale.
+Verified snapshot: **15 November 2026**, Europe/Istanbul. Owner: **Barkın Yılmaz**. This is a continuation map, not an acceptance certificate or permission to perform remote actions. Recheck GitHub and Git before acting; facts below can become stale.
 
 ## Start here
 
@@ -22,25 +22,24 @@ Verified snapshot: **10 November 2026**, Europe/Istanbul. Owner: **Barkın Yılm
 
 HireTrack is an AI-assisted ATS. AI supports human review; it never hires, rejects, offers, changes pipeline stages, or determines an employment outcome. Candidates must not see AI scores. Staff see uncertainty, processing failure and advisory labels. Server RBAC is mandatory; client route guards are only UX.
 
-Use fictional data only. No resumes, personal candidate data, passwords, tokens, `.env`, raw prompts/responses or secret values in Git, reports or screenshots. Tokens and drafts are memory-only. Do not read local secrets merely to complete a handoff.
+Use fictional data only. No resumes, personal candidate data, passwords, tokens, `.env`, raw prompts/responses or secret values in Git, reports or screenshots. Tokens, upload secrets and drafts are memory-only. Do not read local secrets merely to complete a handoff.
 
 ## Repository and branch snapshot
 
 Workspace used: `C:\HireTrackV1\HireTrack`; remote `https://github.com/bufubro-1/HireTrack`.
 
-- Verified `origin/main`: `c32280a` (`AGENTS.md` §§11–12 Superpowers and English-only repository artifact policy).
-- Week 5 candidate application branch: `origin/feature/w5-candidate-application-upload` (`d238d28`, CI green).
-- Week 5 backend application intake & assessment branch: `origin/feature/w5-application-intake` (`b6ff0b1`, PR #57).
-- Active Week 6 branch: `feature/w6-live-applications-assessment` (based on `origin/feature/w5-application-intake` `b6ff0b1`), reconciling the Week 5 candidate application UI (`Application.tsx`, `application-copy.ts`, `App.tsx`, `jobs.ts`, `LiveApplication.test.tsx`) with Efe's expanded `applications.ts` and adding the Week 6 live recruiter application list and candidate detail/assessment screens (`LiveApplications.tsx`, `LiveApplications.test.tsx`).
+- Verified `origin/main`: `c5cb9ea` (includes merged Week 5 upload UI/recovery `#56`/`#82`/`#83`, DEL-04 workflow/scorecards backend `#109`, candidate own-status backend `#115`, admin bootstrap `#132`, and S3/SES runtime modules).
+- Active Week 6 branch (PR #63): `feature/w6-live-applications-assessment` (reconciled with `origin/main` `c5cb9ea`), adding the live recruiter application list (`/staff/applications`) and candidate detail/assessment screens (`LiveApplications.tsx`, `LiveApplications.test.tsx`) while aligning `GET /v1/applications` (`cursor`, `job_id`, `state`) with `#86` / PR #138 and dropping backend/OpenAPI edits from PR #63.
+- Parallel follow-up branches (separate PRs): `feature/del04-frontend-workflow-scorecards` (PR #111), `feature/95-candidate-own-status` (PR #117), and `feature/96-admin-user-role-management` (PR #118).
 
 ## What exists
 
 | Area | Implementation / boundary |
 |---|---|
-| Candidate | Published jobs, filters, details, contact/PDF selection, review/edit/demo completion in demo mode; live mode (`VITE_USE_MOCKS=false`) fetches published role detail via `GET /v1/jobs/{id}` and submits applications + presigned PDF uploads via `POST /v1/applications`, `POST /v1/applications/{id}/resume-upload-initiation`, `PUT upload_url`, and `POST /v1/applications/{id}/resume-upload-completion`. |
+| Candidate | Published jobs, filters, details, contact/PDF selection, review/edit/demo completion in demo mode; live mode (`VITE_USE_MOCKS=false`) fetches published role detail via `GET /v1/jobs/{id}` and submits applications + presigned PDF uploads via `POST /v1/applications`, `POST /v1/applications/{id}/resume-upload-initiation`, `PUT upload_url`, and `POST /v1/applications/{id}/resume-upload-completion` (preserving grants across `412`/`403`/`422` recovery and replacement of `422`-rejected PDFs once active mutations settle, with `disabled={busy}` during in-flight uploads). |
 | Demo recruiter | Overview, applications/filtering, candidate/advisory assessment details, demo draft edit/publish/close. Independent fictional records; not linked to candidate form. |
 | Demo interviewer | Assigned interviews, local written feedback, review/edit/completion. No real submission, ratings or stage transition. Criterion names/scale await shared agreement. |
-| Live-mode preparation (#51, W5, W6) | Login/profile verification, role/session gates, protected requisition list/create/publish (`LiveRequisitions.tsx`), live candidate application & PDF upload (`Application.tsx`, `applications.ts`), and live staff application list (`/staff/applications`) + candidate profile & AI-assisted assessment detail (`/staff/applications/:id` in `LiveApplications.tsx`) with EN/TR loading/empty/error/denied/uncertain/failed states. |
+| Live-mode preparation (#51, #56, W6 / #63) | Login/profile verification, role/session gates, protected requisition list/create/publish (`LiveRequisitions.tsx`), live candidate application & PDF upload (`Application.tsx`, `applications.ts`), and live staff application list (`/staff/applications`, cursor pagination + server-side `job_id`/`state` filters aligned with `#86`/PR `#138`) + candidate profile and AI-assisted assessment detail (`/staff/applications/:id` in `LiveApplications.tsx`) with EN/TR loading/empty/error/denied/uncertain/failed states. |
 | Design | Separate static English 15-screen prototype and seven-section UI Spec Lite. Includes future proposed flows beyond implemented React. Updated login/job-management states and narrow-screen fix. |
 
 ## Code map and local commands
@@ -67,8 +66,9 @@ Routes: `/`, `/jobs/:id`, `/jobs/:id/apply`, `/staff/login`, `/staff`, `/staff/j
 
 ## Evidence and known limitations
 
-- Local final code checks on 10 November: **79 tests across 11 test files PASS**, ESLint **PASS**, TypeScript + Vite production build **PASS**, `git diff --check` **PASS**.
-- Contract tests cover login/rejected password clearing, pagination, 401 logout, local manager denial, server 403, 422 input retention, draft reset, publish/refetch, candidate application creation, WebCrypto SHA-256 + presigned PUT upload + completion, `412` lost-PUT recovery, `403` expired-PUT renewal, `422` checksum mismatch re-initiation, live staff application list/filtering, `hiring_manager` public `/jobs` fallback, live candidate profile & completed advisory assessment rendering, `uncertain`/`failed` diagnostic rendering without `fit_rating`, cancellation, and zero browser storage writes.
+- Local frontend checks on 15 November 2026 (`feature/w6-live-applications-assessment` reconciled with `origin/main` `c5cb9ea`): **84 tests across 11 test files PASS** (`applications.test.ts`: 13/13, `LiveApplication.test.tsx`: 8/8, `LiveApplications.test.tsx`: 7/7), ESLint **PASS**, TypeScript (`tsc -b`) and Vite production build **PASS**, `git diff --check` **PASS**.
+- Contract tests cover login/rejected password clearing, pagination, 401 logout, local manager denial, server 403, 422 input retention, draft reset, publish/refetch, candidate application creation, WebCrypto SHA-256 + presigned PUT upload + completion, `412` lost-PUT recovery, `403` expired-PUT renewal, `422` rejected-PDF replacement and same-name replacement recovery, in-flight upload lock (`disabled={busy}`), live staff application multi-page `next_cursor` pagination and server-side `job_id`/`state` query filtering, `hiring_manager` public `/jobs` fallback, live candidate profile & completed advisory assessment rendering, `uncertain`/`failed` diagnostic rendering without `fit_rating`, cancellation, and zero browser storage writes.
+- Backend `GET /v1/applications` `cursor`, `job_id`, and `state` implementation remains tracked under `#86` / PR `#138`; mocked frontend checks do not claim live browser/backend/AWS acceptance.
 - HTTP cancellation cannot guarantee server rollback. UI warns to inspect list before retrying uncertain mutations. Late/stale-session responses are discarded.
 
 ## Maintain this handoff

@@ -1,0 +1,37 @@
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+rule private_versioned_storage when %buckets !empty {
+    %buckets {
+        Properties.PublicAccessBlockConfiguration.BlockPublicAcls == true
+        Properties.PublicAccessBlockConfiguration.IgnorePublicAcls == true
+        Properties.PublicAccessBlockConfiguration.BlockPublicPolicy == true
+        Properties.PublicAccessBlockConfiguration.RestrictPublicBuckets == true
+        Properties.VersioningConfiguration.Status == 'Enabled'
+        Properties.BucketEncryption.ServerSideEncryptionConfiguration[*].ServerSideEncryptionByDefault.SSEAlgorithm == 'AES256'
+        DeletionPolicy == 'Retain'
+        UpdateReplacePolicy == 'Retain'
+    }
+}
+
+let routes = Resources.*[ Type == 'AWS::ApiGatewayV2::Route' ]
+rule signed_health_only when %routes !empty {
+    let route_count = count(%routes)
+    %route_count == 1
+    %routes {
+        Properties.RouteKey == 'GET /v1/health'
+        Properties.AuthorizationType == 'AWS_IAM'
+    }
+}
+
+let logs = Resources.*[ Type == 'AWS::Logs::LogGroup' ]
+rule bounded_logs when %logs !empty {
+    %logs.Properties.RetentionInDays == 7
+}
+
+let repositories = Resources.*[ Type == 'AWS::ECR::Repository' ]
+rule immutable_scanned_images when %repositories !empty {
+    %repositories {
+        Properties.ImageTagMutability == 'IMMUTABLE'
+        Properties.ImageScanningConfiguration.ScanOnPush == true
+        Properties.EncryptionConfiguration.EncryptionType == 'AES256'
+    }
+}

@@ -1,0 +1,25 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private immutable image storage for the HireTrack synthetic staging API.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    ref: [{ at: docs/architecture/AWS_TRANSITION.md, has: staging decisions }]
+Resources:
+  Repository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+Outputs:
+  RepositoryName:
+    Description: Name used to look up the source tag and image digest.
+    Value: !Ref Repository
+  RepositoryUri:
+    Description: Private registry and repository for the staging API image.
+    Value: !GetAtt Repository.RepositoryUri

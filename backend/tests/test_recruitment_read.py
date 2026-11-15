@@ -18,6 +18,7 @@ PASSWORD = "synthetic-password-123"
 def make_client(monkeypatch, role="recruiter"):
     mongo = mongomock.MongoClient()
     db = mongo["hiretrack_test"]
+    db.internal_users.create_index("email", unique=True, name="uq_internal_users_email")
     user_id = db.internal_users.insert_one({"email": "staff@example.com", "password_hash": bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode(), "roles": [role], "active": True}).inserted_id
     db.job_requisitions.insert_one({"title": "Synthetic opening", "status": "draft", "description": "Synthetic description only", "location": "Remote", "employment_type": "Full-time", "qualifications": {}, "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC), "private_field": "must-not-be-exposed"})
     monkeypatch.setattr("app.main.MongoClient", lambda *args, **kwargs: mongo)

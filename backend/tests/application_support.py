@@ -34,6 +34,7 @@ class MemoryResumeStore:
         return UploadTarget(
             "https://synthetic-upload.example.test/" + key,
             {"Content-Type": "application/pdf", "If-None-Match": "*"},
+            datetime.now(UTC) + timedelta(seconds=expires_in),
         )
 
     def put(self, key, data=SYNTHETIC_PDF, content_type="application/pdf"):
@@ -66,9 +67,9 @@ def synthetic_settings(**overrides):
         "mongodb_uri": SecretStr("mongodb://localhost"),
         "mongodb_database": "hiretrack_applications_test",
         "jwt_secret": SecretStr(SIGNING_KEY),
-        "application_upload_secret_ttl_seconds": 3600,
-        "resume_upload_url_ttl_seconds": 60,
-        "resume_completion_ttl_seconds": 120,
+        "application_upload_secret_ttl_seconds": 1800,
+        "resume_upload_url_ttl_seconds": 600,
+        "resume_completion_ttl_seconds": 900,
         "resume_upload_max_attempts": 3,
     }
     values.update(overrides)
@@ -76,7 +77,7 @@ def synthetic_settings(**overrides):
 
 
 @contextmanager
-def application_environment(monkeypatch, *, settings=None, store=None):
+def application_environment(monkeypatch, *, settings=None, store=None, candidate_code_sender=None):
     mongo = mongomock.MongoClient(tz_aware=True)
     settings = settings or synthetic_settings()
     db = mongo[settings.mongodb_database]
@@ -85,7 +86,7 @@ def application_environment(monkeypatch, *, settings=None, store=None):
     job_id = db.job_requisitions.insert_one(
         {"status": "published", "title": "Synthetic opening"}
     ).inserted_id
-    app = create_app(settings, resume_store=store)
+    app = create_app(settings, resume_store=store, candidate_code_sender=candidate_code_sender)
     with TestClient(app) as client:
         yield client, db, store, str(job_id), app
 

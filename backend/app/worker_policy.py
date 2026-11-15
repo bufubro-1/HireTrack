@@ -1,0 +1,66 @@
+"""The durable worker's runtime policy as one validated, immutable object (DEL-03-02-D01).
+
+The initial MVP values are the starting values the PM accepted on 14 November 2026
+(DEL-03-02-D01 in docs/decisions.md). They are not measured performance guarantees, and the
+operational confirmation (clock source and skew, runtime configuration) belongs to #75. This
+module only makes the values explicit and checks that they are consistent with each other; it
+does not enforce any runtime limit by itself: renewal stops at ``max_lease_seconds``, a lease
+that is not renewed expires, and a publication after expiry is refused, but running work is
+not cancelled.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from app.ai.processing import BACKOFF_SECONDS, MAX_TRANSIENT_RETRIES
+
+# Same ceiling as the provider adapter accepts for a single call.
+MAX_PROVIDER_TIMEOUT_SECONDS = 120.0
+
+
+@dataclass(frozen=True)
+class WorkerPolicy:
+    lease_seconds: int  # renewable claim; renewal never revives an expired lease
+    max_lease_seconds: int  # ceiling from the start of one worker attempt, across all stages
+    max_attempts: int  # total worker attempts per logical run (claims, not stage retries)
+    provider_timeout_seconds: float  # bound for each provider call
+
+    def __post_init__(self) -> None:
+        for name in ("lease_seconds", "max_lease_seconds", "max_attempts"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        timeout = self.provider_timeout_seconds
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, int | float)
+            or not math.isfinite(timeout)
+            or not 0 < timeout <= MAX_PROVIDER_TIMEOUT_SECONDS
+        ):
+            raise ValueError(
+                f"provider_timeout_seconds must be a finite number in (0, {MAX_PROVIDER_TIMEOUT_SECONDS:g}]"
+            )
+        if self.max_lease_seconds < self.lease_seconds:
+            raise ValueError("max_lease_seconds must be at least lease_seconds")
+        if self.lease_seconds <= self.stage_call_budget_seconds:
+            raise ValueError(
+                "lease_seconds must exceed the worst-case provider call and backoff budget of one stage"
+            )
+
+    @property
+    def stage_call_budget_seconds(self) -> float:
+        """Worst case for one provider stage: every attempt times out, with both backoff waits.
+
+        Renewal happens between stages, not inside one, so a lease shorter than this can expire
+        while a single stage is still retrying.
+        """
+
+        return (MAX_TRANSIENT_RETRIES + 1) * float(self.provider_timeout_seconds) + sum(BACKOFF_SECONDS)
+
+
+# 3 x 45 s + 2 s + 8 s = 145 s per provider stage, inside a 180 s lease.
+INITIAL_MVP_POLICY = WorkerPolicy(
+    lease_seconds=180, max_lease_seconds=600, max_attempts=3, provider_timeout_seconds=45.0
+)

@@ -130,6 +130,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
   const persona = personaCopy[language];
   const [items, setItems] = useState<StaffApplication[]>([]);
   const [jobsById, setJobsById] = useState<Record<string, Job>>({});
+  const [knownJobIds, setKnownJobIds] = useState<string[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorKind, setErrorKind] = useState<StaffApplicationError['kind'] | null>(null);
   const [jobId, setJobId] = useState('');
@@ -138,11 +139,18 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([listStaffApplications(controller.signal), loadJobLookup(roles, controller.signal)])
+    const filters = {
+      ...(jobId ? { job_id: jobId } : {}),
+      ...(stage ? { state: stage as PipelineState } : {}),
+    };
+    Promise.all([listStaffApplications(controller.signal, filters), loadJobLookup(roles, controller.signal)])
       .then(([applications, jobMap]) => {
         if (!controller.signal.aborted) {
           setItems(applications);
           setJobsById(jobMap);
+          setKnownJobIds(prev =>
+            Array.from(new Set([...prev, ...Object.keys(jobMap), ...applications.map(item => item.job_id)])),
+          );
           setStatus('ready');
         }
       })
@@ -153,7 +161,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
         }
       });
     return () => controller.abort();
-  }, [revision, roles]);
+  }, [revision, roles, jobId, stage]);
 
   function refresh() {
     setStatus('loading');
@@ -161,9 +169,29 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
     setRevision(value => value + 1);
   }
 
+  function updateJobId(nextJobId: string) {
+    setJobId(nextJobId);
+    setStatus('loading');
+    setErrorKind(null);
+  }
+
+  function updateStage(nextStage: string) {
+    setStage(nextStage);
+    setStatus('loading');
+    setErrorKind(null);
+  }
+
+  function clearFilters() {
+    setJobId('');
+    setStage('');
+    setStatus('loading');
+    setErrorKind(null);
+  }
+
   const denied = errorKind === 'denied';
-  const distinctJobIds = Array.from(new Set(items.map(item => item.job_id)));
-  const filtered = items.filter(item => (!jobId || item.job_id === jobId) && (!stage || item.state === stage));
+  const distinctJobIds = Array.from(
+    new Set([...knownJobIds, ...Object.keys(jobsById), ...items.map(item => item.job_id)]),
+  );
 
   return (
     <>
@@ -187,7 +215,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
           <div className="staff-filters">
             <label>
               {staff.role}
-              <select value={jobId} onChange={event => setJobId(event.target.value)}>
+              <select value={jobId} onChange={event => updateJobId(event.target.value)}>
                 <option value="">{staff.allRoles}</option>
                 {distinctJobIds.map(id => (
                   <option key={id} value={id}>
@@ -198,7 +226,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
             </label>
             <label>
               {staff.stage}
-              <select value={stage} onChange={event => setStage(event.target.value)}>
+              <select value={stage} onChange={event => updateStage(event.target.value)}>
                 <option value="">{staff.allStages}</option>
                 {(Object.keys(staff.states) as PipelineState[]).map(value => (
                   <option key={value} value={value}>
@@ -208,7 +236,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
               </select>
             </label>
           </div>
-          {filtered.length > 0 ? (
+          {items.length > 0 ? (
             <DataTable caption={staff.applications}>
               <thead>
                 <tr>
@@ -221,7 +249,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(item => {
+                {items.map(item => {
                   const processing: ProcessingStatus = item.processing_status || 'pending';
                   return (
                     <tr key={item.id}>
@@ -259,7 +287,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
           ) : (
             <StatePanel kind="empty" message={staff.empty}>
               {(jobId || stage) && (
-                <Button secondary onClick={() => { setJobId(''); setStage(''); }}>
+                <Button secondary onClick={clearFilters}>
                   {copy.clearFilters}
                 </Button>
               )}

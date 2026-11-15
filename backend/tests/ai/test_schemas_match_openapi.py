@@ -2,10 +2,12 @@ from pathlib import Path
 
 import pytest
 import yaml
+from jsonschema import ValidationError as SchemaValidationError
 from pydantic import ValidationError
 
 from app.ai.anomalies import AnomalyCode, StageName, StageStatus
 from app.ai.schemas import CandidateProfile, CriterionResult
+from tests.test_schema_validation import validate_payload
 
 SPEC = yaml.safe_load(
     (Path(__file__).resolve().parents[3] / "api" / "openapi.yaml").read_text(encoding="utf-8")
@@ -43,3 +45,54 @@ def test_experience_years_are_validated():
     }
     with pytest.raises(ValidationError):
         CandidateProfile(**data)
+
+
+@pytest.mark.parametrize("implementation", ["pydantic", "openapi"])
+@pytest.mark.parametrize(
+    "reference,accepted",
+    [
+        ("skills[0]", True),
+        ("skills[12]", True),
+        ("experience[0]", True),
+        ("experience[12]", True),
+        ("education[0]", True),
+        ("education[12]", True),
+        ("", False),
+        ("skills0", False),
+        ("skill[0]", False),
+        ("Skills[0]", False),
+        ("[0]", False),
+        ("skills[]", False),
+        ("skills[-1]", False),
+        ("skills[1.5]", False),
+        ("skills[abc]", False),
+        ("skills[0][1]", False),
+        (" skills[0]", False),
+        ("skills[0] ", False),
+        ("skills[0]suffix", False),
+        ("skills[0]\n", False),
+        ("skills[0]\r", False),
+        ("skills[0]\r\n", False),
+    ],
+)
+def test_evidence_reference_format_matches_contract(implementation, reference, accepted):
+    payload = {
+        "criterion": "Synthetic requirement",
+        "type": "required",
+        "result": "met",
+        "evidence_refs": [reference],
+    }
+    if implementation == "pydantic":
+        def validate():
+            return CriterionResult.model_validate(payload)
+        error = ValidationError
+    else:
+        def validate():
+            return validate_payload(payload, "CriterionResult")
+        error = SchemaValidationError
+
+    if accepted:
+        validate()
+    else:
+        with pytest.raises(error):
+            validate()

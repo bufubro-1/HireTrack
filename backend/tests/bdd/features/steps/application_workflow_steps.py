@@ -2,6 +2,7 @@ from behave import then, when
 from bson import ObjectId
 
 from tests.application_support import staff_headers, submit
+from tests.workflow_support import operation, ratings
 
 
 @when("a recruiter screens a submitted application")
@@ -11,7 +12,11 @@ def human_transition(context):
     context.headers, _ = staff_headers(context.db)
     context.response = context.client.post(
         f"/v1/applications/{context.application_id}/transitions",
-        json={"target_state": "Screened", "reason": "Synthetic private rationale"},
+        json=operation(
+            expected_state="Applied",
+            target_state="Screened",
+            reason="Synthetic private rationale",
+        ),
         headers=context.headers,
     )
     assert context.response.status_code == 200
@@ -38,15 +43,22 @@ def immutable_scorecard(context):
         {"$set": {"state": "Technical Interview", "interviewer_ids": [interviewer_id]}},
     )
     url = f"/v1/applications/{context.application_id}/scorecards"
-    body = {
-        "technical_score": 4,
-        "communication_score": 5,
-        "feedback": "Synthetic feedback",
-    }
-    assert context.client.post(url, json=body, headers=headers).status_code == 201
+    created = context.client.post(
+        url, json=operation(criteria=ratings()), headers=headers
+    )
+    assert created.status_code == 201
+    card_url = url + f"/{created.json()['id']}"
     assert (
         context.client.post(
-            url, json={**body, "feedback": "Replacement"}, headers=headers
+            card_url + "/submit", json=operation(1), headers=headers
+        ).status_code
+        == 200
+    )
+    replacement = ratings()
+    replacement["technical_knowledge"]["rating"] = 1
+    assert (
+        context.client.patch(
+            card_url, json=operation(2, criteria=replacement), headers=headers
         ).status_code
         == 409
     )
@@ -55,7 +67,8 @@ def immutable_scorecard(context):
 @then("the first scorecard should be preserved without an automatic pipeline change")
 def preserved_scorecard(context):
     doc = context.db.applications.find_one({"_id": context.application_id})
-    assert doc["_scorecards"][0]["feedback"] == "Synthetic feedback"
+    assert doc["_scorecards"][0]["criteria"] == ratings()
+    assert doc["_scorecards"][0]["status"] == "submitted"
     assert doc["state"] == "Technical Interview"
     assert "_notification_events" not in doc
 

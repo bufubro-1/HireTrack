@@ -1,0 +1,57 @@
+@startuml WORKFLOW_TYPES
+!pragma layout smetana
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+title Workflow module — inspected Python types and embedded documents (a6dc0c6)
+class OperationInput <<Pydantic>> {
+  operation_id: UUID
+  expected_revision: int
+}
+class TransitionInput <<Pydantic>> {
+  expected_state: State
+  target_state: State
+  reason: str | None
+}
+class "application_workflow.py" as Workflow <<Python module>> {
+  +transition_user(user)
+  +scoped_application(db, application_id, user)
+  +transition_application(application_id, body, request, user)
+}
+class "workflow_operations.py" as Operations <<Python module>> {
+  +replay(doc, body, user, action)
+  +require_revision(doc, body)
+  +commit(collection, doc, body, user, action, result, ...)
+}
+class "Application document" as Application <<MongoDB document>> {
+  state: State
+  workflow_revision: int
+  job_id: ObjectId
+  _workflow_operations: list[dict]
+  _audit: list[dict]
+  _notification_events: list[dict]
+}
+class "Notification event" as Event <<embedded dict>> {
+  id: ObjectId
+  application_id: ObjectId
+  transition: State
+  delivery_status: pending
+}
+OperationInput <|-- TransitionInput
+Workflow ..> TransitionInput : validates human request
+Workflow ..> Operations : replay / conditional commit
+Workflow ..> Application : scoped read / transition
+Operations ..> OperationInput : actor-bound replay / revision
+Operations ..> Application : atomic state + audit + event
+Application "1" *-- "0..*" Event : pending delivery intents
+note bottom of Workflow
+  Six allowed forward transitions; Offer / Rejected are terminal.
+  Recruiter or explicitly assigned hiring manager; server checks.
+  AI cannot transition. Conflict: 409; invalid state pair: 422.
+end note
+note bottom of Event
+  Event is an embedded dictionary, not a Python class.
+  These routes persist pending events; they do not send email.
+end note
+@enduml

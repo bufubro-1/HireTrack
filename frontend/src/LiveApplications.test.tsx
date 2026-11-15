@@ -135,10 +135,20 @@ function open(path = '/staff/applications') {
   );
 }
 
-it('lists live applications, resolves job titles, filters by stage, and performs no storage writes', async () => {
+it('lists live applications, resolves job titles, filters by stage on the server, and performs no storage writes', async () => {
   const storage = vi.spyOn(Storage.prototype, 'setItem');
-  client.get.mockImplementation((url: string) => {
-    if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication, secondApplication], filters: {} } });
+  const allApps = [sampleApplication, secondApplication];
+  client.get.mockImplementation((url: string, config?: { params?: { job_id?: string; state?: string } }) => {
+    if (url === '/applications') {
+      const filtered = allApps.filter(
+        item =>
+          (!config?.params?.job_id || item.job_id === config.params.job_id) &&
+          (!config?.params?.state || item.state === config.params.state),
+      );
+      return Promise.resolve({
+        data: { items: filtered, filters: config?.params || {}, next_cursor: null },
+      });
+    }
     if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
     return Promise.reject(new Error(`Unexpected URL: ${url}`));
   });
@@ -151,13 +161,24 @@ it('lists live applications, resolves job titles, filters by stage, and performs
 
   const user = userEvent.setup();
   await user.selectOptions(screen.getByLabelText('Stage'), 'Screened');
+  expect(await screen.findByText('Synthetic Candidate Two')).toBeTruthy();
   expect(screen.queryByText('Synthetic Candidate One')).toBeNull();
-  expect(screen.getByText('Synthetic Candidate Two')).toBeTruthy();
+  expect(client.get).toHaveBeenCalledWith(
+    '/applications',
+    expect.objectContaining({ params: { state: 'Screened' } }),
+  );
 
   await user.selectOptions(screen.getByLabelText('Stage'), 'Offer');
   expect(await screen.findByText('No applications match these filters.')).toBeTruthy();
+  expect(client.get).toHaveBeenCalledWith(
+    '/applications',
+    expect.objectContaining({ params: { state: 'Offer' } }),
+  );
+
   await user.click(screen.getByRole('button', { name: 'Clear filters' }));
   expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+  const lastAppCall = client.get.mock.calls.filter(([path]) => path === '/applications').at(-1);
+  expect(lastAppCall?.[1]).not.toHaveProperty('params');
   expect(storage).not.toHaveBeenCalled();
 });
 
@@ -259,28 +280,45 @@ it('cancels in-flight detail requests when navigating back to the application li
   expect(signal.aborted).toBe(true);
 });
 
-it('loads all paginated /applications pages before filtering and navigating (PR #63)', async () => {
+it('loads all paginated /applications pages and applies server-side job_id/state filters (PR #63 / #86)', async () => {
+  const secondJob = { ...sampleJob, id: 'job-202', title: 'Platform Security Engineer' };
   const firstPage = Array.from({ length: 20 }, (_, index) => ({
     ...sampleApplication,
     id: `app-${String(index + 1).padStart(3, '0')}`,
+    job_id: index === 0 ? 'job-202' : 'job-101',
     state: 'Applied' as const,
     candidate: { full_name: `Early Candidate ${index + 1}`, email: `early${index + 1}@example.test` },
   }));
   const newestApplication = {
     ...sampleApplication,
     id: 'app-021',
+    job_id: 'job-101',
     state: 'Screened' as const,
     candidate: { full_name: 'Twenty First Candidate', email: 'candidate21@example.test' },
   };
+  const allApps = [...firstPage, newestApplication];
 
-  client.get.mockImplementation((url: string, config?: { params?: { cursor?: string } }) => {
-    if (url === '/applications' && !config?.params?.cursor) {
-      return Promise.resolve({ data: { items: firstPage, filters: {}, next_cursor: 'app-020' } });
+  client.get.mockImplementation((url: string, config?: { params?: { cursor?: string; job_id?: string; state?: string } }) => {
+    if (url === '/applications') {
+      const params = config?.params;
+      if (params?.job_id || params?.state) {
+        const filtered = allApps.filter(
+          item =>
+            (!params.job_id || item.job_id === params.job_id) &&
+            (!params.state || item.state === params.state),
+        );
+        return Promise.resolve({
+          data: { items: filtered, filters: { ...(params.job_id ? { job_id: params.job_id } : {}), ...(params.state ? { state: params.state } : {}) }, next_cursor: null },
+        });
+      }
+      if (!params?.cursor) {
+        return Promise.resolve({ data: { items: firstPage, filters: {}, next_cursor: 'app-020' } });
+      }
+      if (params.cursor === 'app-020') {
+        return Promise.resolve({ data: { items: [newestApplication], filters: {}, next_cursor: null } });
+      }
     }
-    if (url === '/applications' && config?.params?.cursor === 'app-020') {
-      return Promise.resolve({ data: { items: [newestApplication], filters: {}, next_cursor: null } });
-    }
-    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob, secondJob], next_cursor: null } });
     return Promise.reject(new Error(`Unexpected URL: ${url}`));
   });
 
@@ -289,8 +327,23 @@ it('loads all paginated /applications pages before filtering and navigating (PR 
 
   const user = userEvent.setup();
   await user.selectOptions(screen.getByLabelText('Stage'), 'Screened');
-  expect(screen.getByText('Twenty First Candidate')).toBeTruthy();
+  expect(await screen.findByText('Twenty First Candidate')).toBeTruthy();
   expect(screen.queryByText('Early Candidate 1')).toBeNull();
+  expect(client.get).toHaveBeenCalledWith(
+    '/applications',
+    expect.objectContaining({ params: { state: 'Screened' } }),
+  );
+
+  await user.selectOptions(screen.getByLabelText('Role'), 'job-101');
+  expect(await screen.findByText('Twenty First Candidate')).toBeTruthy();
+  expect(client.get).toHaveBeenCalledWith(
+    '/applications',
+    expect.objectContaining({ params: { job_id: 'job-101', state: 'Screened' } }),
+  );
+
+  const roleSelect = screen.getByLabelText('Role') as HTMLSelectElement;
+  expect(Array.from(roleSelect.options).map(option => option.value)).toEqual(['', 'job-101', 'job-202']);
+
   const detailLink = screen.getByRole('link', { name: 'Review candidate: Twenty First Candidate' });
   expect(detailLink.getAttribute('href')).toBe('/staff/applications/app-021');
 });

@@ -11,7 +11,6 @@ from typing import Annotated, Literal
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
-from pymongo import ReturnDocument
 
 from app.ai.anomalies import AnomalyCode, StageStatus
 from app.ai.schemas import CandidateProfile, CriterionResult
@@ -26,6 +25,7 @@ from app.applications import (
     utcnow,
 )
 from app.recruitment import current_user, database
+from app.workflow_operations import OperationInput, commit, replay, require_revision
 
 router = APIRouter()
 State = Literal["Applied", "Screened", "Technical Interview", "Offer", "Rejected"]
@@ -39,17 +39,10 @@ ALLOWED_TRANSITIONS = {
 }
 
 
-class TransitionInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+class TransitionInput(OperationInput):
+    expected_state: State
     target_state: State
     reason: str | None = Field(default=None, min_length=1, max_length=2000)
-
-
-class ScorecardInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    technical_score: int = Field(ge=1, le=5, strict=True)
-    communication_score: int = Field(ge=1, le=5, strict=True)
-    feedback: str = Field(min_length=1, max_length=2000)
 
 
 class StoredAssessment(BaseModel):
@@ -111,11 +104,14 @@ def human_audit(user, action, *, application_id, reference=None):
 
 def assessment_view(doc, record):
     resume = doc.get("resume", {})
+    run_id = resume.get("run_id")
     response = {
         "application_id": str(doc["_id"]),
         "job_id": str(doc["job_id"]),
         "advisory_only": True,
-        "run_id": resume.get("run_id", "not-started"),
+        "run_id": run_id
+        if isinstance(run_id, str) and 0 < len(run_id) <= 128
+        else "not-started",
         "created_at": aware(doc["created_at"]),
         "qualification_gaps": [],
         "uncertainty": "Assessment is not yet available.",
@@ -185,13 +181,16 @@ def read_assessment(
 ):
     db = database(request)
     doc = scoped_application(db, application_id, user)
-    run_id = doc.get("resume", {}).get("run_id")
+    resume = doc.get("resume", {})
+    run_id, assessment_id = resume.get("run_id"), resume.get("assessment_id")
+    # Only the worker's fenced pointer publishes a result; recency cannot do so.
     record = (
         db.ai_assessments.find_one(
-            {"application_id": doc["_id"], "run_id": run_id},
-            sort=[("created_at", -1), ("_id", -1)],
+            {"_id": assessment_id, "application_id": doc["_id"], "run_id": run_id},
         )
-        if run_id
+        if isinstance(assessment_id, ObjectId)
+        and isinstance(run_id, str)
+        and 0 < len(run_id) <= 128
         else None
     )
     result = assessment_view(doc, record)
@@ -229,127 +228,65 @@ def transition_application(
     user: Annotated[dict, Depends(transition_user)],
 ):
     db = database(request)
-    query = {"_id": object_id(application_id)}
-    if "recruiter" not in user["roles"]:
-        query["transition_manager_ids"] = user["_id"]
-    doc = db.applications.find_one(query)
+    doc = db.applications.find_one({"_id": object_id(application_id)})
     if doc is None:
         raise HTTPException(404, "Application not found")
-    previous = doc["state"]
-    if (previous, body.target_state) not in ALLOWED_TRANSITIONS:
+    if "recruiter" not in user["roles"]:
+        job = db.job_requisitions.find_one(
+            {
+                "_id": doc["job_id"],
+                "responsible_manager_ids": user["_id"],
+            }
+        )
+        if job is None:
+            raise HTTPException(404, "Application not found")
+    result = replay(doc, body, user, "application.transitioned")
+    if result is not None:
+        return {**public_application(doc), **result}
+    require_revision(doc, body)
+    if doc["state"] != body.expected_state:
+        raise HTTPException(409, "Application changed; reload before retrying")
+    if (body.expected_state, body.target_state) not in ALLOWED_TRANSITIONS:
         raise HTTPException(422, "Invalid pipeline transition")
     now, decision_id, event_id = utcnow(), ObjectId(), ObjectId()
     decision = {
         "id": decision_id,
-        "from_state": previous,
+        "from_state": body.expected_state,
         "target_state": body.target_state,
         "actor_id": user["_id"],
         "occurred_at": now,
     }
     if body.reason is not None:
-        # Human rationale belongs to the private decision record, not logs,
-        # public responses, notification payloads or free-form audit fields.
         decision["reason"] = body.reason
-    notification = {
-        "id": event_id,
-        "application_id": doc["_id"],
-        "recipient_application_id": doc["_id"],
-        "transition": body.target_state,
-        "delivery_status": "pending",
-        "created_at": now,
-    }
-    updated = db.applications.find_one_and_update(
-        {**query, "state": previous},
-        {
-            "$set": {"state": body.target_state, "updated_at": now},
-            "$push": {
-                "_transitions": decision,
-                "_notification_events": notification,
-                "_audit": human_audit(
-                    user,
-                    "application.transitioned",
-                    application_id=doc["_id"],
-                    reference=decision_id,
-                ),
+    result = commit(
+        db.applications,
+        doc,
+        body,
+        user,
+        "application.transitioned",
+        {"state": body.target_state, "updated_at": now},
+        changes={"state": body.target_state, "updated_at": now},
+        scope={"state": body.expected_state},
+        replay_scope={},
+        pushes={
+            "_transitions": decision,
+            "_notification_events": {
+                "id": event_id,
+                "application_id": doc["_id"],
+                "recipient_application_id": doc["_id"],
+                "transition": body.target_state,
+                "delivery_status": "pending",
+                "created_at": now,
             },
-        },
-        return_document=ReturnDocument.AFTER,
-    )
-    if updated is None:
-        raise HTTPException(409, "Application changed; reload before retrying")
-    return public_application(updated)
-
-
-def public_scorecard(card, application_id):
-    return {
-        "id": str(card["id"]),
-        "application_id": str(application_id),
-        "interviewer_id": str(card["interviewer_id"]),
-        "technical_score": card["technical_score"],
-        "communication_score": card["communication_score"],
-        "feedback": card["feedback"],
-        "created_at": aware(card["created_at"]),
-    }
-
-
-@router.post("/applications/{application_id}/scorecards", status_code=201)
-def submit_scorecard(
-    application_id: str,
-    body: ScorecardInput,
-    request: Request,
-    user: Annotated[dict, Depends(current_user)],
-):
-    if user.get(
-        "actor_type", "human_user"
-    ) != "human_user" or "interviewer" not in user.get("roles", []):
-        raise HTTPException(403, "Only assigned interviewers may submit a scorecard")
-    db = database(request)
-    query = {"_id": object_id(application_id), "interviewer_ids": user["_id"]}
-    doc = db.applications.find_one(query)
-    if doc is None:
-        raise HTTPException(403, "Only assigned interviewers may submit a scorecard")
-    if doc["state"] != "Technical Interview":
-        raise HTTPException(422, "Application is not in Technical Interview")
-    card = {
-        **body.model_dump(),
-        "id": ObjectId(),
-        "interviewer_id": user["_id"],
-        "created_at": utcnow(),
-    }
-    saved = db.applications.update_one(
-        {
-            **query,
-            "state": "Technical Interview",
-            "_scorecards.interviewer_id": {"$ne": user["_id"]},
-        },
-        {
-            "$push": {
-                "_scorecards": card,
-                "_audit": human_audit(
-                    user,
-                    "scorecard.submitted",
-                    application_id=doc["_id"],
-                    reference=card["id"],
-                ),
-            }
+            "_audit": human_audit(
+                user,
+                "application.transitioned",
+                application_id=doc["_id"],
+                reference=decision_id,
+            ),
         },
     )
-    if not saved.modified_count:
-        raise HTTPException(409, "Scorecard already submitted or application changed")
-    return public_scorecard(card, doc["_id"])
-
-
-@router.get("/applications/{application_id}/scorecards")
-def list_scorecards(
-    application_id: str, request: Request, user: Annotated[dict, Depends(human_reader)]
-):
-    db = database(request)
-    doc = scoped_application(db, application_id, user)
-    cards = doc.get("_scorecards", [])
-    if not set(user["roles"]) & {"recruiter", "hiring_manager", "administrator"}:
-        cards = [card for card in cards if card["interviewer_id"] == user["_id"]]
-    audit_admin_read(db, user, [doc])
-    return {"items": [public_scorecard(card, doc["_id"]) for card in cards]}
+    return {**public_application(doc), **result}
 
 
 @router.get("/applications/{application_id}/notification-events")

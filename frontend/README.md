@@ -15,13 +15,14 @@ see [W5 evidence](../docs/reports/efe/WEEK_05_REPORT.md) and the
 [current integration contract](../docs/frontend/FRONTEND_API_INTEGRATION.md).
 The dated GCS description above is the earlier baseline.
 
-**10 November 2026 — W5/W6 live candidate & recruiter assessment integration:**
-On `feature/w6-live-applications-assessment`, the Week 5 live candidate
-application form (`src/Application.tsx`, `src/LiveApplication.test.tsx`) is
-reconciled with the expanded W5 upload client (`src/applications.ts`), and the
-Week 6 live recruiter application list (`/staff/applications`) and candidate
-detail + advisory AI assessment screen (`/staff/applications/:id` in
-`src/LiveApplications.tsx`, `src/LiveApplications.test.tsx`) are implemented.
+**10 November 2026 — W5/W6 live candidate & recruiter assessment integration (updated 15 November 2026):**
+On `feature/w6-live-applications-assessment`, the merged Week 5 live candidate
+application form (`src/Application.tsx`, `src/LiveApplication.test.tsx`, PR #56 / #83)
+and the Week 6 live recruiter application list (`/staff/applications`) + candidate
+detail and advisory AI assessment screen (`/staff/applications/:id` in
+`src/LiveApplications.tsx`, `src/LiveApplications.test.tsx`) are reconciled
+with `origin/main`. `GET /v1/applications` consumes `cursor` pagination and
+server-side `job_id` / `state` filters aligned with `#86` / PR #138.
 See [Barkın's Week 5 report](../docs/reports/barkin/WEEK_05_REPORT.md) and
 [Barkın's Week 6 report](../docs/reports/barkin/WEEK_06_REPORT.md).
 
@@ -47,7 +48,7 @@ Copy `.env.example` to `.env.local` if configuration is needed. Default mode use
 
 In preview mode (`VITE_USE_MOCKS=true`), from a role detail, select **Preview application**, enter fictional contact details, and select a sample PDF. Review the details, edit them, or finish the demo. Contact details and file selection exist only in component memory; nothing is transmitted or persisted.
 
-In live mode (`VITE_USE_MOCKS=false`), selecting **Start application** opens `/jobs/:id/apply`. Contact fields follow the `CandidateContact` schema (full name, email, optional phone). File selection checks `.pdf` extension, `application/pdf` MIME when available, nonzero size up to `5,000,000` bytes, and filename length (`5..255`). Submitting computes WebCrypto SHA-256, creates the application (`POST /v1/applications`), requests a signed upload target (`POST /v1/applications/{id}/resume-upload-initiation`), uploads bytes (`PUT upload_url` with returned `upload_headers`), and calls completion (`POST /v1/applications/{id}/resume-upload-completion`). Step-aware retries reuse the existing application grant without creating duplicate applications, and recover cleanly from `412` lost-PUT responses, `403` expired PUT URLs, and `401`/`422` completion rejections. Upload/completion secrets remain strictly in memory.
+In live mode (`VITE_USE_MOCKS=false`), selecting **Start application** opens `/jobs/:id/apply`. Contact fields follow the `CandidateContact` schema (full name, email, optional phone). File selection checks `.pdf` extension, `application/pdf` MIME when available, nonzero size up to `5,000,000` bytes, and filename length (`5..255`). Submitting computes WebCrypto SHA-256, creates the application (`POST /v1/applications`), requests a signed upload target (`POST /v1/applications/{id}/resume-upload-initiation`), uploads bytes (`PUT upload_url` with returned `upload_headers`), and calls completion (`POST /v1/applications/{id}/resume-upload-completion`). Step-aware retries reuse the existing application grant without creating duplicate applications, lock contact details while allowing replacement of a `422`-rejected PDF once active mutations settle (keeping `disabled={busy}` during in-flight PUT/completion), and recover cleanly from `412` lost-PUT responses, `403` expired PUT URLs, and `401`/`422` completion rejections. Upload/completion secrets remain strictly in memory.
 
 ## Staff workspace
 
@@ -55,9 +56,31 @@ Select **Staff sign in** in the header. Preview mode offers **Explore recruiter 
 
 Live mode exposes the internal login form (`POST /v1/auth/login` followed by `GET /v1/auth/me`). Tokens stay in Zustand memory, never browser storage, and passwords are cleared after a request. In live mode:
 - `/staff/jobs` and `/staff/jobs/new` (`src/LiveRequisitions.tsx`) allow recruiters and administrators to list requisitions, create drafts, and publish openings.
-- `/staff/applications` (`src/LiveApplications.tsx`) allows authorized recruitment readers (`recruiter`, `hiring_manager`, `administrator`) to list submitted applications (`GET /v1/applications`), filter by role and pipeline stage, and inspect processing statuses (`pending`, `processing`, `completed`, `uncertain`, `failed`).
+- `/staff/applications` (`src/LiveApplications.tsx`) allows authorized recruitment readers (`recruiter`, `hiring_manager`, `administrator`) to list submitted applications across all `next_cursor` pages (`GET /v1/applications`), filter via `job_id` and `state` query parameters, and inspect processing statuses (`pending`, `processing`, `completed`, `uncertain`, `failed`).
 - `/staff/applications/:id` (`src/LiveApplications.tsx`) loads `GET /v1/applications/{id}` and `GET /v1/applications/{id}/assessment`, rendering the structured candidate profile (`skills`, `experience`, `education`, `total_experience_years`), job criteria alignment, qualification gaps, uncertainty guidance, diagnostic anomaly codes, and traceability metadata (`run_id`, `model_version`, `prompt_version`, `schema_version`). The advisory `fit_rating` (`0..100`) is displayed strictly only when `processing_status === 'completed'`.
 
 ## Week 2 design mockup
 
-Open `/mockups/index.html` on the Vite development server for the separate English design prototype, covering candidate, recruiter, AI/pipeline review, and interviewer/scorecard layouts. Its inputs and actions never send or save data. See [MOCKUP_BRIEF.md](../docs/frontend/MOCKUP_BRIEF.md) and [UI_SPEC_LITE.md](../docs/frontend/UI_SPEC_LITE.md).
+Open `/mockups/index.html` on the Vite development server for the separate English design prototype, covering candidate, recruiter, AI/pipeline review, and interviewer/scorecard layouts. Its inputs and actions never send or save data. Proposed scorecard criteria and workflow details require team review. See [MOCKUP_BRIEF.md](../docs/frontend/MOCKUP_BRIEF.md) for the instructor request, screen/requirement mapping, open decisions, and validation evidence.
+
+The English [UI_SPEC_LITE.md](../docs/frontend/UI_SPEC_LITE.md) follows the instructor's Markdown standard: application metadata and Purpose, Layout, Components, Actions, Navigation, User Flow, and Notes for every mockup screen. Use it as a portable design input; it distinguishes intended product actions from the prototype's illustrative interactions.
+
+## Week 3 shared screens
+
+Reusable fields, buttons, notices, badges, steps, panels, and state messages live in src/components/ui.tsx. Recruiter application rows link to /staff/applications/:id for advisory-only synthetic assessment details, including uncertainty, processing failure, missing record, loading, and retry states. Candidate screens never show AI scores. These local route checks do not demonstrate backend RBAC. Live auth, upload, scorecard submission, pipeline transitions, and persistence remain pending. See [Week 3 report](../docs/reports/barkin/WEEK_03_REPORT.md) for checks and acceptance boundaries.
+
+## Week 4 API preparation (Issue #30)
+
+With `VITE_USE_MOCKS=false` and `VITE_API_BASE_URL` pointing to a compatible `/v1` backend, staff login leads to `/staff/jobs`; recruiters/administrators can list requisitions, create a draft at `/staff/jobs/new`, and publish drafts. Requests use the in-memory bearer token; a server 401 signs out, 403 denies management, and 422 preserves invalid form input. Requests are cancelled on navigation; cancellation cannot guarantee server rollback. Inspect the list before retrying an uncertain mutation outcome. English and Turkish messages are supported. Demo mode remains the default.
+
+This supersedes the earlier pending staff-screen description for these routes only. Current main backend has no auth/requisition endpoints; draft [PR #35](https://github.com/bufubro-1/HireTrack/pull/35) supplies a proposed backend and overlapping initial UI. This frontend task does not merge that branch. No production readiness, server RBAC, end-to-end or staging verification is claimed. Live editing/closing, candidate upload and scorecard submission remain unavailable. See [Week 4 report](../docs/reports/barkin/WEEK_04_REPORT.md) for actual checks and dependencies.
+
+## Week 5 candidate application and signed upload client
+
+In live mode (`VITE_USE_MOCKS=false`), published role details offer **Start application** (`/jobs/:id/apply`). The candidate form validates contact fields and a non-empty `.pdf` up to `5,000,000` bytes (5 MB), computes its SHA-256 digest in the browser, and executes the three-step OpenAPI flow via `src/applications.ts`:
+
+1. `POST /applications` creates the application in the `Applied` stage and returns a one-time `upload_secret` held only in component memory.
+2. `POST /applications/{id}/resume-upload-initiation` (with `X-Application-Upload-Secret`) returns the signed `upload_url`, dynamic `upload_headers`, and `completion_token`, followed by a direct `PUT` forwarding all returned `upload_headers` unchanged.
+3. `POST /applications/{id}/resume-upload-completion` (with `X-Upload-Completion-Token`) requests server-side byte verification (`202 Accepted`).
+
+If the upload or completion step fails after the application is created, the review screen offers **Retry resume upload** without calling `POST /applications` a second time, preventing duplicate applications. A `403` on signed PUT or `401`/`422` on completion clears the stale target so retry re-initiates using the in-memory `upload_secret`; a `412` on PUT falls through to `POST /applications/{id}/resume-upload-completion` so the backend verifies whether a prior lost-response PUT already uploaded the object; and if the server rejects a PDF with `422`, the candidate can select a replacement `.pdf` while keeping the existing application grant and locked contact fields. Secrets and signed URLs are never written to browser storage or the DOM. Live AWS S3 staging acceptance (`AWS-02`) remains pending cloud/environment verification; see [Week 5 report](../docs/reports/barkin/WEEK_05_REPORT.md).

@@ -35,3 +35,17 @@ Feature: Candidate application and PDF resume upload
     When resume text extraction fails
     Then the application and resume reference should be preserved
     And a processing anomaly should be recorded
+
+  @automated
+  Scenario: Verified candidate reads only their own minimal application status
+    Given a synthetic candidate has requested private status access
+    When the candidate exchanges the captured email code
+    Then the candidate can read only the contracted own-status fields
+    And the email code cannot be exchanged again
+    And the candidate token cannot read another application
+
+  @automated
+  Scenario: Five incorrect candidate codes prevent status access
+    Given a synthetic candidate has requested private status access
+    When the candidate submits five incorrect codes
+    Then the correct email code no longer grants access
