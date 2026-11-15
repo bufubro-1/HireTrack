@@ -242,13 +242,25 @@ paths:
     get:
       tags: [Applications]
       summary: List applications
-      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. Only limit is currently supported; filters are deferred and unknown query parameters return 422.'
+      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited for the returned page only. Role scope is applied before filters and pagination. Results are ordered by id; pass the previous page''s next_cursor as cursor to read the next page. Unknown, repeated or malformed query parameters return 422.'
       operationId: listApplications
       security: [{ bearerAuth: [] }]
       parameters:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          description: Opaque value from the previous page's next_cursor. Clients must not construct or interpret it.
+          schema: { type: string, minLength: 1, maxLength: 24 }
+        - name: job_id
+          in: query
+          description: Return only applications for this job requisition.
+          schema: { $ref: '#/components/schemas/EntityId' }
+        - name: state
+          in: query
+          description: Return only applications in this pipeline state.
+          schema: { $ref: '#/components/schemas/PipelineState' }
       responses:
         '200': { description: Scoped applications and active filters, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationList' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -811,7 +823,7 @@ components:
         state: { $ref: '#/components/schemas/PipelineState' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    ApplicationList: { type: object, required: [items, filters], properties: { items: { type: array, items: { $ref: '#/components/schemas/Application' } }, filters: { type: object, additionalProperties: { type: string } } } }
+    ApplicationList: { type: object, required: [items, filters, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/Application' } }, filters: { type: object, description: Active filters echoed by name (job_id and/or state); empty when unfiltered., additionalProperties: { type: string } }, next_cursor: { type: [string, 'null'], maxLength: 200, description: Cursor for the next page; null on the last page. } } }
     ResumeUploadInitiation:
       type: object
       required: [filename, content_type, size_bytes, sha256]
