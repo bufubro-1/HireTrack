@@ -35,3 +35,9 @@ it('allows retry after a service failure', async () => {
   await user.click(await screen.findByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('Frontend Engineer')).toBeTruthy();
 });
+it('keeps application status lookup unavailable in the preview and out of the header', async () => {
+  render(<MemoryRouter initialEntries={['/status']}><App/></MemoryRouter>);
+  expect(await screen.findByText(/available only in the live service/)).toBeTruthy();
+  expect(screen.queryByLabelText(/Application reference/)).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Check application status' })).toBeNull();
+});
