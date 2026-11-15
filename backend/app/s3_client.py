@@ -45,7 +45,9 @@ def build_s3_client(region_name: str, *, session: Any = None) -> Any:
     """Build an S3 client for the project's selected Region.
 
     ``session`` is a ``boto3.session.Session``; one is created from the
-    default credential chain when omitted. Construction makes no network call.
+    default credential chain when omitted. Construction makes no S3 API call;
+    the default credential providers may still make network requests (for
+    example instance metadata or STS) while the client is built.
     """
 
     if not isinstance(region_name, str) or not _REGION.fullmatch(region_name):
