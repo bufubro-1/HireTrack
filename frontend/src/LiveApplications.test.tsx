@@ -383,6 +383,61 @@ it('refreshes current authorized state via GET after a replayed transition befor
   expect(stageSelect.value).toBe('Offer');
 });
 
+it('preserves the exact pending transition payload when a scorecard panel read advances workflow_revision before retry (#93)', async () => {
+  let appGetCount = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') {
+      appGetCount += 1;
+      if (appGetCount === 1) {
+        return Promise.resolve({ data: { ...sampleApplication, workflow_revision: 3 } });
+      }
+      return Promise.resolve({
+        data: { ...sampleApplication, state: 'Technical Interview', workflow_revision: 5 },
+      });
+    }
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    if (url === '/applications/app-501/scorecards') {
+      return Promise.resolve({ data: { items: [], workflow_revision: 4 } });
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  client.post
+    .mockRejectedValueOnce(httpError(503))
+    .mockResolvedValueOnce({
+      data: { ...sampleApplication, state: 'Screened', workflow_revision: 4 },
+    });
+
+  open('/staff/applications/app-501');
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate One' })).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Record stage transition' }));
+  expect(await screen.findByText(/Transition could not be confirmed/)).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'Load interview scorecards' }));
+  expect(await screen.findByText('No submitted interview scorecards yet.')).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'Record stage transition' }));
+  expect(await screen.findByText('Pipeline stage updated.')).toBeTruthy();
+
+  expect(client.post).toHaveBeenCalledTimes(2);
+  expect(client.post.mock.calls[0][0]).toBe('/applications/app-501/transitions');
+  expect(client.post.mock.calls[1][0]).toBe('/applications/app-501/transitions');
+  expect(client.post.mock.calls[1][1]).toEqual(client.post.mock.calls[0][1]);
+  expect(client.post.mock.calls[1][1]).toEqual(
+    expect.objectContaining({
+      expected_revision: 3,
+      expected_state: 'Applied',
+      target_state: 'Screened',
+      operation_id: expect.any(String),
+    }),
+  );
+  expect(appGetCount).toBe(2);
+  expect((screen.getByLabelText('Next pipeline stage') as HTMLSelectElement).value).toBe('Offer');
+});
+
 it('retains reopen confirmation when the follow-up GET scorecards fails (#94)', async () => {
   const interviewApp = { ...sampleApplication, state: 'Technical Interview' as const, workflow_revision: 4 };
   const interviewerId = '65f1a2b3c4d5e6f7a8b9c0d1';
@@ -417,10 +472,7 @@ it('retains reopen confirmation when the follow-up GET scorecards fails (#94)', 
       if (scorecardsCall === 2) return Promise.reject(httpError(503));
       return Promise.resolve({
         data: {
-          items: [
-            submittedCard,
-            { ...submittedCard, id: '65f1a2b3c4d5e6f7a8b9c0da', version: 2, status: 'draft', read_only: false },
-          ],
+          items: [submittedCard],
           workflow_revision: 5,
         },
       });
@@ -446,10 +498,12 @@ it('retains reopen confirmation when the follow-up GET scorecards fails (#94)', 
 
   expect(await screen.findByText(/Scorecard action could not be completed/)).toBeTruthy();
   expect(client.post).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'Reopen scorecard' })).toBeNull();
 
-  await user.click(screen.getByRole('button', { name: 'Reopen scorecard' }));
+  await user.click(screen.getByRole('button', { name: 'Load interview scorecards' }));
   expect(await screen.findByText(/Scorecard reopened as a new editable draft version/)).toBeTruthy();
   expect(client.post).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'Reopen scorecard' })).toBeNull();
 });
 
 it('manages interviewer assignments, loads scorecards, and reopens a submitted scorecard (#93/#94)', async () => {
@@ -487,7 +541,7 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
       scorecardsCall += 1;
       return Promise.resolve({
         data: {
-          items: scorecardsCall === 1 ? [submittedCard] : [submittedCard, { ...submittedCard, id: '65f1a2b3c4d5e6f7a8b9c0da', version: 2, status: 'draft', read_only: false }],
+          items: [submittedCard],
           workflow_revision: scorecardsCall === 1 ? 5 : 6,
         },
       });
@@ -533,6 +587,12 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
     expect.objectContaining({ expected_revision: 5, operation_id: expect.any(String) }),
     expect.anything(),
   );
+  expect(screen.queryByRole('button', { name: 'Reopen scorecard' })).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: 'Load interview scorecards' }));
+  expect(await screen.findByText(/Solid Python design\./)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Reopen scorecard' })).toBeNull();
+  expect(client.post).toHaveBeenCalledTimes(1);
 });
 
 it('assigns responsible hiring managers on /staff/jobs for a recruiter (#93)', async () => {

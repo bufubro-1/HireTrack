@@ -403,7 +403,16 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   const [transitionBusy, setTransitionBusy] = useState(false);
   const [transitionNotice, setTransitionNotice] = useState<string | null>(null);
   const [transitionError, setTransitionError] = useState<string | null>(null);
-  const transitionOp = useRef<{ key: string; operationId: string; attempted: boolean } | null>(null);
+  const transitionOp = useRef<{
+    payload: {
+      operation_id: string;
+      expected_revision: number;
+      expected_state: PipelineState;
+      target_state: PipelineState;
+      reason?: string;
+    };
+    attempted: boolean;
+  } | null>(null);
   const pendingTransitionReconcile = useRef<StaffApplication | null>(null);
 
   // Interviewer assignment state (#93)
@@ -412,7 +421,13 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   const [interviewerBusy, setInterviewerBusy] = useState(false);
   const [interviewerNotice, setInterviewerNotice] = useState<string | null>(null);
   const [interviewerError, setInterviewerError] = useState<string | null>(null);
-  const interviewerOp = useRef<{ key: string; operationId: string } | null>(null);
+  const interviewerOp = useRef<{
+    payload: {
+      operation_id: string;
+      expected_revision: number;
+      interviewer_ids: string[];
+    };
+  } | null>(null);
 
   // Scorecards review & reopen state (#94)
   const [scorecardsOpen, setScorecardsOpen] = useState(false);
@@ -420,13 +435,26 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   const [scorecardBusy, setScorecardBusy] = useState(false);
   const [scorecardNotice, setScorecardNotice] = useState<string | null>(null);
   const [scorecardError, setScorecardError] = useState<string | null>(null);
-  const reopenOp = useRef<{ key: string; operationId: string } | null>(null);
+  const [reopenedCards, setReopenedCards] = useState<Record<string, { interviewerId: string; version: number }>>({});
+  const reopenedCardsRef = useRef<Record<string, { interviewerId: string; version: number }>>({});
+  const reopenOp = useRef<{
+    cardId: string;
+    payload: {
+      operation_id: string;
+      expected_revision: number;
+    };
+  } | null>(null);
   const pendingReopenCardId = useRef<string | null>(null);
 
   const mountedRef = useRef(true);
   const transitionController = useRef<AbortController | null>(null);
   const interviewerController = useRef<AbortController | null>(null);
   const scorecardController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    reopenedCardsRef.current = {};
+    setReopenedCards({});
+  }, [id]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -557,7 +585,8 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   }
 
   async function submitTransition() {
-    if ((!targetStage && !pendingTransitionReconcile.current) || transitionBusy) return;
+    const frozenOp = transitionOp.current?.attempted ? transitionOp.current : null;
+    if ((!targetStage && !pendingTransitionReconcile.current && !frozenOp) || transitionBusy) return;
     transitionController.current?.abort();
     const controller = new AbortController();
     transitionController.current = controller;
@@ -579,22 +608,32 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
         return;
       }
 
-      if (!targetStage) return;
-      const trimmedReason = reason.trim();
-      const opKey = `${workflowRevision}:${application.state}:${targetStage}:${trimmedReason}`;
-      const isReplay = transitionOp.current?.key === opKey && transitionOp.current.attempted;
-      const operationId = isReplay && transitionOp.current ? transitionOp.current.operationId : newOperationId();
-      transitionOp.current = { key: opKey, operationId, attempted: true };
+      if (!frozenOp && !targetStage) return;
+      const isReplay = !!frozenOp;
+      let payload: {
+        operation_id: string;
+        expected_revision: number;
+        expected_state: PipelineState;
+        target_state: PipelineState;
+        reason?: string;
+      };
+      if (frozenOp) {
+        payload = frozenOp.payload;
+      } else {
+        const trimmedReason = reason.trim();
+        payload = {
+          operation_id: newOperationId(),
+          expected_revision: workflowRevision,
+          expected_state: application.state,
+          target_state: targetStage as PipelineState,
+          ...(trimmedReason ? { reason: trimmedReason } : {}),
+        };
+        transitionOp.current = { payload, attempted: true };
+      }
 
       const updated = await transitionApplication(
         application.id,
-        {
-          operation_id: operationId,
-          expected_revision: workflowRevision,
-          expected_state: application.state,
-          target_state: targetStage,
-          ...(trimmedReason ? { reason: trimmedReason } : {}),
-        },
+        payload,
         controller.signal,
       );
       if (!mountedRef.current || transitionController.current !== controller) return;
@@ -605,7 +644,7 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
         const latest = await getStaffApplication(application.id, controller.signal);
         if (!mountedRef.current || transitionController.current !== controller) return;
         const reconciled =
-          latest.state !== application.state ||
+          latest.state !== payload.expected_state ||
           (latest.workflow_revision ?? 0) >= (updated.workflow_revision ?? 0)
             ? latest
             : updated;
@@ -676,13 +715,20 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
     setInterviewerBusy(true);
     setInterviewerError(null);
     setInterviewerNotice(null);
-    const opKey = `${workflowRevision}:${parsed.join(',')}`;
-    const operationId = interviewerOp.current?.key === opKey ? interviewerOp.current.operationId : newOperationId();
-    interviewerOp.current = { key: opKey, operationId };
+    const payload =
+      interviewerOp.current &&
+      interviewerOp.current.payload.interviewer_ids.join(',') === parsed.join(',')
+        ? interviewerOp.current.payload
+        : {
+            operation_id: newOperationId(),
+            expected_revision: workflowRevision,
+            interviewer_ids: parsed,
+          };
+    interviewerOp.current = { payload };
     try {
       const updated = await assignApplicationInterviewers(
         application.id,
-        { operation_id: operationId, expected_revision: workflowRevision, interviewer_ids: parsed },
+        payload,
         controller.signal,
       );
       if (!mountedRef.current || interviewerController.current !== controller) return;
@@ -744,22 +790,32 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
     setScorecardBusy(true);
     setScorecardError(null);
     setScorecardNotice(null);
-    const opKey = `${workflowRevision}:reopen:${cardId}`;
-    const operationId = reopenOp.current?.key === opKey ? reopenOp.current.operationId : newOperationId();
+    const payload =
+      reopenOp.current?.cardId === cardId
+        ? reopenOp.current.payload
+        : { operation_id: newOperationId(), expected_revision: workflowRevision };
     if (pendingReopenCardId.current !== cardId) {
-      reopenOp.current = { key: opKey, operationId };
+      reopenOp.current = { cardId, payload };
     }
     try {
       if (pendingReopenCardId.current !== cardId) {
         const receipt = await reopenScorecard(
           application.id,
           cardId,
-          { operation_id: operationId, expected_revision: workflowRevision },
+          payload,
           controller.signal,
         );
         if (!mountedRef.current || scorecardController.current !== controller) return;
         reopenOp.current = null;
         pendingReopenCardId.current = cardId;
+        const supersededId = receipt.previous_version_id || cardId;
+        const nextReopened = {
+          ...reopenedCardsRef.current,
+          [cardId]: { interviewerId: receipt.interviewer_id, version: receipt.version },
+          [supersededId]: { interviewerId: receipt.interviewer_id, version: receipt.version },
+        };
+        reopenedCardsRef.current = nextReopened;
+        setReopenedCards(nextReopened);
         updateApplicationRevision(receipt.workflow_revision);
       }
 
@@ -787,12 +843,19 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   }
 
   function isLatestCardForInterviewer(card: ScorecardRecord) {
+    if (reopenedCards[card.id] || reopenedCardsRef.current[card.id]) {
+      return false;
+    }
     const cardVersion = card.format === 'versioned' ? card.version : 0;
-    return !scorecards.some(
+    const supersededInList = scorecards.some(
       other =>
         other.id !== card.id &&
         other.interviewer_id === card.interviewer_id &&
         (other.format === 'versioned' ? other.version : 0) > cardVersion,
+    );
+    if (supersededInList) return false;
+    return !Object.values({ ...reopenedCardsRef.current, ...reopenedCards }).some(
+      entry => entry.interviewerId === card.interviewer_id && entry.version > cardVersion,
     );
   }
 
