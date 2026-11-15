@@ -66,7 +66,8 @@ class CandidateProfile(_Strict):
     skills: list[Skill] = Field(max_length=50)
     experience: list[CandidateExperience] = Field(max_length=20)
     education: list[CandidateEducation] = Field(max_length=10)
-    total_experience_years: float = Field(ge=0)
+    # Finite only: `1e400` overflows to infinity while parsing and would later break JSON responses.
+    total_experience_years: float = Field(ge=0, allow_inf_nan=False)
 
 
 class CriterionResult(_Strict):

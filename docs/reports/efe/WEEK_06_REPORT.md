@@ -179,3 +179,103 @@ PR #115 / #72 now integrates verified main `fff646b5b6dbe6d301cdef19e8419287fe17
 Fresh Python 3.14.7 / localhost MongoDB verification: **511 passed, 1 browser test skipped**, all four real-MongoDB tests executed; **16 automated BDD scenarios / 54 steps passed**, 31 scenarios / 115 steps skipped; Ruff and whitespace checks passed. [Exact commands, tested source and limits](DEL05_IMPLEMENTATION_HANDOFF.md#post-54-current-main-integration--13-november-2026). These results supersede the earlier integration counts for current readiness; earlier records stay historical. Final-head CI/publication is tracked in PR #115. Live-service and independent human acceptance remain open; no Issue checkbox, deployment, hiring automation or main merge is claimed.
 
 A separate read-only review found no actionable integration issue; details and verification limits are in the handoff.
+
+## DEL-08-01 / #84 implementation — 15 November 2026
+
+**Owner:** Efe Emin Uzundemir (`@bufubro-1`).<br/>
+**Requirements:** UC-07, FR-16/17/18, NFR-03/04/05, accepted SDD-D01.<br/>
+**Source:** authorized local branch `feature/84-admin-bootstrap`, based on
+verified remote main `676ef38b8bef85778bbbbd93b6102981966f6071`.
+Implementation is uncommitted; no new implementation SHA or PR is claimed.
+The original checkout and its pre-existing `backend/.env.example` deletion
+are preserved. Earlier session records above remain historical.
+
+The approved implementation plan adds a one-time backend command, shared
+identity/index support, verification-only API user creation, synthetic tests
+and an operator handoff. The command uses confirmed hidden terminal password
+input, refuses any existing active/inactive administrator or prior bootstrap
+account, and never promotes/resets users. A reserved ObjectId enforces one
+bootstrap insert under concurrent calls. The email index is prepared only by
+the operator; missing/incompatible/inaccessible runtime indexes return `503`.
+No public signup route, default password or committed credentials were added.
+
+### Acceptance mapping
+
+| #84 acceptance criterion | Local evidence | Remaining acceptance |
+|---|---|---|
+| Accepted one-time management command without public signup/default credentials | CLI, hidden password confirmation, unchanged-account repeat refusal and authenticated administrator tests | Independent human review and authorized runtime verification |
+| Normalize email, prepare/verify unique index, safely reject duplicates, document privileges | Shared normalization, index manifest/checks, API setup-privilege removal, duplicate/legacy-data tests | Emirhan verifies actual scoped Atlas setup/runtime identities |
+| Initial/repeated/duplicate/index failures and sanitized diagnostics using isolated synthetic accounts | Unit/requirement tests, real local MongoDB concurrency/index/restart tests, real disconnected driver-configuration regression tests | Umut's independent acceptance on the delivered revision |
+| Secret-free operator procedure and exact test handoff | [Administrator bootstrap procedure](../../operations/ADMIN_BOOTSTRAP.md) for Emirhan/Umut | Human handoff receipt, separate runtime authorization and evidence |
+
+### Fresh verification
+
+Environment: isolated Python **3.12.16** venv populated from unchanged
+`backend/requirements.lock`; existing localhost MongoDB **7.0** container.
+Tests ran outside the restricted sandbox because FastAPI TestClient stalled
+inside it. Test data is synthetic; no Atlas or production provisioning occurred.
+All commands below ran from `backend`, with the venv interpreter represented
+by its actual session path:
+
+```bash
+HIRETRACK_TEST_MONGO_URI=mongodb://127.0.0.1:27017 /tmp/hiretrack-84-venv/bin/python -m pytest -q -rs --tb=short
+/tmp/hiretrack-84-venv/bin/python -m behave tests/bdd/features --tags @automated --format progress --no-snippets
+/tmp/hiretrack-84-venv/bin/python -m ruff check --select E9,F63,F7,F82 app tests
+/tmp/hiretrack-84-venv/bin/python -m app.bootstrap_admin --help
+git diff --check
+```
+
+- Full pytest, including real local MongoDB integrations: **719 passed,
+  1 skipped**, one dependency warning. The skipped browser test requires
+  `HIRETRACK_RUN_BROWSER_TEST`; browser acceptance was not executed.
+- Automated Behave selection: **21 scenarios / 73 steps passed**;
+  **26 scenarios / 96 steps skipped** by the tag selection. This is not
+  complete BDD/product acceptance.
+- Ruff syntax/undefined-name checks, CLI help and whitespace: **PASS**.
+- Runbook relative-link existence and OpenAPI YAML/user-creation `503`
+  response assertions: **PASS**, using a local Python validation script.
+- The existing Starlette/httpx deprecation warning remains; no dependency
+  was added or updated to suppress it.
+
+Test-first evidence: API verification-only tests failed against the original
+runtime index-creation path; bootstrap tests failed before the command existed.
+A separate read-only agent review identified one important diagnostics defect:
+raw PyMongo configuration warnings and filesystem/TLS exceptions could bypass
+sanitization. Two real-parser regression tests reproduced the failures, then
+passed after warnings were converted to rejected configuration and `OSError`
+was sanitized. The final full pytest run above includes this fix. This agent
+review and author verification do not replace independent human approval.
+
+### Boundaries and next evidence
+
+No frontend, dependency manifest/lockfile, CI/security control, AWS/Atlas
+resource, IAM/database grant, AI hiring authority, shared weekly plan or
+historical report entry changed. Local tests retain synthetic datasets;
+database deletion/retention cleanup is a separate authorization.
+
+The runbook documents setup/runtime privilege separation, sanitized exit codes,
+unknown-outcome retry handling and retention of the bootstrap account record.
+The stable-ID guard requires preserving that record; account deletion and
+administrator recovery remain separately controlled procedures.
+
+Efe must obtain task-specific commit/publication authorization and another
+independent human reviewer. Emirhan reviews actual privileges and operational
+delivery under #75/#101/#102; Umut independently verifies the delivered revision.
+Record the eventual PR/SHA, review, operator authorization and live acceptance
+in [#84](https://github.com/bufubro-1/HireTrack/issues/84), parent
+[#75](https://github.com/bufubro-1/HireTrack/issues/75) and this current report
+when authorized. No Issue/Project update, acceptance checkbox, deployment,
+commit, push, PR or merge was performed by this implementation session.
+
+### Publication follow-up — 15 November 2026
+
+The user subsequently authorized publication of this implementation for human
+review, including the necessary task commit/push and a PR into `main` requesting
+Emirhan (`@Emoli22`) and Umut (`@umuterginkaya`). The authenticated contributor
+was reverified as Efe (`@bufubro-1`); both reviewer accounts are assignable.
+Remote main remains `676ef38b8bef85778bbbbd93b6102981966f6071` at preparation.
+The implementation SHA, resulting PR URL and verified review requests will be
+recorded in the PR publication metadata. This follow-up records publication
+authorization; it does not claim review approval, live provisioning, independent
+acceptance, merge authority or Issue closure. Earlier uncommitted/no-publication
+statements above describe the preceding implementation checkpoint.

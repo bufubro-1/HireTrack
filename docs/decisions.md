@@ -70,6 +70,115 @@ work; preserve historical Frankfurt/GCP records. Public trusted HTTPS/renewal,
 scoped Atlas `ok/connected`, real S3 upload, same-revision worker and recovery
 remain separate acceptance gates. No Issue acceptance checkbox is closed here.
 
+## SDD-REVIEW-01 — Decision attribution — 14 November 2026
+
+**Tracking:** SDD-01 / DEL-01 / [Issue #68](https://github.com/bufubro-1/HireTrack/issues/68).
+This dated clarification names the people responsible for the decisions in
+SDD-D01 and AWS-MVP-01 in response to the [TA review of PR #62](https://github.com/bufubro-1/HireTrack/pull/62#pullrequestreview-5902684086).
+The recorded 10 November report-design acceptance was given by **Efe Emin
+Uzundemir, Project Manager**. It did not establish independent approval from
+the other domain owners. Original dated records below remain historical evidence.
+
+| Design area | Decision owner / required domain approver | Recorded approval or review evidence |
+|---|---|---|
+| EC2, S3, secrets, release, logging and cost | Emirhan Sandal (DevOps, Cloud and Security); Efe Emin Uzundemir (PM/API/data coordination) | Efe's report-design acceptance: [AWS-MVP-01](#aws-mvp-01--accepted-course-demo-deployment-design--10-november-2026) and [SDD-D01](#sdd-d01--accepted-behavior-and-data-design--10-november-2026). Emirhan's independent approval of that complete package is not established here. |
+| Pipeline states, role scope and interview/scorecard rules | Oğuzhan Yıldırtan (Workflow Engineer); Efe Emin Uzundemir (API/data integration) | Efe's [SDD-D01 target-design acceptance](#sdd-d01--accepted-behavior-and-data-design--10-november-2026). Oğuzhan's independent approval of the complete report is not established here. |
+| Upload integrity and version identity | Efe Emin Uzundemir (API/data); Emirhan Sandal (storage/security); Kaan Efe Taş (PDF/AI input) | Efe's SDD-D01 target-design acceptance. [Kaan's 11 November response](https://github.com/bufubro-1/HireTrack/pull/55#pullrequestreview-5858013344) supports exact-version reads and rechecking integrity; it is not full storage/security approval. |
+| Durable worker, AI models, retries and result versions | Kaan Efe Taş (AI Pipeline); Efe Emin Uzundemir (API/data); Emirhan Sandal (runtime/security) | Efe's SDD-D01 target-design acceptance. [Kaan's scoped response](https://github.com/bufubro-1/HireTrack/pull/55#pullrequestreview-5858013344) supports recoverable work and existing stage-retry rules; pipeline integration, numeric runtime limits and provider suitability remain separate review/measurement work. |
+| Notification semantics and SES delivery | Oğuzhan Yıldırtan (workflow events); Emirhan Sandal (provider/runtime); Efe Emin Uzundemir (API/data) | Efe's SDD-D01 target-design acceptance; complete domain-owner approval is not established here. |
+| Retention, candidate access and canonical audit | Efe Emin Uzundemir (data/API); Emirhan Sandal (security/storage); Kaan Efe Taş (AI-derived data) | Efe's SDD-D01 target-design acceptance. Kaan's scoped inventory response does not approve retention periods. |
+| Frontend integration and UI states | Barkın Yılmaz (Frontend); Efe Emin Uzundemir (API/auth) | [Barkın's 10 November review](https://github.com/bufubro-1/HireTrack/pull/55#pullrequestreview-5848808832) approves the specified frontend verification gates, not every decision in the later report. |
+| Test design, negative cases and quality evidence | Umut Ergin Kaya (QA and Test Automation); relevant implementation owner | Efe's SDD-D01 performance target is a target only. Umut's complete report approval and measured acceptance are not established here. |
+
+Domain responsibility identifies whose approval is required; it is not evidence
+that approval was given. Any later approval must cite that person's dated,
+scoped decision or review. TA design approval and permission to merge are
+separate from all entries above.
+
+**Region alignment:** AWS-REGION-01, confirmed by Efe Emin Uzundemir on
+13 November, supersedes the original Frankfurt (`eu-central-1`) selection with
+Stockholm (`eu-north-1`) for the course demo. [PM confirmation](https://github.com/bufubro-1/HireTrack/pull/116#pullrequestreview-5890352534)
+and [the canonical record at verified main](https://github.com/bufubro-1/HireTrack/blob/a6dc0c6365a09fb2736b0ecafc69196f4d704331/docs/decisions.md#aws-region-01--confirmed-stockholm-staging-region).
+This revision aligns the report/deployment model with that existing decision;
+it does not authorize or claim deployment. The original dated records below
+retain their historical region values.
+
+## SDD-D01 — Accepted behavior and data design — 10 November 2026
+
+**Source / authority:** The user explicitly accepted the ten recommendations
+from the final design discussion, following AWS-MVP-01. This is user approval
+of the report's target design, not a claim of independent owner review, working
+code, changed OpenAPI, configured providers or deployment. No conversation
+permalink is available. Earlier dated alternatives and decisions remain below;
+this record resolves the selected report-level questions prospectively.
+
+| Area | Accepted target design | Rationale / boundary |
+|---|---|---|
+| Pipeline | `Applied -> Screened/Rejected`; `Screened -> Technical Interview/Rejected`; `Technical Interview -> Offer/Rejected`; no exits from `Offer`/`Rejected` | Six forward human transitions, no skipping/reopening. Replay of the same operation creates no additional effects; a competing state change returns target `409`, an invalid state pair `422`. AI and scorecards never initiate transitions. |
+| Roles | Recruiter manages organization jobs/applications and alone assigns interviewers. Hiring manager reads the single organization's applications but transitions only applications for jobs explicitly assigned to that manager. Interviewer access is assignment-scoped, with own scorecard submission. Administrator has identity/role management and audited administrative reads, no pipeline transitions. Candidate has verified own-status access, no AI results. | Separate read scope from decision authority. Relevant-job assignment is checked server-side. This resolves the earlier UC-05 assignment conflict for the target report; source contracts still need later alignment. |
+| Scorecard | Fixed criteria: technical knowledge, problem solving, solution reasoning and technical communication; integer 1–5 plus short written justification per criterion. Draft editable; submitted version immutable. Recruiter-authorized reopening creates a new version and preserves the old. | Predictable demo/review schema. No automatic hiring threshold or newly invented aggregate score. |
+| Upload | Direct private S3 upload; unique object key, signed create-only condition and S3 versioning. Verify actual size/MIME/PDF signature/SHA-256 and persist the exact verified VersionId for worker reads. Upload-start secret 30 minutes from application creation; URL 10 minutes and completion token 15 minutes from initiation. | Grants are application/object-scoped and stored as hashes. URL reuse is not single-use authorization. Existing GCS wire fields remain unchanged pending a separate implementation task. |
+| Durable work / outbox | Persist the verified reference and pending work intent atomically in the owning application document. Worker uses a renewable time-bound claim and rejects stale ownership. Transition state and audit/notification intents share an atomic owning-document write; dispatchers materialize canonical records using stable event IDs. | Single-document atomicity without adding a queue service. Interrupted work is reclaimed; repeated work must not create duplicate results/events. Lease timing and executable schema remain implementation details. |
+| Notifications | One event per successful allowed human transition. Use SES sandbox with verified sender and demo recipients. Message contains status and safe tracking information only. At most two retries after an initial attempt, only when failure is known; ambiguous acceptance is visible and held for human reconciliation. | No domain purchase required for verified email identities. Sandbox is a restricted demo boundary, not unrestricted applicant delivery. Provider failure never reverses a human transition. |
+| Retention / candidate access | Delete synthetic application data 30 days after the final course demo, including PDFs/versions, profile, embedding, scorecards and related notification/audit data. Keep course documentation and sanitized test evidence separately. Own-status email code: 10 minutes, at most 5 incorrect attempts; own-read token: 15 minutes. | Record the final-demo date before scheduling deletion. Real-candidate policy is not approved. Codes/tokens are hashed, scoped, never logged; application ID alone grants no access. |
+| Audit | Separate append-only `audit_records` is the target canonical query source; embedded outbox entries are delivery intents. Preserve existing embedded `_audit` history; do not silently rewrite it. | Actor/action/time/entity/safe references and AI versions only. Normal operations cannot edit audit; authorized retention deletion is separate. |
+| AI / result versions | Target `gemini-3.6-flash` and text embedding `gemini-embedding-001`, retaining synthetic-only use. Every reanalysis creates a new run/assessment version. Default display is the last successful assessment with date/version and separate visible status of any newer failed/pending run. | No silent stale-result presentation. Account quota/access and TR/EN adequacy remain untested. Deterministic `score_v1`, advisory output and uncertainty rules are preserved. |
+| Delivery / quality | ECR image registry; CloudWatch Logs with 14-day retention; first administrator through a one-time management command, no public signup/default password. Metadata API performance target: p95 <= 1 second with 10 concurrent users for 5 minutes; AI processing measured separately. | Accepted design choices/targets, not installed services, executed commands or achieved measurements. |
+
+**Owner reviews / follow-up:** Efe coordinates product/API/data; Oğuzhan reviews
+roles/workflow/scorecards, Kaan AI/worker/versions, Emirhan cloud/security/cost,
+Barkın UI states and Umut negative/failure/acceptance scenarios. Their review is
+not inferred from this conversation. The [Software Design Report](CMPE331/SOFTWARE_DESIGN_REPORT.md)
+and [design models](design/README.md) carry the current design. Numeric limits
+and SES/ECR/CloudWatch choices here supersede the corresponding open items in
+AWS-MVP-01 for this report. Existing requirements, OpenAPI, historical personal
+reports and remediation checkboxes are unchanged; contract alignment and all
+implementation/live acceptance remain separate work.
+
+## AWS-MVP-01 — Accepted course-demo deployment design — 10 November 2026
+
+**Later design resolution:** SDD-D01 above supplies the subsequently approved
+provider/registry/logging choices and behavior/security policies. The following
+record preserves what was accepted at the earlier AWS-only discussion.
+
+**Decision source:** The user reported **USD 160 in AWS credits**, confirmed
+classroom/demo-only operation, and identified the existing Atlas location as
+**GCP / Belgium (`europe-west1`)**. The user then accepted the revised deployment
+recommendations and explicitly confirmed **self-hosting through an AWS public
+IP address**. These are user-approved design choices, not independent team
+review, verified credit eligibility, resource provisioning or live acceptance.
+No direct conversation permalink is available.
+
+**Accepted target:** One AWS EC2 host runs the Dockerized FastAPI API, built
+React frontend and a separate PDF/AI worker. Frontend `/` and API `/v1` share
+one public-IP HTTPS origin; purchasing a domain is unnecessary. Frankfurt
+(`eu-central-1`) is selected, with a **2 vCPU / 4 GiB RAM starting candidate**
+subject to rehearsal measurements, account availability and a cost estimate.
+Use private S3 for PDFs, Parameter Store `SecureString` for runtime secrets,
+MongoDB-backed durable job records for the separate worker, and GitHub Actions
+with OIDC and version-identifiable container images. Retain Atlas in GCP Belgium;
+connect using TLS, a scoped database user and an explicitly allowed stable
+server egress IP. There is no Atlas migration or cross-cloud VPC peering decision.
+
+**Operating boundary:** Run the host for rehearsals/classes rather than promise
+continuous availability. A single host is an accepted demo tradeoff; persisted
+jobs must survive restarts and be safely reclaimed without duplicate runs.
+Public-IP HTTPS requires a publicly trusted IP certificate and automated
+renewal. The reverse proxy/ACME client, exact IP allocation, instance SKU,
+budget/credit expiry and eligibility, image registry, log service/retention,
+grant lifetimes and operational limits still need implementation detail or
+owner confirmation. Earlier numeric suggestions are not automatically policy.
+The existing GCS API draft and deployment workflow still need reviewed AWS
+adaptation; no current endpoint, header or CI behavior is changed here.
+
+**Ownership / next evidence:** Efe coordinates/API/data; Emirhan owns cloud,
+security and cost feasibility; Barkın reviews same-origin frontend; Kaan
+reviews worker/PDF integrity; Umut verifies negative paths and interruption
+recovery. Record their reviews and live acceptance separately. Current details,
+tradeoffs and acceptance gates are in the [AWS transition record](architecture/AWS_TRANSITION.md)
+and [Software Design Report](CMPE331/SOFTWARE_DESIGN_REPORT.md). SDD-01 records
+this decision without closing AWS-01/02, DEP-01 or remediation checkboxes.
+
 ## Açık ortak kararlar
 
 ### DEL-03-02-D01 — Fencing the assessment publication (pointer commit) — 12 November 2026
@@ -78,8 +187,10 @@ Written in English under the project language policy. Tracking:
 [#98](https://github.com/bufubro-1/HireTrack/issues/98) (DEL-03-02), parent
 [#70](https://github.com/bufubro-1/HireTrack/issues/70); related AWS-SHARED-06 and
 AWS-SHARED-05 below. **Decision point requested by the PM: 14 November 2026.**
-**Status:** direction recommended, conditions recorded, not implemented and not
-approved by every owner. A recommendation is not an approval.
+**Initial status (12 November; historical):** direction recommended, conditions
+recorded, not implemented and not approved by every owner. A recommendation is
+not an approval. See the **14 November PM confirmation and enablement hold** below
+for the current PM decisions and remaining gates.
 
 **Problem.** The worker commits only through a conditional update on `applications`
 (lease ID and status), but `read_assessment` takes the newest `ai_assessments`
@@ -97,7 +208,7 @@ runs inside the worker, an insert by a stale attempt could shadow the accepted r
 | **C** | Each attempt inserts an immutable assessment document; only the fenced `applications` update publishes its ID | **Recommended direction.** Separates storing an attempt's result from publishing the authoritative one; no transaction or dependency. |
 | D | Multi-document transaction | Needs a replica set; the target Atlas setup is unverified and the tests use mongomock. |
 
-**Direction recorded (option C) and its conditions.**
+**Initial direction and conditions (12 November; historical).**
 
 | # | Condition | Owner | Status |
 |---|---|---|---|
@@ -123,12 +234,134 @@ an arbitrary newest result.
 - negative role and scope reads remain denied;
 - across successful publication, stale publication and a crash before publication, the application's human-controlled state and its transition and notification history stay unchanged (AI processing audit may still be recorded separately); an AI result or failure never initiates Offer or Rejected and never creates a candidate status notification (workflow assertion requested by Oğuzhan).
 
-**Not decided and not claimed.** No numeric lease or retry bound, retention period,
+**Initial decision boundary (12 November; historical).** No numeric lease or retry bound, retention period,
 Atlas role, index creation, deployment or provisioning is approved here. The lease
 renewal helper ([PR #110](https://github.com/bufubro-1/HireTrack/pull/110)) is reviewed
 separately and does not complete #98. This entry changes no Issue checkbox or Project
 status. The outcome of conditions 3, 4 and 5 is to be recorded in this entry when the
 owners respond.
+
+#### PM confirmation and enablement hold — 14 November 2026
+
+**Decision authority and evidence.** Efe Emin Uzundemir (`@bufubro-1`) explicitly
+accepted the recommendations in the Codex-assisted discussion on 14 November and
+requested a PR recording his acceptance and why the worker must remain disabled.
+This PR is the reviewable repository record of that instruction. It records the
+PM's decision only; it does not claim Emirhan's operational confirmation, another
+owner's approval, implementation completion or permission to enable the worker.
+The dated update below supersedes the initial status above only where stated.
+Tracking: [#98](https://github.com/bufubro-1/HireTrack/issues/98), parent
+[#70](https://github.com/bufubro-1/HireTrack/issues/70); UC-03, FR-05–08/18 and
+NFR-06, with AWS-SHARED-05/06 and runtime coordination under
+[#75](https://github.com/bufubro-1/HireTrack/issues/75).
+
+**Accepted decisions and ownership.**
+
+1. **Remove the newest-document fallback entirely (condition 3: PM confirmed).**
+   The reader must use `resume.assessment_id` and match the referenced document's
+   application and active `run_id`. An absent, malformed, missing or mismatched
+   pointer must return a safe unavailable/anomaly response without a fit rating;
+   it must never select another document by recency. Preserve server-side RBAC,
+   scope checks and advisory-only filtering. Efe owns the reader change in
+   `backend/app/application_workflow.py` and coordinates pointer-based synthetic
+   seeds in `backend/tests/requirements/test_uc03_assessments.py` and
+   `backend/tests/test_application_workflow.py` with the test owners. The target
+   is **15 November 2026, Europe/Istanbul**, before worker enablement; this is a
+   delivery target, not evidence of completion or a guaranteed merge date. Kaan
+   owns worker insertion/publication; both sides require integration evidence.
+2. **Use strict expiry (condition 4: PM confirmed; Emirhan confirmation pending).**
+   Publication requires `lease_expires_at > now`; equality is expired, even if no
+   other worker has reclaimed the job. Evaluate publication time after storing
+   the assessment, immediately before the fenced application update. An expired
+   lease must not be revived. Emirhan must confirm the operational clock source,
+   clock-skew handling and runtime arrangement under #75 before enablement.
+3. **Adopt the following initial MVP policy for implementation and validation.**
+   These are PM-accepted starting values, not measured performance guarantees or
+   proof that runtime limits are configured and enforced.
+
+   | Parameter | Accepted initial value | Meaning |
+   |---|---|---|
+   | `lease_seconds` | **180 seconds** | Renewable claim; renewal cannot revive an expired lease. |
+   | `max_lease_seconds` / maximum attempt runtime | **600 seconds** | Ceiling from the start of each worker attempt, across all stages; runtime termination/cancellation must also be enforced and verified. |
+   | `max_attempts` | **3 total worker attempts** | Includes the initial attempt and at most two reclaims/retries under the same logical run; not three additional retries. |
+   | Provider-call timeout | **45 seconds per call** | Must bound each call used by a stage, including optional embedding; transport behavior must be verified. |
+
+   Worker attempts advance only when pending work is first claimed or a
+   `PROCESSING_INTERRUPTED` failure is reclaimed (expired lease, unavailable
+   storage or an unexpected error). A provider, schema or PDF failure after its
+   applicable stage-level retries is terminal and is not reclaimed. Three total
+   worker attempts therefore do not give those failures three full pipeline tries.
+
+   The current worker renews before each stage, not during a blocking stage. With
+   three transient provider attempts and the existing 2- and 8-second backoffs,
+   the call-and-backoff budget is `3 × 45 + 2 + 8 = 145 seconds` **per provider
+   stage**, leaving 35 seconds within that 180-second lease window for other work.
+   Three provider stages, including optional embedding, can consume 435 seconds
+   in total; renewal before each stage is needed to span multiple lease windows.
+   PDF parsing and masking currently have no enforced time bound. Neither the
+   35-second stage margin nor fitting the whole attempt within 600 seconds is
+   established: verify parsing, masking, storage, database waits and scheduling
+   overhead as well. This is a sizing rationale, not a tested upper bound.
+   The existing stage-level retry policy remains separate: transient failures
+   allow three total attempts, schema mismatch two, and deterministic failures
+   are not retried. The 600-second ceiling is per worker attempt, not an overall
+   deadline for all three worker attempts. The existing ten-minute stage-staleness
+   constant alone does not enforce runtime cancellation.
+
+   **Explicit implementation task — policy wiring (Kaan/Emirhan, #98/#99/#75):**
+   configure the worker's 180/600/3 values and the 45-second provider-call timeout,
+   then validate enforcement with Umut's interruption, boundary and recovery
+   tests. As verified on main `144189925358f4e402c8b7619751894b3ab0db3b`, after
+   [PR #125](https://github.com/bufubro-1/HireTrack/pull/125), `GeminiProvider`
+   defaults to 30 seconds (configurable up to 120), while the worker receives `lease_seconds`,
+   `max_lease_seconds` and `max_attempts` as caller arguments without a settings
+   object. This documentation change does not wire or enforce the accepted values.
+
+**Why the worker must remain disabled.** Worker-side publication was merged in
+[#124](https://github.com/bufubro-1/HireTrack/pull/124), reviewed head
+`3171959eff0241204631a206d81409a18c90b13e`, merge/main baseline
+`71b6d44b89cbbbf0341016cfd628923b6cfe05f4`. That merge does not complete #98.
+At this baseline `read_assessment` still selects the newest assessment for a run
+and ignores the published pointer. A stale attempt, or a crash after insertion
+but before publication, can leave an uncommitted document that this reader would
+serve. Enabling the worker would therefore defeat the publication fence.
+
+Keep the worker disabled until the coordinated owners record reviewed evidence
+for these remaining gates:
+
+- **Reader and integration — Efe/Kaan, with Umut:** merge the pointer-only reader
+  and updated seeds; cover absent/invalid/missing/cross-application/cross-run
+  pointers, a stale insert after a valid publication, crash-before-publication,
+  negative RBAC/scope reads and unchanged human hiring state/notifications.
+- **Runtime policy — Kaan/Emirhan, with Efe/Umut:** confirm clock/expiry behavior;
+  configure and verify 180/600/3 and the 45-second call bound, including retries,
+  long stages, deadline enforcement, interruption and restart recovery.
+- **Index and privileges — Emirhan/Efe, #75 (condition 5 remains UNVERIFIED):**
+  verify a controlled setup of non-unique `ai_assessments(application_id)`,
+  consistent ID types and the actual Atlas role. The worker must not receive
+  index-creation privileges merely to use the index.
+- **Concurrency and repeatable verification — Kaan/Umut/CI owner:** supply real
+  MongoDB worker competition, lease-renewal/reclaim and stale-publication evidence.
+  The CI baseline omits `test_del0302_assessment_worker.py` and
+  `test_del0302_lease_renewal.py`; record explicit coverage before acceptance.
+  Historical green tests, including general MongoDB checks, do not by themselves
+  establish real worker concurrency acceptance or validate the new policy values.
+- **Orphans and deletion — Efe/Emirhan/Kaan/Umut, AWS-SHARED-05:** establish how all
+  application assessments are removed, including late inserts after deletion,
+  cleanup ownership and retention bounds, with deletion/recovery evidence. This
+  decision does not select a retention duration or approve a cleanup service.
+- **Live provider path — Kaan/Emirhan, #99/#75:** before live-provider enablement,
+  verify transport, model access/quota, timeout enforcement and synthetic-data
+  worker integration. A transport skeleton or mock result is not live evidence;
+  real candidate data remains subject to the existing provider approval boundary.
+
+**Handoff and limits.** This is a documentation-only confirmation. It changes no
+code, runtime configuration, dependencies, CI controls, cloud resources, Issue
+acceptance checkboxes or Project status. AI remains advisory and cannot initiate
+Offer or Rejected. Independent human review is still required. Record this PR,
+the reader PR, exact tested revisions/environments/commands/results and remaining
+owner confirmations in #98 and the responsible owners' current weekly reports;
+make a separate, explicit enablement decision after the gates are satisfied.
 
 ### AWS-TEAM-01 — Ortak AWS entegrasyon kararları — 6 Kasım 2026
 

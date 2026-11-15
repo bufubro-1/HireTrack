@@ -1,0 +1,71 @@
+@startuml RECRUITMENT_TYPES
+!pragma layout smetana
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+title Implemented recruitment types — selected fields and operations
+class BaseModel <<Pydantic>>
+class LoginRequest {
+  email: EmailStr
+  password: str
+}
+class RoleAssignment {
+  roles: list[RoleName]
+  +unique_roles(value)
+}
+class UserCreate {
+  email: EmailStr
+  display_name: str
+  password: str
+  +password_byte_limit(value)
+  +valid_display_name(value)
+}
+class QualificationSet {
+  required: list[str]
+  preferred: list[str]
+}
+class RequisitionInput {
+  title: str
+  description: str
+  location: str
+  employment_type: str
+  qualifications: QualificationSet
+}
+class RequisitionPatch {
+  title: str | None
+  description: str | None
+  location: str | None
+  employment_type: str | None
+  qualifications: QualificationSet | None
+}
+class "recruitment.py" as Recruitment <<Python module>> {
+  +login(body, request)
+  +current_user(request, credentials)
+  +require_manager(user)
+  +require_admin(user)
+  +create_user(body, request, user)
+  +replace_user_roles(user_id, body, request, user)
+  +create_requisition(body, request, user)
+  +publish_requisition(requisition_id, request, user)
+}
+BaseModel <|-- LoginRequest
+BaseModel <|-- RoleAssignment
+RoleAssignment <|-- UserCreate
+BaseModel <|-- QualificationSet
+BaseModel <|-- RequisitionInput
+BaseModel <|-- RequisitionPatch
+RequisitionInput --> "1" QualificationSet : nested field
+RequisitionPatch --> "0..1" QualificationSet : optional patch
+Recruitment ..> LoginRequest : validates
+Recruitment ..> UserCreate : validates
+Recruitment ..> RoleAssignment : validates
+Recruitment ..> RequisitionInput : validates
+Recruitment ..> RequisitionPatch : validates
+note bottom of Recruitment
+  These operations are functions, not methods of a service class.
+  Users and requisitions are MongoDB documents (dict), not ORM classes.
+  RoleName is a Literal of recruiter, hiring_manager,
+  interviewer and administrator.
+end note
+@enduml

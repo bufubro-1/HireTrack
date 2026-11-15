@@ -1,0 +1,61 @@
+@startuml INTERVIEW_SCORECARD_TYPES
+!pragma layout smetana
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+title Interview / scorecard module — inspected types and version storage (a6dc0c6)
+class OperationInput <<Pydantic reference>> {
+  operation_id: UUID
+  expected_revision: int
+}
+class InterviewerAssignment <<Pydantic>> {
+  interviewer_ids: list[MemberId]
+  +distinct(values)
+}
+class ManagerAssignment <<Pydantic>> {
+  manager_ids: list[MemberId]
+  +distinct(values)
+}
+class DraftInput <<Pydantic>> {
+  criteria: dict[CriterionName, CriterionDraft]
+}
+class CriterionDraft <<Pydantic>> {
+  rating: int | None
+  justification: str | None
+}
+class "interview_workflow.py" as Interviews <<Python module>> {
+  +assign_interviewers(application_id, body, request, user)
+  +create_scorecard_draft(application_id, body, request, user)
+  +edit_scorecard_draft(application_id, card_id, body, request, user)
+  +submit_scorecard(application_id, card_id, body, request, user)
+  +reopen_scorecard(application_id, card_id, body, request, user)
+}
+class "Scorecard version" as Card <<embedded dict>> {
+  id / interviewer_id: ObjectId
+  version: int
+  previous_version_id: ObjectId | None
+  status: draft | submitted
+  criteria: dict
+  created_at / updated_at / submitted_at
+}
+OperationInput <|-- InterviewerAssignment
+OperationInput <|-- ManagerAssignment
+OperationInput <|-- DraftInput
+DraftInput "1" *-- "0..4" CriterionDraft
+Interviews ..> InterviewerAssignment : recruiter-only assignment
+Interviews ..> ManagerAssignment : responsible-manager assignment
+Interviews ..> DraftInput : author draft validation
+Interviews ..> Card : stored in Application._scorecards
+Card "0..1" --> "0..1" Card : previous_version_id
+note bottom of Interviews
+  Functions, not service-class methods. Mutations use workflow_operations.
+  Current interviewer assignment and Technical Interview state checked.
+  Recruiter alone assigns interviewers and reopens submitted cards.
+end note
+note bottom of Card
+  Draft may be incomplete; submit needs all four criteria,
+  each with integer 1–5 and non-empty justification.
+  Submitted version is immutable; reopen appends a new draft.
+end note
+@enduml
