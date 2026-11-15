@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     # chain (runtime instance profile), never from application settings.
     ses_region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
     ses_sender_email: EmailStr | None = None
+    # Secret-free S3 references (#81). Credentials come from the AWS default
+    # chain (runtime instance profile), never from application settings.
+    # Bucket names exclude dots, which break TLS for virtual-hosted URLs.
+    s3_region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
+    s3_resume_bucket: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -13,7 +13,9 @@ from app.ai.provider import MockProvider, RealDataNotAllowed
 from app.ai.runner import ProviderError
 from app.ai.schemas import CandidateProfile
 from app.application_workflow import StoredAssessment
+from app.ai.gemini import GeminiProvider
 from app.assessment_worker import process_one_assessment
+from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 from app.resume_processing import claim_resume_job
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
 from tests.application_support import accepted_resume, application_environment, staff_headers
@@ -21,7 +23,9 @@ from tests.application_support import accepted_resume, application_environment, 
 NOW = datetime(2026, 11, 14, 9, 0, tzinfo=UTC)
 REQUIRED = ["Python experience", "Kubernetes experience"]
 PREFERRED = ["FastAPI knowledge"]
-POLICY = dict(lease_seconds=60, max_lease_seconds=600, max_attempts=3, real_data=False)
+POLICY = WorkerPolicy(
+    lease_seconds=60, max_lease_seconds=600, max_attempts=3, provider_timeout_seconds=5.0
+)
 HUMAN_FIELDS = ("state", "_transitions", "_notification_events")
 
 
@@ -62,7 +66,7 @@ def work(db, store, provider=None, clock=None, **overrides):
         provider or MockProvider(candidate_profile()),
         clock=clock or Clock(),
         sleep=lambda seconds: None,
-        **{**POLICY, **overrides},
+        **{"policy": POLICY, "real_data": False, **overrides},
     )
 
 
@@ -76,9 +80,15 @@ def resume_of(db):
 
 
 class Apps:
-    def __init__(self, collection, on_update=None):
+    def __init__(self, collection, on_update=None, on_claim=None):
         self.collection = collection
         self.on_update = on_update
+        self.on_claim = on_claim
+
+    def find_one_and_update(self, query, update, *args, **kwargs):
+        if self.on_claim:
+            self.on_claim(update)
+        return self.collection.find_one_and_update(query, update, *args, **kwargs)
 
     def update_one(self, query, update, *args, **kwargs):
         if self.on_update:
@@ -108,9 +118,9 @@ class SlowInserts:
         return getattr(self.collection, name)
 
 
-def wrapped(db, *, on_update=None, jobs=None, assessments=None):
+def wrapped(db, *, on_update=None, jobs=None, assessments=None, on_claim=None):
     return SimpleNamespace(
-        applications=Apps(db.applications, on_update),
+        applications=Apps(db.applications, on_update, on_claim),
         ai_assessments=assessments or db.ai_assessments,
         job_requisitions=jobs or db.job_requisitions,
     )
@@ -459,17 +469,168 @@ def test_real_data_is_refused_before_claiming_anything(monkeypatch):
         assert resume_of(db)["attempt"] == 0 and resume_of(db)["processing_status"] == "pending"
 
 
-@pytest.mark.parametrize(
-    "policy",
-    [
-        {"lease_seconds": 0},
-        {"max_attempts": 0},
-        {"max_lease_seconds": 59},  # shorter than one lease
-    ],
-)
-def test_invalid_policy_is_rejected_before_claiming_anything(monkeypatch, policy):
+def test_a_dictionary_is_not_a_policy_and_nothing_is_claimed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        legacy = dict(lease_seconds=60, max_lease_seconds=600, max_attempts=3)
+        with pytest.raises(TypeError):
+            work(db, store, policy=legacy)
+        assert resume_of(db)["attempt"] == 0
+
+
+class NoTransport:
+    def post_json(self, path, body, *, timeout):  # pragma: no cover - must never be reached here
+        raise AssertionError("no provider call is expected in these tests")
+
+
+def gemini_with_timeout(seconds):
+    return GeminiProvider(
+        model_id="synthetic-text-model-1", embedding_model_id="synthetic-embedding-model-1",
+        transport=NoTransport(), timeout_seconds=seconds,
+    )
+
+
+@pytest.mark.parametrize("timeout", [46.0, 60.0, 120.0])
+def test_a_provider_timeout_above_the_policy_is_refused_before_claiming(monkeypatch, timeout):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         prepared(client, store, db, job_id)
         with pytest.raises(ValueError):
-            work(db, store, **policy)
+            work(db, store, gemini_with_timeout(timeout), policy=INITIAL_MVP_POLICY)
+        assert resume_of(db)["attempt"] == 0 and resume_of(db)["processing_status"] == "pending"
+
+
+@pytest.mark.parametrize("timeout", [30.0, 44.5, 45.0])
+def test_a_provider_timeout_within_the_policy_is_accepted(monkeypatch, timeout):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        work(db, store, gemini_with_timeout(timeout), policy=INITIAL_MVP_POLICY)
+        assert resume_of(db)["attempt"] == 1  # it was claimed and ran
+
+
+def test_the_policy_lease_length_is_applied_to_the_claim(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        seen = {}
+        provider = HookedProvider(on_assess=lambda: seen.update(expires=resume_of(db)["lease_expires_at"]))
+        assert work(db, store, provider, policy=INITIAL_MVP_POLICY)["committed"] is True
+        assert seen["expires"].replace(tzinfo=UTC) == NOW + timedelta(seconds=180)
+
+
+@pytest.mark.parametrize("embedding_timeout", [46.0, 60.0, 120.0])
+def test_an_embedder_with_a_timeout_above_the_policy_is_refused_before_claiming(
+    monkeypatch, embedding_timeout
+):
+    # PR #130 review: the optional embedding provider is a different object than the main one.
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        claims = []
+        embedder = gemini_with_timeout(embedding_timeout).embed
+        with pytest.raises(ValueError):
+            work(
+                wrapped(db, on_claim=claims.append), store, gemini_with_timeout(30.0),
+                policy=INITIAL_MVP_POLICY, embedder=embedder,
+            )
+        assert claims == []  # refused before the claim write
+        assert resume_of(db)["attempt"] == 0 and resume_of(db)["processing_status"] == "pending"
+
+
+@pytest.mark.parametrize("embedding_timeout", [30.0, 45.0])
+def test_an_embedder_within_the_policy_is_accepted(monkeypatch, embedding_timeout):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        embedder = gemini_with_timeout(embedding_timeout).embed
+        work(db, store, gemini_with_timeout(30.0), policy=INITIAL_MVP_POLICY, embedder=embedder)
+        assert resume_of(db)["attempt"] == 1  # claimed and ran
+
+
+def test_a_main_provider_above_the_policy_is_still_refused_when_the_embedder_is_fine(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(
+                db, store, gemini_with_timeout(120.0), policy=INITIAL_MVP_POLICY,
+                embedder=gemini_with_timeout(30.0).embed,
+            )
         assert resume_of(db)["attempt"] == 0
+
+
+def plain_embedder(timeout):
+    def embedder(profile):
+        return [0.1]
+
+    embedder.timeout_seconds = timeout
+    return embedder
+
+
+@pytest.mark.parametrize("timeout", [46.0, 120.0])
+def test_a_plain_embedder_declaring_a_timeout_above_the_policy_is_refused(monkeypatch, timeout):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(db, store, policy=INITIAL_MVP_POLICY, embedder=plain_embedder(timeout))
+        assert resume_of(db)["attempt"] == 0
+
+
+@pytest.mark.parametrize("timeout", ["45", True, float("nan"), float("inf"), -1.0, 0, [45]])
+def test_a_malformed_declared_timeout_is_refused_before_claiming(monkeypatch, timeout):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(db, store, policy=INITIAL_MVP_POLICY, embedder=plain_embedder(timeout))
+        assert resume_of(db)["attempt"] == 0
+
+
+def test_an_embedder_that_declares_no_timeout_is_not_checked(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        outcome = work(db, store, policy=INITIAL_MVP_POLICY, embedder=lambda profile: [0.1])
+        assert outcome["committed"] is True
+
+
+def test_the_policy_lease_length_is_applied_to_the_claim_itself(monkeypatch):
+    # The first heartbeat would hide a wrong claim length, so the claim write is captured directly.
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        claims = []
+        work(wrapped(db, on_claim=claims.append), store, policy=INITIAL_MVP_POLICY)
+        assert claims[0]["$set"]["resume.lease_expires_at"] == NOW + timedelta(seconds=180)
+
+
+def test_the_policy_allows_three_total_attempts_per_logical_run(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        store.available = False
+        outcomes = [work(db, store, policy=INITIAL_MVP_POLICY) for _ in range(3)]
+        assert [o["processing_status"] for o in outcomes] == ["failed"] * 3
+        assert len({o["run_id"] for o in outcomes}) == 1
+        assert work(db, store, policy=INITIAL_MVP_POLICY) is None  # no fourth claim
+        resume = resume_of(db)
+        assert resume["attempt"] == 3 and resume["processing_status"] == "failed"
+        assert resume["anomaly_code"] == "PROCESSING_INTERRUPTED"
+
+
+def test_a_smaller_attempt_limit_in_the_policy_is_respected(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        store.available = False
+        single = WorkerPolicy(
+            lease_seconds=60, max_lease_seconds=600, max_attempts=1, provider_timeout_seconds=5.0
+        )
+        assert work(db, store, policy=single)["processing_status"] == "failed"
+        assert work(db, store, policy=single) is None
+        assert resume_of(db)["attempt"] == 1
+
+
+def test_the_policy_ceiling_limits_renewal(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock, seen = Clock(), {}
+        capped = WorkerPolicy(
+            lease_seconds=60, max_lease_seconds=60, max_attempts=3, provider_timeout_seconds=5.0
+        )
+        provider = HookedProvider(
+            on_profile=lambda: clock.advance(40),  # a renewal before the next stage would reach +100
+            on_assess=lambda: seen.update(expires=resume_of(db)["lease_expires_at"]),
+        )
+        work(db, store, provider, clock, policy=capped)
+        assert seen["expires"].replace(tzinfo=UTC) == NOW + timedelta(seconds=60)  # the ceiling holds

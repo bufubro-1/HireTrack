@@ -92,6 +92,12 @@ class GeminiProvider:
         self._transport = transport
         self._timeout = float(timeout_seconds)
 
+    @property
+    def timeout_seconds(self) -> float:
+        """The bound for one call; a worker policy compares it with its own limit."""
+
+        return self._timeout
+
     # --- AiProvider ---------------------------------------------------------------
 
     def extract_profile(self, masked_text: str) -> CandidateProfile:

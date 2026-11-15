@@ -309,6 +309,13 @@ def test_the_timeout_is_bounded(timeout):
         provider(generated(PROFILE), timeout_seconds=timeout)
 
 
+def test_the_configured_timeout_is_exposed_for_policy_checks():
+    gemini, _ = provider(generated(PROFILE), timeout_seconds=12.5)
+    assert gemini.timeout_seconds == 12.5
+    with pytest.raises(AttributeError):
+        gemini.timeout_seconds = 1.0  # read-only
+
+
 def test_the_configured_timeout_reaches_the_transport():
     gemini, transport = provider(generated(PROFILE), timeout_seconds=12.5)
     gemini.extract_profile("text")
