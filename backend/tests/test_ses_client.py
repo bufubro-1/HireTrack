@@ -1,9 +1,12 @@
 """DEL-08-03 (#102): reviewed SES runtime-client construction.
 
-Synthetic only: no network, no credentials and no real addresses. The optional
-SDK check constructs a client offline and never calls SES.
+Synthetic only: no network, no real credentials and no real addresses. The
+optional SDK check uses obviously fake keys, is isolated from host AWS
+configuration, refuses network access and never calls SES.
 """
 
+import os
+import socket
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -118,12 +121,50 @@ def test_invalid_ses_settings_are_rejected(monkeypatch, name, value):
         Settings(_env_file=None)
 
 
-def test_real_sdk_client_satisfies_the_sender_contract_offline():
+def _refuse_network(*args, **kwargs):
+    raise AssertionError("An offline SES test attempted network access")
+
+
+@pytest.fixture
+def isolated_aws_environment(monkeypatch, tmp_path):
+    """Detach the SDK from host AWS configuration and refuse all network access.
+
+    Explicit synthetic credentials alone skip the default provider chain, but
+    host profiles, config files and environment settings would still be read.
+    """
+
+    for name in list(os.environ):
+        if name.startswith(("AWS_", "BOTO_")):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "absent-config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "absent-credentials"))
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    monkeypatch.setattr(socket, "create_connection", _refuse_network)
+    monkeypatch.setattr(socket, "getaddrinfo", _refuse_network)
+    monkeypatch.setattr(socket.socket, "connect", _refuse_network)
+
+
+def test_isolated_aws_environment_refuses_network(isolated_aws_environment):
+    with pytest.raises(AssertionError, match="network access"):
+        socket.create_connection(("192.0.2.1", 443), timeout=0.1)
+    assert not [name for name in os.environ if name.startswith("AWS_") and "KEY" in name]
+
+
+def test_real_sdk_client_satisfies_the_sender_contract_offline(isolated_aws_environment):
     boto3 = pytest.importorskip("boto3")
     from app.ses_client import build_ses_client
 
-    # Client construction is offline and needs no credentials; nothing is sent.
-    client = build_ses_client("eu-north-1", session=boto3.session.Session())
+    # Obviously fake keys: construction is local and nothing is sent. Production
+    # code keeps the default credential chain; only this test injects a session.
+    session = boto3.session.Session(
+        aws_access_key_id="synthetic-access-key-id",
+        aws_secret_access_key="synthetic-secret-not-real",
+    )
+    client = build_ses_client("eu-north-1", session=session)
+    assert session.get_credentials().method == "explicit"
+    assert client.meta.service_model.service_name == "ses"
+    assert client.meta.region_name == "eu-north-1"
     assert client.meta.config.connect_timeout == 3
     assert client.meta.config.read_timeout == 5
+    assert client.meta.config.retries["total_max_attempts"] == 1
     SesCandidateCodeSender(client, "sender@example.com")
