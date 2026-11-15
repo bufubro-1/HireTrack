@@ -75,6 +75,7 @@ haftaların konu bazlı raporları tarihsel kanıt olarak kalır.
 
 ## Uygulama başvuruları
 
+- **Initial administrator — DEL-08-01 / #84:** [Operator procedure and index/privilege handoff](operations/ADMIN_BOOTSTRAP.md). Local command and synthetic verification are separate from authorized runtime provisioning and independent acceptance.
 - **Frontend:** [API entegrasyon rehberi](frontend/FRONTEND_API_INTEGRATION.md), [kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [tasarım özeti](frontend/MOCKUP_BRIEF.md), [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **AI/PDF:** [Güvenlik ve veri sınırları](ai/AI_PDF_BOUNDARIES.md), [profil ve assessment şeması](ai/PROFILE_ASSESSMENT_SCHEMA.md), [2. hafta kararları](reports/kaan/WEEK_02_DECISIONS.md).
 - **DevOps:** [Bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.md), [CI ve kalite planı](reports/emirhan/EMIRHAN_CI_QUALITY_PLAN.md), [OIDC staging yönergesi](reports/emirhan/EMIRHAN_OIDC_RUNBOOK.md), [Project backlog aktarım verisi](planning/PROJECT_BACKLOG_IMPORT.json).
