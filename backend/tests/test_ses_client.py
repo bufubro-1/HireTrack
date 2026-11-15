@@ -1,0 +1,129 @@
+"""DEL-08-03 (#102): reviewed SES runtime-client construction.
+
+Synthetic only: no network, no credentials and no real addresses. The optional
+SDK check constructs a client offline and never calls SES.
+"""
+
+import sys
+from types import ModuleType, SimpleNamespace
+
+import pytest
+from pydantic import ValidationError
+
+from app.candidate_access_delivery import SesCandidateCodeSender
+from app.config import Settings
+
+
+class _RecordingConfig:
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+        for name, value in kwargs.items():
+            setattr(self, name, value)
+
+
+class _RecordingSession:
+    def __init__(self):
+        self.calls = []
+
+    def client(self, service_name, **kwargs):
+        self.calls.append((service_name, kwargs))
+        return SimpleNamespace(meta=SimpleNamespace(config=kwargs["config"]))
+
+
+@pytest.fixture
+def fake_botocore(monkeypatch):
+    botocore = ModuleType("botocore")
+    config_module = ModuleType("botocore.config")
+    config_module.Config = _RecordingConfig
+    botocore.config = config_module
+    monkeypatch.setitem(sys.modules, "botocore", botocore)
+    monkeypatch.setitem(sys.modules, "botocore.config", config_module)
+
+
+def test_import_requires_no_aws_sdk(monkeypatch):
+    import importlib
+
+    for name in ("boto3", "botocore", "botocore.config"):
+        monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.delitem(sys.modules, "app.ses_client", raising=False)
+    ses_client = importlib.import_module("app.ses_client")
+    assert ses_client.SES_CONNECT_TIMEOUT_SECONDS == 3
+    assert ses_client.SES_READ_TIMEOUT_SECONDS == 5
+    assert ses_client.SES_TOTAL_MAX_ATTEMPTS == 1
+
+
+def test_client_config_is_bounded_and_disables_sdk_retries(fake_botocore):
+    from app.ses_client import ses_client_config
+
+    config = ses_client_config()
+    assert config.kwargs == {
+        "connect_timeout": 3,
+        "read_timeout": 5,
+        "retries": {"total_max_attempts": 1, "mode": "standard"},
+    }
+
+
+def test_built_client_uses_ses_v1_region_and_reviewed_config(fake_botocore):
+    from app.ses_client import build_ses_client
+
+    session = _RecordingSession()
+    client = build_ses_client("eu-north-1", session=session)
+    assert len(session.calls) == 1
+    service_name, kwargs = session.calls[0]
+    assert service_name == "ses"
+    # Credentials come only from the AWS default chain; none are passed here.
+    assert set(kwargs) == {"region_name", "config"}
+    assert kwargs["region_name"] == "eu-north-1"
+    assert client.meta.config.retries == {"total_max_attempts": 1, "mode": "standard"}
+
+
+def test_built_client_is_accepted_by_the_code_sender(fake_botocore):
+    from app.ses_client import build_ses_client
+
+    client = build_ses_client("eu-north-1", session=_RecordingSession())
+    sender = SesCandidateCodeSender(client, "sender@example.com")
+    assert sender.client is client
+
+
+@pytest.mark.parametrize("region", ["", " eu-north-1", "EU-NORTH-1", "eu-north", "https://example.com", None, 1])
+def test_invalid_region_is_refused_before_any_client_is_built(fake_botocore, region):
+    from app.ses_client import build_ses_client
+
+    session = _RecordingSession()
+    with pytest.raises(ValueError, match="SES region"):
+        build_ses_client(region, session=session)
+    assert session.calls == []
+
+
+def test_settings_expose_only_secret_free_ses_references(monkeypatch):
+    monkeypatch.setenv("SES_REGION", "eu-north-1")
+    monkeypatch.setenv("SES_SENDER_EMAIL", "sender@example.com")
+    settings = Settings(_env_file=None)
+    assert settings.ses_region == "eu-north-1"
+    assert settings.ses_sender_email == "sender@example.com"
+    assert not [name for name in Settings.model_fields if name.startswith("ses_") and ("key" in name or "secret" in name)]
+
+
+def test_ses_settings_default_to_unconfigured(monkeypatch):
+    monkeypatch.delenv("SES_REGION", raising=False)
+    monkeypatch.delenv("SES_SENDER_EMAIL", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.ses_region is None and settings.ses_sender_email is None
+
+
+@pytest.mark.parametrize("name,value", [("SES_REGION", "Stockholm"), ("SES_SENDER_EMAIL", "not-an-address")])
+def test_invalid_ses_settings_are_rejected(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_real_sdk_client_satisfies_the_sender_contract_offline():
+    boto3 = pytest.importorskip("boto3")
+    from app.ses_client import build_ses_client
+
+    # Client construction is offline and needs no credentials; nothing is sent.
+    client = build_ses_client("eu-north-1", session=boto3.session.Session())
+    assert client.meta.config.connect_timeout == 3
+    assert client.meta.config.read_timeout == 5
+    SesCandidateCodeSender(client, "sender@example.com")

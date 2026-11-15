@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import EmailStr, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     candidate_access_request_limit: int | None = Field(default=None, ge=1)
     candidate_access_request_cooldown_seconds: int | None = Field(default=None, ge=1)
     candidate_access_ip_request_limit: int | None = Field(default=None, ge=1)
+    # Secret-free SES references (#102). Credentials come from the AWS default
+    # chain (runtime instance profile), never from application settings.
+    ses_region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
+    ses_sender_email: EmailStr | None = None
 
     @property
     def cors_origin_list(self) -> list[str]:
