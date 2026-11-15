@@ -230,6 +230,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
   const persona = personaCopy[language];
   const [items, setItems] = useState<StaffApplication[]>([]);
   const [jobsById, setJobsById] = useState<Record<string, Job>>({});
+  const [knownJobIds, setKnownJobIds] = useState<string[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorKind, setErrorKind] = useState<StaffApplicationError['kind'] | null>(null);
   const [jobId, setJobId] = useState('');
@@ -238,11 +239,18 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([listStaffApplications(controller.signal), loadJobLookup(roles, controller.signal)])
+    const filters = {
+      ...(jobId ? { job_id: jobId } : {}),
+      ...(stage ? { state: stage as PipelineState } : {}),
+    };
+    Promise.all([listStaffApplications(controller.signal, filters), loadJobLookup(roles, controller.signal)])
       .then(([applications, jobMap]) => {
         if (!controller.signal.aborted) {
           setItems(applications);
           setJobsById(jobMap);
+          setKnownJobIds(prev =>
+            Array.from(new Set([...prev, ...Object.keys(jobMap), ...applications.map(item => item.job_id)])),
+          );
           setStatus('ready');
         }
       })
@@ -253,7 +261,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
         }
       });
     return () => controller.abort();
-  }, [revision, roles]);
+  }, [revision, roles, jobId, stage]);
 
   function refresh() {
     setStatus('loading');
@@ -261,9 +269,29 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
     setRevision(value => value + 1);
   }
 
+  function updateJobId(nextJobId: string) {
+    setJobId(nextJobId);
+    setStatus('loading');
+    setErrorKind(null);
+  }
+
+  function updateStage(nextStage: string) {
+    setStage(nextStage);
+    setStatus('loading');
+    setErrorKind(null);
+  }
+
+  function clearFilters() {
+    setJobId('');
+    setStage('');
+    setStatus('loading');
+    setErrorKind(null);
+  }
+
   const denied = errorKind === 'denied';
-  const distinctJobIds = Array.from(new Set(items.map(item => item.job_id)));
-  const filtered = items.filter(item => (!jobId || item.job_id === jobId) && (!stage || item.state === stage));
+  const distinctJobIds = Array.from(
+    new Set([...knownJobIds, ...Object.keys(jobsById), ...items.map(item => item.job_id)]),
+  );
 
   return (
     <>
@@ -287,7 +315,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
           <div className="staff-filters">
             <label>
               {staff.role}
-              <select value={jobId} onChange={event => setJobId(event.target.value)}>
+              <select value={jobId} onChange={event => updateJobId(event.target.value)}>
                 <option value="">{staff.allRoles}</option>
                 {distinctJobIds.map(id => (
                   <option key={id} value={id}>
@@ -298,7 +326,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
             </label>
             <label>
               {staff.stage}
-              <select value={stage} onChange={event => setStage(event.target.value)}>
+              <select value={stage} onChange={event => updateStage(event.target.value)}>
                 <option value="">{staff.allStages}</option>
                 {(Object.keys(staff.states) as PipelineState[]).map(value => (
                   <option key={value} value={value}>
@@ -308,7 +336,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
               </select>
             </label>
           </div>
-          {filtered.length > 0 ? (
+          {items.length > 0 ? (
             <DataTable caption={staff.applications}>
               <thead>
                 <tr>
@@ -321,7 +349,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(item => {
+                {items.map(item => {
                   const processing: ProcessingStatus = item.processing_status || 'pending';
                   return (
                     <tr key={item.id}>
@@ -359,7 +387,7 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
           ) : (
             <StatePanel kind="empty" message={staff.empty}>
               {(jobId || stage) && (
-                <Button secondary onClick={() => { setJobId(''); setStage(''); }}>
+                <Button secondary onClick={clearFilters}>
                   {copy.clearFilters}
                 </Button>
               )}
@@ -384,11 +412,44 @@ export function LiveCandidateDetail() {
   );
 }
 
+type ReopenedCardEntry = { interviewerId: string; version: number };
+const sessionReopenedCards = new WeakMap<object, Map<string, Record<string, ReopenedCardEntry>>>();
+const fallbackReopenedCards = new Map<string, Record<string, ReopenedCardEntry>>();
+
+function getReopenedCardsForApplication(
+  session: object | null,
+  applicationId: string,
+): Record<string, ReopenedCardEntry> {
+  if (!session) {
+    return fallbackReopenedCards.get(applicationId) ?? {};
+  }
+  const byApp = sessionReopenedCards.get(session);
+  return byApp?.get(applicationId) ?? {};
+}
+
+function setReopenedCardsForApplication(
+  session: object | null,
+  applicationId: string,
+  entries: Record<string, ReopenedCardEntry>,
+): void {
+  if (!session) {
+    fallbackReopenedCards.set(applicationId, entries);
+    return;
+  }
+  let byApp = sessionReopenedCards.get(session);
+  if (!byApp) {
+    byApp = new Map<string, Record<string, ReopenedCardEntry>>();
+    sessionReopenedCards.set(session, byApp);
+  }
+  byApp.set(applicationId, entries);
+}
+
 type DetailResult =
   | { id: string; status: 'ready'; application: StaffApplication; assessment: StaffAssessment; jobTitle: string }
   | { id: string; status: 'error'; errorKind: StaffApplicationError['kind'] };
 
 function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[] }) {
+  const session = useAuth(state => state.session);
   const language = useLanguage(state => state.language);
   const copy = liveApplicationCopy[language];
   const persona = personaCopy[language];
@@ -435,8 +496,12 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   const [scorecardBusy, setScorecardBusy] = useState(false);
   const [scorecardNotice, setScorecardNotice] = useState<string | null>(null);
   const [scorecardError, setScorecardError] = useState<string | null>(null);
-  const [reopenedCards, setReopenedCards] = useState<Record<string, { interviewerId: string; version: number }>>({});
-  const reopenedCardsRef = useRef<Record<string, { interviewerId: string; version: number }>>({});
+  const [reopenedCards, setReopenedCards] = useState<Record<string, ReopenedCardEntry>>(() =>
+    getReopenedCardsForApplication(session, id),
+  );
+  const reopenedCardsRef = useRef<Record<string, ReopenedCardEntry>>(
+    getReopenedCardsForApplication(session, id),
+  );
   const reopenOp = useRef<{
     cardId: string;
     payload: {
@@ -452,9 +517,10 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   const scorecardController = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    reopenedCardsRef.current = {};
-    setReopenedCards({});
-  }, [id]);
+    const persisted = getReopenedCardsForApplication(session, id);
+    reopenedCardsRef.current = persisted;
+    setReopenedCards(persisted);
+  }, [id, session]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -808,14 +874,17 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
         if (!mountedRef.current || scorecardController.current !== controller) return;
         reopenOp.current = null;
         pendingReopenCardId.current = cardId;
+        const persisted = getReopenedCardsForApplication(session, application.id);
         const supersededId = receipt.previous_version_id || cardId;
         const nextReopened = {
+          ...persisted,
           ...reopenedCardsRef.current,
           [cardId]: { interviewerId: receipt.interviewer_id, version: receipt.version },
           [supersededId]: { interviewerId: receipt.interviewer_id, version: receipt.version },
         };
         reopenedCardsRef.current = nextReopened;
         setReopenedCards(nextReopened);
+        setReopenedCardsForApplication(session, application.id, nextReopened);
         updateApplicationRevision(receipt.workflow_revision);
       }
 
@@ -843,7 +912,12 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
   }
 
   function isLatestCardForInterviewer(card: ScorecardRecord) {
-    if (reopenedCards[card.id] || reopenedCardsRef.current[card.id]) {
+    if (card.superseded === true) {
+      return false;
+    }
+    const persisted = getReopenedCardsForApplication(session, application.id);
+    const knownReopened = { ...persisted, ...reopenedCardsRef.current, ...reopenedCards };
+    if (knownReopened[card.id]) {
       return false;
     }
     const cardVersion = card.format === 'versioned' ? card.version : 0;
@@ -854,7 +928,7 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
         (other.format === 'versioned' ? other.version : 0) > cardVersion,
     );
     if (supersededInList) return false;
-    return !Object.values({ ...reopenedCardsRef.current, ...reopenedCards }).some(
+    return !Object.values(knownReopened).some(
       entry => entry.interviewerId === card.interviewer_id && entry.version > cardVersion,
     );
   }

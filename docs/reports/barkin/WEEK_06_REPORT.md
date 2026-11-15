@@ -75,3 +75,17 @@ Tasks:
 - **Verification notes:**
   - Optimistic concurrency (`workflow_revision`, `operation_id`, `expected_revision`) and actor-bound replay receipts across transitions, manager/interviewer assignments, and scorecard mutations match our `#93` / `#94` UI implementation.
   - Non-blocking UI observation: because `GET /v1/users` is `administrator`-only while `PUT /v1/requisitions/{id}/responsible-managers` and `PUT /v1/applications/{id}/interviewers` are `recruiter`-only and accept 24-hex ObjectId arrays, the recruiter assignment forms in `#93` accept user ObjectIds directly.
+
+## Follow-up review reconciliation (15 November 2026 — PR #111)
+
+- **Reconciled `feature/del04-frontend-workflow-scorecards` with `origin/main` (`ebbe695`) and `PR #63` (`e25f22c`):**
+  - Dropped PR #111's obsolete pagination-only `GET /applications` backend patch (`backend/app/applications.py`, `backend/tests/requirements/test_uc02_applications.py`) and restored `docs/reports/barkin/WEEK_05_REPORT.md` to `origin/main`.
+  - Updated `listStaffApplications` in `frontend/src/applications.ts` and `LiveApplicationsContent` in `frontend/src/LiveApplications.tsx` to preserve server-side `job_id`, `state`, and `cursor` query forwarding aligned with `PR #63` / `#86`.
+- **Addressed `[P2]` scorecard reopen suppression across remounts and reloads (`#93` / `#94`):**
+  - Added optional `superseded?: boolean` metadata on `VersionedScorecard` and `LegacyScorecard` in `api/openapi.yaml`, computed by `public_scorecard` / `list_scorecards` in `backend/app/interview_workflow.py` without exposing interviewer draft contents to recruiter readers, and updated `backend/tests/test_application_workflow.py`.
+  - Updated `frontend/src/applications.ts` and `frontend/src/LiveApplications.tsx` to persist reopen state per authenticated session and suppress `Reopen scorecard` whenever `card.superseded === true` or recorded in the session store, with remount and fresh-mount regression coverage in `frontend/src/LiveApplications.test.tsx`.
+  - Synced `frontend/README.md` and `docs/frontend/FRONTEND_HANDOFF.md`.
+- **Verification & pending dependencies:**
+  - Frontend: `vitest run --maxWorkers 1 --no-file-parallelism` (**12/12 test files, 96/96 tests passed**, including `src/LiveApplications.test.tsx` **15/15**), `eslint .` (**PASS**), `tsc -b && vite build` (**PASS**).
+  - Backend syntax: `python -m py_compile backend/app/interview_workflow.py backend/tests/test_application_workflow.py` (**PASS**); full backend `pytest` / OpenAPI schema validation relies on GitHub CI because test packages such as `email-validator` and `jsonschema` are absent from the local Python environment.
+  - Remaining dependencies: PR #138 (`#86`) merge order before final PR #63 verification, `@umuterginkaya` re-review on PRs #117/#118 (plus PR #111 re-review), and end-to-end browser/MongoDB acceptance under `#93` / `#94` / `#106`.

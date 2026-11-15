@@ -1,0 +1,50 @@
+@startuml UC-08
+title UC-08 — Accepted SES sandbox notification design (target)
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+autonumber
+participant "Human transition\nUC-04" as Transition
+database "Application outbox / canonical notification events" as DB
+control "Notification dispatcher\nTarget" as Notify
+participant "Amazon SES sandbox\nVerified sender / demo recipients" as Email
+actor "Verified demo recipient" as Candidate
+Transition -> DB : atomic state change + one notification intent\nwith stable event ID and human transition reference
+Notify -> DB : claim pending intent; materialize event idempotently
+opt recovered unfinished send attempt
+  Notify -> DB : mark unknown; hold for human reconciliation\nnever automatically reclaim as an unsent request
+end
+DB --> Notify : recipient / status / stable event ID
+Notify -> Notify : build candidate-safe message; no AI / interview rationale
+loop eligible pending / known-failure only; initial + at most 2 retries
+  Notify -> DB : durably record send-attempt started before provider call
+  Notify -> Email : send to verified demo recipient
+  alt provider accepts
+    Email --> Notify : acceptance reference
+    Notify -> DB : mark accepted; stop retrying
+    opt delivery confirmation available
+      Email -> Candidate : status message
+      Email --> Notify : delivery confirmation
+      Notify -> DB : mark delivered / timestamp
+    end
+  else known temporary non-acceptance
+    Email --> Notify : definite failure
+    Notify -> DB : record safe outcome; retry only within bound
+  else acceptance ambiguous
+    Email --> Notify : timeout / connection loss after possible submission
+    Notify -> DB : mark unknown; hold for human reconciliation
+    note right of Notify
+      Do not blindly resend or claim delivery.
+      An accepted email is not reversed by a process crash.
+    end note
+  end
+end
+note over Notify, Email
+  Accepted / unknown outcomes leave the retry loop.
+  Crash after possible SES acceptance leaves a started attempt;
+  recovery holds that attempt as unknown, not an automatic resend.
+  Sandbox addresses must be verified; no domain purchase needed.
+  Durable event IDs prevent duplicate event records, not guaranteed exactly-once email.
+  Provider failure never reverses the committed human transition.
+end note
+@enduml

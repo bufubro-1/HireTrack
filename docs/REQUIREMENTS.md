@@ -78,9 +78,9 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 | FR-09 | The system shall manage an application through `Applied`, `Screened`, `Technical Interview`, `Offer`, and `Rejected`. | Invalid state changes are rejected; every permitted transition has an actor and timestamp. |
 | FR-10 | Only a human user with the required role shall move an application to `Offer` or `Rejected`. | No AI process can invoke these transitions; unauthorized users receive an access-denied response. |
 | FR-11 | Recruiters and hiring managers shall list and filter applications by requisition and pipeline state. | Results respect authorization scope and return the active filters. |
-| FR-12 | An authorized user shall assign one or more interviewers to an application in technical interview. | Only assigned interviewers can access the corresponding scorecard. |
-| FR-13 | An assigned interviewer shall submit a structured scorecard with scores and written feedback. | Required rating fields are validated; the scorecard is linked to interviewer and application. |
-| FR-14 | Hiring managers and authorized recruiters shall review submitted scorecards. | The view identifies interviewer, submission time, score, and feedback. |
+| FR-12 | A recruiter shall assign or revoke interviewers for an application in technical interview. | Current assignment and role are checked for every interviewer operation; only recruiters assign or reopen scorecards (accepted SDD-D01). |
+| FR-13 | An assigned interviewer shall save drafts and submit a structured scorecard. | Each of technical_knowledge, problem_solving, solution_reasoning and technical_communication requires an integer 1–5 and written justification on submission; submitted versions are immutable. |
+| FR-14 | Hiring managers and authorized recruiters shall review submitted scorecards. | The view identifies interviewer, submission time, criteria and version; recruiter reopening preserves the submission and creates a linked draft. |
 | FR-15 | The system shall create a notification event for a relevant candidate status change. | It records recipient, triggering transition, delivery status, and timestamp without exposing AI-only internal details. |
 | FR-16 | The system shall authenticate internal users and enforce RBAC for protected operations. | Missing or invalid credentials return 401; authenticated users without permission receive 403. |
 | FR-17 | A system administrator shall manage internal users, roles, and role assignments. | Changes are administrator-only and audit logged. |
@@ -90,7 +90,7 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 
 1. AI assessments are decision support, never an autonomous decision maker.
 2. A candidate application starts in `Applied` after successful submission.
-3. State transitions are explicitly initiated by an authorized recruiter or a hiring manager for a relevant application; `Offer` and `Rejected` require the same human authority. Administrators and AI services cannot initiate pipeline transitions.
+3. State transitions are explicitly initiated by an authorized recruiter or a hiring manager explicitly responsible for the application's job; `Offer` and `Rejected` require the same human authority. Administrators and AI services cannot initiate pipeline transitions. The six permitted pairs are Applied → Screened/Rejected, Screened → Technical Interview/Rejected, and Technical Interview → Offer/Rejected. All other pairs return 422; stale state/revision returns 409. Identical authorized operation replay creates no duplicate effects (accepted SDD-D01).
 4. A failed PDF parse or AI operation does not delete the application, resume, or existing human evaluation.
 5. An interviewer may access and submit feedback only for applications assigned to that interviewer.
 6. Every state change, scorecard submission, administrative authorization change, and AI processing result is auditable.
@@ -102,10 +102,12 @@ HireTrack is an AI-assisted Applicant Tracking System (ATS) for managing job req
 |---|:---:|:---:|:---:|:---:|:---:|
 | Browse published jobs / submit application | Yes | — | — | — | — |
 | Manage job requisitions | — | Yes | Review | — | Yes |
-| View candidate applications | Own only, after email verification | Yes | Shortlisted/relevant | Assigned only | Administrative access |
-| View AI assessments | No | Yes | Shortlisted/relevant | Assigned only | Administrative access |
-| Change pipeline state | — | Yes | Relevant applications | — | — |
-| Assign and review scorecards | — | Yes | Yes | Own submission only | Yes |
+| View candidate applications | Own only, after email verification | Yes | Single organization | Assigned only | Administrative access |
+| View AI assessments | No | Yes | Single organization | Assigned only | Administrative access |
+| Change pipeline state | — | Yes | Explicitly responsible job | — | — |
+| Assign interviewers / reopen scorecards | — | Yes | — | — | — |
+| Review submitted scorecards | — | Yes | Yes | Own versions, while assigned | Audited administrative access |
+| Save and submit scorecard drafts | — | — | — | Own draft, while assigned | — |
 | Manage users and roles | — | — | — | — | Yes |
 
 ## 8. Non-functional requirements

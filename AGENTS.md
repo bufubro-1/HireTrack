@@ -34,13 +34,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the contributor workflow.
 
 ## 3. Start of each session and task
 
-At the beginning of every new Codex session for HireTrack, perform a read-only PR reminder check in `bufubro-1/HireTrack`:
+At the beginning of every new Codex session for HireTrack, perform a read-only PR and GitHub notification reminder check in `bufubro-1/HireTrack`:
 
 - Identify the current contributor and their GitHub account. Use the authenticated account only when it represents that contributor; do not infer identity from the repository owner or local Git author configuration.
 - Check all open PRs, including drafts, for pending review requests addressed to that contributor and PRs authored by that contributor whose current review decision is `CHANGES_REQUESTED`. Historical, superseded change requests do not trigger reminders.
-- Before starting task work, remind the contributor in Turkish of each matching PR's number, title, link and required action. Combine duplicate matches and state both reasons when applicable. If a successful, complete check finds no matches, briefly say so in Turkish.
-- If contributor identity, authentication, repository access or complete review data cannot be verified, report the check as `UNVERIFIED` and explain the limitation in Turkish. Never interpret an unavailable or incomplete check as proof that no PRs need attention.
-- These checks are read-only. Do not automatically submit reviews, resolve feedback, change reviewer assignments or merge PRs. Existing authorization and audit restrictions still apply.
+- Also inspect the verified contributor's unread GitHub notifications directly through the authenticated notifications API or an available connected tool, scoped to `bufubro-1/HireTrack`. Include mentions, team mentions, review requests, assignments, and other PR, Issue or discussion notifications. Follow all pages; PR searches alone do not satisfy this notification check. Do not access another contributor's notifications or include unrelated repositories.
+- Before starting task work, remind the contributor in Turkish of each matching PR and notification, including its number when available, title, browser link, notification reason and required action. Check the current linked item when needed to establish the action; if no action is established, label it informational rather than inventing a task. Do not present a notification's historical review request or change request as a current pending action without verification.
+- Combine duplicate notifications and PR matches for the same item into one reminder, preserving all applicable reasons. Report the PR and notification check results separately; say there are no reminders only when both checks completed successfully and found no matching items.
+- If contributor identity, authentication, repository access, notification permissions, pagination or complete review/notification data cannot be verified, mark the affected check as `UNVERIFIED` and explain the limitation in Turkish. Still report verified matches from any successful portion. Never interpret an unavailable or incomplete check as proof that no items need attention.
+- These checks are read-only. Do not mark notifications as read or done, unsubscribe from threads, automatically submit reviews, resolve feedback, change reviewer assignments or merge PRs. Do not copy private notification content into project artifacts. Existing authorization and audit restrictions still apply.
 
 At the start of each task:
 

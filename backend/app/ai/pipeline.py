@@ -30,6 +30,10 @@ from app.ai.scoring import RATING_BASIS, ScoreResult, score_criteria
 
 Embedder = Callable[[CandidateProfile], list[float]]
 
+
+class LeaseLost(Exception):
+    """The caller's claim on this run ended; stop before any further stage."""
+
 _TERMINAL_STATUSES = {
     StageStatus.COMPLETED.value,
     StageStatus.UNCERTAIN.value,
@@ -38,6 +42,24 @@ _TERMINAL_STATUSES = {
 _VERSION_FIELDS = ("model_version", "prompt_version", "schema_version")
 # Same grammar as StoredAssessment's version fields in application_workflow.py.
 _VERSION = re.compile(r"[A-Za-z0-9_.:-]{1,200}")
+
+
+def _embedding_version(embedder: Embedder | None, explicit: str | None) -> str | None:
+    """The model version of the embedding that will be produced, if it is known.
+
+    An explicit argument wins; otherwise the embedder (or the object a bound method belongs
+    to, such as GeminiProvider) may expose ``embedding_model_version``. Malformed values are
+    refused up front so no stage runs under an unrecordable version.
+    """
+
+    version = explicit
+    if version is None:
+        version = getattr(embedder, "embedding_model_version", None)
+    if version is None:
+        version = getattr(getattr(embedder, "__self__", None), "embedding_model_version", None)
+    if version is not None and (not isinstance(version, str) or _VERSION.fullmatch(version) is None):
+        raise ValueError("embedding_model_version is malformed")
+    return version if embedder is not None else None
 
 
 @dataclass
@@ -188,19 +210,29 @@ def run_assessment_pipeline(
     preferred: list[str],
     provider: AiProvider,
     embedder: Embedder | None = None,
+    embedding_model_version: str | None = None,
     real_data: bool = False,
     input_reference: str | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    heartbeat: Callable[[], bool] | None = None,
 ) -> PipelineResult:
     """Run extraction, profile, assessment and (optionally) embedding.
 
     Raises RealDataNotAllowed before any work when real data would reach a provider
     that is not approved for it, and PdfRejected for a file the upload must refuse.
     Every other problem becomes a stage attempt with an anomaly code.
+
+    `heartbeat` is called before every stage; a worker uses it to renew its lease. When
+    it returns False the run stops with LeaseLost and nothing further is attempted.
     """
 
+    def beat() -> None:
+        if heartbeat is not None and not heartbeat():
+            raise LeaseLost()
+
     ensure_provider_allowed(provider, real_data=real_data)
+    embedding_version = _embedding_version(embedder, embedding_model_version)
     validate_pdf_bytes(pdf_bytes)
 
     versions = {
@@ -232,6 +264,7 @@ def run_assessment_pipeline(
         extraction = extract_text(pdf_bytes)
         return StageResult(extraction.status, extraction.text, extraction.anomaly_code)
 
+    beat()
     outcome = run_stage(
         stage=StageName.TEXT_EXTRACTION,
         call=extract,
@@ -250,6 +283,7 @@ def run_assessment_pipeline(
     del outcome  # drop the only reference to the unmasked resume text
 
     # 2. Structured profile from masked text.
+    beat()
     outcome = run_stage(
         stage=StageName.PROFILE_EXTRACTION,
         call=lambda: StageResult(
@@ -283,6 +317,7 @@ def run_assessment_pipeline(
         status = StageStatus.UNCERTAIN if score.uncertain else StageStatus.COMPLETED
         return StageResult(status, (criteria, score), score.anomaly_code)
 
+    beat()
     outcome = run_stage(
         stage=StageName.ASSESSMENT,
         call=assess,
@@ -312,12 +347,15 @@ def run_assessment_pipeline(
 
     # 4. Embedding is optional and never fails the assessment.
     if embedder is not None:
+        beat()
         outcome = run_stage(
             stage=StageName.EMBEDDING,
             call=lambda: StageResult(StageStatus.COMPLETED, embedder(result.profile)),
             ok_action="ai.embedding.generated",
             fail_action="ai.embedding.failed",
-            versions=versions,
+            versions={**versions, "embedding_model_version": embedding_version}
+            if embedding_version
+            else versions,
             classify=_embedding_failure,
             **common,
         )
@@ -325,4 +363,7 @@ def run_assessment_pipeline(
         result.audit_events += outcome.audit_events
         if outcome.final.status is not StageStatus.FAILED:
             result.embedding = outcome.value
+            if embedding_version:
+                # Recorded only when an embedding was actually produced with this model.
+                result.versions["embedding_model_version"] = embedding_version
     return finish()

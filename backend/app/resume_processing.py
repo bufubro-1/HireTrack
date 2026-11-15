@@ -71,21 +71,11 @@ def renew_lease(
     return db.applications.find_one(held) is not None
 
 
-def process_one_resume(
-    db,
-    store,
-    *,
-    lease_seconds: int,
-    max_attempts: int,
-    application_id=None,
-    clock=utcnow,
-    extractor=extract_text,
-):
-    """Claim one pending/stale/interrupted job and persist sanitized results.
+def claim_resume_job(db, *, lease_seconds: int, max_attempts: int, application_id=None, clock=utcnow):
+    """Close expired claims, then claim one pending or interrupted job.
 
-    A process crash leaves a renewable durable lease. Duplicate workers may
-    repeat computation after expiry, but cannot create another logical run or
-    commit an obsolete result. No external AI provider is called here.
+    Returns ``(document, lease_id)`` for the claimed job (attempt already incremented)
+    or None when nothing is claimable. Shared by the extraction and assessment workers.
     """
     if lease_seconds < 1 or max_attempts < 1:
         raise ValueError("Explicit positive worker policy is required")
@@ -165,21 +155,57 @@ def process_one_resume(
     )
     if doc is None:
         return None
+    return doc, lease_id
+
+
+def read_verified_object(store, resume) -> bytes:
+    """Read exactly the verified object version and check it against the accepted upload.
+
+    Raises StorageUnavailable when the store cannot serve it and PdfRejected when the
+    bytes are not the verified PDF (type, version, size or digest differ).
+    """
+    stored = store.read(resume["object_key"], resume["object_version"])
+    validate_pdf_bytes(stored.data)
+    if (
+        stored.version != resume["object_version"]
+        or stored.content_type != "application/pdf"
+        or len(stored.data) != resume["size_bytes"]
+        or not hmac.compare_digest(hashlib.sha256(stored.data).hexdigest(), resume["sha256"])
+    ):
+        raise PdfRejected()
+    return stored.data
+
+
+def process_one_resume(
+    db,
+    store,
+    *,
+    lease_seconds: int,
+    max_attempts: int,
+    application_id=None,
+    clock=utcnow,
+    extractor=extract_text,
+):
+    """Claim one pending/stale/interrupted job and persist sanitized results.
+
+    A process crash leaves a renewable durable lease. Duplicate workers may
+    repeat computation after expiry, but cannot create another logical run or
+    commit an obsolete result. No external AI provider is called here.
+    """
+    claimed = claim_resume_job(
+        db,
+        lease_seconds=lease_seconds,
+        max_attempts=max_attempts,
+        application_id=application_id,
+        clock=clock,
+    )
+    if claimed is None:
+        return None
+    doc, lease_id = claimed
     resume = doc["resume"]
     anomaly = None
     try:
-        stored = store.read(resume["object_key"], resume["object_version"])
-        validate_pdf_bytes(stored.data)
-        if (
-            stored.version != resume["object_version"]
-            or stored.content_type != "application/pdf"
-            or len(stored.data) != resume["size_bytes"]
-            or not hmac.compare_digest(
-                hashlib.sha256(stored.data).hexdigest(), resume["sha256"]
-            )
-        ):
-            raise PdfRejected()
-        result = extractor(stored.data)
+        result = extractor(read_verified_object(store, resume))
         status, anomaly = result.status, result.anomaly_code
     except StorageUnavailable:
         status, anomaly = StageStatus.FAILED, AnomalyCode.PROCESSING_INTERRUPTED
