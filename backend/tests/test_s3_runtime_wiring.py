@@ -9,7 +9,6 @@ import hashlib
 import io
 import os
 import secrets
-import socket
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode, urlsplit
 
@@ -330,25 +329,6 @@ def test_database_failure_at_completion_is_safe_and_retryable(mongo, stub_s3, mo
         # The same completion token succeeds once the database recovers.
         assert complete(client, grant, target).status_code == 202
         assert db.applications.find_one({"_id": app_id})["resume"]["object_version"] == version
-
-
-def _refuse_network(*args, **kwargs):
-    raise AssertionError("An offline S3 test attempted network access")
-
-
-@pytest.fixture
-def isolated_aws_environment(monkeypatch, tmp_path):
-    """Detach the SDK from host AWS configuration and refuse all network access."""
-
-    for name in list(os.environ):
-        if name.startswith(("AWS_", "BOTO_")):
-            monkeypatch.delenv(name)
-    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "absent-config"))
-    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "absent-credentials"))
-    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
-    monkeypatch.setattr(socket, "create_connection", _refuse_network)
-    monkeypatch.setattr(socket, "getaddrinfo", _refuse_network)
-    monkeypatch.setattr(socket.socket, "connect", _refuse_network)
 
 
 def test_real_sdk_composition_is_offline_and_regional(mongo, isolated_aws_environment):
