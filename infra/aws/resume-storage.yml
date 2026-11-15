@@ -1,9 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   HireTrack DEL-02-01 (#81) resume storage for the synthetic course demo:
-  private versioned S3 bucket, create-only upload policy, one shared EC2
-  instance role for the API and worker (PM decision, Option A) and CORS for
-  the signed PUT. Secret-free; no data, credentials or account IDs.
+  private versioned S3 bucket, create-only upload policy, the runtime S3
+  managed policy for the one shared EC2 role of the API and worker (PM
+  decision, Option A; the role is owned by the #75/#101 host stack) and CORS
+  for the signed PUT. Secret-free; no data, credentials or account IDs.
 
 Parameters:
   FrontendOrigin:
@@ -112,28 +113,6 @@ Resources:
               - 's3:GetObjectVersion'
             Resource: !Sub '${ResumeBucket.Arn}/resumes/*'
 
-  RuntimeRole:
-    Type: AWS::IAM::Role
-    Properties:
-      Description: >-
-        Shared EC2 instance role for the HireTrack API and worker (#81 Option A,
-        synthetic demo only). Every policy added later needs its own review.
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: ec2.amazonaws.com
-            Action: 'sts:AssumeRole'
-      ManagedPolicyArns:
-        - !Ref RuntimeResumeAccessPolicy
-
-  RuntimeInstanceProfile:
-    Type: AWS::IAM::InstanceProfile
-    Properties:
-      Roles:
-        - !Ref RuntimeRole
-
 Outputs:
   ResumeBucketName:
     Description: Value for S3_RESUME_BUCKET.
@@ -141,8 +120,8 @@ Outputs:
   ResumeBucketRegion:
     Description: Value for S3_REGION.
     Value: !Ref 'AWS::Region'
-  RuntimeRoleName:
-    Value: !Ref RuntimeRole
-  RuntimeInstanceProfileName:
-    Description: Attach to the single EC2 host under #75/#101.
-    Value: !Ref RuntimeInstanceProfile
+  RuntimeResumeAccessPolicyArn:
+    Description: >-
+      Attach to the single EC2 runtime role owned by the #75/#101 host stack.
+      This stack creates no role, instance profile or attachment.
+    Value: !Ref RuntimeResumeAccessPolicy
