@@ -19,6 +19,7 @@ from bson import ObjectId
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from pymongo import MongoClient
+from pymongo.errors import ServerSelectionTimeoutError
 
 from app.main import create_app
 from app.resume_storage import S3ResumeStore
@@ -236,6 +237,99 @@ def test_storage_outage_at_completion_is_a_safe_503(mongo, stub_s3):
         assert response.json() == {"detail": "Resume storage unavailable"}
         doc = db.applications.find_one({"_id": ObjectId(grant["application"]["id"])})
         assert "resume" not in doc and doc["_upload"]["state"] == "awaiting_upload"
+
+
+
+def test_expired_credentials_are_refused_through_the_composed_store(mongo, stub_s3):
+    settings = s3_settings()
+    data = make_pdf(["Synthetic resume for runtime wiring"])
+    with TestClient(create_app(settings)) as client:
+        db = mongo[settings.mongodb_database]
+        grant = submit(client, published_job(db)).json()
+        target = initiate(client, grant, data).json()
+        stub_s3.put(target["object_key"], data)
+        app_id = ObjectId(grant["application"]["id"])
+        past = datetime.now(UTC) - timedelta(seconds=1)
+
+        db.applications.update_one({"_id": app_id}, {"$set": {"_upload.completion_expires_at": past}})
+        assert complete(client, grant, target).status_code == 401
+
+        db.applications.update_one({"_id": app_id}, {"$set": {"_upload_secret_expires_at": past}})
+        signed = len(stub_s3.presigned)
+        assert initiate(client, grant, data).status_code == 401
+        assert len(stub_s3.presigned) == signed
+        assert "resume" not in db.applications.find_one({"_id": app_id})
+
+
+def test_replayed_credentials_after_acceptance_create_no_second_intent(mongo, stub_s3):
+    settings = s3_settings()
+    data = make_pdf(["Synthetic resume for runtime wiring"])
+    with TestClient(create_app(settings)) as client:
+        db = mongo[settings.mongodb_database]
+        grant = submit(client, published_job(db)).json()
+        target = initiate(client, grant, data).json()
+        stub_s3.put(target["object_key"], data)
+        assert complete(client, grant, target).status_code == 202
+        signed = len(stub_s3.presigned)
+        assert initiate(client, grant, data).status_code == 409
+        assert len(stub_s3.presigned) == signed
+        doc = db.applications.find_one({"_id": ObjectId(grant["application"]["id"])})
+        assert doc["_upload_attempts"] == 1
+
+
+def test_reinitiation_retires_the_rejected_intent_and_caps_issuances(mongo, stub_s3):
+    settings = s3_settings()
+    data = make_pdf(["Synthetic resume for runtime wiring"])
+    with TestClient(create_app(settings)) as client:
+        db = mongo[settings.mongodb_database]
+        grant = submit(client, published_job(db)).json()
+        first = initiate(client, grant, SYNTHETIC_PDF).json()
+        rejected_version = stub_s3.put(first["object_key"], SYNTHETIC_PDF + b"tampered")
+        assert complete(client, grant, first).status_code == 422
+
+        second = initiate(client, grant, data).json()
+        assert second["object_key"] != first["object_key"]
+        # The replaced completion token no longer authorizes anything.
+        assert complete(client, grant, first).status_code == 401
+        third = initiate(client, grant, data)
+        assert third.status_code == 201
+        # Three committed issuances (#82); the fourth is refused before signing.
+        signed = len(stub_s3.presigned)
+        assert initiate(client, grant, data).status_code == 429
+        assert len(stub_s3.presigned) == signed
+
+        version = stub_s3.put(third.json()["object_key"], data)
+        assert complete(client, grant, third.json()).status_code == 202
+        doc = db.applications.find_one({"_id": ObjectId(grant["application"]["id"])})
+        assert doc["resume"]["object_version"] == version
+        retired = doc["_retired_uploads"]
+        assert [item["object_key"] for item in retired] == [first["object_key"], second["object_key"]]
+        assert retired[0]["rejected_version"] == rejected_version
+
+
+def test_database_failure_at_completion_is_safe_and_retryable(mongo, stub_s3, monkeypatch):
+    settings = s3_settings()
+    data = make_pdf(["Synthetic resume for runtime wiring"])
+    with TestClient(create_app(settings), raise_server_exceptions=False) as client:
+        db = mongo[settings.mongodb_database]
+        grant = submit(client, published_job(db)).json()
+        target = initiate(client, grant, data).json()
+        version = stub_s3.put(target["object_key"], data)
+
+        def unavailable(*args, **kwargs):
+            raise ServerSelectionTimeoutError("synthetic driver detail that must not leak")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(mongomock.collection.Collection, "find_one_and_update", unavailable)
+            response = complete(client, grant, target)
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Database unavailable"}
+        app_id = ObjectId(grant["application"]["id"])
+        assert "resume" not in db.applications.find_one({"_id": app_id})
+
+        # The same completion token succeeds once the database recovers.
+        assert complete(client, grant, target).status_code == 202
+        assert db.applications.find_one({"_id": app_id})["resume"]["object_version"] == version
 
 
 def _refuse_network(*args, **kwargs):
