@@ -1,0 +1,35 @@
+# Policy-as-code checks for resume-storage.yml (#81).
+# cfn-guard validate --rules infra/aws/resume-storage.guard --data infra/aws/resume-storage.yml
+
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+rule private_versioned_resume_bucket when %buckets !empty {
+    %buckets {
+        Properties.PublicAccessBlockConfiguration.BlockPublicAcls == true
+        Properties.PublicAccessBlockConfiguration.IgnorePublicAcls == true
+        Properties.PublicAccessBlockConfiguration.BlockPublicPolicy == true
+        Properties.PublicAccessBlockConfiguration.RestrictPublicBuckets == true
+        Properties.OwnershipControls.Rules[*].ObjectOwnership == 'BucketOwnerEnforced'
+        Properties.VersioningConfiguration.Status == 'Enabled'
+        Properties.BucketEncryption.ServerSideEncryptionConfiguration[*].ServerSideEncryptionByDefault.SSEAlgorithm == 'AES256'
+        Properties.LifecycleConfiguration not exists
+        DeletionPolicy == 'Retain'
+        UpdateReplacePolicy == 'Retain'
+    }
+}
+
+rule put_only_cors when %buckets !empty {
+    %buckets.Properties.CorsConfiguration.CorsRules[*] {
+        AllowedMethods == ['PUT']
+        AllowedOrigins[*] != '*'
+        AllowedHeaders == ['content-type', 'if-none-match', 'x-amz-checksum-sha256']
+        ExposedHeaders not exists
+    }
+}
+
+let policies = Resources.*[ Type == 'AWS::IAM::ManagedPolicy' ]
+rule no_runtime_list_delete_or_admin when %policies !empty {
+    %policies.Properties.PolicyDocument.Statement[*] {
+        Effect == 'Allow'
+        Action in ['s3:PutObject', 's3:GetObject', 's3:GetObjectVersion']
+    }
+}
