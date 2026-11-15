@@ -18,6 +18,7 @@ before this step is enabled (DEL-03-02-D01 conditions 2 and 3).
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 
@@ -29,6 +30,7 @@ from app.ai.provider import AiProvider, ensure_provider_allowed
 from app.applications import utcnow
 from app.resume_processing import claim_resume_job, read_verified_object, renew_lease
 from app.resume_storage import StorageUnavailable
+from app.worker_policy import WorkerPolicy
 
 _PUBLISHED = {StageStatus.COMPLETED.value, StageStatus.UNCERTAIN.value}
 
@@ -39,14 +41,37 @@ def _qualifications(db, application) -> tuple[list[str], list[str]]:
     return list(qualifications.get("required", [])), list(qualifications.get("preferred", []))
 
 
+def _declared_timeouts(provider, embedder) -> list[float]:
+    """Call timeouts the provider and the optional embedder declare, if they declare any.
+
+    The embedder may be a bound method of a different provider (for example another
+    GeminiProvider), so its own attribute and the object it belongs to are both inspected.
+    A declared value must be a positive finite number; anything else is refused. An object
+    that declares nothing is not checked.
+    """
+
+    declared: list[float] = []
+    for candidate in (provider, embedder, getattr(embedder, "__self__", None)):
+        value = getattr(candidate, "timeout_seconds", None)
+        if value is None:
+            continue
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int | float)
+            or not math.isfinite(value)
+            or value <= 0
+        ):
+            raise ValueError("declared provider timeout must be a positive finite number")
+        declared.append(float(value))
+    return declared
+
+
 def process_one_assessment(
     db,
     store,
     provider: AiProvider,
     *,
-    lease_seconds: int,
-    max_lease_seconds: int,
-    max_attempts: int,
+    policy: WorkerPolicy,
     real_data: bool,
     application_id=None,
     embedder: Embedder | None = None,
@@ -58,16 +83,20 @@ def process_one_assessment(
     Returns None when nothing is claimable; otherwise a dict with ``application_id``,
     ``run_id``, ``processing_status``, ``assessment_id`` (the published document, if any)
     and ``committed`` (False when this attempt lost its lease or its window and
-    published nothing). Policy values must be explicit; they are checked, and the
-    real-data guard is applied, before any state changes.
+    published nothing). The policy is an explicit, validated WorkerPolicy (no defaults). It is
+    checked, together with the declared call timeouts of the provider and of the optional
+    embedder and the real-data guard, before any state changes: a timeout above the policy is
+    refused.
     """
-    if lease_seconds < 1 or max_attempts < 1 or max_lease_seconds < lease_seconds:
-        raise ValueError("Explicit positive worker policy is required")
+    if not isinstance(policy, WorkerPolicy):
+        raise TypeError("policy must be a WorkerPolicy")
+    if any(value > policy.provider_timeout_seconds for value in _declared_timeouts(provider, embedder)):
+        raise ValueError("provider timeout exceeds the worker policy")
     ensure_provider_allowed(provider, real_data=real_data)
     claimed = claim_resume_job(
         db,
-        lease_seconds=lease_seconds,
-        max_attempts=max_attempts,
+        lease_seconds=policy.lease_seconds,
+        max_attempts=policy.max_attempts,
         application_id=application_id,
         clock=clock,
     )
@@ -82,8 +111,8 @@ def process_one_assessment(
             db,
             doc["_id"],
             lease_id,
-            lease_seconds=lease_seconds,
-            max_lease_seconds=max_lease_seconds,
+            lease_seconds=policy.lease_seconds,
+            max_lease_seconds=policy.max_lease_seconds,
             clock=clock,
         )
 
