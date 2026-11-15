@@ -129,3 +129,109 @@ Suggested PR title: `test(qa): expand executable acceptance coverage and expose 
 Describe the increase from 21 to 43 selected passing BDD scenarios, candidate privacy
 probe, full pytest results, four remaining BDD gaps and skipped live integrations.
 AI assistance: Codex implemented tests and reviewed evidence; human acceptance pending.
+
+## Dated correction — 15 November 2026: PR #123 review follow-up
+
+This addendum supersedes the earlier UC05/UC08 coverage claims and execution
+counts above; the earlier dated evidence is retained as history. Status remains
+**PARTIAL** for #105, UC01–UC08 / FR-01–18 / NFR-02–07.
+
+With explicit user authorization, verified `origin/main`
+`c5cb9eab9b1913a0b244bf1c327fbe005d08d831` was merged locally into the existing
+task branch, producing `a5e56ab70798c5ffc3fd7727c0b95c5f0ddec0a2`.
+The corrections below are uncommitted working-tree changes on that merge.
+The main checkout's unrelated #107 work and both checkouts' PR-template edits
+were preserved. No remote repository state was changed.
+
+### Corrected executable evidence
+
+- UC05 / FR-12, FR-13, FR-16, FR-18: create a valid owned draft through HTTP,
+  revoke its interview assignment through HTTP, then POST that exact draft's
+  `/submit` route. Assert 403, the actual request method/path, and equality of
+  the complete persisted application before/after denial, including cards,
+  audit, workflow revision and state. Keep unassigned draft-creation denial as
+  a separate scenario with the same unchanged-document check.
+- Test-first reproduction: adding the submit-route assertion to the old helper
+  made the previously passing denial scenario fail. The corrected scenario
+  passes without altering production authorization behavior.
+- UC08 / FR-15, FR-18 / NFR-04: retain the original content-generation privacy
+  scenario and its assertions as pending implementation under #90. Remove the
+  metadata-only aliases that falsely implemented those steps. A separately
+  named automated scenario verifies the event projection's exact field
+  allowlist and excludes injected synthetic prompt/rationale metadata.
+- UC03 / FR-08: link the synthetic completed assessment to
+  `resume.assessment_id`, matching current main's assessment read contract.
+  A compatibility run first reproduced a missing-profile failure with the old
+  unlinked fixture; the fixed fixture preserves the profile assertions.
+
+Tested Git blob hashes (not commits): `acceptance_steps.py`
+`51658375fce775ccedf0e7ab55feb02f8a2b3002`, `scorecards.feature`
+`172d38f8d958b67d58836d3bb365285629272564`, `notifications.feature`
+`ae42e50a50313fd6ae63db275eae153d14be67b3`.
+
+### Fresh verification
+
+Behave and Ruff used the existing Windows Python 3.14 interpreter documented
+above, from `HireTrack-105/backend`. No packages were installed.
+
+| Command | Actual result |
+|---|---|
+| `python -m behave tests/bdd/features --tags "@automated" --format progress --no-snippets` (actual CI expression/options) | PASS: 44 scenarios; 5 skipped; 159 steps passed, 19 skipped |
+| `python -m behave tests/bdd/features --tags "@automated and @uc07" --format progress --no-snippets` | PASS: all 5 UC07 scenarios selected and passed |
+| `python -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` | FAIL: 44 scenarios passed, 2 failed, 3 error; 11 undefined steps; no scenarios or steps skipped |
+| `python -m ruff check --select E9,F63,F7,F82 app tests` | PASS |
+
+Full pytest on the merged working tree used the existing runner image with
+read-only backend/API mounts and disabled networking (no service credentials):
+
+```powershell
+docker run --rm --network none --entrypoint python -v C:/Users/Msi/Desktop/HireTrack-105/backend:/workspace/backend:ro -v C:/Users/Msi/Desktop/HireTrack-105/api:/workspace/api:ro hiretrack-int-runner:local -m pytest -q -rs -p no:cacheprovider
+```
+
+Result: **818 passed, 12 skipped**, exit 0, one existing Starlette deprecation
+warning. Skips: one browser, seven isolated-MongoDB cases, and four boto3 SDK
+cases (boto3 is absent from the existing image). These are retained UNVERIFIED
+boundaries, not passing SDK/live-service evidence. An earlier container attempt
+omitted the API mount and stopped at collection with nine missing-OpenAPI errors;
+correcting the mount produced the result above, without changing test assertions.
+Pre-merge task-branch full pytest was separately 520 passed / 5 skipped; it is
+historical baseline evidence, not the merged-suite result.
+
+The unchanged frontend was checked using existing image `hiretrack-int-runner:local`
+(`sha256:58e8d873f0f0cbf548a79351533fabc55d92edd508f4448ac083007f301e1779`),
+with network disabled and working directory `/workspace/frontend`.
+A byte comparison covered 45 local frontend files: all matched the image except
+`.env.example` (an example file, not a build/test input). No dependency was installed.
+Commands were `docker run --rm --network none --entrypoint sh -w /workspace/frontend
+hiretrack-int-runner:local -c 'pnpm test && pnpm lint && pnpm build'` and, after
+the test failure stopped that chain, a separate container executing `pnpm lint`
+and `pnpm build` and checking both exit codes. `pnpm test`: **75 passed, 2 failed**
+in `JobManagement.test.tsx` (create/publish/close exceeded 5000ms; edit could not
+find the save button). Both lint and build passed. Frontend remains RED; no root
+cause or fix is claimed. Barkın owns frontend investigation; Umut retests (#106).
+
+### Remaining acceptance gates and handoff
+
+The UC/FR/NFR mapping above remains applicable with these corrections: UC05 now
+has six passing BDD scenarios, while UC08 has four passing metadata/authorization/
+traceability scenarios and two pending content/retry scenarios. Eleven undefined
+steps comprise recruiter scope (3), actual message content privacy (4), and
+notification retry (4). Positive job/state filtering still fails with 422 instead
+of 200 (#86, Efe); recruiter read scope requires Efe's recorded product/API
+decision; content generation/dispatch/retry remains #90 (Efe, Emirhan, Umut).
+Canonical audit (#89) and live-service acceptance (#106) remain separate gates.
+Do not weaken these assertions or close #105 based on selected green scenarios.
+
+New changes affect tests/evidence only. No API, persistence, RBAC, AI decision
+boundary, dependency, CI policy or deployment behavior was changed by this fix.
+Fixtures are synthetic. Independent human review remains pending; the authorized
+future PR update must retain the PM reviewer and disclose full Behave/frontend
+failures and environment skips. Record acceptance evidence in #105, PR #123 and
+the owner's weekly report only when external updates are authorized.
+
+Suggested PR follow-up: `test(qa): exercise revoked scorecard submission and separate notification privacy coverage`.
+
+Publication authorization: after the checks above, the user authorized sending
+the corrections and report to GitHub. The final published revision and CI state
+belong in PR #123. This authorization does not close #105, resolve review threads,
+establish human acceptance, or authorize a merge into main.

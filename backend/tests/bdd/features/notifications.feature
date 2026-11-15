@@ -12,12 +12,18 @@ Feature: Candidate-safe recruitment notifications
     Then a candidate notification should be created
     And the notification should reference the updated application status
 
-  @automated
+  @pending_implementation
   Scenario: Notification does not expose confidential AI information
     Given a candidate notification is ready to be sent
     When the notification content is generated
     Then the notification should not contain raw AI prompts
     And the notification should not expose internal AI rationale
+
+  @automated
+  Scenario: Notification event projection excludes confidential AI information
+    Given an authorized human transition has occurred
+    When the notification event is recorded
+    Then the notification event projection should contain only candidate-safe metadata
 
   @pending_implementation
   Scenario: Failed notification can be retried

@@ -123,8 +123,7 @@ def notification_state(context):
 
 
 @then("the notification should not expose confidential AI details")
-@then("the notification should not contain raw AI prompts")
-@then("the notification should not expose internal AI rationale")
+@then("the notification event projection should contain only candidate-safe metadata")
 def notification_privacy(context):
     assert set(context.notification) == {
         "id",
@@ -144,7 +143,6 @@ def no_notification(context):
     assert not doc.get("_transitions")
 
 
-@given("a candidate notification is ready to be sent")
 @given("an authorized human transition has occurred")
 def ready_notification(context):
     workflow(context)
@@ -161,7 +159,6 @@ def ready_notification(context):
     )
 
 
-@when("the notification content is generated")
 @when("the notification event is recorded")
 def read_notification(context):
     notification_created(context)
@@ -198,7 +195,7 @@ def completed_assessment(context):
             }
         },
     )
-    context.db.ai_assessments.insert_one(
+    assessment_id = context.db.ai_assessments.insert_one(
         {
             "application_id": context.application_id,
             "run_id": "synthetic-run",
@@ -222,6 +219,10 @@ def completed_assessment(context):
             "raw_ai_output": "Synthetic private output",
             "credentials": "Synthetic private credentials",
         }
+    ).inserted_id
+    context.db.applications.update_one(
+        {"_id": context.application_id},
+        {"$set": {"resume.assessment_id": assessment_id}},
     )
 
 
@@ -355,9 +356,60 @@ def unassigned_interviewer(context):
 
 
 @when("the interviewer submits a complete scorecard")
-@when("the interviewer attempts to submit a scorecard")
 def submit_scorecard(context):
     submit_criteria(context, ratings())
+
+
+@when("the interviewer attempts to submit a scorecard")
+def revoked_interviewer_submission(context):
+    # Create a real owned draft, then revoke assignment through the recruiter API.
+    context.interviewer_headers, context.interviewer_id = staff_headers(
+        context.db, "interviewer"
+    )
+    revision = context.db.applications.find_one().get("workflow_revision", 0)
+    assigned_response = context.client.put(
+        path(context, "interviewers"),
+        headers=context.headers,
+        json=operation(revision, interviewer_ids=[str(context.interviewer_id)]),
+    )
+    assert assigned_response.status_code == 200
+    created = context.client.post(
+        path(context, "scorecards"),
+        headers=context.interviewer_headers,
+        json=operation(revision + 1, criteria=ratings()),
+    )
+    assert created.status_code == 201
+    context.card = created.json()
+    assert context.card["status"] == "draft"
+    revoked = context.client.put(
+        path(context, "interviewers"),
+        headers=context.headers,
+        json=operation(revision + 2, interviewer_ids=[]),
+    )
+    assert revoked.status_code == 200
+    context.application_before = context.db.applications.find_one(
+        {"_id": context.application_id}
+    )
+    assert context.application_before["interviewer_ids"] == []
+    context.response = context.client.post(
+        path(context, f"scorecards/{context.card['id']}/submit"),
+        headers=context.interviewer_headers,
+        json=operation(context.application_before["workflow_revision"]),
+    )
+
+
+@when("the interviewer attempts to create a scorecard draft")
+def unassigned_draft(context):
+    context.application_before = context.db.applications.find_one(
+        {"_id": context.application_id}
+    )
+    context.response = context.client.post(
+        path(context, "scorecards"),
+        headers=context.interviewer_headers,
+        json=operation(
+            context.application_before.get("workflow_revision", 0), criteria=ratings()
+        ),
+    )
 
 
 @when("the interviewer submits a scorecard with missing required fields")
@@ -382,6 +434,21 @@ def submit_criteria(context, criteria):
         headers=context.interviewer_headers,
         json=operation(revision + 1),
     )
+
+
+@then("the existing scorecard submission endpoint should have been called")
+def submitted_existing_route(context):
+    assert context.response.request.method == "POST"
+    assert context.response.request.url.path == path(
+        context, f"scorecards/{context.card['id']}/submit"
+    )
+
+
+@then("the denied scorecard operation should leave the application unchanged")
+def unchanged_denied_scorecard(context):
+    assert context.db.applications.find_one(
+        {"_id": context.application_id}
+    ) == context.application_before
 
 
 @then("the scorecard should be saved successfully")

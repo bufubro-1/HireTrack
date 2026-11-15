@@ -133,3 +133,32 @@ change had been made. The user subsequently authorized commit, push and a draft 
 with `@bufubro-1` requested as reviewer, explicitly disclosing the remaining full
 Behave failures. Independent human review, acceptance and merge authorization
 remain pending. The published draft PR will carry the source commit and this evidence.
+
+## Dated addendum — 15 November 2026: #105 / PR #123 corrections
+
+Addressed both requested BDD corrections locally: revoked interviewers now
+actually POST an existing scorecard's submit route and leave the complete
+application unchanged; unassigned draft denial has separate coverage. The
+notification event projection has its own named privacy scenario; actual
+message-content privacy retains its original pending assertions under #90.
+Updated the completed-assessment fixture to reference its current assessment ID.
+
+User-authorized local integration of verified main `c5cb9ea` produced merge
+`a5e56ab`; test/evidence corrections remain uncommitted. Existing #107 work in
+the main checkout and unrelated template edits were preserved. No push, PR/Issue
+update, acceptance checkbox, dependency or production behavior change occurred.
+
+Fresh actual-CI Behave selection: 44 PASS / 5 skipped, including all five UC07
+scenarios. Full Behave: 44 PASS / 2 FAIL / 3 error, 11 undefined steps, no skips.
+Full merged pytest in the existing runner image: 818 PASS / 12 skipped (browser,
+isolated MongoDB, missing boto3); no live-service acceptance is implied.
+Ruff passed. Frontend image check: 75 PASS / 2 FAIL; lint/build passed separately.
+Failures, exact commands, source hashes, requirement mapping and accountable
+remaining #86/#89/#90/#106 gates are recorded in the
+[dated coverage correction](DEL0902_ACCEPTANCE_COVERAGE.md#dated-correction--15-november-2026-pr-123-review-follow-up).
+#105 remains PARTIAL, with independent human review and full acceptance pending.
+
+After verification, the user authorized committing/pushing these #105 corrections
+and publishing the updated evidence through existing PR #123. The PR records
+the published revision and subsequent CI state; no issue closure or main merge
+is authorized. The unrelated PR-template edit is excluded from this delivery.

@@ -21,11 +21,19 @@ Feature: Interviewer assignment and scorecard management
     Given an interviewer is not assigned to an application
     When the interviewer attempts to submit a scorecard
     Then the API response status should be 403
+    And the existing scorecard submission endpoint should have been called
+    And the denied scorecard operation should leave the application unchanged
 
   Scenario: Incomplete scorecard is rejected
     Given an interviewer is assigned to an application
     When the interviewer submits a scorecard with missing required fields
     Then the API response status should be 422
+
+  Scenario: Unassigned interviewer cannot create a scorecard draft
+    Given an interviewer is not assigned to an application
+    When the interviewer attempts to create a scorecard draft
+    Then the API response status should be 403
+    And the denied scorecard operation should leave the application unchanged
 
   Scenario: Unauthenticated user cannot access scorecards
     Given an application with existing scorecards exists
