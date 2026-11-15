@@ -1,0 +1,370 @@
+"""Opt-in worker evidence against an isolated localhost MongoDB (DEL-03-02 gate).
+
+The mongomock suites prove the logic with deterministic interleavings; this file runs the same
+worker, renewal and publication paths against a real MongoDB server with real threads, so the
+atomicity of the claim, the fenced publication and the stale-cleanup revalidation are exercised by
+the database itself. It is skipped unless HIRETRACK_TEST_MONGO_URI points to an unauthenticated
+localhost-only server. Each test uses its own randomly named database and drops it afterwards.
+Synthetic data and the mock provider only.
+
+What this is not: evidence from the deployment target. It says nothing about Atlas, network
+latency, the EC2 host clock, the operator's index or privileges, or a live provider.
+"""
+
+import os
+import secrets
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from threading import Barrier
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+import pytest
+from bson import ObjectId
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
+
+from app.applications import utcnow
+from app.assessment_worker import process_one_assessment
+from app.main import create_app
+from app.resume_processing import claim_resume_job, renew_lease
+from tests.ai.synthetic_pdf import LONG_EN, make_pdf
+from tests.application_support import MemoryResumeStore, accepted_resume, staff_headers, synthetic_settings
+from tests.requirements.test_del0302_lease_renewal import Hooked
+from tests.requirements.test_del0302_assessment_worker import (
+    NOW,
+    POLICY,
+    PREFERRED,
+    REQUIRED,
+    Clock,
+    Crash,
+    HookedProvider,
+    candidate_profile,
+    crash_on_publication,
+    human_state,
+    wrapped,
+)
+from app.ai.provider import MockProvider
+
+WORKERS = 8
+
+
+def _uri():
+    uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
+    if not uri:
+        pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
+    parsed = urlsplit(uri)
+    if (
+        parsed.scheme != "mongodb"
+        or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.path not in {"", "/"}
+    ):
+        pytest.fail("Worker integration requires an unauthenticated localhost-only MongoDB URI")
+    return uri
+
+
+@contextmanager
+def real_environment():
+    uri = _uri()
+    mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
+    name = "hiretrack_synthetic_worker_" + secrets.token_hex(8)
+    db = mongo[name]
+    store = MemoryResumeStore()
+    job_id = db.job_requisitions.insert_one(
+        {
+            "status": "published",
+            "title": "Synthetic opening",
+            "qualifications": {"required": REQUIRED, "preferred": PREFERRED},
+        }
+    ).inserted_id
+    app = create_app(synthetic_settings(mongodb_uri=SecretStr(uri), mongodb_database=name), resume_store=store)
+    try:
+        with TestClient(app) as client:
+            yield client, db, store, str(job_id)
+    finally:
+        mongo.drop_database(name)
+        mongo.close()
+
+
+def accepted(client, store, job_id):
+    return accepted_resume(client, store, job_id, make_pdf([LONG_EN]))[0]
+
+
+def work(db, store, provider=None, clock=None):
+    return process_one_assessment(
+        db,
+        store,
+        provider or MockProvider(candidate_profile()),
+        policy=POLICY,
+        real_data=False,
+        clock=clock or utcnow,
+        sleep=lambda seconds: None,
+    )
+
+
+def assert_native_types(db, app_id):
+    """The identifiers the reader and the cleanup rely on round-trip as BSON ObjectIds."""
+    resume = db.applications.find_one({"_id": app_id})["resume"]
+    assert isinstance(resume["assessment_id"], ObjectId)
+    document = db.ai_assessments.find_one({"_id": resume["assessment_id"]})
+    assert isinstance(document["_id"], ObjectId) and document["application_id"] == app_id
+    assert isinstance(document["application_id"], ObjectId) and isinstance(document["run_id"], str)
+    assert isinstance(document["created_at"], datetime) and document["created_at"].tzinfo is not None
+
+
+# --- competition for the claim -------------------------------------------------
+
+
+def test_many_workers_race_for_one_job_and_exactly_one_publishes():
+    with real_environment() as (client, db, store, job_id):
+        app_id = accepted(client, store, job_id)
+        barrier = Barrier(WORKERS)
+
+        def run(_):
+            barrier.wait(timeout=10)
+            return work(db, store)
+
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            results = list(pool.map(run, range(WORKERS)))
+        finished = [r for r in results if r is not None]
+        assert len(finished) == 1 and finished[0]["committed"] is True
+        resume = db.applications.find_one({"_id": app_id})["resume"]
+        assert resume["attempt"] == 1 and resume["processing_status"] == "completed"
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1
+        assert_native_types(db, app_id)
+
+
+def test_many_jobs_and_many_workers_process_each_job_exactly_once():
+    with real_environment() as (client, db, store, job_id):
+        app_ids = [accepted(client, store, job_id) for _ in range(WORKERS)]
+        barrier = Barrier(WORKERS)
+
+        def drain(_):
+            barrier.wait(timeout=10)
+            done = []
+            while (result := work(db, store)) is not None:
+                done.append(result)
+            return done
+
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            results = [r for batch in pool.map(drain, range(WORKERS)) for r in batch]
+        assert len(results) == len(app_ids) and all(r["committed"] for r in results)
+        assert len({r["application_id"] for r in results}) == len(app_ids)
+        for app_id in app_ids:
+            assert db.applications.find_one({"_id": app_id})["resume"]["attempt"] == 1
+            assert db.ai_assessments.count_documents({"application_id": app_id}) == 1
+            assert_native_types(db, app_id)
+
+
+def test_workers_racing_to_recover_one_expired_claim_produce_a_single_result():
+    with real_environment() as (client, db, store, job_id):
+        app_id = accepted(client, store, job_id)
+        # A worker claims the job and disappears; its lease is then expired for everyone else.
+        abandoned = claim_resume_job(db, lease_seconds=60, max_attempts=3, clock=lambda: NOW)
+        assert abandoned is not None
+        late = Clock()
+        late.advance(61)
+        barrier = Barrier(WORKERS)
+
+        def run(_):
+            barrier.wait(timeout=10)
+            return work(db, store, clock=late)
+
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            results = list(pool.map(run, range(WORKERS)))
+        finished = [r for r in results if r is not None]
+        assert len(finished) == 1 and finished[0]["committed"] is True
+        doc = db.applications.find_one({"_id": app_id})
+        assert doc["resume"]["attempt"] == 2 and doc["resume"]["processing_status"] == "completed"
+        assert [a["status"] for a in doc["resume"]["attempts"]] == ["failed", "completed"]
+        interruptions = [e for e in doc["_audit"] if e["action"] == "ai.text_extraction.failed"]
+        assert len(interruptions) == 1  # the expired claim was closed once, not once per racer
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1
+        assert_native_types(db, app_id)
+
+
+# --- stale and interrupted attempts ---------------------------------------------
+
+
+def test_a_stale_worker_cannot_replace_the_published_assessment():
+    with real_environment() as (client, db, store, job_id):
+        app_id = accepted(client, store, job_id)
+        before, clock, winner = human_state(db), Clock(), {}
+
+        def take_over():
+            clock.advance(61)  # the first worker's lease has expired without it noticing
+            winner["result"] = work(db, store, clock=clock)
+
+        stale = work(db, store, HookedProvider(on_assess=take_over), clock)
+        assert stale["committed"] is False and winner["result"]["committed"] is True
+        resume = db.applications.find_one({"_id": app_id})["resume"]
+        documents = list(db.ai_assessments.find({"application_id": app_id}))
+        assert sorted(d["attempt"] for d in documents) == [1, 2]  # the stale one is an orphan
+        assert db.ai_assessments.find_one({"_id": resume["assessment_id"]})["attempt"] == 2
+        assert [a["status"] for a in resume["attempts"]] == ["failed", "completed"]
+        assert human_state(db) == before
+        assert_native_types(db, app_id)
+
+
+def test_a_stale_worker_cannot_publish_while_the_new_owner_is_still_running():
+    # Run, status and expiry would all pass; only the lease id tells the two owners apart.
+    with real_environment() as (client, db, store, job_id):
+        app_id = accepted(client, store, job_id)
+        before, clock, owner = human_state(db), Clock(), {}
+
+        def new_owner_claims():
+            clock.advance(61)
+            owner["claim"] = claim_resume_job(db, lease_seconds=60, max_attempts=3, clock=clock)
+
+        stale = work(db, store, HookedProvider(on_assess=new_owner_claims), clock)
+        assert stale["committed"] is False
+        resume = db.applications.find_one({"_id": app_id})["resume"]
+        assert resume["processing_status"] == "processing"
+        assert resume["lease_id"] == owner["claim"][1] and "assessment_id" not in resume
+        assert [a["status"] for a in resume["attempts"]] == ["failed"]  # the cleanup record only
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1  # the orphan
+        assert human_state(db) == before
+
+
+def test_a_crash_before_publication_is_invisible_through_the_reader_and_recovers():
+    with real_environment() as (client, db, store, job_id):
+        app_id = accepted(client, store, job_id)
+        before, clock = human_state(db), Clock()
+        with pytest.raises(Crash):
+            process_one_assessment(
+                wrapped(db, on_update=crash_on_publication),
+                store,
+                MockProvider(candidate_profile()),
+                policy=POLICY,
+                real_data=False,
+                clock=clock,
+                sleep=lambda seconds: None,
+            )
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 1  # orphan
+        headers, _ = staff_headers(db)
+        path = f"/v1/applications/{app_id}/assessment"
+        hidden = client.get(path, headers=headers)
+        assert hidden.status_code == 200
+        assert hidden.json()["processing_status"] == "processing"
+        assert not {"profile", "criteria", "fit_rating"} & hidden.json().keys()
+        clock.advance(61)
+        recovered = work(db, store, clock=clock)
+        assert recovered["committed"] is True and recovered["run_id"] == hidden.json()["run_id"]
+        shown = client.get(path, headers=headers)
+        assert shown.json()["processing_status"] == "completed" and shown.json()["fit_rating"] == 65
+        assert human_state(db) == before
+        assert_native_types(db, app_id)
+
+
+# --- renewal against stale cleanup, with real threads ---------------------------
+
+
+def seeded(db):
+    ident = ObjectId()
+    db.applications.insert_one(
+        {
+            "_id": ident,
+            "resume": {
+                "processing_status": "processing",
+                "lease_id": "synthetic-lease",
+                "lease_expires_at": NOW + timedelta(seconds=60),
+                "started_at": NOW,
+                "verified_at": NOW,
+                "object_key": "synthetic/object.pdf",
+                "run_id": "synthetic-run",
+                "attempt": 1,
+            },
+        }
+    )
+    return ident
+
+
+def test_a_heartbeat_racing_the_stale_cleanup_never_leaves_a_split_state():
+    with real_environment() as (client, db, store, job_id):
+        renewed_outcomes = 0
+        for _ in range(60):
+            ident = seeded(db)
+            barrier = Barrier(2)
+
+            def renew():
+                barrier.wait(timeout=10)
+                return renew_lease(
+                    db, ident, "synthetic-lease",
+                    lease_seconds=60, max_lease_seconds=600, clock=lambda: NOW + timedelta(seconds=59),
+                )
+
+            def clean():
+                barrier.wait(timeout=10)
+                return claim_resume_job(
+                    db, lease_seconds=60, max_attempts=1, application_id=ident,
+                    clock=lambda: NOW + timedelta(seconds=61),
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                renewal, cleanup = pool.submit(renew), pool.submit(clean)
+                renewed, claimed = renewal.result(), cleanup.result()
+            resume = db.applications.find_one({"_id": ident})["resume"]
+            assert claimed is None  # the attempt limit keeps the cleaned job from being claimed again
+            if renewed:
+                renewed_outcomes += 1
+                assert resume["processing_status"] == "processing" and resume["lease_id"] == "synthetic-lease"
+                assert resume["lease_expires_at"].replace(tzinfo=UTC) == NOW + timedelta(seconds=119)
+            else:
+                assert resume["processing_status"] == "failed"
+                assert resume["anomaly_code"] == "PROCESSING_INTERRUPTED"
+                assert "lease_id" not in resume and "lease_expires_at" not in resume
+        assert 0 <= renewed_outcomes <= 60  # either winner is valid; a mixed state is not
+
+
+def test_a_renewal_between_the_stale_scan_and_its_cleanup_write_keeps_the_job_processing():
+    # The interleaving is forced, the database operations are real: the scan reads the expired
+    # lease, a delayed heartbeat then extends it, and only afterwards the cleanup write arrives.
+    with real_environment() as (client, db, store, job_id):
+        ident = seeded(db)
+        plain = SimpleNamespace(applications=db.applications)
+        outcome = {}
+        racer = SimpleNamespace(
+            applications=Hooked(
+                db.applications,
+                after_find=lambda: outcome.update(
+                    renewed=renew_lease(
+                        plain, ident, "synthetic-lease",
+                        lease_seconds=60, max_lease_seconds=600, clock=lambda: NOW + timedelta(seconds=59),
+                    )
+                ),
+            )
+        )
+        claimed = claim_resume_job(
+            racer, lease_seconds=60, max_attempts=1, application_id=ident,
+            clock=lambda: NOW + timedelta(seconds=61),
+        )
+        resume = db.applications.find_one({"_id": ident})["resume"]
+        assert outcome["renewed"] is True and claimed is None
+        assert resume["processing_status"] == "processing" and resume["lease_id"] == "synthetic-lease"
+        assert resume["lease_expires_at"].replace(tzinfo=UTC) == NOW + timedelta(seconds=119)
+        assert "attempts" not in resume  # no cleanup record was written
+
+
+# --- what the index must allow ----------------------------------------------------
+
+
+def test_the_application_index_has_to_be_non_unique_because_orphans_share_an_application():
+    with real_environment() as (client, db, store, job_id):
+        db.ai_assessments.create_index("application_id", name="synthetic_application_id")
+        assert db.ai_assessments.index_information()["synthetic_application_id"].get("unique") is not True
+        app_id = ObjectId()
+        db.ai_assessments.insert_one({"application_id": app_id, "run_id": "r", "attempt": 1})
+        db.ai_assessments.insert_one({"application_id": app_id, "run_id": "r", "attempt": 2})  # an orphan
+        assert db.ai_assessments.count_documents({"application_id": app_id}) == 2
+        # A unique index would turn the second attempt's document into an error.
+        probe = db.index_probe
+        probe.create_index("application_id", unique=True)
+        probe.insert_one({"application_id": app_id})
+        with pytest.raises(DuplicateKeyError):
+            probe.insert_one({"application_id": app_id})
