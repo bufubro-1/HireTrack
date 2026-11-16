@@ -72,6 +72,21 @@ rule scoped_host_policy {
     }
 }
 
+# Log writes go only to streams of this stack's own log group. The LogGroup
+# Arn attribute already ends in ':*', so the stream ARN is built from the group
+# name (#156 review).
+rule own_log_streams_only {
+    let log_statements = %host_policies.Properties.PolicyDocument.Statement[
+        some Action[*] in ['logs:CreateLogStream', 'logs:PutLogEvents']
+    ]
+    let log_statement_count = count(%log_statements)
+    %log_statement_count == 1
+    %log_statements {
+        Action == ['logs:CreateLogStream', 'logs:PutLogEvents']
+        Resource == {"Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RuntimeLogs}:log-stream:*"}
+    }
+}
+
 let templates = Resources.*[ Type == 'AWS::EC2::LaunchTemplate' ]
 rule hardened_launch_template {
     let template_count = count(%templates)

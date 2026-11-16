@@ -87,7 +87,9 @@ Resources:
             Action:
               - 'logs:CreateLogStream'
               - 'logs:PutLogEvents'
-            Resource: !Sub '${RuntimeLogs.Arn}:log-stream:*'
+            # Built from the group name: the LogGroup Arn attribute already ends
+            # in ':*', which would yield a pattern that matches no stream ARN.
+            Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RuntimeLogs}:log-stream:*'
 
   RuntimeRole:
     Type: AWS::IAM::Role
