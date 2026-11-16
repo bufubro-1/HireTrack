@@ -31,6 +31,7 @@ def candidate_database():
     parsed = urlsplit(uri)
     if (
         parsed.scheme != "mongodb"
+        or "," in parsed.netloc
         or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
         or parsed.username or parsed.password or parsed.query or parsed.fragment
         or parsed.path not in {"", "/"}

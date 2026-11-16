@@ -30,11 +30,23 @@ Feature: Application filtering and access control
     When the recruiter submits an invalid pipeline state filter
     Then the API response status should be 422
 
-  @pending_implementation
-  Scenario: Recruiter cannot access applications outside authorized scope
-    Given a recruiter has access to a limited set of jobs
-    When the recruiter requests applications outside that scope
-    Then the request should be denied or return no unauthorized records
+  @automated @read_scope
+  Scenario: Recruiter reads applications across jobs in the single organization
+    Given a recruiter and two applications for distinct existing jobs
+    When the scope actor lists applications and reads both details
+    Then both applications should be readable by the recruiter
+
+  @automated @read_scope
+  Scenario: Interviewer reads assigned resources and cannot read an unassigned resource
+    Given an interviewer with one assigned and one unassigned existing application
+    When the scope actor lists applications and reads both details
+    Then only the assigned application should be readable by the interviewer
+
+  @automated @read_scope
+  Scenario: Anonymous and wrong-role actors cannot read existing applications
+    Given a recruiter and two applications for distinct existing jobs
+    When anonymous and wrong-role actors request the list and an existing detail
+    Then anonymous reads should return 401 and wrong-role reads should return 403
 
   @pending_implementation @pagination_contract
   Scenario: Recruiter follows combined filters across every page and clears them
