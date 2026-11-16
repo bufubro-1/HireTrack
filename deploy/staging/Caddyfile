@@ -1,0 +1,26 @@
+# TLS termination for the EC2 release (#102). The site address is the Elastic
+# IP; Let's Encrypt issues IP certificates only with the short-lived profile.
+{
+	admin off
+	# Browsers send no SNI for IP addresses.
+	default_sni {$STAGING_PUBLIC_IP}
+}
+
+https://{$STAGING_PUBLIC_IP} {
+	tls {
+		issuer acme {
+			dir {$STAGING_ACME_DIRECTORY}
+			profile shortlived
+		}
+	}
+
+	header -Server
+
+	# Caddy replaces any client-supplied X-Forwarded-For with the peer address;
+	# nginx does not forward it to the API (trusted-proxy setting is pending).
+	reverse_proxy web:8080
+}
+
+http://{$STAGING_PUBLIC_IP} {
+	redir https://{host}{uri} permanent
+}
