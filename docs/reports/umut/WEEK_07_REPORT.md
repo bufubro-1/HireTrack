@@ -1,4 +1,96 @@
-# Umut Ergin Kaya - Week 07 report
+# Umut — Week 7 report: reconciled evidence histories
+
+**Owner:** Umut / @umuterginkaya. **Period:** 16–22 November 2026.
+
+This document preserves two independent 16 November records. Their original
+status statements and test results describe their own source/environment and
+are historical, not current approval, integration or release acceptance.
+The dated reconciliation at the end records the current S3 follow-up separately.
+
+## Historical main record — #153 / #107
+
+Source: [main `c6446ab286621f869360a0d8ad5ae706a3b617b4`](https://github.com/bufubro-1/HireTrack/blob/c6446ab286621f869360a0d8ad5ae706a3b617b4/docs/reports/umut/WEEK_07_REPORT.md).
+The source text is retained with nested headings. Its two local acceptance-document
+links are pinned to that source revision, preserving their original targets even
+though #123 contains an older version of the acceptance document.
+
+### Umut — Week 7 report
+
+**Owner:** Umut / @umuterginkaya<br/>
+**Period:** 16–22 November 2026<br/>
+**Initial plan date:** 16 November 2026<br/>
+**Last updated:** 16 November 2026
+
+**Branch baseline:** Existing `docs/107-freeze-acceptance` at
+`089d4583704b5e4cfeee82234d5ec3742fd1b431`; no branch switch, fetch or merge.
+GitHub `main` was verified read-only as
+`0b75b4b0b82faaeefbdc0d0b2d104e3de29099c7`. Fresh tests used a temporary archive
+of that main source. The pre-existing PR-template edit is preserved and excluded.
+This report uses the weekly template's sections; no personal-branch synchronization
+is claimed or performed under its historical merge wording.
+
+#### Plan before implementation
+
+| Task / requirement | Steps and expected output | Acceptance criterion | Dependencies / decision | Planned checks |
+|---|---|---|---|---|
+| DEL-10-01 / #107; UC-01–UC-08, AWS-04/05, NFR-07 | Verify readiness, run development-snapshot regression, record release-owner handoffs and prepare a focused PR for Efe and Emirhan | Explicit frozen-source and deployment gates; actual counts, failures and retained skips; no premature final-acceptance claim | Efe #77; Emirhan #75/#102/#104; Umut #76/#105/#106 | Full pytest and Behave, CI BDD selection, Ruff, frontend test/lint/build, documentation and diff checks |
+
+This is preparation for 27–29 November execution, not release acceptance.
+
+#### Dated progress
+
+| Date | Task | Actual output | Evidence | Status |
+|---|---|---|---|---|
+| 2026-11-16 | #107 | User confirmed that frozen source and deployment identities are not ready; recorded Efe's source ownership and Emirhan's runtime ownership; requested their PR reviews | [Dated handoff and exact commands](https://github.com/bufubro-1/HireTrack/blob/c6446ab286621f869360a0d8ad5ae706a3b617b4/docs/reports/umut/DEL10_FREEZE_ACCEPTANCE.md#readiness-and-owner-handoff--16-november-2026) | Local readiness checkpoint; final acceptance BLOCKED / NOT RUN |
+
+#### Test and review evidence
+
+Exact source, commands, wrappers, environments, durations and scope limits are in
+the [16 November checkpoint](https://github.com/bufubro-1/HireTrack/blob/c6446ab286621f869360a0d8ad5ae706a3b617b4/docs/reports/umut/DEL10_FREEZE_ACCEPTANCE.md#fresh-local-readiness-evidence).
+These are fresh local runs against `0b75b4b0b82faaeefbdc0d0b2d104e3de29099c7`,
+using existing dependencies. They are not CI, live-service or future-freeze results.
+
+| Date | Command / check | Actual result | Limit / open risk |
+|---|---|---|---|
+| 2026-11-16 | `python -m pytest tests -q -rs --tb=short -p no:cacheprovider` | Exit 0; 817 passed / 12 skipped; 1 warning | Python 3.14.0; skips: 7 MongoDB, 1 browser, 4 missing-boto3 SDK cases |
+| 2026-11-16 | Full `python -m behave tests/bdd/features --format progress --no-snippets` | Exit 1; 21 scenarios passed / 26 error; 80 undefined steps | Full coverage incomplete; #105/#123 |
+| 2026-11-16 | Same Behave command with `--tags '@automated'` | Exit 0; 21 passed / 26 skipped; all five UC-07 cases ran | Selected coverage only |
+| 2026-11-16 | `python -m pip check`; `python -m ruff check --select E9,F63,F7,F82 --no-cache app tests` | Both exit 0 | pip consistency does not establish lockfile completeness |
+| 2026-11-16 | Frontend `pnpm test` | Exit 1; 90 passed / 5 failed | Four timeouts and one missing-heading assertion; Barkın/Umut investigation |
+| 2026-11-16 | Frontend `pnpm lint`; `pnpm build` | Both exit 0 | Existing network-disabled runner; no cloud/browser acceptance |
+| 2026-11-16 | `git diff --check`; stdlib documentation/link and preservation check | Passed: 2 documents / 7 local links, whitespace and fences; previous checkpoint, Week 6 and PR-template edit preserved | Local documentation validation only |
+
+#### Carryover, blockers and decisions
+
+| Topic | Owner | Next action / target | Source |
+|---|---|---|---|
+| Frozen source, archive and blocker disposition | Efe / @bufubro-1 | Designate the candidate and supply exact release/archive references; 27 November freeze | [#77](https://github.com/bufubro-1/HireTrack/issues/77) |
+| Frontend/API/worker identities and live environment | Emirhan / @Emoli22 | Supply immutable image digests, common source linkage, HTTPS readiness and secure synthetic access | [#75](https://github.com/bufubro-1/HireTrack/issues/75), [#102](https://github.com/bufubro-1/HireTrack/issues/102) |
+| Recovery and rollback | Emirhan / @Emoli22 | Actual rehearsal, known-good identities, persistence and duplicate-effect proof; 26 November | [#104](https://github.com/bufubro-1/HireTrack/issues/104) |
+| Full tests, report, integrated acceptance and final rerun | Umut with component owners | Retain failures/skips; complete #76/#105/#106; rerun on frozen candidate and obtain independent human review on 28–29 November | [#107](https://github.com/bufubro-1/HireTrack/issues/107) |
+
+No shared plan, prior weekly record, historical acceptance checkbox or remediation
+checkbox was modified. AI remains advisory; server RBAC and human hiring authority
+are unchanged. No real candidate data or secret-bearing logs are published.
+
+#### End-of-week PR and main integration
+
+**PR:** [#153 — Freeze source and deployment owner handoffs](https://github.com/bufubro-1/HireTrack/pull/153), opened at Umut's request; review requests verified for @bufubro-1 and @Emoli22.<br/>
+**Human review and checks:** Independent human review pending; local failures and limitations are retained above.<br/>
+**Merged commit:** Not merged; #107 remains OPEN and final acceptance NOT RUN.
+
+Review evidence and owner handoffs belong in the PR. Actual release regression,
+deployed acceptance, rollback/archive identity and human decision links belong in
+#107/#77 and the execution-week report. External submission remains Efe's human
+responsibility; this handoff does not establish course acceptance.
+
+## Historical PR #123 record — #105
+
+Source: [PR #123 `6652ea51d259cada86dc666da43cc0197d0f5302`](https://github.com/bufubro-1/HireTrack/blob/6652ea51d259cada86dc666da43cc0197d0f5302/docs/reports/umut/WEEK_07_REPORT.md).
+The source text is retained with nested headings, including earlier publication
+corrections, failures, superseded counts and pending-review statements.
+
+### Umut Ergin Kaya - Week 07 report
 
 **Final 16 November publication checkpoint:** Published source `03db9f0` includes
 concurrent isolation commit `c068a20`. Fresh complete pytest: **848 passed / 14
@@ -18,19 +110,19 @@ full BDD and independent acceptance gates remain open.
 #123 worktree HEAD is `a047e768cf2d1bc6742d25c8012c46af30de3798`; verified live
 main `0b75b4b0b82faaeefbdc0d0b2d104e3de29099c7` is already an ancestor.
 
-## Plan before implementation
+#### Plan before implementation
 
 | Task / requirement | Planned output | Acceptance criterion | Dependency | Planned checks |
 |---|---|---|---|---|
 | #150 / #105 / UC-06, FR-11/16, NFR-04 | Review scope guidance; implement explicit QA alignment and #123 isolation correction | Executed cross-job reads and separate real-resource denials; unsafe MongoDB seeds rejected before clients | Independent human review; #138 integration remains separate | Guard regressions, targeted/full BDD, pytest, actual backend CI selections, lint |
 
-## Dated progress and completed work
+#### Dated progress and completed work
 
 | Date | Task | Actual output | Evidence | Status |
 |---|---|---|---|---|
 | 16 November | #150 / #105 / #123 | Three executed UC-06 scope scenarios; MongoDB guard with twelve connection-free regressions; English review and evidence draft | [Detailed snapshot](UC06_QA_ALIGNMENT_2026-11-16.md) | Local implementation; PARTIAL, not acceptance |
 
-## Test and review evidence
+#### Test and review evidence
 
 | Date | Command or check | Actual result | Limit |
 |---|---|---|---|
@@ -44,7 +136,7 @@ Exact commands, source hashes, skip reasons and review boundaries are in the
 [detailed verification snapshot](UC06_QA_ALIGNMENT_2026-11-16.md). Historical
 week-six results and PDF remain unchanged.
 
-## Carryover, blockers and decisions
+#### Carryover, blockers and decisions
 
 | Topic | Owner | Next step | Evidence |
 |---|---|---|---|
@@ -53,7 +145,7 @@ week-six results and PDF remain unchanged.
 | #90 notification interfaces | Relevant implementation owners | Implement actual content/retry interfaces | Eight retained undefined steps |
 | #89 / #106 | Relevant owners / Umut QA | Canonical audit and independent same-release live acceptance | Still separate gates; no acceptance claimed |
 
-## Corrected-source publication checkpoint
+#### Corrected-source publication checkpoint
 
 At the user's explicit request, test correction commit
 `e40875bd6e7907d303156c296255f5a255868fea` is prepared for #123 publication.
@@ -63,11 +155,72 @@ retains **47 passed / 5 failed / 2 error, 8 undefined**; automated Behave passed
 **47 / 7 skipped** and Ruff passed. Earlier failed run remains above as history.
 Exact commands and publication boundaries are in the detailed snapshot.
 
-## End-of-week PR and main integration
+#### End-of-week PR and main integration
 
 **PR:** Existing #123; test correction committed as `e40875b`; publication authorized, independent PM review pending.<br/>
 **Human review and checks:** Independent review pending; local checks above.<br/>
 **Merged commit:** None for this correction. No Issue closure or checkbox change.
+
+## S3 isolation and history reconciliation — 16 November 2026
+
+PM-authorized local implementation for #123 / #105 (DEL-09-02, UMU-01/02,
+UC-02/06 and NFR-04); Umut remains the task owner. Codex prepared the correction
+under Efe's coordination. The implementation is uncommitted on
+`fix/123-ambient-s3-isolation`, based on PR head `6652ea5`; no integration merge
+or update to Umut's published branch has occurred.
+
+The local candidate/MongoDB helper now explicitly disables both inherited S3
+settings. Four connection-free regressions cover absent, region-only,
+bucket-only and complete ambient configuration, exercising real application
+startup while replacing both MongoDB client boundaries and the S3 factory.
+The narrow existing-job CI step selects these regressions and the two opt-in
+real-MongoDB candidate cases. Production code, public API/RBAC, dependencies,
+hiring authority and deployment are unchanged.
+
+Both report histories above are preserved rather than choosing one side of the
+add/add conflict. The differing pytest/BDD/frontend numbers are separate historical
+runs; no combined result or retrospective approval is claimed.
+
+Fresh commands, source fingerprints, actual results and remaining gates are in
+[the dated verification addendum](UC06_QA_ALIGNMENT_2026-11-16.md#s3-isolation-follow-up--16-november-2026).
+Corrected-commit GitHub CI and independent human review remain pending. #105 and
+#107 are not closed; #138, #89/#90/#103 and #106 retain their separate gates.
+
+
+### Publication authorization — 16 November 2026
+
+Efe subsequently authorized a commit and normal push to #123's existing branch,
+plus corrected-SHA CI monitoring. The uncommitted status above describes the
+preceding local-verification checkpoint. Publication and CI results remain to be
+recorded after execution; human review and the separate acceptance gates remain.
+
+
+### Published correction and main integration — 16 November 2026
+
+Correction commit `01326b8cf604877e59b608111d28d60653624d14` was published to
+#123's existing branch with a normal fast-forward push at Efe's explicit approval.
+GitHub reported an add/add conflict with main and no CI checks for that head.
+Efe separately authorized integrating verified main
+`c6446ab286621f869360a0d8ad5ae706a3b617b4` into the task branch.
+The conflict resolution retains both complete source histories above. Main's
+existing delivery checklist and DEL10 acceptance-document addendum are retained
+without modification. No main-branch merge, history rewrite or production-code
+change occurs. Fresh PR CI and independent human review remain pending.
+
+
+### Corrected-source CI checkpoint — 16 November 2026
+
+#123 integration head `3ba1b09f133f203121c371549fc582ac6ea4c6bb` passed
+[CI run 43925700182](https://github.com/bufubro-1/HireTrack/actions/runs/43925700182): backend and frontend jobs both SUCCESS.
+The new isolation step executed with 22 passed / 2 real-MongoDB opt-in skips.
+The separate local real-MongoDB selection passed 36 / 0 skipped. Integration
+preserved both source histories, main's checklist and DEL10 addendum; GitHub
+reported MERGEABLE/CLEAN. This is corrected-source CI evidence, not full BDD,
+cloud, final-release or independent human acceptance. The existing five BDD
+failures/eight undefined steps and CHANGES_REQUESTED review remain disclosed.
+This documentation-only update records that result; final-head CI is followed
+separately. No main merge, review submission or Issue closure is performed.
+
 
 ## Later 16 November — Integration and default frontend stability
 

@@ -2,9 +2,13 @@
 
 from unittest.mock import Mock
 
+import mongomock
 import pytest
+from fastapi.testclient import TestClient
 
+from app import main
 from tests import test_del0902_candidate_mongodb as acceptance
+from tests.candidate_access_support import CaptureCodeSender
 
 
 @pytest.mark.parametrize("uri", [
@@ -73,3 +77,40 @@ def test_candidate_database_skips_without_opt_in_before_client(monkeypatch):
             pytest.fail("An explicit local MongoDB opt-in is required")
 
     mongo_client.assert_not_called()
+
+
+@pytest.mark.parametrize("ambient_s3", [
+    pytest.param({}, id="absent"),
+    pytest.param({"S3_REGION": "eu-north-1"}, id="region-only"),
+    pytest.param({"S3_RESUME_BUCKET": "synthetic-unrelated-bucket"}, id="bucket-only"),
+    pytest.param({
+        "S3_REGION": "eu-north-1",
+        "S3_RESUME_BUCKET": "synthetic-unrelated-bucket",
+    }, id="complete"),
+])
+def test_candidate_database_never_constructs_ambient_s3(monkeypatch, ambient_s3):
+    """Candidate persistence checks must not activate an unrelated AWS provider."""
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", "mongodb://127.0.0.1:27017")
+    for name in ("S3_REGION", "S3_RESUME_BUCKET"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in ambient_s3.items():
+        monkeypatch.setenv(name, value)
+
+    # Block both database construction boundaries before entering the helper.
+    mongo = mongomock.MongoClient(tz_aware=True)
+    monkeypatch.setattr(acceptance, "MongoClient", lambda *args, **kwargs: mongo)
+    monkeypatch.setattr(main, "MongoClient", lambda *args, **kwargs: mongo)
+    sdk_factory = Mock(side_effect=AssertionError("No live S3 factory is allowed"))
+    monkeypatch.setattr(main, "build_s3_client", sdk_factory)
+    sender = CaptureCodeSender()
+
+    with acceptance.candidate_database() as (settings, database):
+        with TestClient(acceptance.create_app(settings, candidate_code_sender=sender)) as client:
+            assert client.app.state.mongo_database is database
+            assert client.app.state.candidate_code_sender is sender
+            assert client.app.state.resume_store is None
+
+    # Startup catches provider exceptions, so a sentinel exception alone is insufficient.
+    sdk_factory.assert_not_called()
+    assert settings.s3_region is None
+    assert settings.s3_resume_bucket is None
