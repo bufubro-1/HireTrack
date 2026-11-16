@@ -42,13 +42,18 @@ not choose new lifetimes, retries, rate limits, identities or proxy settings.
 SDK connect/read timeouts remain 3/5 seconds with `total_max_attempts=1`.
 Those phase bounds are not a measured total-call deadline.
 
-The existing candidate policy prepares its query/rate-limit indexes on first
-use. This change does not redesign that setup path or establish actual Atlas
-permissions. An index failure returns a safe database `503` before sending a
-code. Emirhan/Efe must review controlled setup and least-privileged runtime
-compatibility under #102/#84; do not grant broad database privileges merely to
-bypass an unavailable response. Trusted client-IP forwarding and proxy/app/SDK
-log sanitization also remain runtime review gates.
+**Index integration with #158:** this standalone composition branch retains
+first-use index creation until the separately reviewed #158 change is included.
+The combined release requires controlled operator preparation before API
+startup; request handling then verifies metadata only. Run the #158
+`app.prepare_runtime_indexes --prepare` step with the setup identity and its
+`--check` gate with the runtime identity, following that change's
+`RUNTIME_INDEX_SETUP.md`. Keep setup credentials outside runtime configuration;
+do not grant runtime `createIndex` to bypass a failed readiness check.
+
+An index failure returns a safe database `503` before sending a code. Actual
+Atlas permissions, trusted client-IP forwarding and proxy/app/SDK log
+sanitization remain review and live-verification gates under #102/#84.
 
 ## Delivery and recovery semantics
 
@@ -84,7 +89,9 @@ access after application restart, replay denial and cooldown without a resend.
 The fixture accepts only a single credential-free loopback seed without a
 database path or query; it creates a uniquely named synthetic database. Run it
 only against an isolated disposable local service, never Atlas or an existing
-application database. The offline real-SDK composition case uses botocore
+application database. The fixture prepares the candidate query/rate-limit
+indexes explicitly before app startup, so it also exercises the verify-only
+runtime when combined with #158. The offline real-SDK composition case uses botocore
 `Stubber` and synthetic credentials; it skips explicitly if boto3 is unavailable.
 Set `HIRETRACK_TEST_MONGO_URI` to the disposable service's loopback URI to opt in.
 

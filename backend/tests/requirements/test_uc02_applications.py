@@ -1144,7 +1144,9 @@ def test_candidate_runtime_index_failure_sends_nothing(monkeypatch, caplog):
     with candidate_runtime_environment(monkeypatch) as (client, db, sdk, application_id, app, _):
         def denied(*args, **kwargs):
             raise OperationFailure("sensitive-index-provider-text")
+        # Cover readiness failures before and after #158 replaces runtime setup.
         monkeypatch.setattr(db.candidate_access, "create_index", denied)
+        monkeypatch.setattr(db.candidate_access, "index_information", denied)
         response = request_code(client, application_id)
         assert response.status_code == 503 and not sdk.payloads
         assert not app.state.candidate_access_indexes_ready
@@ -1255,6 +1257,9 @@ def test_candidate_runtime_real_mongo_exchange_and_restart(monkeypatch, caplog, 
     try:
         mongo.admin.command("ping")
         db = mongo[settings.mongodb_database]
+        # Fixture/operator setup precedes the verify-only runtime from #158.
+        db.candidate_access.create_index("sessions.token_hash", sparse=True, name="ix_candidate_read_hash")
+        db.candidate_access_limits.create_index("expires_at", expireAfterSeconds=0, name="ttl_candidate_limits")
         now = datetime.now(UTC)
         original = {"_id": ObjectId(), "job_id": ObjectId(), "state": "Applied",
                     "candidate": {"email": "synthetic@example.com", "full_name": "Synthetic Candidate"},
