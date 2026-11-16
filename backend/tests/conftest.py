@@ -1,4 +1,7 @@
 
+import os
+import socket
+
 import pytest
 from tests.fixture_data import (
     make_job_payload,
@@ -19,6 +22,31 @@ from tests.fixture_data import (
     make_candidate_payload,
     make_application_payload,
 )
+
+
+def _refuse_network(*args, **kwargs):
+    raise AssertionError("An offline AWS SDK test attempted network access")
+
+
+@pytest.fixture
+def isolated_aws_environment(monkeypatch, tmp_path):
+    """Detach the AWS SDK from host configuration and refuse all network access.
+
+    Shared by the offline S3 and SES SDK tests. Explicit synthetic credentials
+    skip the provider chain, but host profiles, config files and settings such
+    as AWS_ENDPOINT_URL_S3 would still be read and could change the client or
+    the presigned URL.
+    """
+
+    for name in list(os.environ):
+        if name.startswith(("AWS_", "BOTO_")):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "absent-config"))
+    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "absent-credentials"))
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    monkeypatch.setattr(socket, "create_connection", _refuse_network)
+    monkeypatch.setattr(socket, "getaddrinfo", _refuse_network)
+    monkeypatch.setattr(socket.socket, "connect", _refuse_network)
 
 
 def pytest_configure(config: pytest.Config) -> None:

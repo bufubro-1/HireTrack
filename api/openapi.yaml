@@ -78,7 +78,7 @@ paths:
     post:
       tags: [Users and roles]
       summary: Create internal user
-      description: 'Required role: administrator. Creation is audit logged; passwords are limited to 72 UTF-8 bytes. A unique normalized email index must be available.'
+      description: 'Required role: administrator. Creation is audit logged; passwords are limited to 72 UTF-8 bytes. The operator must prepare the unique normalized email index before user creation. The API verifies the index without creating it; missing, incompatible or inaccessible indexes return 503.'
       operationId: createUser
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -90,6 +90,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: User cannot be created }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { description: User creation unavailable }
   /roles:
     get:
       tags: [Users and roles]

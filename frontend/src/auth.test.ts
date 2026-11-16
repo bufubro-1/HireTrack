@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const client = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
-vi.mock('axios', () => ({ default: { create: () => client } }));
+vi.mock('axios', () => ({ default: { create: () => client, isAxiosError: (err: unknown) => Boolean((err as { isAxiosError?: boolean } | null)?.isAxiosError) } }));
 const user = { id: 'test-user', email: 'recruiter@example.com', roles: ['recruiter'], active: true };
 beforeEach(() => { vi.resetModules(); vi.stubEnv('VITE_USE_MOCKS', 'false'); client.post.mockReset(); client.get.mockReset(); });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -36,5 +36,23 @@ it('rejects invalid token expiry before requesting a profile', async () => {
   const auth = await import('./auth');
   await expect(auth.login(user.email, 'synthetic-password', new AbortController().signal)).rejects.toThrow('Invalid authentication response');
   expect(client.get).not.toHaveBeenCalled();
+  expect(auth.useAuth.getState().session).toBeNull();
+});
+it('refreshes current authority via /auth/me and clears revoked sessions', async () => {
+  const auth = await import('./auth');
+  auth.useAuth.setState({ session: { user: { ...user, roles: ['administrator'] }, token: 'synthetic-token', demo: false, expiresAt: Date.now() + 60000 } });
+  client.get.mockResolvedValueOnce({ data: { ...user, roles: ['recruiter'] } });
+  const updated = await auth.refreshSessionUser(new AbortController().signal);
+  expect(updated.roles).toEqual(['recruiter']);
+  expect(auth.useAuth.getState().session?.user.roles).toEqual(['recruiter']);
+  expect(auth.isAdministrator(auth.useAuth.getState().session!.user)).toBe(false);
+
+  client.get.mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } });
+  await expect(auth.refreshSessionUser(new AbortController().signal)).rejects.toBeTruthy();
+  expect(auth.useAuth.getState().session).toBeNull();
+
+  auth.useAuth.setState({ session: { user: { ...user, roles: ['administrator'] }, token: 'synthetic-token', demo: false, expiresAt: Date.now() + 60000 } });
+  client.get.mockResolvedValueOnce({ data: { ...user, active: false } });
+  await expect(auth.refreshSessionUser(new AbortController().signal)).rejects.toThrow('Invalid or inactive account');
   expect(auth.useAuth.getState().session).toBeNull();
 });

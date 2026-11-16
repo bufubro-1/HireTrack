@@ -1,7 +1,7 @@
 """Authenticated requisition access for the first API slice."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated
 
 import bcrypt
 import jwt
@@ -9,53 +9,15 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
+
+from app.user_identity import LoginRequest, RoleAssignment, UserCreate, UserIndexError, normalize_email, verify_user_indexes
 
 router = APIRouter()
 bearer = HTTPBearer(auto_error=False)
 _DUMMY_HASH = b"$2b$12$1m7ejk1x65QpxSDT1QU5zuZ38qzoPKGdFXEINFyIp2I5TZgy6J5r."
-
-
-class LoginRequest(BaseModel):
-    email: EmailStr = Field(max_length=254)
-    password: str = Field(min_length=12, max_length=128)
-
-
-RoleName = Literal["recruiter", "hiring_manager", "interviewer", "administrator"]
-
-
-class RoleAssignment(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    roles: list[RoleName] = Field(min_length=1, max_length=4)
-
-    @field_validator("roles")
-    @classmethod
-    def unique_roles(cls, value):
-        if len(value) != len(set(value)):
-            raise ValueError("Roles must be unique")
-        return value
-
-
-class UserCreate(RoleAssignment):
-    email: EmailStr = Field(max_length=254)
-    display_name: str = Field(min_length=1, max_length=120)
-    password: str = Field(min_length=12, max_length=128)
-
-    @field_validator("password")
-    @classmethod
-    def password_byte_limit(cls, value):
-        if len(value.encode("utf-8")) > 72:
-            raise ValueError("Password exceeds bcrypt byte limit")
-        return value
-
-    @field_validator("display_name")
-    @classmethod
-    def valid_display_name(cls, value):
-        if not value.strip():
-            raise ValueError("Display name must not be blank")
-        return value.strip()
 
 
 class QualificationSet(BaseModel):
@@ -129,7 +91,7 @@ def current_user(request: Request, credentials: Annotated[HTTPAuthorizationCrede
 def login(body: LoginRequest, request: Request):
     key = signing_key(request)
     try:
-        user = database(request).internal_users.find_one({"email": body.email.strip().lower(), "active": True})
+        user = database(request).internal_users.find_one({"email": normalize_email(body.email), "active": True})
     except PyMongoError:
         raise HTTPException(status_code=503, detail="Database unavailable") from None
     password = body.password.encode()
@@ -185,14 +147,14 @@ def list_users(request: Request, user: Annotated[dict, Depends(require_admin)]):
 @router.post("/users", status_code=201)
 def create_user(body: UserCreate, request: Request, user: Annotated[dict, Depends(require_admin)]):
     now = datetime.now(UTC)
-    doc = {"email": body.email.strip().lower(), "display_name": body.display_name,
+    doc = {"email": normalize_email(body.email), "display_name": body.display_name,
            "password_hash": bcrypt.hashpw(body.password.encode(), bcrypt.gensalt()).decode(),
            "roles": body.roles, "active": True, "created_at": now, "updated_at": now,
            "_audit": [{"actor_type": "human_user", "actor_id": str(user["_id"]), "action": "user.created", "occurred_at": now}]}
     collection = database(request).internal_users
     try:
-        collection.create_index("email", unique=True, name="uq_internal_users_email")
-    except PyMongoError:
+        verify_user_indexes(collection)
+    except (PyMongoError, UserIndexError):
         raise HTTPException(status_code=503, detail="User creation unavailable") from None
     try:
         doc["_id"] = collection.insert_one(doc).inserted_id

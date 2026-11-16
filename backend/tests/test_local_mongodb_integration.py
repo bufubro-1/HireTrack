@@ -18,6 +18,87 @@ from tests.application_support import staff_headers, synthetic_settings
 from tests.workflow_support import operation, ratings
 
 
+def _bootstrap_database():
+    uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
+    if not uri:
+        pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
+    parsed = urlsplit(uri)
+    if (
+        parsed.scheme != "mongodb"
+        or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or parsed.username or parsed.password or parsed.query
+        or parsed.path not in {"", "/"}
+    ):
+        pytest.fail("Bootstrap integration requires an unauthenticated localhost-only MongoDB URI")
+    mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
+    return mongo, mongo["hiretrack_synthetic_bootstrap_" + secrets.token_hex(8)]
+
+
+def test_local_mongo_bootstrap_concurrent_provisioning_and_login():
+    from threading import Barrier
+    from app.bootstrap_admin import BootstrapConflict, provision_administrator
+
+    mongo, db = _bootstrap_database()
+    barrier = Barrier(4)
+
+    def provision(index):
+        barrier.wait(timeout=10)
+        try:
+            provision_administrator(db, email=f"synthetic-admin-{index}@example.com", display_name="Synthetic Administrator", password="synthetic-password-123")
+            return "created"
+        except BootstrapConflict:
+            return "refused"
+
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(provision, range(4)))
+        assert results.count("created") == 1
+        assert results.count("refused") == 3
+        assert db.internal_users.count_documents({}) == 1
+        stored = db.internal_users.find_one()
+        settings = Settings(_env_file=None, mongodb_uri=SecretStr(os.environ["HIRETRACK_TEST_MONGO_URI"]), mongodb_database=db.name, jwt_secret=SecretStr(secrets.token_urlsafe(48)))
+        for _ in range(2):
+            with TestClient(create_app(settings)) as client:
+                login = client.post("/v1/auth/login", json={"email": stored["email"], "password": "synthetic-password-123"})
+                assert login.status_code == 200
+                headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+                assert client.get("/v1/roles", headers=headers).status_code == 200
+        assert db.internal_users.find_one() == stored
+    finally:
+        mongo.close()
+
+
+def test_local_mongo_bootstrap_duplicate_data_and_incompatible_indexes():
+    from app.user_identity import UserDataConflict, UserIndexError, prepare_user_indexes, verify_user_indexes
+    from pymongo.errors import DuplicateKeyError
+
+    mongo, db = _bootstrap_database()
+    try:
+        duplicate = db.duplicate_users
+        duplicate.insert_many([{"email": "duplicate@example.com"}, {"email": "duplicate@example.com"}])
+        with pytest.raises(UserDataConflict):
+            prepare_user_indexes(duplicate)
+        assert duplicate.count_documents({}) == 2
+        assert "uq_internal_users_email" not in duplicate.index_information()
+
+        incompatible = db.incompatible_users
+        incompatible.create_index("email", name="uq_internal_users_email", unique=True, collation={"locale": "en", "strength": 2})
+        with pytest.raises(UserIndexError):
+            prepare_user_indexes(incompatible)
+        assert incompatible.count_documents({}) == 0
+
+        ready = db.internal_users
+        prepare_user_indexes(ready)
+        prepare_user_indexes(ready)
+        verify_user_indexes(ready)
+        ready.insert_one({"email": "unique@example.com"})
+        with pytest.raises(DuplicateKeyError):
+            ready.insert_one({"email": "unique@example.com"})
+        assert ready.count_documents({}) == 1
+    finally:
+        mongo.close()
+
+
 def test_local_mongo_login_and_read_survive_app_restart():
     uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
     if not uri:
