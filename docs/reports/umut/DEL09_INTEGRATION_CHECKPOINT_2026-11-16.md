@@ -4,6 +4,11 @@
 **Tracking:** #105/#123, parent #76; UMU-01/02 and BAR-04.<br/>
 **Status:** Local integration evidence only; #105 PARTIAL, #106 BLOCKED/UNVERIFIED, #76 OPEN.
 
+**Latest publication-source check:** The authorized #123/main integration at
+`6e06962` was freshly tested separately from the #138 trial candidate. Its actual
+results and retained failures are recorded in the final section below. The 948-case
+trial result must not be represented as this PR's publication-source result.
+
 ## Change and requirements
 
 The default frontend test command intermittently exceeds Vitest's existing
@@ -127,3 +132,47 @@ both appended candidate test groups and rerun checks affected by that resolution
 Independent human review from Efe and frontend review from Barkin are required.
 Actual review/check evidence belongs in #123/#105 and the current Week 7 report;
 cloud evidence belongs in #106 and the English testing report before 22 November.
+
+## Authorized branch integration and publication-source checks
+
+After Umut explicitly authorized fetch, history-preserving integration, commit,
+push and review requests, the five-file change was committed as `7a6961b` on
+the existing `feature/105-acceptance-coverage` branch. Remote #123 `601eb9a` was
+merged as `00f5a6a`; verified main `f5d5d8a` was merged as
+`6e06962ff385b7a8a15e2d17741d1cc5a6695e08`. Both complete histories are ancestors;
+no rebase or force-push is used. The remote weekly report is preserved as an
+unchanged prefix before this task's appendix, and both appended test groups
+were retained with no duplicate function definitions.
+
+The following checks ran from an archive of that exact merged source, using
+the same existing isolated runner and dedicated MongoDB described above.
+**This source does not contain unmerged #138.**
+
+| Actual command | Fresh merged-source result |
+|---|---|
+| `python -m pytest tests -q -rs --tb=short -p no:cacheprovider` | **894 passed / 6 skipped**, exit 0; 43.57 s pytest time |
+| Full Behave command above | **47 passed / 5 failed / 2 error; 8 undefined steps**, exit 1 |
+| Behave with `--tags @automated` | **47 passed / 7 skipped**, exit 0 |
+| Separate opt-in real Chromium/API/MongoDB command above | **1 passed / 0 skipped**, exit 0 |
+| `python -m ruff check --no-cache --select E9,F63,F7,F82 app tests` | Passed, exit 0 |
+| Default `pnpm test` with the committed two-worker setting | **95 passed**, exit 0; 24.86 s Vitest time |
+| `pnpm lint`; `pnpm build` | Both passed, exit 0 |
+
+The six pytest skips remain one separately executed browser opt-in and five
+missing-boto3 cases. The five BDD failures are the retained positive pagination,
+filter, scope-before-pagination and page-audit expectations pending #138; the
+two errors/eight undefined steps remain outbound notification content/retry.
+They were not skipped, weakened or relabeled as passing. These known full-BDD
+gaps preclude full-product acceptance even if selected CI succeeds.
+
+Static comparison against merged main confirmed no changes to `backend/app`,
+`api/openapi.yaml` or `frontend/src`. SHA-256 checks confirmed both original
+worktrees' pre-existing PR-template edits remained byte-identical. Documentation
+links/fences, whitespace and the task patch were checked separately. No new
+dependency, workflow/security-control change or live operation was introduced.
+
+This documentation follow-up records exact tested source rather than retesting
+unchanged code merely to add prose. Final publication-head CI/review links are
+recorded in #123. Efe/Barkin review, #138 integration, #89/#90/#103/#106 evidence,
+quantitative coverage and independent human acceptance remain open. This branch
+integration is not a merge into main, deployment or course submission.

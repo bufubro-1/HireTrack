@@ -243,3 +243,20 @@ local work on the existing #105 worktree; remote branch integration, publication
 and Efe/Barkin human review are pending. No live cloud or course acceptance,
 review-state change or Issue/checkbox closure is claimed. Quantitative code
 coverage and #89/#90/#103/#106 evidence remain open.
+
+### Authorized publication-source integration and fresh checks
+
+Umut subsequently authorized fetch, history-preserving branch integration,
+commit/push and Efe/Barkin review requests. Change `7a6961b` and integration
+commits `00f5a6a` / `6e06962` preserve remote #123 `601eb9a`, main `f5d5d8a`,
+both weekly-report histories and both appended candidate test groups. The
+original PR-template edit remains excluded and byte-preserved.
+
+Fresh exact-source results on `6e06962`, separately from the #138 trial:
+**894 pytest passed / six skipped; full BDD 47 passed / five failed / two error,
+eight undefined; automated BDD 47 passed / seven skipped; separate real local
+browser one passed; default frontend 95/95; lint/build and Ruff passed.**
+The five BDD failures await #138; outbound content/retry awaits #90. Actual
+commands, source and environment are in the checkpoint's final section.
+Publication-head CI and review requests are tracked in #123. No main merge,
+live deployment, Issue closure, acceptance or external submission is claimed.

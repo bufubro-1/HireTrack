@@ -461,3 +461,11 @@ The default frontend timeout was reproduced, a two-worker test-runner mitigation
 was prepared, and four updated default executions passed all 95 tests, including
 one simultaneous with full backend pytest. Line/branch coverage is still not
 measured; #89/#90/#103/#106 and independent human review remain open.
+
+**Separate publication-source verification:** After authorized preservation of
+remote #123 and main histories, source `6e06962` passed **894 pytest cases / six
+skips**, **47 automated BDD / seven skips**, one real local browser journey,
+default frontend **95/95**, lint/build and Ruff. Full Behave retains **47 passed /
+five failed / two error, eight undefined** because #138 and #90 remain separate
+dependencies. See the final section of the checkpoint; the earlier 948 result
+belongs only to the trial candidate containing #138. No acceptance is inferred.

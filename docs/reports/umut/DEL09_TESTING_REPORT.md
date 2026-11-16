@@ -8,6 +8,14 @@ mitigation. Earlier dated results below remain historical. Full notification,
 SDK/coverage/quality and cloud evidence plus human review remain incomplete;
 this draft is still not ready for course submission.
 
+**Publication-source clarification:** The final section of that checkpoint
+records fresh checks on merged source `6e06962`: **894 pytest passed / six
+skipped; full BDD 47 passed / five failed / two error, eight undefined; selected
+BDD 47 passed / seven skipped; separate local browser one passed; frontend
+95/95, lint/build and Ruff passed.** The pending #138 trial's 948-pass count is
+separate. Full BDD, quality/coverage/cloud evidence and independent acceptance
+remain incomplete; this draft is not a submission-ready report.
+
 **Final 16 November publication checkpoint:** Published source `03db9f0` includes
 concurrent isolation commit `c068a20`. Fresh complete pytest: **848 passed / 14
 skipped**, exit 0; backend and frontend GitHub CI run 43879139492 both SUCCESS.
