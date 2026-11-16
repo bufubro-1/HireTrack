@@ -28,8 +28,10 @@ cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Bu kilit yerel geliştirme ve CI içindir; mevcut container kurulumu ayrıca
-`requirements.txt` kullanır ve dağıtım bağımlılıkları ayrı doğrulanmalıdır.
+Both backend container stages install `requirements.lock` with hash verification,
+matching the CI dependency set. The lock still includes test/development tools;
+splitting those dependencies is a separate reviewed change. Record the resolved
+image digest, Python version and installed packages for each release.
 
 `backend/.env` içindeki `MONGODB_URI` değerini kendi Atlas URI'nizle yerelde
 doldurun. Bu dosya Git'e eklenmez. API başladığında frontend aşağıdaki adresleri
