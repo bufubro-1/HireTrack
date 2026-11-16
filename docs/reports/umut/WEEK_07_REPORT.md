@@ -76,9 +76,16 @@ original checkpoint, including its commands, results and publication status.
 `e24caf05dcfb659d98984d3863ad858e4041bb91`. This is documentation integration,
 not final release acceptance.
 
-[Emirhan's review](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5922893713)
-is `COMMENTED`: it confirms his runtime/recovery responsibilities, without date
-commitment or PR approval. The 26 November recovery rehearsal, 27 November freeze
+[Emirhan's subsequent approval](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5923590788)
+is `APPROVED`; his
+[earlier `COMMENTED` review](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5922893713)
+is superseded. The approval covers only the mechanical correctness of #155's
+revert, the exact inverse of `e24caf0` against parent 1. It confirms no dates and
+does not decide whether #153's documentation is kept or reverted; that remains
+the PM's decision. His #75/#102 release-identity and #104 rehearsal
+responsibilities are confirmed and still **PENDING**.
+
+The 26 November recovery rehearsal, 27 November freeze
 and 28–29 November independent acceptance remain team planning targets,
 Europe/Istanbul; his feasible dates and dependency assessment await confirmation
 under [#102](https://github.com/bufubro-1/HireTrack/issues/102) and

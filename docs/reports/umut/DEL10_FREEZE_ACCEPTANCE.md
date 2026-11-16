@@ -415,11 +415,15 @@ without rewriting Umut's historical evidence. Tracking remains #107/#77.
 `e24caf05dcfb659d98984d3863ad858e4041bb91`; its documentation remains in place.
 The earlier publication-status statements describe their original checkpoints.
 
-[Emirhan's 16 November review](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5922893713)
-confirms his documented runtime and recovery responsibilities. It does not
-confirm delivery dates or constitute PR approval: the review is `COMMENTED`.
-Runtime release identities are still pending, and the integrated recovery/rollback
-rehearsal has not been performed according to that review.
+[Emirhan's 16 November approval](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5923590788)
+is `APPROVED` and supersedes his
+[earlier `COMMENTED` review](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5922893713).
+It covers only the mechanical correctness of #155's revert: the exact inverse
+of `e24caf0` against parent 1. It confirms no delivery dates and does not decide
+whether #153's documentation is kept or reverted; that remains the PM's decision.
+His runtime and recovery responsibilities are confirmed and still **PENDING**:
+#75/#102 release identities and the #104 rehearsal. No completed integrated
+recovery/rollback rehearsal is established by that approval.
 
 The 26 November recovery rehearsal, 27 November freeze and 28–29 November
 independent acceptance remain team planning targets, Europe/Istanbul. Emirhan's
