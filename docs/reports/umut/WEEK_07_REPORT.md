@@ -59,7 +59,7 @@ are unchanged. No real candidate data or secret-bearing logs are published.
 
 ## End-of-week PR and main integration
 
-**PR:** Publication requested by Umut for Efe and Emirhan; URL to be recorded after creation.<br/>
+**PR:** [#153 — Freeze source and deployment owner handoffs](https://github.com/bufubro-1/HireTrack/pull/153), opened at Umut's request; review requests verified for @bufubro-1 and @Emoli22.<br/>
 **Human review and checks:** Independent human review pending; local failures and limitations are retained above.<br/>
 **Merged commit:** Not merged; #107 remains OPEN and final acceptance NOT RUN.
 
