@@ -25,14 +25,14 @@ This plan does not establish implementation or independent acceptance.
 | Date | Task | Actual outcome | Evidence | Status |
 |---|---|---|---|---|
 | 16 November | #99/#100 decision coordination | Efe accepted HTTPX, staged offline/live verification, existing-collection references, combined result/run response, one active run and the quality-gated 768-dimensional candidate. | [AI-DELIVERY-01](../../decisions.md#ai-delivery-01--transport-and-reanalysis-decisions--16-november-2026); task conversation. | PM accepted; domain review pending. |
-| 16 November | Decision-record publication | Prepared and checked the documentation-only decision, index, owner report and English PR body. Efe authorized publication; the PR is to request Emirhan/Kaan review. Final publication identity and CI status belong in the PR. | Task branch `docs/99-100-ai-delivery-decisions`; the PR will link #99/#100. | Prepared for authorized publication; domain review pending; no merge. |
+| 16 November | Decision-record publication | Published the documentation-only decision package as PR #149 from `docs/99-100-ai-delivery-decisions` to `main`. Verified both requested reviewers. | [PR #149](https://github.com/bufubro-1/HireTrack/pull/149); initial published head `d61d102ff25707704acaa3166d96ae913f3a32c6`. | Published; domain review pending; no merge. |
 
 ## Test and review evidence
 
 | Date | Command / check | Actual result | Limitation |
 |---|---|---|---|
-| 16 November | `git status --short --branch`; `gh api repos/bufubro-1/HireTrack/commits/main --jq '{sha}'` | Clean main at the verified baseline above. | No fetch or branch switch. |
-| 16 November | `gh api repos/bufubro-1/HireTrack/collaborators/Emoli22/permission`; corresponding `kaant7` request | Both intended reviewers verified with write access. | Final reviewer assignment must be verified after publication; approval remains pending. |
+| 16 November | `git status --short --branch`; `gh api repos/bufubro-1/HireTrack/commits/main --jq '{sha}'` | Clean main at the verified baseline above. | Baseline read before task-branch creation; no fetch. |
+| 16 November | `gh api repos/bufubro-1/HireTrack/collaborators/Emoli22/permission`; corresponding `kaant7` request | Both intended reviewers verified with write access. | PR #149 subsequently confirms both review requests; approval remains pending. |
 | 16 November | `python3 /tmp/hiretrack-check-ai-decisions.py` | PASS: exact three-file scope; existing decision/index history preserved; six decision sections, two local links/anchors and three whitespace checks. | Documentation-only checks; no application or live-service acceptance. |
 
 The first checker invocation misclassified the normal no-index diff exit code 1;
@@ -58,6 +58,6 @@ this record makes no new delivery promise. Worker enablement remains held under
 
 ## PR and main integration
 
-**PR:** Authorized task PR from `docs/99-100-ai-delivery-decisions` to `main`; final URL, source SHA and CI results are recorded in the PR. Publication itself is not acceptance.<br/>
-**Human review and checks:** Emirhan/Kaan review intended; no approval inferred.<br/>
+**PR:** [#149](https://github.com/bufubro-1/HireTrack/pull/149), `docs/99-100-ai-delivery-decisions` to `main`.<br/>
+**Human review and checks:** `@Emoli22` and `@kaant7` review requests verified. Both CI jobs were IN_PROGRESS on initial head `d61d102`; this is a dated observation, not a passing result. The PR records the latest head and checks. Publication is not acceptance.<br/>
 **Merged commit:** Not merged.
