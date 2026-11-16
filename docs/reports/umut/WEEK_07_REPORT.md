@@ -67,3 +67,26 @@ Review evidence and owner handoffs belong in the PR. Actual release regression,
 deployed acceptance, rollback/archive identity and human decision links belong in
 #107/#77 and the execution-week report. External submission remains Efe's human
 responsibility; this handoff does not establish course acceptance.
+
+## PM review clarification — 16 November 2026
+
+Added at Efe's request after Emirhan's review; the report above remains the
+original checkpoint, including its commands, results and publication status.
+[#153](https://github.com/bufubro-1/HireTrack/pull/153) has since been merged as
+`e24caf05dcfb659d98984d3863ad858e4041bb91`. This is documentation integration,
+not final release acceptance.
+
+[Emirhan's review](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5922893713)
+is `COMMENTED`: it confirms his runtime/recovery responsibilities, without date
+commitment or PR approval. The 26 November recovery rehearsal, 27 November freeze
+and 28–29 November independent acceptance remain team planning targets,
+Europe/Istanbul; his feasible dates and dependency assessment await confirmation
+under [#102](https://github.com/bufubro-1/HireTrack/issues/102) and
+[#104](https://github.com/bufubro-1/HireTrack/issues/104). The 30 November 2026,
+23:59 course code-submission deadline is unchanged.
+
+The [acceptance-document clarification](DEL10_FREEZE_ACCEPTANCE.md#owner-review-and-schedule-clarification--16-november-2026)
+records the requested Emirhan/Umut reviews and the conditional replacement of
+#155. Its revert remains unmerged while the clarification is reviewed. No new
+test result, deployment, recovery rehearsal, date approval or acceptance is
+claimed; #107 remains OPEN and final acceptance **NOT RUN / BLOCKED**.
