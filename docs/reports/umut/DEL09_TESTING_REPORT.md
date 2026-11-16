@@ -1,5 +1,14 @@
 # HireTrack - Software Testing Report
 
+**Final 16 November publication checkpoint:** Published source `03db9f0` includes
+concurrent isolation commit `c068a20`. Fresh complete pytest: **848 passed / 14
+skipped**, exit 0; backend and frontend GitHub CI run 43879139492 both SUCCESS.
+Earlier 830-pass subset and the working-tree failure below are historical;
+the concurrent isolation test/report were included in publication. See the
+[complete corrected evidence](UC06_QA_ALIGNMENT_2026-11-16.md). Human review,
+full BDD and independent acceptance gates remain open.
+
+
 **16 November 2026 current correction:** See [UC-06 QA alignment and fresh checks](UC06_QA_ALIGNMENT_2026-11-16.md). The obsolete recruiter job-limit scenario is explicitly replaced by executed organization-wide reads and separate interviewer denials. The initial working-tree pytest had one failure; corrected-commit pytest now has 830 passed / 14 skipped; full BDD retains five failures and eight notification undefined steps. Earlier dated counts and OPEN proposals below are historical, not current passing evidence. No acceptance is implied.
 
 

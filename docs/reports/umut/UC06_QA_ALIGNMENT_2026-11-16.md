@@ -1,13 +1,24 @@
 # UC-06 QA alignment and PR #150 review - 16 November 2026
 
+**Final published-source verification:** On `03db9f0c841562a2b1b61ae1fc1e471f25ad8eb0`,
+`python -B -m pytest tests -q -rs -p no:cacheprovider --tb=short` passed
+**848 / 14 skipped**, exit 0 (32.49s), including the concurrent 18-case module.
+Its targeted run also passed all 18 cases. [GitHub CI run 43879139492](https://github.com/bufubro-1/HireTrack/actions/runs/43879139492)
+completed SUCCESS for both backend and frontend at that exact head. This
+supersedes the earlier exclusion assumption; the earlier failure is retained
+below. Full BDD's five failures and eight notification undefined steps remain.
+
+
 **Publication checkpoint - 16 November 2026:** Test correction committed as
 `e40875bd6e7907d303156c296255f5a255868fea`. Fresh corrected-commit pytest: **830 passed / 14 skipped**, exit 0;
 full Behave: **47 passed / 5 failed / 2 error**, eight undefined steps, exit 1;
 automated Behave: **47 passed / 7 skipped**, exit 0; Ruff: PASS.
 The earlier failed full-suite run below remains historical evidence. No root
 cause or fix is claimed for its transient concurrent-scorecard failure.
-The external untracked isolation test/report are preserved and excluded from
-this publication. Human review and real-MongoDB acceptance remain pending.
+A concurrent commit, `c068a2041f485cfa957e012db2cf2cb70f36898e`, added the
+other isolation test and report before documentation was committed; both are
+therefore included in published head `03db9f0`. Earlier exclusion statements
+were incorrect and are corrected here without rewriting shared history. Human review and real-MongoDB acceptance remain pending.
 
 
 Owner: Umut Ergin Kaya (`@umuterginkaya`). Tracking: #150 / #105 / PR #123;
@@ -166,8 +177,10 @@ python -B -m ruff check --select E9,F63,F7,F82 app tests
 
 Results respectively: **830 passed / 14 skipped** (exit 0); **47 passed / 5 failed /
 2 error, 8 undefined** (exit 1); **47 passed / 7 skipped** (exit 0); **PASS** (exit 0).
-The pytest ignore excludes only the external untracked 18-case module, which is
-not in the published source; it does not skip a committed acceptance assertion.
+The pytest ignore excludes only the external untracked 18-case module, which was not in the targeted test commit `e40875b`. It was subsequently
+committed by the concurrent work as `c068a20` and included in the published
+branch; the 830-pass run verifies the earlier test commit subset, not the
+complete published head.
 The previous working-tree run included that module and had 847 passes and one
 failure. Neither earlier failure nor later passing result is suppressed.
 The test-helper correction is code-level evidence only; corrected-SHA real

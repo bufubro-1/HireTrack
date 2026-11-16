@@ -1,5 +1,14 @@
 # Umut Ergin Kaya - Week 07 report
 
+**Final 16 November publication checkpoint:** Published source `03db9f0` includes
+concurrent isolation commit `c068a20`. Fresh complete pytest: **848 passed / 14
+skipped**, exit 0; backend and frontend GitHub CI run 43879139492 both SUCCESS.
+Earlier 830-pass subset and the working-tree failure below are historical;
+the concurrent isolation test/report were included in publication. See the
+[complete corrected evidence](UC06_QA_ALIGNMENT_2026-11-16.md). Human review,
+full BDD and independent acceptance gates remain open.
+
+
 **Owner:** Umut Ergin Kaya (`@umuterginkaya`)<br/>
 **Period:** 16-22 November 2026<br/>
 **Initial plan date:** 16 November 2026<br/>
