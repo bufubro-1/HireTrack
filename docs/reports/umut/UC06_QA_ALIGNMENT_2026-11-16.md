@@ -350,3 +350,19 @@ branch and monitoring the new SHA's CI. The uncommitted/unpublished statements
 above describe the preceding verification checkpoint and are retained as history.
 No merge, Issue update, review submission or acceptance closure is authorized.
 Publication and CI outcomes will be recorded separately after they occur.
+
+
+### Published correction and integration checkpoint — 16 November 2026
+
+Published correction: [01326b8cf604877e59b608111d28d60653624d14](https://github.com/bufubro-1/HireTrack/commit/01326b8cf604877e59b608111d28d60653624d14).
+The normal push updated #123's head successfully. GitHub then reported the PR
+as CONFLICTING/DIRTY with no checks or workflow run at that SHA; the active
+workflow had not supplied corrected-head evidence. This is not a passing CI run.
+
+Efe explicitly authorized a separate normal merge of verified main `c6446ab`
+into the task branch, preservation of both weekly histories and a normal push.
+The only add/add conflict is the weekly report, resolved with the reconciled
+version above. The existing main delivery checklist and DEL10 report addendum
+are brought forward unchanged; no production/API/RBAC/dependency change occurs.
+The new CI result will be recorded after publication. This task still does not
+merge #123 into main, submit reviews, close Issues or grant acceptance.

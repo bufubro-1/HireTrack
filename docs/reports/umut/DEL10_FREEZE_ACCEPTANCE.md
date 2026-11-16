@@ -1,5 +1,8 @@
 # DEL-10-01 — Freeze regression and final release acceptance
 
+Latest update: [16 November readiness and owner handoff](#readiness-and-owner-handoff--16-november-2026).
+Final acceptance remains **NOT RUN / BLOCKED on release identity**.
+
 Owner: @umuterginkaya. Tracking: [#107](https://github.com/bufubro-1/HireTrack/issues/107).
 Release coordinator: @bufubro-1, [#77](https://github.com/bufubro-1/HireTrack/issues/77).
 Requirements: UC-01–UC-08, AWS-04/05 and NFR-07; see
@@ -270,3 +273,135 @@ Describe this as preparation, link #107 rather than closing it, and disclose the
 full Behave failure, SDK skips, default frontend failures and missing live/frozen
 release evidence. Codex prepared the document and ran the recorded checks;
 independent human review is pending.
+
+## Readiness and owner handoff — 16 November 2026
+
+Tracking: [#107](https://github.com/bufubro-1/HireTrack/issues/107), parent
+[#77](https://github.com/bufubro-1/HireTrack/issues/77). Requirements remain
+UC-01–UC-08, AWS-04/05 and NFR-07. This dated update supplements the historical
+15 November checkpoint; its results are not transferred to a future release.
+
+Umut confirmed that the frozen candidate and deployment identities are not ready.
+The [PM's tracking correction](https://github.com/bufubro-1/HireTrack/issues/107#issuecomment-6917218484)
+also establishes that merged preparation PR #148 did not complete release
+acceptance. Keep #107 OPEN and its final acceptance criteria pending.
+
+### Accountable release handoff
+
+| Owner / tracking | Required handoff | Current disposition |
+|---|---|---|
+| Efe, @bufubro-1 / #77 | Designate the full frozen source SHA, freeze timestamp, reviewed release/PR references, source archive with SHA-256 and exclusions, and explicit blocker disposition | PENDING; no frozen SHA was supplied |
+| Emirhan, @Emoli22 / #75 and #102 | Supply the browser-trusted HTTPS environment, immutable frontend/API/worker image digests and source linkage, configuration/schema versions, readiness evidence and synthetic access through the approved secure channel | PENDING / live deployment UNVERIFIED; no release identities were supplied |
+| Emirhan, @Emoli22 / #104 | Supply known-good source/images and actual authorized recovery/rollback results, persistence/VersionId and duplicate-effect checks, downtime and compatibility limits | PENDING; the current Issue still records rehearsal as not performed |
+| Umut, @umuterginkaya / #76, #105, #106 and #107 | Reconcile those identities, obtain the reviewed testing report, execute frozen regression and independent deployed journeys, retain all failures/skips, and link human review and acceptance under #107/#77 | BLOCKED for final acceptance; local readiness evidence below only |
+
+The account @Emoli22 was verified through GitHub's user record as Emirhan Sandal
+and through repository collaborator access. No credentials or private access
+details belong in this document or PR.
+
+Efe and Emirhan are requested reviewers for this handoff. A reviewer request or
+document approval does not supply the missing release evidence or final acceptance.
+Targets remain 26 November rollback rehearsal, 27 November freeze regression,
+28–29 November independent deployed acceptance and 30 November human code
+submission, Europe/Istanbul. Recheck identities immediately before final execution;
+any changed candidate requires evidence for that actual candidate.
+
+### Fresh local readiness evidence
+
+Tested source: **`0b75b4b0b82faaeefbdc0d0b2d104e3de29099c7`**, verified as GitHub
+`main` through its read-only ref API on 16 November. This is a development snapshot,
+not a designated frozen release. A local Git archive was extracted into a temporary
+directory; no fetch, checkout, branch switch or worktree was used. The existing
+task branch remains `docs/107-freeze-acceptance` at baseline `089d4583704b5e4cfeee82234d5ec3742fd1b431`.
+That baseline is an ancestor of the verified main; only the two documentation
+changes in this follow-up are intended for review. Tests used the archived main
+source, not the older checkout or unmerged PR #123.
+Backend app/tests, API and frontend inputs were compared with that Git tree;
+the only byte differences in those inputs were Windows LF/CRLF export conversion.
+The temporary export is not the final submission archive.
+
+Backend environment: Windows, CPython 3.14.0, pytest 9.2.0, Behave 1.3.3 and
+Ruff 0.17.4, reusing the existing virtual environment. Host application settings,
+`HIRETRACK_*`, `VITE_*`, `AWS_*` and `BOTO_*` environment variables were excluded
+from child processes; EC2 metadata was disabled. The archive contains no local
+`.env`. Bytecode and pytest/Ruff repository caches were disabled. No dependencies
+were installed. Python 3.12 CI equivalence is not established; boto3 remains absent.
+
+The following commands ran from the extracted `backend` directory. `python`
+denotes `C:/Users/Msi/Desktop/HireTrack/backend/.venv/Scripts/python.exe`.
+Elapsed values are wall-clock seconds including process startup.
+
+| Actual command | Exit | Actual result | Elapsed |
+|---|---|---|---|
+| `python -m pip check` | 0 | No broken requirements; does not establish lockfile completeness | 1.69s |
+| `python -m ruff check --select E9,F63,F7,F82 --no-cache app tests` | 0 | All selected checks passed | 0.46s |
+| `python -m pytest tests -q -rs --tb=short -p no:cacheprovider` | 0 | **817 passed, 12 skipped**, 1 Starlette/httpx deprecation warning; pytest time 51.48s | 56.58s |
+| `python -m behave tests/bdd/features --format progress --no-snippets` | 1 | Features 4 passed / 6 error; scenarios **21 passed / 26 error**; steps 77 passed / 12 skipped / **80 undefined** | 14.43s |
+| `python -m behave tests/bdd/features --tags '@automated' --format progress --no-snippets` | 0 | Features 5 passed / 5 skipped; scenarios **21 passed / 26 skipped**; steps 73 passed / 96 skipped; all five UC-07 scenarios executed | 7.42s |
+
+Retained pytest skips: **7** opt-in real-MongoDB cases, **1** browser case and
+**4** offline real-SDK cases requiring boto3. No local MongoDB/browser rerun was
+performed in this checkpoint. Owners: Umut for isolated integration/browser
+verification; Efe/Emirhan for a reviewed complete dependency environment, then
+Umut for SDK reruns. Existing 15 November integration results remain historical.
+
+Frontend source came from the same extracted SHA, mounted read-only into the
+existing runner **`sha256:58e8d873f0f0cbf548a79351533fabc55d92edd508f4448ac083007f301e1779`**.
+Node 22.13.0 / pnpm 11.28.5 were reused. Before execution, `package.json`,
+`pnpm-lock.yaml` and `pnpm-workspace.yaml` matched the image byte for byte by
+SHA-256. Each disposable, network-disabled container copied the current frontend
+source to `/tmp/checkpoint/frontend` and linked the image's installed
+`node_modules`; the image's old frontend source was not tested. Commands ran
+sequentially after backend tests, without competing task test/build jobs.
+No image build/pull or dependency installation was requested.
+
+With `$sourceFrontend` pointing to the extracted `source/frontend` directory and
+`$runner` set to the digest above, the exact container wrapper was:
+
+```powershell
+docker run --rm --pull never --network none --mount "type=bind,source=$sourceFrontend,target=/checkpoint-input,readonly" $runner sh -c 'mkdir -p /tmp/checkpoint/frontend && cp -a /checkpoint-input/. /tmp/checkpoint/frontend/ && ln -s /workspace/frontend/node_modules /tmp/checkpoint/frontend/node_modules && cd /tmp/checkpoint/frontend && pnpm test'
+```
+
+For lint and build, the final `pnpm test` command was replaced with `pnpm lint`
+and `pnpm build`, respectively, in separate containers using the same wrapper.
+
+| Actual frontend command | Exit | Actual result | Elapsed |
+|---|---|---|---|
+| `pnpm test` | 1 | **90 passed, 5 failed**, 12 files (9 passed / 3 failed); Vitest time 29.51s | 37.61s |
+| `pnpm lint` | 0 | ESLint passed | 8.03s |
+| `pnpm build` | 0 | TypeScript and Vite production build passed; output remained in the disposable container | 19.59s |
+
+The five frontend failures were two `JobManagement` scenarios, one
+`LiveApplication` scenario and two `LiveUsers` scenarios. Four exceeded the
+unchanged 5-second timeout; the job-edit case could not find its expected heading.
+These are failing local observations; no product root cause or correction is
+claimed. Barkın and Umut retain investigation/reproduction. Assertions, timeouts,
+CI selection and worker concurrency were unchanged; no serial retry was run here.
+
+Full BDD still has undefined UC-03/04/05/06/08 and requisition-audit coverage.
+Track this through #105/#123. PR #123 is unmerged and its latest PM review requests
+a connection-free mixed-MongoDB-seed rejection regression in the new candidate
+test helper; it is not release coverage. The positive-filter, notification/audit
+and independent cloud/security/performance/course-quality gates remain separate.
+See the [testing-report checkpoint](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-6902018869)
+and [cloud entry checkpoint](https://github.com/bufubro-1/HireTrack/issues/106#issuecomment-6902018345).
+Those linked outcomes are historical, not fresh service runs here.
+
+### Scope and review evidence
+
+Only this acceptance document and [Week 7 report](WEEK_07_REPORT.md) are changed.
+`git diff --check` and a stdlib-only documentation check passed: two documents,
+seven local file links, balanced fenced blocks and no trailing whitespace.
+The historical acceptance checkpoint, Week 6 file and PR-template edit were
+also verified as preserved.
+The Week 6 record and pre-existing PR-template edit are preserved. No product,
+test, API, RBAC, human hiring authority, dependency, CI or deployment behavior is
+changed. Synthetic fixtures only; no real candidate records, credentials, signed
+URLs or provider payloads are included. Local checks do not establish live AWS,
+same-release journeys, archive parity, rollback or independent human acceptance.
+
+Umut explicitly requested a PR to Efe and Emirhan for this handoff. Commit/push
+and PR creation are the publication scope; merge, deployment, tagging, Issue or
+Project status changes and external submission remain outside it. Record review
+and owner handoffs in the PR, then link actual final acceptance under #107/#77
+and the execution-week report when its prerequisites and human review exist.

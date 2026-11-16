@@ -193,3 +193,16 @@ Efe subsequently authorized a commit and normal push to #123's existing branch,
 plus corrected-SHA CI monitoring. The uncommitted status above describes the
 preceding local-verification checkpoint. Publication and CI results remain to be
 recorded after execution; human review and the separate acceptance gates remain.
+
+
+### Published correction and main integration — 16 November 2026
+
+Correction commit `01326b8cf604877e59b608111d28d60653624d14` was published to
+#123's existing branch with a normal fast-forward push at Efe's explicit approval.
+GitHub reported an add/add conflict with main and no CI checks for that head.
+Efe separately authorized integrating verified main
+`c6446ab286621f869360a0d8ad5ae706a3b617b4` into the task branch.
+The conflict resolution retains both complete source histories above. Main's
+existing delivery checklist and DEL10 acceptance-document addendum are retained
+without modification. No main-branch merge, history rewrite or production-code
+change occurs. Fresh PR CI and independent human review remain pending.
