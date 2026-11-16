@@ -743,6 +743,31 @@ Takip: [Hiring Manager kapsamı ve eşleştirme #46](https://github.com/bufubro-
 | 3. hafta kişisel raporları | Altı üye kendi kayıtlarının sahibidir. | 25 Ekim'de Efe, Oğuzhan ve Barkın'ın `WEEK_03_REPORT.md` dosyaları `main`dedir; Kaan'ınki önce PR #23 dalındaydı, sonra `751b456` ile entegrasyona alındı ve main'i bekliyor. Umut'un [konu bazlı QA raporu](reports/umut/WeekThreeQAReport.md) vardır. Emirhan'ın 3. hafta kişisel raporu görünmedi. Eksik rapor ve Project kanıtı [kapanışta](reports/closure/WEEK_03_CLOSURE_2026-10-25.md) açık tutulur; başkası adına başarı yazılmaz. |
 
 
+## UC06-SCOPE-01 — Existing recruiter read direction — 16 November 2026
+
+**Tracking:** #105 / PR #123; #86 / PR #138; UC-06, FR-11/16, NFR-04.
+**Status:** Existing SDD-D01 product direction retained; QA alignment and
+independent human review pending. Efe requested this reviewable clarification
+on 16 November; publication is not Umut's approval or implemented coverage.
+
+Retain organization-wide recruiter/hiring-manager reads for the single-organization
+release, assignment-scoped interviewer reads and audited administrative reads.
+Hiring-manager transition authority remains limited to explicitly assigned jobs.
+This agrees with the current OpenAPI, `applications.staff_scope` and design report;
+it grants no new permission and adds no recruiter job-assignment mechanism.
+
+The older BDD job-limited-recruiter precondition must be explicitly aligned with
+that direction. The [UC-06 QA guidance](requirements/UC06_SCOPE_GUIDANCE.md)
+defines the requested positive recruiter checks, separate real-resource denial
+checks, retained filter/pagination assertions, owner responsibilities and fresh
+verification evidence. Umut must reconcile PR #123's unmerged 13 November OPEN
+proposal and retain historical counts and existing change requests. Do not
+silently substitute an interviewer, skip the old expectation or infer acceptance.
+
+No application/test/API/dependency/CI changes or runtime checks are part of this
+record. #105 and the separate #90/#89/#106 acceptance gates remain open.
+
+
 ## GitHub Flow — reported team agreement
 
 The user reports that the team has approved GitHub Flow as its development strategy. Record the decision date, participating owners, agreement evidence, and any remaining naming or release details when available. This agreement does not authorize migration or deletion of existing branches, or establish that repository rules are active.
