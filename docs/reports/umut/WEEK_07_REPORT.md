@@ -206,3 +206,17 @@ The conflict resolution retains both complete source histories above. Main's
 existing delivery checklist and DEL10 acceptance-document addendum are retained
 without modification. No main-branch merge, history rewrite or production-code
 change occurs. Fresh PR CI and independent human review remain pending.
+
+
+### Corrected-source CI checkpoint — 16 November 2026
+
+#123 integration head `3ba1b09f133f203121c371549fc582ac6ea4c6bb` passed
+[CI run 43925700182](https://github.com/bufubro-1/HireTrack/actions/runs/43925700182): backend and frontend jobs both SUCCESS.
+The new isolation step executed with 22 passed / 2 real-MongoDB opt-in skips.
+The separate local real-MongoDB selection passed 36 / 0 skipped. Integration
+preserved both source histories, main's checklist and DEL10 addendum; GitHub
+reported MERGEABLE/CLEAN. This is corrected-source CI evidence, not full BDD,
+cloud, final-release or independent human acceptance. The existing five BDD
+failures/eight undefined steps and CHANGES_REQUESTED review remain disclosed.
+This documentation-only update records that result; final-head CI is followed
+separately. No main merge, review submission or Issue closure is performed.

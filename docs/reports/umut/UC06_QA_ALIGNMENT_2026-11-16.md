@@ -366,3 +366,30 @@ version above. The existing main delivery checklist and DEL10 report addendum
 are brought forward unchanged; no production/API/RBAC/dependency change occurs.
 The new CI result will be recorded after publication. This task still does not
 merge #123 into main, submit reviews, close Issues or grant acceptance.
+
+
+### Corrected-source CI result — 16 November 2026
+
+Integration commit: `3ba1b09f133f203121c371549fc582ac6ea4c6bb`; parents are correction `01326b8` and verified
+main `c6446ab`. It was published normally to #123's existing branch. GitHub
+subsequently reported MERGEABLE/CLEAN; #123 was not merged into main.
+
+[CI run 43925700182](https://github.com/bufubro-1/HireTrack/actions/runs/43925700182) completed **SUCCESS** at that exact source SHA:
+**Backend foundation tests** and **Frontend test, lint and build** both passed.
+The added **Candidate MongoDB fixture isolation** step ran successfully with
+**22 passed / 2 skipped**; its skips are the two deliberately opt-in local-MongoDB
+acceptance tests. The separately recorded real-local-MongoDB run remains
+36 passed / 0 skipped and is not represented as this CI job's outcome.
+
+After main integration, the same targeted local selection was freshly rerun:
+`env -u HIRETRACK_TEST_MONGO_URI -u HIRETRACK_RUN_BROWSER_TEST -u S3_REGION -u S3_RESUME_BUCKET PYTHONDONTWRITEBYTECODE=1 /home/eeu/Masaüstü/HireTrack/backend/.venv/bin/python -m pytest tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py -q -rs -p no:cacheprovider --tb=short`
+returned 22 passed / 2 skipped, exit 0. The main delivery checklist and DEL10
+addendum matched main byte-for-byte; integration introduced no application,
+backend-test or workflow changes. Source-history/link validation and staged
+`git diff --check` passed before the merge commit.
+
+This subsequent documentation update records the successful integration-head
+run. It changes no tested behavior. Independent human re-review remains required;
+the PR's current review decision remains CHANGES_REQUESTED. No old review was
+dismissed, thread resolved, Issue/Project updated, or acceptance checkbox closed.
+Final publication-head CI is verified separately in the conversational handoff.
