@@ -446,3 +446,18 @@ code/test level; the human reviewer still controls the current review decision.
 No commit, push, review/Issue/PR change, acceptance checkbox, main merge, deployment
 or external submission was performed in this follow-up. New QA changes are tests
 and evidence only; upstream main changes are imported work, not QA implementation.
+
+## Later 16 November local integration checkpoint
+
+[The exact-source integration and frontend stability record](DEL09_INTEGRATION_CHECKPOINT_2026-11-16.md)
+adds fresh evidence without replacing the historical results above. Main `4cba255`
+plus #138 `5956072` and #123 `601eb9a` passed 948 pytest cases with six explicit
+skips. Full BDD passed 52 scenarios with two notification errors/eight undefined
+steps; selected BDD passed 47 with seven skips. One real local Chromium/API/MongoDB
+journey passed separately. These are uncommitted candidate results, not merged
+implementation, live cloud or course acceptance.
+
+The default frontend timeout was reproduced, a two-worker test-runner mitigation
+was prepared, and four updated default executions passed all 95 tests, including
+one simultaneous with full backend pytest. Line/branch coverage is still not
+measured; #89/#90/#103/#106 and independent human review remain open.

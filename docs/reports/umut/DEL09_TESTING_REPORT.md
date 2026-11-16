@@ -1,5 +1,13 @@
 # HireTrack - Software Testing Report
 
+**Later 16 November local checkpoint:** See the
+[exact-source integration and frontend stability record](DEL09_INTEGRATION_CHECKPOINT_2026-11-16.md).
+It distinguishes a pending-PR integration candidate, actual commands/counts,
+the reproduced default frontend timeout and its locally verified worker-bound
+mitigation. Earlier dated results below remain historical. Full notification,
+SDK/coverage/quality and cloud evidence plus human review remain incomplete;
+this draft is still not ready for course submission.
+
 **Final 16 November publication checkpoint:** Published source `03db9f0` includes
 concurrent isolation commit `c068a20`. Fresh complete pytest: **848 passed / 14
 skipped**, exit 0; backend and frontend GitHub CI run 43879139492 both SUCCESS.

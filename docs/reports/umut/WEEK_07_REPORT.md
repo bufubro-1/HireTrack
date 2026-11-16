@@ -68,3 +68,25 @@ Exact commands and publication boundaries are in the detailed snapshot.
 **PR:** Existing #123; test correction committed as `e40875b`; publication authorized, independent PM review pending.<br/>
 **Human review and checks:** Independent review pending; local checks above.<br/>
 **Merged commit:** None for this correction. No Issue closure or checkbox change.
+
+## Later 16 November — Integration and default frontend stability
+
+Task: UMU-01/02, BAR-04, #105/#123 and parent #76. The
+[dated integration checkpoint](DEL09_INTEGRATION_CHECKPOINT_2026-11-16.md)
+records the exact main/#138/#123 sources, retained additive test conflict and
+fresh commands/limits. Separate results: full pytest 948 passed/six skipped;
+full BDD 52 passed/two error/eight undefined steps; selected BDD 47 passed/seven
+skipped; real local Chromium/API/MongoDB journey one passed.
+
+Reproduced default frontend execution as 91 passed/four timeouts. Prepared
+`maxWorkers: 2` in the existing Vitest configuration; all 95 tests passed in
+three updated default runs and one updated default run concurrent with full
+backend pytest. Lint and build passed. Baseline serial and unloaded passes are
+diagnostic evidence, not substitutes for corrected-default verification.
+
+No application, dependency, lockfile, CI/security, role or hiring-state change.
+The existing PR-template edit and historical reports remain preserved. This is
+local work on the existing #105 worktree; remote branch integration, publication
+and Efe/Barkin human review are pending. No live cloud or course acceptance,
+review-state change or Issue/checkbox closure is claimed. Quantitative code
+coverage and #89/#90/#103/#106 evidence remain open.
