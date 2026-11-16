@@ -1,5 +1,8 @@
 # HireTrack - Software Testing Report
 
+**16 November 2026 current correction:** See [UC-06 QA alignment and fresh checks](UC06_QA_ALIGNMENT_2026-11-16.md). The obsolete recruiter job-limit scenario is explicitly replaced by executed organization-wide reads and separate interviewer denials. The initial working-tree pytest had one failure; corrected-commit pytest now has 830 passed / 14 skipped; full BDD retains five failures and eight notification undefined steps. Earlier dated counts and OPEN proposals below are historical, not current passing evidence. No acceptance is implied.
+
+
 **DRAFT - NOT READY FOR COURSE SUBMISSION OR FULL-PRODUCT ACCEPTANCE**
 
 Date: 15 November 2026. Owner: Umut (`@umuterginkaya`).

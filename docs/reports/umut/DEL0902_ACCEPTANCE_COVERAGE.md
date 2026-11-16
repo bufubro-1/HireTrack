@@ -1,5 +1,8 @@
 # DEL-09-02 — Acceptance coverage and unresolved gaps
 
+**16 November 2026 current correction:** See [UC-06 QA alignment and fresh checks](UC06_QA_ALIGNMENT_2026-11-16.md). The obsolete recruiter job-limit scenario is explicitly replaced by executed organization-wide reads and separate interviewer denials. The initial working-tree pytest had one failure; corrected-commit pytest now has 830 passed / 14 skipped; full BDD retains five failures and eight notification undefined steps. Earlier dated counts and OPEN proposals below are historical, not current passing evidence. No acceptance is implied.
+
+
 **Date:** 13 November 2026 · **Owner:** Umut (`@umuterginkaya`)<br/>
 **Tracking:** [#105](https://github.com/bufubro-1/HireTrack/issues/105), parent #76<br/>
 **Status:** PARTIAL; not ready for full-product acceptance or issue closure.

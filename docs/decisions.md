@@ -749,6 +749,16 @@ The user reports that the team has approved GitHub Flow as its development strat
 
 ## DEL-09-02 — UC06 recruiter read scope (13 November 2026)
 
+**16 November 2026 QA disposition:** The OPEN proposal below is historical.
+Existing SDD-D01 selects organization-wide recruiter reads;
+[PR #150](https://github.com/bufubro-1/HireTrack/pull/150) records UC06-SCOPE-01
+and requests explicit QA alignment. At Umut's instruction, the local #123
+correction replaces the obsolete recruiter allowlist scenario with cross-job
+recruiter reads and separately named interviewer resource denials.
+See [fresh checks and review limits](reports/umut/UC06_QA_ALIGNMENT_2026-11-16.md).
+QA correction is committed as `e40875b`; independent human review of #150 and
+#123 remains pending. No new permission model or human approval is inferred.
+
 **Status:** OPEN proposal; no new permission model or human approval recorded.<br/>
 **Decision owners:** Efe (product/API, #86), Umut (acceptance evidence).
 
