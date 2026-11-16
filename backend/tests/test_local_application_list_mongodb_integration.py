@@ -3,7 +3,6 @@
 import os
 import secrets
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
 
 import pytest
 from bson import ObjectId
@@ -13,20 +12,14 @@ from pymongo import MongoClient
 
 from app.main import create_app
 from tests.application_support import MemoryResumeStore, staff_headers, synthetic_settings
+from tests.mongo_isolation import require_isolated_local_mongo_uri
 
 
 def test_local_mongo_application_list_scope_filters_and_pages():
     uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
     if not uri:
         pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
-    parsed = urlsplit(uri)
-    if (
-        parsed.scheme != "mongodb"
-        or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
-        or parsed.username or parsed.password or parsed.query or parsed.fragment
-        or parsed.path not in {"", "/"}
-    ):
-        pytest.fail("Integration test requires an unauthenticated localhost-only MongoDB URI")
+    require_isolated_local_mongo_uri(uri)
 
     database_name = "hiretrack_synthetic_app_list_" + secrets.token_hex(8)
     settings = synthetic_settings(mongodb_uri=SecretStr(uri), mongodb_database=database_name)
