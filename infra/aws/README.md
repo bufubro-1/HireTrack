@@ -277,10 +277,27 @@ cfn-lint --regions eu-north-1 --template infra/aws/runtime-host.yml
 cfn-guard validate --rules infra/aws/runtime-host.guard --data infra/aws/runtime-host.yml
 ```
 
-Checked with cfn-lint 1.60.1 and cfn-guard 3.2.1. The CI workflow does not run
-these checks. The stack requires `CAPABILITY_IAM`. Deploy only through a
-reviewed change set and record the change-set ID, source SHA, resolved AMI,
+Original configuration at `6fc8076` was checked with cfn-lint 1.60.1 and
+cfn-guard 3.2.1; rerun both checks when the template changes. The CI workflow
+does not run these checks. The stack requires `CAPABILITY_IAM`. Deploy only
+through a reviewed change set and record the change-set ID, source SHA, resolved AMI,
 subnet/Availability Zone and resulting resource names under #144.
+
+Run the offline logging resource-scope regression from the repository root,
+using a Python environment with the existing backend test dependencies
+(PyYAML is already declared and locked):
+
+```bash
+python -B -m unittest discover -s infra/aws/tests -p 'test_runtime_host_policy.py' -v
+```
+
+The check renders the actual policy resource with synthetic CloudFormation
+values: API/worker streams in the host's group must match, while streams in
+another group, account or Region must not. The stream ARN uses the log-group
+name (`Ref`); CloudFormation's log-group `Arn` already ends in `:*` and must
+not have another `:log-stream:*` appended. This offline regression does not
+replace template lint/Guard or independently authorized live IAM/logging
+verification, and it is not included in the existing CI selections.
 
 Existing hand-made smoke resources (two stopped `t4g.small` instances, their
 role/profile and security group, an unused SSH security group and two

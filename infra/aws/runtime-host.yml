@@ -87,7 +87,7 @@ Resources:
             Action:
               - 'logs:CreateLogStream'
               - 'logs:PutLogEvents'
-            Resource: !Sub '${RuntimeLogs.Arn}:log-stream:*'
+            Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RuntimeLogs}:log-stream:*'
 
   RuntimeRole:
     Type: AWS::IAM::Role
