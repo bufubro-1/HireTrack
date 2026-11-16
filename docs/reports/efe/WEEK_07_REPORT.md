@@ -25,8 +25,8 @@ delivery-plan work under #78 remains a separate task.
 
 | Date | Task | Actual output | Evidence | Status |
 |---|---|---|---|---|
-| 16 Nov | #75 runtime readiness | HTTP intake/candidate paths verify the existing five-index contract; explicit --check/--prepare command; synthetic fixture setup and regressions | [Runtime runbook](../../operations/RUNTIME_INDEX_SETUP.md), this report and the associated task PR | Implementation prepared; human review/acceptance pending |
-| 16 Nov | #75/#102 default image | Default stage installs requirements.lock with --require-hashes; README corrected | Separate fix/75-default-image-lock PR | Implementation/build verified locally; review/deployment pending |
+| 16 Nov | #75 runtime readiness | HTTP intake/candidate paths verify the existing five-index contract; explicit --check/--prepare command; synthetic fixture setup and regressions | [PR #158](https://github.com/bufubro-1/HireTrack/pull/158), [runtime runbook](../../operations/RUNTIME_INDEX_SETUP.md) and this report | Published; human review/acceptance pending |
+| 16 Nov | #75/#102 default image | Default stage installs requirements.lock with --require-hashes; README corrected | [PR #159](https://github.com/bufubro-1/HireTrack/pull/159), code fc30bf9 | Published/build verified locally; review/deployment pending |
 | 16 Nov | #75 scoped Atlas identities | Efe manually created setup/API/worker roles/users; supplied UI shows one cluster per new user | Operator-provided read-only check below | Connection/reported grants verified by operator; actual negative-operation and deployed acceptance pending |
 
 ## Test and review evidence
@@ -133,8 +133,15 @@ human-controlled; no raw candidate/provider content is added.
 
 ## PR and main integration
 
-**PRs:** Publication authorized by Efe; links will be recorded after creation.<br/>
-**Human review:** Emirhan designated for both; assignment and actual review must be verified on the PRs.<br/>
+**PRs:** [#158](https://github.com/bufubro-1/HireTrack/pull/158), code
+`7f05c498cc24231780a123c596b71b3e322193d6`; [#159](https://github.com/bufubro-1/HireTrack/pull/159),
+`fc30bf9f308ca9088419b55ed1ad9beb2ba9ee11`. Efe explicitly authorized commit,
+push and PR creation and asked that the secret-delivery questions be put to
+Emirhan in the PR; they are in #158. This follow-up records publication links
+only and changes no tested application/test source.<br/>
+**Human review:** @Emoli22 review requests on both PRs were verified after
+creation; actual human review is pending. Initial CI runs started; final source
+and check results are tracked on the PRs, not presumed successful here.<br/>
 **Main merge:** Not performed or authorized by PR publication.<br/>
 **Acceptance evidence:** Keep code/review/release evidence under #75/#102 and
 independent cloud acceptance under #106. No course deliverable is closed here.
