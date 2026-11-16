@@ -1,0 +1,134 @@
+# Policy-as-code checks for runtime-host.yml (#144, DEL-08-05).
+# cfn-guard validate --rules infra/aws/runtime-host.guard --data infra/aws/runtime-host.yml
+
+rule stockholm_only {
+    Rules.StockholmOnly.Assertions[*].Assert == {"Fn::Equals": [{"Ref": "AWS::Region"}, "eu-north-1"]}
+}
+
+# The storage policy comes from the reviewed #141 stack output; it is passed
+# in, never defaulted or created here.
+rule resume_policy_is_a_parameter {
+    Parameters.RuntimeResumeAccessPolicyArn.Type == 'String'
+    Parameters.RuntimeResumeAccessPolicyArn.Default not exists
+    Parameters.RuntimeResumeAccessPolicyArn.AllowedPattern == '^arn:aws:iam::[0-9]{12}:policy/[A-Za-z0-9+=,.@_/-]+$'
+}
+
+# Option A: exactly one runtime principal, assumable by EC2 only.
+let roles = Resources.*[ Type == 'AWS::IAM::Role' ]
+let other_principals = Resources.*[ Type in ['AWS::IAM::User', 'AWS::IAM::Group', 'AWS::IAM::Policy'] ]
+rule single_ec2_runtime_role {
+    %other_principals empty
+    let role_count = count(%roles)
+    %role_count == 1
+    %roles.Properties {
+        AssumeRolePolicyDocument.Statement[*] {
+            Effect == 'Allow'
+            Principal.Service == 'ec2.amazonaws.com'
+            Action == 'sts:AssumeRole'
+        }
+        Policies not exists
+        PermissionsBoundary not exists
+        ManagedPolicyArns == [
+            {"Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedEC2InstanceDefaultPolicy"},
+            {"Ref": "RuntimeResumeAccessPolicyArn"},
+            {"Ref": "RuntimeHostPolicy"}
+        ]
+    }
+}
+
+let profiles = Resources.*[ Type == 'AWS::IAM::InstanceProfile' ]
+rule single_instance_profile {
+    let profile_count = count(%profiles)
+    %profile_count == 1
+    %profiles.Properties.Roles == [{"Ref": "RuntimeRole"}]
+}
+
+# Host-level permissions: image pull, the runtime secret references and the
+# own log group. No S3, IAM, SES, KMS administration or wildcard actions.
+let host_policies = Resources.*[ Type == 'AWS::IAM::ManagedPolicy' ]
+rule scoped_host_policy {
+    let policy_count = count(%host_policies)
+    %policy_count == 1
+    %host_policies.Properties {
+        Roles not exists
+        Users not exists
+        Groups not exists
+        PolicyDocument.Statement[*] {
+            Effect == 'Allow'
+            Action[*] in [
+                'ecr:GetAuthorizationToken',
+                'ecr:BatchCheckLayerAvailability',
+                'ecr:BatchGetImage',
+                'ecr:GetDownloadUrlForLayer',
+                'ssm:GetParameter',
+                'ssm:GetParameters',
+                'logs:CreateLogStream',
+                'logs:PutLogEvents'
+            ]
+        }
+        PolicyDocument.Statement[ Resource == '*' ] {
+            Action == ['ecr:GetAuthorizationToken']
+        }
+    }
+}
+
+let templates = Resources.*[ Type == 'AWS::EC2::LaunchTemplate' ]
+rule hardened_launch_template {
+    let template_count = count(%templates)
+    %template_count == 1
+    %templates.Properties.LaunchTemplateData {
+        MetadataOptions.HttpTokens == 'required'
+        MetadataOptions.HttpEndpoint == 'enabled'
+        MetadataOptions.HttpPutResponseHopLimit <= 2
+        KeyName not exists
+        CreditSpecification.CpuCredits == 'standard'
+        BlockDeviceMappings[*].Ebs.Encrypted == true
+        BlockDeviceMappings[*].Ebs.VolumeType == 'gp3'
+        BlockDeviceMappings[*].Ebs.VolumeSize <= 30
+    }
+}
+
+let instances = Resources.*[ Type == 'AWS::EC2::Instance' ]
+rule single_instance_from_template {
+    let instance_count = count(%instances)
+    %instance_count == 1
+    %instances.Properties {
+        LaunchTemplate.LaunchTemplateId == {"Ref": "RuntimeLaunchTemplate"}
+        KeyName not exists
+        SecurityGroupIds == [{"Ref": "RuntimeSecurityGroup"}]
+    }
+}
+
+# Public HTTPS (and HTTP for ACME/redirect) only; no SSH. Egress is explicit:
+# HTTPS for ECR/SSM/S3/ACME and 27017 for the Atlas TLS connection.
+let security_groups = Resources.*[ Type == 'AWS::EC2::SecurityGroup' ]
+let extra_rules = Resources.*[ Type in ['AWS::EC2::SecurityGroupIngress', 'AWS::EC2::SecurityGroupEgress'] ]
+rule web_only_security_group {
+    %extra_rules empty
+    let group_count = count(%security_groups)
+    %group_count == 1
+    %security_groups.Properties {
+        SecurityGroupIngress[*] {
+            IpProtocol == 'tcp'
+            FromPort == ToPort
+            FromPort in [80, 443]
+        }
+        SecurityGroupEgress[*] {
+            IpProtocol == 'tcp'
+            FromPort == ToPort
+            FromPort in [443, 27017]
+        }
+    }
+}
+
+# Operational logs: 14 days (docs/decisions.md, delivery/quality).
+let log_groups = Resources.*[ Type == 'AWS::Logs::LogGroup' ]
+rule bounded_logs {
+    %log_groups.Properties.RetentionInDays == 14
+}
+
+# The storage stack owns buckets; this stack must not create storage.
+let storage = Resources.*[ Type in ['AWS::S3::Bucket', 'AWS::S3::BucketPolicy', 'AWS::ECR::Repository'] ]
+rule no_storage_in_host_stack {
+    %storage empty
+}

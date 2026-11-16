@@ -230,3 +230,60 @@ modified because the tracked case-colliding template paths share one filesystem
 entry. It was present before these edits, was not edited for this task, and
 must be excluded from any authorized commit. Only this README and
 `docs/architecture/AWS_TRANSITION.md` belong to the follow-up.
+
+## EC2 runtime host (#144, DEL-08-05)
+
+**Status, 16 November 2026:** configuration for review only. Not deployed. The
+stack must not be created until the PR is approved and the AWS change is
+separately authorized by Efe and Emirhan. Live host, TLS, Atlas and
+permission acceptance is **UNVERIFIED**.
+
+[`runtime-host.yml`](runtime-host.yml) creates the same-host runtime for the
+API, web and worker containers in `eu-north-1` only (template rule):
+
+- **One runtime role and instance profile** (#81 Option A, accepted shared-role
+  risk). Trust: `ec2.amazonaws.com` only; no inline policy. Exactly three
+  managed policies:
+  - `AmazonSSMManagedEC2InstanceDefaultPolicy` (SSM agent registration, Run
+    Command and Session Manager channels; no `ssm:GetParameter*`);
+  - the reviewed #141 `RuntimeResumeAccessPolicyArn`, passed as a parameter
+    with no default (create-only `PutObject`, `GetObject`, `GetObjectVersion`
+    on `resumes/*`; no list, delete, ACL or bucket administration);
+  - `RuntimeHostPolicy`: `ecr:GetAuthorizationToken`, image pull from the two
+    named repositories, `ssm:GetParameter(s)` on `/hiretrack/runtime/*` only,
+    and log writes to this stack's log group.
+  No SES permission: notification sending (#90, DEL-06) is on hold and needs
+  its own reviewed policy. SecureString parameters use the AWS managed
+  `aws/ssm` key, whose key policy permits decryption through SSM, so no
+  `kms:Decrypt` statement is added.
+- **Instance:** one Arm64 `t4g.small` (or `t4g.medium`) from a pinned Amazon
+  Linux 2023 AMI, standard CPU credits, IMDSv2 required (hop limit 2 for
+  containers), encrypted 20 GB gp3, no key pair. User data installs and
+  starts Docker only; the release, compose files and startup ordering belong
+  to #102.
+- **Network:** a stable Elastic IP for the certificate, the #141
+  `FrontendOrigin` (`https://<Elastic IP>`) and the Atlas allowlist. Ingress
+  TCP 443 and 80 (ACME and redirect); no SSH. Egress TCP 443 (ECR, SSM, S3,
+  CloudWatch Logs, ACME, packages) and 27017 (Atlas TLS). Amazon Time Sync and
+  the VPC resolver are link-local and not filtered by security groups.
+- **Logs:** one log group with 14-day retention.
+- **Not created here:** buckets, ECR repositories (the existing two are reused
+  by name), IAM users or groups, Secrets Manager secrets or SSM parameters.
+
+Validation before any authorized deployment:
+
+```bash
+cfn-lint --regions eu-north-1 --template infra/aws/runtime-host.yml
+cfn-guard validate --rules infra/aws/runtime-host.guard --data infra/aws/runtime-host.yml
+```
+
+Checked with cfn-lint 1.60.1 and cfn-guard 3.2.1. The CI workflow does not run
+these checks. The stack requires `CAPABILITY_IAM`. Deploy only through a
+reviewed change set and record the change-set ID, source SHA, resolved AMI,
+subnet/Availability Zone and resulting resource names under #144.
+
+Existing hand-made smoke resources (two stopped `t4g.small` instances, their
+role/profile and security group, an unused SSH security group and two
+scheduler stop roles) are not managed by this stack and are not replaced or
+deleted by it. Their cleanup is a separate proposal requiring its own
+approval.
