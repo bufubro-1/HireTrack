@@ -70,6 +70,34 @@ work; preserve historical Frankfurt/GCP records. Public trusted HTTPS/renewal,
 scoped Atlas `ok/connected`, real S3 upload, same-revision worker and recovery
 remain separate acceptance gates. No Issue acceptance checkbox is closed here.
 
+## AUDIT-DELIVERY-01 — Canonical audit decisions — 16 November 2026
+
+**Tracking:** #89 / DEL-06-01, parent #73; FR-18, UC-04/05/07/08 and NFR-05/06.
+**Status:** PM ACCEPTED; Emirhan/Kaan/Umut independent review PENDING;
+implementation and runtime acceptance unverified.
+
+Efe Emin Uzundemir explicitly accepted choices 1A/2A/3A/4A in the 16 November
+task conversation and requested review by the relevant owners. Use an independent
+bounded audit materialization command; assign stable IDs to new source events and
+derive reproducible legacy identities without rewriting embedded history; model
+`management_command` explicitly; record safe per-event failures while continuing
+valid events without silently acknowledging incomplete work.
+
+Retain SDD-D01's canonical append-only `audit_records`, atomic owning-document
+intents and metadata-only privacy boundary. Replays leave existing canonical rows
+unchanged; mismatched identities/payloads are visible inconsistencies, never an
+overwrite. Preserve known actor/source meaning and do not invent historical
+human operator identities or copy uncontrolled source/exception content.
+
+The [canonical audit handoff](architecture/CANONICAL_AUDIT_DELIVERY.md) records
+alternatives, source/schema gaps, owner review requests and required crash/replay/
+privacy/immutability evidence. Efe owns #89; Emirhan reviews runtime/permissions,
+Kaan AI producer identity/provenance and Umut independent QA. Reviewer assignment
+does not establish approval. Schema/ID compatibility and operational setup remain
+implementation-review requirements; no code, data migration, retention deletion,
+new reader role, cloud change, process enablement or merge is authorized here.
+
+
 ## SDD-REVIEW-01 — Decision attribution — 14 November 2026
 
 **Tracking:** SDD-01 / DEL-01 / [Issue #68](https://github.com/bufubro-1/HireTrack/issues/68).
