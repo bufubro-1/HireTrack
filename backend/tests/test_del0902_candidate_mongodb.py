@@ -14,6 +14,7 @@ from pydantic import SecretStr
 from pymongo import MongoClient
 
 from app.main import create_app
+from app.runtime_indexes import prepare_candidate_indexes
 from tests.candidate_access_support import (
     CaptureCodeSender,
     candidate_settings,
@@ -46,7 +47,9 @@ def candidate_database():
     )
     try:
         mongo.admin.command("ping")
-        yield settings, mongo[settings.mongodb_database]
+        database = mongo[settings.mongodb_database]
+        prepare_candidate_indexes(database)
+        yield settings, database
     finally:
         mongo.close()  # Keep the randomly named synthetic database for inspection.
 

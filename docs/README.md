@@ -77,10 +77,12 @@ haftaların konu bazlı raporları tarihsel kanıt olarak kalır.
 ## Uygulama başvuruları
 
 - **Initial administrator — DEL-08-01 / #84:** [Operator procedure and index/privilege handoff](operations/ADMIN_BOOTSTRAP.md). Local command and synthetic verification are separate from authorized runtime provisioning and independent acceptance.
+- **Runtime index readiness — DEL-08 / #75:** [Controlled setup and read-only HTTP checks](operations/RUNTIME_INDEX_SETUP.md). Prepare the fixed manifest before opening application/candidate routes; setup and live permission acceptance remain separate.
 - **Candidate own-status runtime — DEL-09-05 / #127:** [SES composition and operator handoff](operations/CANDIDATE_ACCESS_RUNTIME.md). Explicit opt-in, reviewed secrets/SES/index/proxy inputs and independent live acceptance remain separate from offline runtime tests.
 - **Frontend:** [API entegrasyon rehberi](frontend/FRONTEND_API_INTEGRATION.md), [kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [tasarım özeti](frontend/MOCKUP_BRIEF.md), [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **AI/PDF:** [Güvenlik ve veri sınırları](ai/AI_PDF_BOUNDARIES.md), [profil ve assessment şeması](ai/PROFILE_ASSESSMENT_SCHEMA.md), [2. hafta kararları](reports/kaan/WEEK_02_DECISIONS.md).
 - **DevOps:** [Bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.md), [CI ve kalite planı](reports/emirhan/EMIRHAN_CI_QUALITY_PLAN.md), [OIDC staging yönergesi](reports/emirhan/EMIRHAN_OIDC_RUNBOOK.md), [Project backlog aktarım verisi](planning/PROJECT_BACKLOG_IMPORT.json).
+- **SES notifications — NOTIFY-DELIVERY-01 / #90:** [PM decisions and runtime handoff](architecture/SES_NOTIFICATION_DELIVERY.md) records separate code/status senders, an independent same-host notification process, explicit acceptance/unknown states and audited operator reconciliation. Emirhan's review, API/UI alignment, implementation and live acceptance remain pending.
 - **AWS-02 teknik inceleme:** [Emirhan upload/worker karar paketi](architecture/AWS_UPLOAD_WORKER_REVIEW.md); W5 kod PR #57 ve ortak karar PR #55 ile ilişkili, canlı kabul bekliyor.
 - **Test:** [1. hafta QA](reports/umut/WeekOneReport.md) ve [2. hafta gereksinim/test izlenebilirliği](reports/umut/WeekTwoTraceability.md).
 

@@ -54,6 +54,8 @@ def test_candidate_database_preserves_single_loopback_execution(monkeypatch, uri
     mongo.__getitem__ = Mock(return_value=database)
     mongo_client = Mock(return_value=mongo)
     monkeypatch.setattr(acceptance, "MongoClient", mongo_client)
+    prepare_indexes = Mock()
+    monkeypatch.setattr(acceptance, "prepare_candidate_indexes", prepare_indexes)
 
     with acceptance.candidate_database() as (settings, db):
         assert db is database
@@ -61,6 +63,7 @@ def test_candidate_database_preserves_single_loopback_execution(monkeypatch, uri
         assert settings.mongodb_database.startswith("hiretrack_synthetic_del0902_")
         mongo.__getitem__.assert_called_once_with(settings.mongodb_database)
         mongo.admin.command.assert_called_once_with("ping")
+        prepare_indexes.assert_called_once_with(database)
         mongo.close.assert_not_called()
 
     mongo_client.assert_called_once_with(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
@@ -77,6 +80,21 @@ def test_candidate_database_skips_without_opt_in_before_client(monkeypatch):
             pytest.fail("An explicit local MongoDB opt-in is required")
 
     mongo_client.assert_not_called()
+
+
+def test_candidate_database_prepares_required_indexes_before_yield(monkeypatch):
+    from app.runtime_indexes import verify_candidate_indexes
+
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", "mongodb://127.0.0.1:27017")
+    mongo = mongomock.MongoClient(tz_aware=True)
+    monkeypatch.setattr(acceptance, "MongoClient", lambda *args, **kwargs: mongo)
+
+    with acceptance.candidate_database() as (settings, database):
+        assert database.name == settings.mongodb_database
+        verify_candidate_indexes(database)
+        assert database.candidate_access.count_documents({}) == 0
+        assert database.candidate_access_limits.count_documents({}) == 0
+        assert database.applications.count_documents({}) == 0
 
 
 @pytest.mark.parametrize("ambient_s3", [

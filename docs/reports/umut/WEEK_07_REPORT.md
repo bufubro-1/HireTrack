@@ -260,3 +260,23 @@ The five BDD failures await #138; outbound content/retry awaits #90. Actual
 commands, source and environment are in the checkpoint's final section.
 Publication-head CI and review requests are tracked in #123. No main merge,
 live deployment, Issue closure, acceptance or external submission is claimed.
+
+## 17 November — PR #123 review follow-up and current main integration
+
+At the user's explicit authorization, integrate main `f60af5c` into #123's
+`d8565b9` source without rewriting history. Preserve both independent test groups
+in the sole textual conflict and both earlier Week 7 evidence histories. Adapt
+only the isolated candidate test fixture to main's prepared-index requirement;
+the two real-MongoDB cases and the new connection-free readiness regression fail
+before correction and pass afterward. Production code is unchanged from main.
+
+Fresh corrected-source real-MongoDB full pytest: **921 passed / 6 skipped**;
+targeted real-MongoDB/isolation selection: **37 passed**. Local selected BDD:
+**47 passed / 7 skipped**; full BDD: **47 passed / 5 failed / 2 error, eight
+undefined steps**. Ruff passed. Browser and missing-boto3 SDK acceptance remain
+unverified; local frontend dependencies are unavailable. The
+[dated source, exact commands and boundaries](PR123_MAIN_INTEGRATION_2026-11-17.md)
+distinguish these results from historical runs. Final publication SHA/CI and
+refreshed current description belong in #123; independent human approval and
+#138/#89/#90/#103/#106 remain separate gates. #105 remains PARTIAL. No main merge,
+Issue closure, hiring-authority change or live deployment is performed.
