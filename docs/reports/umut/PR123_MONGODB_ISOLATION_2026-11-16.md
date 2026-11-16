@@ -108,3 +108,33 @@ reassignment, thread resolution, Issue closure or acceptance-checkbox change is
 authorized by this publication. Corrected SHA/check links belong in PR #123,
 Issue #105 and the owner's current weekly report; this report is its supporting
 verification record. Agent verification does not replace human acceptance.
+
+## Corrected-commit verification and publication checkpoint
+
+This follow-up created commit `c068a2041f485cfa957e012db2cf2cb70f36898e`, adding
+only the connection-free isolation module and this report on top of `e40875b`.
+Another process subsequently published the branch through
+`03db9f0c841562a2b1b61ae1fc1e471f25ad8eb0`; the remote SHA was verified with
+both GitHub PR metadata and `git ls-remote`. That process's publication was not
+performed by this follow-up. No history was rewritten.
+
+Fresh corrected-SHA checks used `git archive c068a20 backend api`, extracted to
+`C:/Users/Msi/AppData/Local/Temp/hiretrack-pr123-c068a20-mf4nxbe1`, with the same
+read-only mounts, Docker images and commands above. The local MongoDB pytest
+selection additionally included `tests/test_candidate_mongodb_guard.py`.
+
+- Full offline pytest: **848 passed / 14 skipped**, exit 0, 52.99s. Skip reasons
+  and the existing Starlette/httpx warning are unchanged.
+- Real local MongoDB candidate tests plus both connection-free guard modules:
+  **32 passed / 0 skipped**, exit 0, 1.34s. The container was stopped afterward,
+  preserving its synthetic databases and volume.
+- From the archived `backend/`, existing Windows Python:
+  `python -B -m behave tests/bdd/features/application_filters.feature --tags '@read_scope' --format progress --no-snippets --logging-level ERROR`:
+  **3 scenarios passed / 7 skipped**, 9 steps passed, exit 0.
+- From that same directory:
+  `python -B -m ruff check --select E9,F63,F7,F82 --no-cache tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py tests/test_candidate_mongodb_guard.py tests/bdd/features/steps/application_scope_steps.py`:
+  passed, exit 0.
+
+These corrected-commit results supersede the earlier isolated-candidate counts
+for the combined committed backend source. Full Behave and frontend were not
+rerun here; the separate UC06 report retains its own broader evidence and gates.
