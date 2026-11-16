@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.resume_processing import process_one_resume
+from app.runtime_indexes import prepare_application_indexes
 from tests.application_support import (
     MemoryResumeStore,
     complete,
@@ -19,6 +20,7 @@ from tests.application_support import (
 
 def application_api(context, *, published=True):
     context.db = mongomock.MongoClient(tz_aware=True).hiretrack_applications_test
+    prepare_application_indexes(context.db.applications)
     context.store = MemoryResumeStore()
     context.mongo_patcher = patch(
         "app.main.MongoClient", return_value=context.db.client

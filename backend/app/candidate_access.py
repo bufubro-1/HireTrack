@@ -26,6 +26,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.applications import aware
 from app.recruitment import database
+from app.runtime_indexes import RuntimeIndexError, verify_candidate_indexes
 
 router = APIRouter()
 bearer = HTTPBearer(auto_error=False)
@@ -105,12 +106,10 @@ def policy(request: Request):
         raise HTTPException(503, "Candidate access unavailable", headers=NO_STORE)
     db = database(request)
     if not getattr(request.app.state, "candidate_access_indexes_ready", False):
-        db.candidate_access.create_index(
-            "sessions.token_hash", sparse=True, name="ix_candidate_read_hash"
-        )
-        db.candidate_access_limits.create_index(
-            "expires_at", expireAfterSeconds=0, name="ttl_candidate_limits"
-        )
+        try:
+            verify_candidate_indexes(db)
+        except RuntimeIndexError:
+            raise HTTPException(503, "Candidate access unavailable", headers=NO_STORE) from None
         request.app.state.candidate_access_indexes_ready = True
     return db, secret.get_secret_value().encode(), sender
 
