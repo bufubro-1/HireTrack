@@ -187,3 +187,166 @@ The test-helper correction is code-level evidence only; corrected-SHA real
 MongoDB persistence still requires separately recorded local-service evidence.
 Publication will request PM re-review rather than resolving existing threads or
 changing the CHANGES_REQUESTED decision. No acceptance checkbox is changed.
+
+
+## S3 isolation follow-up — 16 November 2026
+
+**Tracking:** #123 / #105 / DEL-09-02, UMU-01/02; UC-02/06 and NFR-04.
+**Disposition:** Local correction verified; uncommitted, unpublished, corrected-SHA
+CI and independent human review pending. This is PM-authorized implementation
+prepared with Codex assistance; Umut remains the task owner.
+
+### Source and scope
+
+PR base: `6652ea51d259cada86dc666da43cc0197d0f5302`.
+Current main independently read through GitHub's ref API:
+`c6446ab286621f869360a0d8ad5ae706a3b617b4`.
+Implementation workspace: `/tmp/hiretrack-pr123-s3-fix`, branch
+`fix/123-ambient-s3-isolation`. Efe explicitly authorized fetching the PR branch
+and creating this separate worktree. No merge, commit, push, PR/Issue modification,
+review submission, deployment or acceptance-checkbox change occurred.
+
+`candidate_database()` now supplies `s3_region=None` and `s3_resume_bucket=None`
+explicitly. Four regressions enter that helper and the real `create_app` lifespan
+under absent, region-only, bucket-only and complete ambient S3 settings. Both
+MongoDB construction boundaries are replaced with mongomock and the S3 factory
+is replaced before startup. Its call count is asserted after startup because
+production deliberately catches provider-construction errors. No external
+MongoDB or AWS connection can occur in those four cases.
+
+The CI change adds exactly one selection step to the existing backend job:
+`python -m pytest tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py -q -rs`.
+A parsed YAML comparison confirms every previous step, job and permission remains
+unchanged. This narrow change was selected by Efe; the broader #162 remains
+separate. The two real-MongoDB cases skip without opt-in; the four new regressions
+run without database, SDK, cloud credentials or network prerequisites.
+
+### Fresh execution evidence
+
+Environment: Linux; existing CPython 3.14.9, pytest 8.4.2, mongomock 4.3.0,
+Behave 1.3.3 and Ruff 0.17.3. No dependencies or Docker images were installed or
+pulled. This is a reused environment, not a claim that the Python 3.12 CI/locked
+environment was reproduced. All Python commands ran from the worktree's
+`backend/` directory using this exact offline prefix:
+
+```sh
+env -u HIRETRACK_TEST_MONGO_URI -u HIRETRACK_RUN_BROWSER_TEST -u S3_REGION -u S3_RESUME_BUCKET PYTHONDONTWRITEBYTECODE=1 /home/eeu/Masaüstü/HireTrack/backend/.venv/bin/python
+```
+
+| Arguments after the prefix | Actual result |
+|---|---|
+| `-m pytest tests/test_del0902_candidate_mongodb_isolation.py -q -rs -p no:cacheprovider --tb=short`, before editing | 18 passed; exit 0 |
+| Same command, new regressions before fixture correction | 19 passed / 3 failed; exit 1: both partial settings fail startup, complete settings reach the blocked S3 factory |
+| `-m pytest tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py -q -rs -p no:cacheprovider --tb=short`, after correction | 22 passed / 2 opt-in MongoDB skips; exit 0 |
+| `-m pytest tests -q -rs -p no:cacheprovider --tb=short` | 852 passed / 14 skipped; exit 0; 14.03 seconds |
+| `-m behave tests/bdd/features --tags @automated --format progress --no-snippets --logging-level ERROR` | 47 scenarios passed / 7 skipped; 168 steps passed / 26 skipped; exit 0 |
+| `-m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` | 47 scenarios passed / 5 failed / 2 error; 177 steps passed / 5 failed / 4 skipped / 8 undefined; exit 1 |
+| `-m ruff check --no-cache --select E9,F63,F7,F82 app tests` | All checks passed; exit 0 |
+
+The initial regression prototype also asserted mongomock index readiness, which
+is unrelated to S3 isolation and was false in the double. That assertion was
+removed before the valid red/green run above; no production index logic changed.
+One existing Starlette/httpx deprecation warning remains. The 14 full-pytest skips
+are nine opt-in MongoDB cases, one opt-in browser case and four SDK cases because
+boto3 is absent. Those SDK cases remain UNVERIFIED in this runner.
+
+The separate real-MongoDB invocation was:
+
+```sh
+env -u HIRETRACK_RUN_BROWSER_TEST HIRETRACK_TEST_MONGO_URI=mongodb://127.0.0.1:32772 S3_REGION=eu-north-1 S3_RESUME_BUCKET=synthetic-unrelated-bucket PYTHONDONTWRITEBYTECODE=1 /home/eeu/Masaüstü/HireTrack/backend/.venv/bin/python -m pytest tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py tests/test_candidate_mongodb_guard.py -q -rs -p no:cacheprovider --tb=short
+```
+
+**36 passed / 0 skipped**, exit 0. Both original real candidate persistence tests
+ran with complete synthetic ambient S3 configuration and retained their actual
+sender and restart/session/rate-limit/privacy assertions. MongoDB used the
+already available pinned image
+`sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4`,
+a dedicated container bound only to `127.0.0.1`, with tmpfs database/config paths.
+Only that container and its own volumes were removed afterward; no existing
+MongoDB was accessed or cleaned. This is separate local integration evidence,
+not a combined full-suite/live-cloud result.
+
+The five full-Behave failures remain the two job/state filters and three complete
+pagination/interviewer-scope/administrator-audit scenarios in
+`application_filters.feature`. The two errored notification scenarios retain
+eight undefined outbound-content/retry steps. These are the previously disclosed
+#138/#90 gaps, not fixed or hidden by this correction. Frontend was unchanged and
+not rerun locally; its historical failures remain preserved in the weekly report.
+
+### Exact uncommitted input fingerprints
+
+There is no corrected commit SHA yet. These SHA-256 hashes identify the tested
+fixture, new regressions and workflow selection:
+
+| Input | SHA-256 |
+|---|---|
+| `backend/tests/test_del0902_candidate_mongodb.py` | `acced13727269dd3136e705018884f53df032aa4181a50f438be8d9dac23ee94` |
+| `backend/tests/test_del0902_candidate_mongodb_isolation.py` | `b20bf201e5bfdfea776e74d62e06ae4965e2c78a7a3c251705b56496c7cf87e5` |
+| `.github/workflows/ci.yml` | `1bb9a12613531258fdcf01afe04e168d0e0d4145451086c430577376f7acc57b` |
+
+### Report preservation and remaining acceptance
+
+The [Week 7 report](WEEK_07_REPORT.md) contains both complete original records,
+labelled by main `c6446ab` (#153/#107) and PR `6652ea5` (#123/#105). Only heading
+nesting and two main-record local link targets were adjusted: those targets now
+point to the same acceptance-document anchors at immutable main source, because
+this PR's older acceptance document lacks them. All source text, counts, failures,
+publication corrections and original status statements otherwise survive.
+Dated narrative explicitly distinguishes historical statements from current state.
+This prepares the add/add resolution; it does not perform a Git integration merge
+or decide the separate #155/#160 documentation proposals.
+
+Production application/API/RBAC code, hiring decisions, dependencies and deployment
+are unchanged. Synthetic fixtures only; no actual candidate data, credentials,
+mailbox codes, signed URLs or provider payloads are published.
+
+Corrected-source GitHub CI is NOT RUN: nothing has been committed or published.
+The historical successful run 43879550931 belongs to `6652ea5` and cannot establish
+this correction. After separately authorized publication/integration, verify the
+final SHA, both CI job conclusions and actual execution of the added regression
+step; coordinate any later #162 integration without losing this coverage.
+Efe's independent human review remains required. Agent-assisted technical review
+does not establish human approval. Record final SHA/check/review links under
+#123/#105 and this week's owner evidence when publication is authorized. No Issue
+is closed; #138, #89/#90/#103, #106 and #107 retain their separate acceptance gates.
+
+
+Local document checks: `python3 /tmp/hiretrack-pr123-s3-evidence/validate_documents.py`
+passed for both complete source records, the byte-for-byte preserved previous
+verification report, six local links/anchors and balanced fences. `git diff --check`
+passed. The temporary validation script/logs are outside the repository. An offline
+parsed-YAML comparison passed, allowing exactly the new selection step and no
+other workflow change. `git diff --quiet HEAD -- backend/app api frontend backend/requirements.txt backend/requirements.lock`
+confirmed no production, API, frontend or dependency changes.
+
+A separate read-only agent review found two report body lines beginning with
+`#107/#77` and `#123 worktree HEAD` had initially been treated as headings.
+Both source lines were restored; heading nesting now requires Markdown heading
+syntax (`#+` followed by whitespace), and the strengthened preservation check
+passed. This review correction is an AI-assisted error/correction example;
+it does not change the historical facts or replace independent human review.
+
+Final local agent-review disposition: **no actionable introduced findings remain**
+after the two body-line corrections. The reviewer independently rechecked source
+history preservation, workflow scope, source fingerprints, prior-report preservation
+and `git diff --check`; it read the stored pytest/Behave results but did not rerun
+MongoDB/Ruff or establish remote CI, AWS behavior or independent human acceptance.
+
+Suggested PR update (draft, not posted): Correct the local candidate/MongoDB
+fixture's inherited S3 configuration; add four connection-free startup regressions
+and select them explicitly in the existing backend CI job. Preserve both Week 7
+report histories from #123 and #153 with source attribution. Local checks: pytest
+852 passed / 14 skipped; separate real-MongoDB selection 36 passed / 0 skipped;
+automated BDD 47 passed / 7 skipped; Ruff/document/diff checks passed. Full BDD
+retains five failures, two errored scenarios and eight undefined steps. Corrected-SHA
+CI and independent human review are pending; #105 remains partial.
+
+
+### Publication authorization — 16 November 2026
+
+After reviewing the completed local implementation, Efe explicitly authorized
+committing these five files, a normal fast-forward push to the existing #123
+branch and monitoring the new SHA's CI. The uncommitted/unpublished statements
+above describe the preceding verification checkpoint and are retained as history.
+No merge, Issue update, review submission or acceptance closure is authorized.
+Publication and CI outcomes will be recorded separately after they occur.

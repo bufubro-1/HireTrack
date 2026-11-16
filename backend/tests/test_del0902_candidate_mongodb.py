@@ -41,6 +41,8 @@ def candidate_database():
     settings = candidate_settings(
         mongodb_uri=SecretStr(uri),
         mongodb_database="hiretrack_synthetic_del0902_" + secrets.token_hex(8),
+        s3_region=None,
+        s3_resume_bucket=None,
     )
     try:
         mongo.admin.command("ping")
