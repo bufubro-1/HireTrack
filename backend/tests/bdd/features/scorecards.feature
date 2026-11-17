@@ -28,6 +28,7 @@ Feature: Interviewer assignment and scorecard management
     Given an interviewer is assigned to an application
     When the interviewer submits a scorecard with missing required fields
     Then the API response status should be 422
+    And the existing scorecard submission endpoint should have been called
 
   Scenario: Unassigned interviewer cannot create a scorecard draft
     Given an interviewer is not assigned to an application

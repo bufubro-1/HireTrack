@@ -421,14 +421,15 @@ def incomplete_scorecard(context):
 
 def submit_criteria(context, criteria):
     revision = context.db.applications.find_one().get("workflow_revision", 0)
-    context.response = context.client.post(
+    created = context.client.post(
         path(context, "scorecards"),
         headers=context.interviewer_headers,
         json=operation(revision, criteria=criteria),
     )
-    if context.response.status_code != 201:
-        return
-    context.card = context.response.json()
+    assert created.status_code == 201, (
+        f"Expected scorecard draft creation to return 201, got {created.status_code}"
+    )
+    context.card = created.json()
     context.response = context.client.post(
         path(context, f"scorecards/{context.card['id']}/submit"),
         headers=context.interviewer_headers,
