@@ -1,6 +1,7 @@
 # DEL-10-01 — Freeze regression and final release acceptance
 
-Latest update: [16 November owner review and schedule clarification](#owner-review-and-schedule-clarification--16-november-2026).
+Latest update: [17 November PM disposition correction](#pm-disposition-correction--17-november-2026).
+Previous clarification: [16 November owner review and schedule clarification](#owner-review-and-schedule-clarification--16-november-2026).
 Previous checkpoint: [16 November readiness and owner handoff](#readiness-and-owner-handoff--16-november-2026).
 Final acceptance remains **NOT RUN / BLOCKED on release identity**.
 
@@ -445,3 +446,27 @@ Final acceptance remains **NOT RUN / BLOCKED on release identity**; #107 remains
 OPEN. Document review or merge supplies no deployment, rollback, archive-parity
 or final acceptance evidence. The preceding test results remain historical;
 this clarification records no new product tests or live execution.
+
+## PM disposition correction — 17 November 2026
+
+This dated correction supersedes the pending keep/revert decision and future
+closure workflow in the preceding 16 November clarification. All earlier
+checkpoints, commands, counts and publication statements remain historical.
+
+The [PM disposition of #155](https://github.com/bufubro-1/HireTrack/pull/155#pm-disposition--16-november-2026)
+records Efe's decision to retain #153's merged readiness/handoff documentation
+and retire the rollback proposal. GitHub records #155 as **CLOSED without a
+merge** at `2026-11-16T19:14:39Z`. No further closure or revert action is needed;
+review of [#160](https://github.com/bufubro-1/HireTrack/pull/160) remains separate.
+
+Emirhan's #155 approval covers mechanical revert correctness only. His #75/#102
+release-identity and #104 recovery/rehearsal responsibilities remain **PENDING**;
+delivery dates remain unconfirmed under #102/#104. The 26 November rehearsal,
+27 November freeze and 28–29 November independent acceptance remain team planning
+targets, Europe/Istanbul. The 30 November 2026, 23:59 course code-submission
+deadline is unchanged.
+
+#107 remains OPEN and final acceptance **NOT RUN / BLOCKED on release identity**.
+This correction records no product tests, live deployment/recovery, archive
+parity or final acceptance. Review evidence belongs in #160; actual release and
+acceptance evidence remains under #107/#77 and the execution-week report.

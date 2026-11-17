@@ -97,3 +97,24 @@ records the requested Emirhan/Umut reviews and the conditional replacement of
 #155. Its revert remains unmerged while the clarification is reviewed. No new
 test result, deployment, recovery rehearsal, date approval or acceptance is
 claimed; #107 remains OPEN and final acceptance **NOT RUN / BLOCKED**.
+
+## PM disposition correction — 17 November 2026
+
+The [16 November PM disposition of #155](https://github.com/bufubro-1/HireTrack/pull/155#pm-disposition--16-november-2026)
+records Efe's decision to retain #153's merged documentation and retire the
+rollback proposal. GitHub records #155 as **CLOSED without a merge** at
+`2026-11-16T19:14:39Z`. This supersedes the pending keep/revert and conditional
+closure workflow above; no further closure or revert action is needed.
+
+The [acceptance-document correction](DEL10_FREEZE_ACCEPTANCE.md#pm-disposition-correction--17-november-2026)
+preserves all earlier checkpoints, commands, counts and publication statements.
+Emirhan's mechanical-revert approval supplies no date confirmation: #75/#102
+release identities and the #104 rehearsal remain **PENDING**, with feasible
+delivery dates unconfirmed. The 26/27/28–29 November team planning targets,
+Europe/Istanbul, and 30 November 2026, 23:59 submission deadline are unchanged.
+
+#107 remains OPEN; final acceptance remains **NOT RUN / BLOCKED**. No new product
+test result, live deployment/recovery, archive parity or acceptance is claimed.
+Review evidence belongs in #160, while actual execution evidence remains under
+#107/#77 and the execution-week report. PR #123's separate Week 7 additions must
+also be preserved during any subsequently authorized integration.
