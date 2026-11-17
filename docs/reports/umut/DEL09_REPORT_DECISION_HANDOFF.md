@@ -1,0 +1,20 @@
+# DEL-09 testing report and QA decisions
+
+**Prepared 18 November 2026 by Umut Ergin Kaya.** Efe Emin Uzundemir is the requested reviewer and PM decision owner. Dates and times are in Europe/Istanbul. The report review is tracked under [#76](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-6977491973).
+
+## Decide before the 22 November report deadline
+
+| Decision | Confirmation requested from Efe | Evidence |
+| --- | --- | --- |
+| Independent review and Learn handoff | Confirm the independent reviewer, the person who will submit the PDF, and where the submission receipt will be recorded. The deadline is **22 November at 23:59**. Confirm how to document unavailable evidence at that deadline and escalate any course exception to the accountable authority. | [English report and review request](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-6977491973) and [current evidence addendum](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-6979674121). |
+| Performance, security and code quality | At the **20 November** checkpoint, determine which #103 evidence Emirhan can deliver by the deadline. Record a blocker and owner for missing measurements. Confirm how to obtain syllabus-required SonarQube evidence or documented course acceptance of an alternative. | [#103 evidence requirements](https://github.com/bufubro-1/HireTrack/issues/103). |
+| Cloud evidence in the report | Record #106 as blocked with **zero hosted cases executed**. Confirm the owner and timing for a dated addendum after live execution. The provisional handoff is **23 November at 17:00**, with independent QA **24–25 November**, subject to release readiness. | [PM staging disposition](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6979708719) and [QA entry record](https://github.com/bufubro-1/HireTrack/issues/106#issuecomment-6977414199). |
+
+## QA review decisions and follow-through
+
+- **#123 / #105.** Re-review `9e2bcfe` and record the disposition on the PR. The passing CI run used the previous main baseline `eebb2b6`; #178 subsequently landed on main at `805b0ee`. Confirm the revision for acceptance evidence. Keep the #90 outbound privacy and retry cases open until the dispatcher is reviewable, then hand the relevant revision to Umut for the full Behave rerun. [#123 re-review evidence](https://github.com/bufubro-1/HireTrack/pull/123#issuecomment-6980306054), [#178 integration](https://github.com/bufubro-1/HireTrack/commit/805b0ee629836cebeb9facfb341bcc785d095cd5) and [#90](https://github.com/bufubro-1/HireTrack/issues/90).
+- **#111 / #105.** Barkın publishes the reconciled revision. Umut then records combined browser and API evidence for the dual-role queue, revocation between cursor pages, and direct access to revoked detail and scorecards. Confirm that this sequence remains the handoff for the report. [Efe's #111 instructions](https://github.com/bufubro-1/HireTrack/pull/111#issuecomment-6980905427).
+- **#126.** Record the API owner's integration disposition and weekly-report link. Umut's local QA handoff has 142 passing reader and worker tests on main `eebb2b6`. [Exact commands and QA evidence](https://github.com/bufubro-1/HireTrack/issues/126#issuecomment-6980028005).
+- **#106 / #107.** Confirm the first remaining release dependency at the **20 November, 17:00** checkpoint. Hosted QA starts after the trusted HTTPS origin, running web/API/worker digests, enabled service scope and secure synthetic access are confirmed. For the **27 November** freeze regression and **28–29 November** deployed acceptance, record the pinned source and archive under #77, with the matching release and #104 rollback evidence. [PM checkpoint](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6979708719), [#107 readiness](https://github.com/bufubro-1/HireTrack/issues/107#issuecomment-6977414611) and [#104 rollback rehearsal](https://github.com/bufubro-1/HireTrack/issues/104).
+
+Please reply in the PR review with each decision, accountable owner and date. Link the confirmed submission decision in #76 and retain technical dispositions in their linked issues or PRs.
