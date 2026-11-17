@@ -145,3 +145,103 @@ and check results are tracked on the PRs, not presumed successful here.<br/>
 **Main merge:** Not performed or authorized by PR publication.<br/>
 **Acceptance evidence:** Keep code/review/release evidence under #75/#102 and
 independent cloud acceptance under #106. No course deliverable is closed here.
+
+## 17 November 2026 — Hidden-index correction and reviewed-source integration
+
+**Tracking:** #158 / #75, runtime handoff #102; requirement: fail-closed runtime
+index readiness without runtime DDL. Efe explicitly requested the hidden-index
+correction and integration of #159, #151 and #158. This does not authorize cloud
+execution or remove the #89/#90 implementation holds.
+
+**Source:** hidden-index fix `6b23b76ce927ba15759a9b9f0ecf1abdc56e44b8`;
+integrated application/test source `5715c263559513daf142974a63f7d6f1f5298ff9`.
+The latter preserves the fix and merges verified main
+`5bd493d3844ad3c8560a14da3b7fb94ac2bbb8ad`, including #154's candidate SES
+composition, #150 scope guidance, #159's locked default image and #151's
+decision-only notification handoff.
+
+### Change and preservation
+
+Runtime index matching now rejects `hidden: true`. The candidate route returns
+503/no-store before rate reservations, candidate-access writes or email; visible
+indexes remain accepted. A parametrized HTTP regression covers both states in
+the existing CI-selected UC02 module. No index is automatically unhidden,
+created, dropped or repaired by this change.
+
+The main integration had two additive conflicts: the UC02 test module and the
+documentation index. Both sections and links were retained. A Python AST check
+verified that all 86 top-level test/helper definitions match their respective
+parents without duplicate names. Main's `app/main.py` and
+`tests/candidate_access_support.py` remain byte-identical to the imported source.
+Existing historical report content and the original checkout's unrelated
+PR-template edit were not rewritten.
+
+### Fresh commands and results
+
+Host verification used the existing Python 3.14.9 virtualenv, with no dependency
+installation. From this worktree's `backend/`, the pytest/Behave prefix was:
+
+```sh
+env -u HIRETRACK_TEST_MONGO_URI -u HIRETRACK_RUN_BROWSER_TEST -u S3_REGION -u S3_RESUME_BUCKET AWS_EC2_METADATA_DISABLED=true PYTHONDONTWRITEBYTECODE=1 /home/eeu/Masaüstü/HireTrack/backend/.venv/bin/python
+```
+
+| Command after the prefix | Actual outcome |
+|---|---|
+| `-m pytest tests/requirements/test_uc02_applications.py -k candidate_readiness_rejects_hidden_token_index -q -p no:cacheprovider --tb=short`, before fix | 1 passed / 1 failed: hidden case incorrectly returned 202 instead of 503 |
+| `-m pytest tests/requirements/test_uc02_applications.py -q -rs -p no:cacheprovider --tb=short`, after fix, before main integration | 107 passed / 1 opt-in MongoDB skip |
+| `-m pytest tests -q -rs -p no:cacheprovider --tb=short`, before main integration | 842 passed / 13 skipped |
+| Same full pytest command, integrated source | 873 passed / 16 skipped: ten MongoDB opt-ins, one browser opt-in, five absent-boto3 SDK cases |
+| `-m behave tests/bdd/features --tags @automated --format progress --no-snippets --logging-level ERROR`, integrated source | 21 scenarios passed / 26 skipped, exit 0 |
+| `-m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR`, integrated source | 21 passed / 26 error, 80 undefined steps, exit 1; existing incomplete BDD coverage remains separate |
+
+`env PYTHONDONTWRITEBYTECODE=1 /home/eeu/Masaüstü/HireTrack/backend/.venv/bin/python -m ruff check --no-cache --select E9,F63,F7,F82 app tests`
+passed. `git diff --check`, `git diff --cached --check` and
+`git diff --check origin/main HEAD` passed at their recorded stages.
+
+A dedicated MongoDB container used the already available
+`sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4`
+image, no external network, loopback binding and tmpfs data/config directories.
+The full locked-environment verification command was:
+
+```sh
+docker run --rm --pull never --network container:hiretrack-pr158-check-20261117 --read-only --tmpfs /tmp:rw,nosuid,nodev --mount type=bind,source=/home/eeu/.codex/worktrees/5551/HireTrack,target=/source,readonly --workdir /source/backend --env PYTHONPATH=/source/backend --env PYTHONDONTWRITEBYTECODE=1 --env AWS_EC2_METADATA_DISABLED=true --env HIRETRACK_TEST_MONGO_URI=mongodb://127.0.0.1:27017 sha256:a6cc38d82ed117f7628f54bba5ce64c5261f856393e5c25091ebd87ed11ec85c python -m pytest tests -q -rs -p no:cacheprovider --tb=short
+```
+
+**Actual result: 888 passed / 1 skipped, exit 0**; only browser opt-in skipped.
+This reuses the existing Python 3.12.16 hash-locked image; no image build/pull or
+package installation occurred. Three existing deprecation warnings remain.
+
+The initial container attempt mounted only backend at /review; it stopped with
+nine collection errors because /api/openapi.yaml was outside that mount.
+The corrected complete source layout above passed without any product-code
+workaround. These failed harness results are not hidden or counted as passes.
+
+A separate synthetic real-MongoDB probe created the approved indexes, applied
+`collMod` with `hidden: true` to `ix_candidate_read_hash`, confirmed runtime
+verification raises `RuntimeIndexError`, then set `hidden: false` and verified
+readiness succeeds. The probe and all database mutations were confined to the
+task-owned temporary container; no Atlas or existing database was contacted.
+
+### Review, publication and acceptance boundaries
+
+Emirhan's recorded approval covers original head `46d0cfb`; his optional
+hidden-index suggestion is now implemented. No fresh Emirhan review of the new
+head is claimed. Separate read-only agent review found no actionable defect in
+the fix or the integrated conflict resolution; it supplements human review.
+Current GitHub approval/check state must still be verified before merge.
+
+#159 merged as `066234ef04b710af710b541f3508f0c5502b02d1`; #151 merged as
+`5bd493d3844ad3c8560a14da3b7fb94ac2bbb8ad`. Their reviewed heads and successful
+CI were rechecked before normal merge; branches were preserved. Main protection
+and rules APIs returned 403 and remain UNVERIFIED. No bypass/admin-merge option
+was used.
+
+This addendum records local evidence before publishing the updated #158 source.
+The resulting publication SHA, actual CI and merge outcome belong in #158/#75/#102;
+they are not presumed successful here. Live Atlas privilege denials, HTTPS/cloud
+release, real SES/mailbox, worker enablement and independent #106 acceptance
+remain unverified/separate. No hiring authority, dependency versions, CI/security
+controls, acceptance checkboxes, Issue status or cloud resources are changed by
+this correction. Sanitized synthetic fixtures only; no raw candidate content,
+secret values or provider payloads enter this report.
+
