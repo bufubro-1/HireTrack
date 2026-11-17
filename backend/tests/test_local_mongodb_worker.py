@@ -13,12 +13,12 @@ latency, the EC2 host clock, the operator's index or privileges, or a live provi
 
 import os
 import secrets
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
 from types import SimpleNamespace
-from urllib.parse import urlsplit
 
 import pytest
 from bson import ObjectId
@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError
+from pymongo.uri_parser import parse_uri
 
 from app.applications import utcnow
 from app.assessment_worker import process_one_assessment
@@ -52,21 +53,109 @@ from app.ai.provider import MockProvider
 WORKERS = 8
 
 
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _require_one_loopback_seed(uri):
+    """Validate what PyMongo will connect to, not what urlsplit() reports first.
+
+    urlsplit() sees only the first host of a seed list, while PyMongo treats every host as a
+    connection seed. The URI is therefore parsed the way PyMongo parses it, and exactly one plain
+    loopback seed is allowed: no seed list, credentials, database path or options. The offline
+    parser makes no connection, and the messages never echo the value.
+    """
+
+    try:
+        if not uri.startswith("mongodb://"):
+            raise ValueError
+        parsed = parse_uri(uri, warn=False)
+    except Exception:  # noqa: BLE001 - any parse failure means the value is not acceptable
+        pytest.fail("Worker integration requires one unauthenticated localhost-only MongoDB seed")
+    nodes = parsed["nodelist"]
+    if (
+        len(nodes) != 1
+        or nodes[0][0] not in LOOPBACK_HOSTS
+        or parsed["username"]
+        or parsed["password"]
+        or parsed["database"]
+        or parsed["collection"]
+        or parsed["options"]
+    ):
+        pytest.fail("Worker integration requires one unauthenticated localhost-only MongoDB seed")
+
+
 def _uri():
     uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
     if not uri:
         pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
-    parsed = urlsplit(uri)
-    if (
-        parsed.scheme != "mongodb"
-        or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
-        or parsed.username
-        or parsed.password
-        or parsed.query
-        or parsed.path not in {"", "/"}
-    ):
-        pytest.fail("Worker integration requires an unauthenticated localhost-only MongoDB URI")
+    _require_one_loopback_seed(uri)
     return uri
+
+
+# --- the localhost-only guard (connection-free; runs without MongoDB) ----------------
+
+
+def test_the_guard_skips_when_the_variable_is_absent(monkeypatch):
+    monkeypatch.delenv("HIRETRACK_TEST_MONGO_URI", raising=False)
+    with pytest.raises(pytest.skip.Exception):
+        _uri()
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "mongodb://127.0.0.1:27017",
+        "mongodb://127.0.0.1",
+        "mongodb://localhost:28417/",
+        "mongodb://[::1]:27017",
+        "mongodb://LOCALHOST:27017",
+    ],
+)
+def test_the_guard_accepts_one_loopback_seed(monkeypatch, uri):
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", uri)
+    assert _uri() == uri
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        # urlsplit() reports only the first host; PyMongo treats every host as a connection seed.
+        "mongodb://127.0.0.1:27017,remote.example.test:27017",
+        "mongodb://localhost:27017,remote.example.test:27017",
+        "mongodb://remote.example.test:27017,127.0.0.1:27017",
+        "mongodb://127.0.0.1:27017,127.0.0.1:27018",  # a seed list at all is refused
+        "mongodb://127.0.0.1:27017,",
+        "mongodb://remote.example.test:27017",
+        "mongodb://0.0.0.0:27017",
+        "mongodb://127.0.0.2:27017",
+        "mongodb://user:secret@127.0.0.1:27017",
+        "mongodb://user@127.0.0.1:27017",
+        "mongodb://127.0.0.1:27017/synthetic_db",
+        "mongodb://127.0.0.1:27017/?directConnection=true",
+        "mongodb://127.0.0.1:27017/?replicaSet=rs0",
+        "mongodb://127.0.0.1:99999",
+        "mongodb+srv://localhost",
+        "http://127.0.0.1:27017",
+        "127.0.0.1:27017",
+        "mongodb://",
+    ],
+)
+def test_the_guard_refuses_anything_but_one_plain_loopback_seed(monkeypatch, uri):
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", uri)
+    with pytest.raises(pytest.fail.Exception) as caught:
+        _uri()
+    assert "secret" not in str(caught.value) and "remote.example.test" not in str(caught.value)
+
+
+def test_a_refused_uri_never_reaches_a_client(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("a MongoClient must not be built for a refused URI")
+
+    monkeypatch.setattr(sys.modules[__name__], "MongoClient", forbidden)
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", "mongodb://127.0.0.1:27017,remote.example.test:27017")
+    with pytest.raises(pytest.fail.Exception):
+        with real_environment():
+            pass
 
 
 @contextmanager
