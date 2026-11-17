@@ -21,6 +21,7 @@ from pymongo import ReturnDocument
 from app.ai.pdf_extraction import MAX_PDF_BYTES, PdfRejected, validate_pdf_bytes
 from app.recruitment import current_user, database
 from app.resume_storage import ResumeStore, StorageUnavailable
+from app.runtime_indexes import RuntimeIndexError, verify_application_indexes
 
 router = APIRouter()
 
@@ -145,18 +146,10 @@ def create_application(body: ApplicationCreate, request: Request):
     secret = secrets.token_urlsafe(32)
     # No TTL index on applications: grant expiry must never delete a candidate's
     # application. Missing legacy grants are excluded from uniqueness checks.
-    db.applications.create_index(
-        "_upload_secret_hash",
-        unique=True,
-        sparse=True,
-        name="uq_application_upload_secret",
-    )
-    db.applications.create_index(
-        "_upload.completion_hash",
-        unique=True,
-        sparse=True,
-        name="uq_application_completion",
-    )
+    try:
+        verify_application_indexes(db.applications)
+    except RuntimeIndexError:
+        raise HTTPException(503, "Application intake unavailable") from None
     doc = {
         "_id": ObjectId(),
         "job_id": ObjectId(body.job_id),

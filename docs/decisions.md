@@ -338,6 +338,38 @@ AWS-MVP-01 for this report. Existing requirements, OpenAPI, historical personal
 reports and remediation checkboxes are unchanged; contract alignment and all
 implementation/live acceptance remain separate work.
 
+## NOTIFY-DELIVERY-01 — SES dispatch decisions — 16 November 2026
+
+**Tracking:** #90 / DEL-06-02, parent #73; runtime #75/#102; UC-08,
+FR-15/18 and NFR-04–06. **Status:** PM ACCEPTED; Emirhan's independent
+runtime/security review PENDING; implementation and live acceptance unverified.
+
+Efe Emin Uzundemir explicitly accepted options 1A/2A/3B/4A in the 16 November
+task conversation and requested Emirhan's PR review. Reuse the reviewed SES
+client factory behind separate candidate-code/status senders; run an independent
+notification process on the same EC2 host; target explicit
+`pending/sending/accepted/unknown/failed` states; provide audited operator-command
+reconciliation before considering a new management UI.
+
+Preserve SDD-D01's atomic human transition/audit/intent, stable event identity,
+safe status/tracking content and at most three total attempts only for applicable
+known non-acceptance. Unknown acceptance is held, not automatically resent.
+SES acceptance is not mailbox delivery; no `delivered` state, new hiring authority
+or automatic transition is introduced. The AI-worker hold remains separate.
+
+The [SES delivery and runtime handoff](architecture/SES_NOTIFICATION_DELIVERY.md)
+records alternatives, rationale, target state meanings, compatibility limits,
+Emirhan's requested review and implementation evidence. Efe owns #90;
+Emirhan runtime/IAM/configuration, Umut independent QA and Barkin API/UI
+alignment remain separate owner responsibilities. No owner's approval is inferred.
+
+This record changes no code, tests, OpenAPI, dependencies, CI, cloud resources,
+data or historical reports. A configuration/legacy-data plan, runtime permissions,
+live test window, independent reviews and acceptance evidence remain pending.
+No deployment, email send, migration, process enablement, merge or Issue closure
+is authorized by this documentation change.
+
+
 ## AWS-MVP-01 — Accepted course-demo deployment design — 10 November 2026
 
 **Later design resolution:** SDD-D01 above supplies the subsequently approved
@@ -944,6 +976,31 @@ Takip: [Hiring Manager kapsamı ve eşleştirme #46](https://github.com/bufubro-
 | [PR #22](https://github.com/bufubro-1/HireTrack/pull/22) için kapsam incelemesi | Kaan: AI/PDF; Oğuzhan: workflow; Emirhan: güvenlik/CI/Project; Umut: testler. | 21 Ekim'de kullanıcı talimatıyla `efe_feat` (`05910bf`) yerel `main`e `7f4773a` commit'iyle birleştirilip `origin/main`e gönderildi. Reviewer ataması, insan incelemesi ve PR'ın GitHub durumu bu ortamda doğrulanmadı; bunlar GitHub PR kaydıyla ayrıca takip edilir. [Efe'nin raporu](reports/efe/WEEK_03_REPORT.md). |
 | Altı üyenin GitHub hesapları ve reviewer erişimini doğrulama | Efe ve GitHub Project yöneticisi Emirhan. | [Charter](CMPE331/CHARTER.md) hesap eşleşmesini README'de istemektedir. Bu depoda doğrulanmış eşleşme yok; özel depo erişimiyle doğrulanıp [kök README](../README.md) güncellenecek. |
 | 3. hafta kişisel raporları | Altı üye kendi kayıtlarının sahibidir. | 25 Ekim'de Efe, Oğuzhan ve Barkın'ın `WEEK_03_REPORT.md` dosyaları `main`dedir; Kaan'ınki önce PR #23 dalındaydı, sonra `751b456` ile entegrasyona alındı ve main'i bekliyor. Umut'un [konu bazlı QA raporu](reports/umut/WeekThreeQAReport.md) vardır. Emirhan'ın 3. hafta kişisel raporu görünmedi. Eksik rapor ve Project kanıtı [kapanışta](reports/closure/WEEK_03_CLOSURE_2026-10-25.md) açık tutulur; başkası adına başarı yazılmaz. |
+
+
+## UC06-SCOPE-01 — Existing recruiter read direction — 16 November 2026
+
+**Tracking:** #105 / PR #123; #86 / PR #138; UC-06, FR-11/16, NFR-04.
+**Status:** Existing SDD-D01 product direction retained; QA alignment and
+independent human review pending. Efe requested this reviewable clarification
+on 16 November; publication is not Umut's approval or implemented coverage.
+
+Retain organization-wide recruiter/hiring-manager reads for the single-organization
+release, assignment-scoped interviewer reads and audited administrative reads.
+Hiring-manager transition authority remains limited to explicitly assigned jobs.
+This agrees with the current OpenAPI, `applications.staff_scope` and design report;
+it grants no new permission and adds no recruiter job-assignment mechanism.
+
+The older BDD job-limited-recruiter precondition must be explicitly aligned with
+that direction. The [UC-06 QA guidance](requirements/UC06_SCOPE_GUIDANCE.md)
+defines the requested positive recruiter checks, separate real-resource denial
+checks, retained filter/pagination assertions, owner responsibilities and fresh
+verification evidence. Umut must reconcile PR #123's unmerged 13 November OPEN
+proposal and retain historical counts and existing change requests. Do not
+silently substitute an interviewer, skip the old expectation or infer acceptance.
+
+No application/test/API/dependency/CI changes or runtime checks are part of this
+record. #105 and the separate #90/#89/#106 acceptance gates remain open.
 
 
 ## GitHub Flow — reported team agreement

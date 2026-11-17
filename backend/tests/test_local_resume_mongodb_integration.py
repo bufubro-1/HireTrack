@@ -12,6 +12,7 @@ from pydantic import SecretStr
 from pymongo import MongoClient
 
 from app.main import create_app
+from app.runtime_indexes import prepare_application_indexes
 from tests.ai.synthetic_pdf import make_pdf
 from tests.application_support import (
     MemoryResumeStore,
@@ -45,6 +46,7 @@ def test_local_mongo_resume_rejection_and_atomic_completion_survive_restart():
     try:
         mongo.admin.command("ping")
         db = mongo[database_name]
+        prepare_application_indexes(db.applications)
         job_id = str(db.job_requisitions.insert_one({
             "status": "published", "title": "Synthetic resume integration role",
         }).inserted_id)
