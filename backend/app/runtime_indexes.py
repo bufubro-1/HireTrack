@@ -31,6 +31,7 @@ def _matches(metadata, spec):
         list(metadata.get("key", [])) == [(spec.key, 1)]
         and metadata.get("unique", False) is spec.unique
         and metadata.get("sparse", False) is spec.sparse
+        and not metadata.get("hidden", False)
         and metadata.get("expireAfterSeconds") == spec.ttl
         and "partialFilterExpression" not in metadata
         and metadata.get("collation", {}).get("locale", "simple") == "simple"

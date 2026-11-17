@@ -1078,6 +1078,33 @@ def test_candidate_missing_indexes_refuses_before_rate_write_or_email(monkeypatc
         assert db.applications.find_one() == before
 
 
+@pytest.mark.parametrize("hidden, expected_status", [(False, 202), (True, 503)])
+def test_candidate_readiness_rejects_hidden_token_index(
+    monkeypatch, hidden, expected_status
+):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, app):
+        metadata = db.candidate_access.index_information()
+        metadata["ix_candidate_read_hash"]["hidden"] = hidden
+        monkeypatch.setattr(db.candidate_access, "index_information", lambda: metadata)
+        before = db.applications.find_one()
+
+        response = request_code(client, application_id)
+
+        assert response.status_code == expected_status
+        assert response.headers["cache-control"] == "no-store"
+        assert db.applications.find_one() == before
+        if hidden:
+            assert app.state.candidate_access_indexes_ready is False
+            assert sender.messages == []
+            assert db.candidate_access.count_documents({}) == 0
+            assert db.candidate_access_limits.count_documents({}) == 0
+        else:
+            assert app.state.candidate_access_indexes_ready is True
+            assert len(sender.messages) == 1
+
+
 def test_operator_prepares_exact_runtime_indexes_without_creating_accounts():
     import mongomock
     from app.runtime_indexes import prepare_runtime_indexes, verify_runtime_indexes
