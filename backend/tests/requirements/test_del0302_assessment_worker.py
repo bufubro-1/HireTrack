@@ -15,6 +15,7 @@ from app.ai.schemas import CandidateProfile
 from app.application_workflow import StoredAssessment
 from app.ai.gemini import GeminiProvider
 from app.assessment_worker import process_one_assessment
+from app.attempt_watchdog import AttemptWatchdog
 from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 from app.resume_processing import claim_resume_job
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
@@ -634,3 +635,152 @@ def test_the_policy_ceiling_limits_renewal(monkeypatch):
         )
         work(db, store, provider, clock, policy=capped)
         assert seen["expires"].replace(tzinfo=UTC) == NOW + timedelta(seconds=60)  # the ceiling holds
+
+
+# --- the attempt watchdog hook (#142 / KAA-02) ----------------------------------------------
+
+
+class Mono:
+    def __init__(self):
+        self.now = 5000.0
+        self.exits, self.lines = [], []
+
+    def __call__(self):
+        return self.now
+
+
+class SpyWatchdog(AttemptWatchdog):
+    def __init__(self, mono, lease=60, ceiling=600):
+        super().__init__(
+            lease,
+            ceiling,
+            monotonic=mono,
+            exit_process=mono.exits.append,
+            write=mono.lines.append,
+            start_thread=False,
+        )
+        self.events = []
+
+    def arm(self, **identity):
+        self.events.append(("arm", identity))
+        super().arm(**identity)
+
+    def extend(self):
+        self.events.append(("extend", None))
+        super().extend()
+
+    def disarm(self):
+        self.events.append(("disarm", None))
+        super().disarm()
+
+
+def test_the_watchdog_is_armed_after_the_claim_extended_after_each_renewal_and_disarmed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        outcome = work(db, store, watchdog=dog)
+        assert outcome["committed"] is True
+        kinds = [kind for kind, _ in dog.events]
+        assert kinds == ["arm", "extend", "extend", "extend", "disarm"]  # three stages, no embedder
+        identity = dog.events[0][1]
+        assert identity == {
+            "application_id": str(app_id),
+            "run_id": outcome["run_id"],
+            "attempt": 1,
+        }
+        assert dog.armed is False
+
+
+def test_a_lost_lease_disarms_the_watchdog_without_extending_it(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock, dog = Clock(), SpyWatchdog(Mono())
+
+        def take_over():
+            clock.advance(61)
+            work(db, store, clock=clock)
+
+        outcome = work(db, store, HookedProvider(on_profile=take_over), clock, watchdog=dog)
+        assert outcome["committed"] is False
+        kinds = [kind for kind, _ in dog.events]
+        assert kinds[0] == "arm" and kinds[-1] == "disarm"
+        assert kinds.count("extend") == 2  # the heartbeat that found the lease lost did not extend
+        assert dog.armed is False
+
+
+def test_a_crash_during_publication_still_disarms_the_watchdog(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        with pytest.raises(Crash):
+            work(wrapped(db, on_update=crash_on_publication), store, watchdog=dog)
+        assert [kind for kind, _ in dog.events][-1] == "disarm" and dog.armed is False
+
+
+def test_an_unexpected_pipeline_error_disarms_the_watchdog(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        outcome = work(wrapped(db, jobs=FailingJobs()), store, watchdog=dog)
+        assert outcome["processing_status"] == "failed"
+        assert [kind for kind, _ in dog.events] == ["arm", "disarm"]  # failed before the first stage
+        assert dog.armed is False
+
+
+def test_the_watchdog_is_never_armed_when_nothing_is_claimed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        dog = SpyWatchdog(Mono())
+        assert work(db, store, watchdog=dog) is None
+        assert dog.events == []
+
+
+def test_the_watchdog_is_not_armed_when_real_data_is_refused(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        with pytest.raises(RealDataNotAllowed):
+            work(db, store, real_data=True, watchdog=dog)
+        assert dog.events == []
+
+
+@pytest.mark.parametrize("lease, ceiling", [(180, 600), (60, 300), (61, 600)])
+def test_a_watchdog_that_does_not_match_the_policy_is_refused_before_claiming(monkeypatch, lease, ceiling):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(db, store, watchdog=SpyWatchdog(Mono(), lease, ceiling))
+        assert resume_of(db)["attempt"] == 0
+
+
+def test_something_that_is_not_a_watchdog_is_refused_before_claiming(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(db, store, watchdog=object())
+        assert resume_of(db)["attempt"] == 0
+
+
+def test_a_stage_that_outlives_the_lease_makes_the_watchdog_end_the_process(monkeypatch):
+    """A provider call that never returns: the watchdog fires while the attempt is still running."""
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        mono = Mono()
+        dog = SpyWatchdog(mono)
+
+        def hang():
+            mono.now += 64.9  # 60 s lease + 5 s grace, less 0.1 s
+            assert dog.check() is False
+            mono.now += 0.1
+            assert dog.check() is True  # what the watchdog thread does on a real stall
+
+        work(db, store, HookedProvider(on_profile=hang), watchdog=dog)
+        assert mono.exits == [75]
+        (line,) = mono.lines
+        assert '"application_id":"%s"' % app_id in line and '"attempt":"1"' in line
+
+
+def test_without_a_watchdog_the_worker_behaves_as_before(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        assert work(db, store)["committed"] is True

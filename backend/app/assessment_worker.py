@@ -28,6 +28,7 @@ from app.ai.pdf_extraction import PdfRejected
 from app.ai.pipeline import Embedder, LeaseLost, run_assessment_pipeline
 from app.ai.provider import AiProvider, ensure_provider_allowed
 from app.applications import utcnow
+from app.attempt_watchdog import AttemptWatchdog
 from app.resume_processing import claim_resume_job, read_verified_object, renew_lease
 from app.resume_storage import StorageUnavailable
 from app.worker_policy import WorkerPolicy
@@ -77,6 +78,7 @@ def process_one_assessment(
     embedder: Embedder | None = None,
     clock: Callable = utcnow,
     sleep: Callable[[float], None] = time.sleep,
+    watchdog: AttemptWatchdog | None = None,
 ):
     """Claim one job, run the pipeline on the verified object and publish by pointer.
 
@@ -87,11 +89,22 @@ def process_one_assessment(
     checked, together with the declared call timeouts of the provider and of the optional
     embedder and the real-data guard, before any state changes: a timeout above the policy is
     refused.
+
+    An optional ``watchdog`` (``app.attempt_watchdog``) is armed once the claim succeeds,
+    postponed after every successful lease renewal and disarmed when the attempt ends,
+    however it ends. It must have been built from the same policy. Without one nothing
+    changes.
     """
     if not isinstance(policy, WorkerPolicy):
         raise TypeError("policy must be a WorkerPolicy")
     if any(value > policy.provider_timeout_seconds for value in _declared_timeouts(provider, embedder)):
         raise ValueError("provider timeout exceeds the worker policy")
+    if watchdog is not None and (
+        not isinstance(watchdog, AttemptWatchdog)
+        or (watchdog.lease_seconds, watchdog.max_lease_seconds)
+        != (policy.lease_seconds, policy.max_lease_seconds)
+    ):
+        raise ValueError("watchdog does not match the worker policy")
     ensure_provider_allowed(provider, real_data=real_data)
     claimed = claim_resume_job(
         db,
@@ -105,9 +118,21 @@ def process_one_assessment(
     doc, lease_id = claimed
     resume = doc["resume"]
     identity = {"application_id": str(doc["_id"]), "run_id": resume["run_id"]}
+    if watchdog is not None:
+        watchdog.arm(**identity, attempt=resume["attempt"])
+    try:
+        return _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep, watchdog, doc, lease_id)
+    finally:
+        if watchdog is not None:
+            watchdog.disarm()
+
+
+def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep, watchdog, doc, lease_id):
+    resume = doc["resume"]
+    identity = {"application_id": str(doc["_id"]), "run_id": resume["run_id"]}
 
     def heartbeat() -> bool:
-        return renew_lease(
+        held = renew_lease(
             db,
             doc["_id"],
             lease_id,
@@ -115,6 +140,9 @@ def process_one_assessment(
             max_lease_seconds=policy.max_lease_seconds,
             clock=clock,
         )
+        if held and watchdog is not None:
+            watchdog.extend()  # after the renewal returned, so the deadline is never early
+        return held
 
     result = None
     try:
