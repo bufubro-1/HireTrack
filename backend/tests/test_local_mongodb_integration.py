@@ -14,6 +14,7 @@ from pymongo import MongoClient
 
 from app.config import Settings
 from app.main import create_app
+from app.runtime_indexes import prepare_candidate_indexes
 from tests.application_support import staff_headers, synthetic_settings
 from tests.workflow_support import operation, ratings
 
@@ -369,6 +370,7 @@ def test_local_mongo_candidate_exchange_is_atomic_and_survives_restart():
     try:
         mongo.admin.command("ping")
         db = mongo[settings.mongodb_database]
+        prepare_candidate_indexes(db)
         now = datetime.now(UTC)
         application_id = str(db.applications.insert_one({
             "job_id": ObjectId(), "state": "Applied", "created_at": now,

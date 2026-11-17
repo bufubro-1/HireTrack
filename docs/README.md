@@ -77,6 +77,7 @@ haftaların konu bazlı raporları tarihsel kanıt olarak kalır.
 ## Uygulama başvuruları
 
 - **Initial administrator — DEL-08-01 / #84:** [Operator procedure and index/privilege handoff](operations/ADMIN_BOOTSTRAP.md). Local command and synthetic verification are separate from authorized runtime provisioning and independent acceptance.
+- **Runtime index readiness — DEL-08 / #75:** [Controlled setup and read-only HTTP checks](operations/RUNTIME_INDEX_SETUP.md). Prepare the fixed manifest before opening application/candidate routes; setup and live permission acceptance remain separate.
 - **Candidate own-status runtime — DEL-09-05 / #127:** [SES composition and operator handoff](operations/CANDIDATE_ACCESS_RUNTIME.md). Explicit opt-in, reviewed secrets/SES/index/proxy inputs and independent live acceptance remain separate from offline runtime tests.
 - **Frontend:** [API entegrasyon rehberi](frontend/FRONTEND_API_INTEGRATION.md), [kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [tasarım özeti](frontend/MOCKUP_BRIEF.md), [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **AI/PDF:** [Güvenlik ve veri sınırları](ai/AI_PDF_BOUNDARIES.md), [profil ve assessment şeması](ai/PROFILE_ASSESSMENT_SCHEMA.md), [2. hafta kararları](reports/kaan/WEEK_02_DECISIONS.md).
