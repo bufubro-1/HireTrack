@@ -135,6 +135,38 @@ AWS-MVP-01 for this report. Existing requirements, OpenAPI, historical personal
 reports and remediation checkboxes are unchanged; contract alignment and all
 implementation/live acceptance remain separate work.
 
+## NOTIFY-DELIVERY-01 — SES dispatch decisions — 16 November 2026
+
+**Tracking:** #90 / DEL-06-02, parent #73; runtime #75/#102; UC-08,
+FR-15/18 and NFR-04–06. **Status:** PM ACCEPTED; Emirhan's independent
+runtime/security review PENDING; implementation and live acceptance unverified.
+
+Efe Emin Uzundemir explicitly accepted options 1A/2A/3B/4A in the 16 November
+task conversation and requested Emirhan's PR review. Reuse the reviewed SES
+client factory behind separate candidate-code/status senders; run an independent
+notification process on the same EC2 host; target explicit
+`pending/sending/accepted/unknown/failed` states; provide audited operator-command
+reconciliation before considering a new management UI.
+
+Preserve SDD-D01's atomic human transition/audit/intent, stable event identity,
+safe status/tracking content and at most three total attempts only for applicable
+known non-acceptance. Unknown acceptance is held, not automatically resent.
+SES acceptance is not mailbox delivery; no `delivered` state, new hiring authority
+or automatic transition is introduced. The AI-worker hold remains separate.
+
+The [SES delivery and runtime handoff](architecture/SES_NOTIFICATION_DELIVERY.md)
+records alternatives, rationale, target state meanings, compatibility limits,
+Emirhan's requested review and implementation evidence. Efe owns #90;
+Emirhan runtime/IAM/configuration, Umut independent QA and Barkin API/UI
+alignment remain separate owner responsibilities. No owner's approval is inferred.
+
+This record changes no code, tests, OpenAPI, dependencies, CI, cloud resources,
+data or historical reports. A configuration/legacy-data plan, runtime permissions,
+live test window, independent reviews and acceptance evidence remain pending.
+No deployment, email send, migration, process enablement, merge or Issue closure
+is authorized by this documentation change.
+
+
 ## AWS-MVP-01 — Accepted course-demo deployment design — 10 November 2026
 
 **Later design resolution:** SDD-D01 above supplies the subsequently approved
