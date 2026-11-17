@@ -244,4 +244,3 @@ remain unverified/separate. No hiring authority, dependency versions, CI/securit
 controls, acceptance checkboxes, Issue status or cloud resources are changed by
 this correction. Sanitized synthetic fixtures only; no raw candidate content,
 secret values or provider payloads enter this report.
-
