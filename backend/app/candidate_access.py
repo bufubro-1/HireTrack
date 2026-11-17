@@ -74,8 +74,8 @@ def code_hmac(key: bytes, purpose: str, *values: str):
     return hmac.new(key, message.encode(), hashlib.sha256).hexdigest()
 
 
-def policy(request: Request):
-    settings = request.app.state.settings
+def candidate_access_configured(settings) -> bool:
+    """Share the existing opt-in/security policy between startup and requests."""
     actual = (
         settings.candidate_access_code_ttl_seconds,
         settings.candidate_access_max_attempts,
@@ -86,13 +86,11 @@ def policy(request: Request):
         settings.candidate_access_ip_request_limit,
     )
     secret = settings.candidate_access_hmac_secret
-    sender = getattr(request.app.state, "candidate_code_sender", None)
-    if (
-        not settings.candidate_access_enabled
-        or sender is None
-        or secret is None
-        or actual
-        != (
+    return (
+        settings.candidate_access_enabled
+        and secret is not None
+        and actual
+        == (
             CODE_TTL,
             MAX_ATTEMPTS,
             SESSION_TTL,
@@ -101,8 +99,14 @@ def policy(request: Request):
             COOLDOWN,
             IP_LIMIT,
         )
-        or len(secret.get_secret_value().encode()) < 32
-    ):
+        and len(secret.get_secret_value().encode()) >= 32
+    )
+
+
+def policy(request: Request):
+    settings = request.app.state.settings
+    sender = getattr(request.app.state, "candidate_code_sender", None)
+    if not candidate_access_configured(settings) or sender is None:
         raise HTTPException(503, "Candidate access unavailable", headers=NO_STORE)
     db = database(request)
     if not getattr(request.app.state, "candidate_access_indexes_ready", False):
@@ -111,7 +115,7 @@ def policy(request: Request):
         except RuntimeIndexError:
             raise HTTPException(503, "Candidate access unavailable", headers=NO_STORE) from None
         request.app.state.candidate_access_indexes_ready = True
-    return db, secret.get_secret_value().encode(), sender
+    return db, settings.candidate_access_hmac_secret.get_secret_value().encode(), sender
 
 
 def reserve_limit(collection, key, now, maximum, cooldown=0):
