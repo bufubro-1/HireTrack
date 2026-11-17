@@ -405,3 +405,37 @@ The new candidate overlays the working test changes onto `feff0cc`; application,
 | `python -B -m ruff check --no-cache --select E9,F63,F7,F82 app tests` and `git diff --check` | Passed. |
 
 The focused MongoDB command above returned **76 passed** on this candidate as well. The original Behave fixtures failed under partial S3 settings and reached blocked factories under the complete ambient configuration. A separate copy with two blank assessment messages and the private reason injected into the stored event failed exactly three scenarios. No cloud calls occurred and the two outbound scenarios retain their pending assertions.
+### 18 November main integration and PM re-review handoff
+
+The QA correction `6e3826c9c1f94712294fbf59e0b43d13d8961ad0` addresses
+the [four findings on the previous head](https://github.com/bufubro-1/HireTrack/pull/123#pullrequestreview-5956118933).
+Tested the integrated revision `13e39c35add7ab54666d4182b819adc14504c30d`
+with main parent `eebb2b6f6a5977b61623d8f619eed405118c5def`.
+The decision-queue conflict retained the AWS cleanup and deployment-gap
+records from main and the UC06 QA record from the PR. Backend application
+source, OpenAPI and frontend application source match that main parent.
+
+From the clean Git archive's `backend/` on Windows Python 3.14.0:
+
+| Command | Actual result |
+| --- | --- |
+| `python -B -m pytest tests -q -rs --tb=short -p no:cacheprovider` | 1,025 passed, 20 skipped, exit 0. Skips are 14 MongoDB opt-ins, one browser opt-in and five missing-boto3 cases. |
+| `python -B -m behave tests/bdd/features --tags @automated --format progress --no-snippets --logging-level ERROR` | 53 passed, two skipped, exit 0. All five UC07 scenarios executed. |
+| `python -B -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` | 53 passed, two errors, eight undefined steps; exit 1. Both error scenarios depend on #90. |
+| `python -B -m ruff check --no-cache --select E9,F63,F7,F82 app tests` and `git diff --check` | Passed. |
+
+The focused command below ran with Python 3.12, standalone MongoDB 7.0.48
+and synthetic fixtures. **76 passed, zero skipped, exit 0**. The number covers
+candidate access, isolation and UC06 pagination together. The temporary
+MongoDB had no host port and used tmpfs. No Atlas or external service was used.
+
+```text
+python -B -m pytest -q -rs --tb=short -p no:cacheprovider tests/test_candidate_mongodb_guard.py tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py tests/requirements/test_uc06_application_list_pagination.py
+```
+
+In a separate clean archive of `eebb2b6`, the full reader and worker module
+selection under #126 passed all 142 tests, with no skips. The exact command
+and the additional synthetic history probe are in the [DEL-09-04 QA record](https://github.com/bufubro-1/HireTrack/issues/126#issuecomment-6980028005).
+The current published-head CI and independent re-review disposition belong
+in #123. #105 remains partial; hosted and freeze acceptance remain under
+#106 and #107.
