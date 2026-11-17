@@ -331,3 +331,37 @@ distinguish these results from historical runs. Final publication SHA/CI and
 refreshed current description belong in #123; independent human approval and
 #138/#89/#90/#103/#106 remain separate gates. #105 remains PARTIAL. No main merge,
 Issue closure, hiring-authority change or live deployment is performed.
+
+## 17 November — PR #123 PM re-review corrections
+
+Tracking: #105 / DEL-09-02, parent #76. Applied the
+[PM re-review](https://github.com/bufubro-1/HireTrack/pull/123#pullrequestreview-5955451797)
+to reviewed head `f717866` on verified main `61b1a27`. Both candidate-test clients
+share a validated direct loopback URI. The fixture checks `hello` for writable
+standalone topology before database setup. Connection-free regressions cover
+both client constructions, topology rejection before writes, and the existing
+ambient-S3 controls. The initial eleven focused cases failed for missing direct
+connection or an accepted unverified topology.
+
+CI now selects the five UC-06 cases supported by #138. Their assertions and
+`@pagination_contract` tags are preserved. The UC-03 HTTP assessment case
+asserts the exact name of an unmet synthetic criterion. A temporary review
+mutation returning empty gaps passed the prior scenario and failed the
+strengthened assertion. The previous partial-scorecard fix remains part of the
+selected suite.
+
+Fresh from `backend/`, Windows Python 3.14.0, using the existing virtual
+environment:
+
+| Command | Outcome |
+| --- | --- |
+| `python -B -m pytest tests/test_candidate_mongodb_guard.py tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py tests/requirements/test_uc06_application_list_pagination.py -q -rs -p no:cacheprovider` | 73 passed, two skipped without opt-in. 75 passed with an isolated standalone MongoDB 7.0.48, loopback-bound random port and tmpfs. |
+| `python -B -m behave tests/bdd/features --tags "@automated" --format progress --no-snippets` | 52 passed, two skipped. |
+| `python -B -m behave tests/bdd/features --format progress --no-snippets` | 52 passed, two errors, eight undefined steps under #90. |
+| `python -B -m ruff check --no-cache --select E9,F63,F7,F82 app tests` and `git diff --check` | Passed. |
+
+The temporary MongoDB container and its two synthetic databases were removed.
+The full pytest suite and local frontend checks were outside this follow-up's
+targeted rerun. #105 remains PARTIAL. The PR and #105 hold the published SHA,
+CI and re-review evidence. Live cloud, provider and course acceptance still
+require their respective owners and evidence.

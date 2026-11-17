@@ -5,7 +5,6 @@ import secrets
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from itertools import count
-from urllib.parse import urlsplit
 
 import pytest
 from bson import ObjectId
@@ -22,6 +21,7 @@ from tests.candidate_access_support import (
     exchange_code,
     request_code,
 )
+from tests.mongo_isolation import require_isolated_local_mongo_uri
 
 
 @contextmanager
@@ -29,24 +29,28 @@ def candidate_database():
     uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
     if not uri:
         pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
-    parsed = urlsplit(uri)
-    if (
-        parsed.scheme != "mongodb"
-        or "," in parsed.netloc
-        or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}
-        or parsed.username or parsed.password or parsed.query or parsed.fragment
-        or parsed.path not in {"", "/"}
-    ):
-        pytest.fail("Independent acceptance requires unauthenticated localhost MongoDB")
-    mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
+    require_isolated_local_mongo_uri(uri)
+    if "?" in uri:
+        pytest.fail("Independent acceptance requires unauthenticated localhost MongoDB without options")
+    # Both this client and the API clients use the same pinned fixture URI.
+    direct_uri = f"{uri.rstrip('/')}/?directConnection=true"
     settings = candidate_settings(
-        mongodb_uri=SecretStr(uri),
+        mongodb_uri=SecretStr(direct_uri),
         mongodb_database="hiretrack_synthetic_del0902_" + secrets.token_hex(8),
         s3_region=None,
         s3_resume_bucket=None,
     )
+    mongo = MongoClient(direct_uri, serverSelectionTimeoutMS=3000, tz_aware=True)
     try:
-        mongo.admin.command("ping")
+        hello = mongo.admin.command("hello")
+        if (
+            hello.get("isWritablePrimary") is not True
+            or "setName" in hello
+            or hello.get("isreplicaset")
+            or hello.get("msg") == "isdbgrid"
+            or "serviceId" in hello
+        ):
+            pytest.fail("Independent acceptance requires a writable standalone MongoDB server")
         database = mongo[settings.mongodb_database]
         prepare_candidate_indexes(database)
         yield settings, database

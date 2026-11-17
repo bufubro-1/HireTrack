@@ -40,9 +40,14 @@ unimplemented acceptance cases; it must not be used to hide failures.
 - `python -m behave tests/bdd/features --tags "@automated" --format progress --no-snippets`: actual CI BDD selection, including UC07 after PR #64.
 - `python -m behave tests/bdd/features --format progress --no-snippets`: full committed BDD behavior, including failures and undefined steps.
 
-Passing implemented scenarios carry `@automated`. Outstanding scenarios retain
-`@pending_implementation` and their original assertions. Positive job/state filter
-scenarios now execute and fail against currently unsupported query parameters.
+Passing implemented scenarios carry `@automated`. After #138, the two positive
+job/state filters and the three UC-06 pagination cases are part of that selection.
+The pagination cases retain `@pagination_contract`. The #90 outbound-content
+privacy and notification retry scenarios retain `@pending_implementation`.
+
+The #123 PM review follow-up recorded 52 passed and two skipped with
+`--tags @automated`. Full Behave recorded 52 passed, two errors, and eight undefined
+steps. Both errors are the pending #90 scenarios.
 
 See [DEL-09-02 coverage and verification](../../../docs/reports/umut/DEL0902_ACCEPTANCE_COVERAGE.md)
 for UC/FR/NFR mapping, exact results, unresolved behavior and accountable owners.

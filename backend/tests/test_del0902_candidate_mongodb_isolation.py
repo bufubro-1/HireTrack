@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import mongomock
 import pytest
 from fastapi.testclient import TestClient
+from pymongo.uri_parser import parse_uri
 
 from app import main
 from tests import test_del0902_candidate_mongodb as acceptance
@@ -31,7 +32,7 @@ def test_candidate_database_rejects_unsafe_uri_before_clients(monkeypatch, uri):
     monkeypatch.setattr(acceptance, "MongoClient", mongo_client)
     monkeypatch.setattr(acceptance, "create_app", api_factory)
 
-    with pytest.raises(pytest.fail.Exception, match="unauthenticated localhost MongoDB"):
+    with pytest.raises(pytest.fail.Exception, match="unauthenticated localhost"):
         with acceptance.candidate_database() as (settings, _):
             acceptance.create_app(settings)
 
@@ -52,6 +53,7 @@ def test_candidate_database_preserves_single_loopback_execution(monkeypatch, uri
     mongo = Mock()
     database = object()
     mongo.__getitem__ = Mock(return_value=database)
+    mongo.admin.command.return_value = {"isWritablePrimary": True}
     mongo_client = Mock(return_value=mongo)
     monkeypatch.setattr(acceptance, "MongoClient", mongo_client)
     prepare_indexes = Mock()
@@ -59,14 +61,16 @@ def test_candidate_database_preserves_single_loopback_execution(monkeypatch, uri
 
     with acceptance.candidate_database() as (settings, db):
         assert db is database
-        assert settings.mongodb_uri.get_secret_value() == uri
+        direct_uri = settings.mongodb_uri.get_secret_value()
+        assert parse_uri(direct_uri)["options"]["directConnection"] is True
+        assert parse_uri(direct_uri)["nodelist"] == parse_uri(uri)["nodelist"]
         assert settings.mongodb_database.startswith("hiretrack_synthetic_del0902_")
         mongo.__getitem__.assert_called_once_with(settings.mongodb_database)
-        mongo.admin.command.assert_called_once_with("ping")
+        mongo.admin.command.assert_called_once_with("hello")
         prepare_indexes.assert_called_once_with(database)
         mongo.close.assert_not_called()
 
-    mongo_client.assert_called_once_with(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
+    mongo_client.assert_called_once_with(direct_uri, serverSelectionTimeoutMS=3000, tz_aware=True)
     mongo.close.assert_called_once_with()
 
 
@@ -87,6 +91,7 @@ def test_candidate_database_prepares_required_indexes_before_yield(monkeypatch):
 
     monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", "mongodb://127.0.0.1:27017")
     mongo = mongomock.MongoClient(tz_aware=True)
+    monkeypatch.setattr(mongo.admin, "command", Mock(return_value={"isWritablePrimary": True}))
     monkeypatch.setattr(acceptance, "MongoClient", lambda *args, **kwargs: mongo)
 
     with acceptance.candidate_database() as (settings, database):
@@ -95,6 +100,32 @@ def test_candidate_database_prepares_required_indexes_before_yield(monkeypatch):
         assert database.candidate_access.count_documents({}) == 0
         assert database.candidate_access_limits.count_documents({}) == 0
         assert database.applications.count_documents({}) == 0
+
+
+@pytest.mark.parametrize("hello", [
+    pytest.param({"isWritablePrimary": True, "setName": "synthetic"}, id="replica-set-primary"),
+    pytest.param({"isWritablePrimary": False, "isreplicaset": True}, id="uninitialized-replica-set"),
+    pytest.param({"isWritablePrimary": True, "msg": "isdbgrid"}, id="mongos"),
+    pytest.param({"isWritablePrimary": True, "serviceId": "synthetic"}, id="load-balanced-server"),
+    pytest.param({"isWritablePrimary": False}, id="non-writable"),
+])
+def test_candidate_database_rejects_non_standalone_before_writes(monkeypatch, hello):
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", "mongodb://127.0.0.1:27017")
+    mongo = Mock()
+    mongo.admin.command.return_value = hello
+    mongo.__getitem__ = Mock()
+    monkeypatch.setattr(acceptance, "MongoClient", Mock(return_value=mongo))
+    prepare_indexes = Mock()
+    monkeypatch.setattr(acceptance, "prepare_candidate_indexes", prepare_indexes)
+
+    with pytest.raises(pytest.fail.Exception, match="writable standalone"):
+        with acceptance.candidate_database():
+            pytest.fail("Non-standalone server reached the fixture")
+
+    mongo.admin.command.assert_called_once_with("hello")
+    mongo.__getitem__.assert_not_called()
+    prepare_indexes.assert_not_called()
+    mongo.close.assert_called_once_with()
 
 
 @pytest.mark.parametrize("ambient_s3", [
@@ -116,8 +147,11 @@ def test_candidate_database_never_constructs_ambient_s3(monkeypatch, ambient_s3)
 
     # Block both database construction boundaries before entering the helper.
     mongo = mongomock.MongoClient(tz_aware=True)
-    monkeypatch.setattr(acceptance, "MongoClient", lambda *args, **kwargs: mongo)
-    monkeypatch.setattr(main, "MongoClient", lambda *args, **kwargs: mongo)
+    monkeypatch.setattr(mongo.admin, "command", Mock(return_value={"isWritablePrimary": True}))
+    fixture_client = Mock(return_value=mongo)
+    api_client = Mock(return_value=mongo)
+    monkeypatch.setattr(acceptance, "MongoClient", fixture_client)
+    monkeypatch.setattr(main, "MongoClient", api_client)
     sdk_factory = Mock(side_effect=AssertionError("No live S3 factory is allowed"))
     monkeypatch.setattr(main, "build_s3_client", sdk_factory)
     sender = CaptureCodeSender()
@@ -130,5 +164,12 @@ def test_candidate_database_never_constructs_ambient_s3(monkeypatch, ambient_s3)
 
     # Startup catches provider exceptions, so a sentinel exception alone is insufficient.
     sdk_factory.assert_not_called()
+    fixture_client.assert_called_once()
+    api_client.assert_called_once()
+    fixture_uri = fixture_client.call_args.args[0]
+    api_uri = api_client.call_args.args[0]
+    assert fixture_uri == api_uri
+    assert parse_uri(api_uri)["options"]["directConnection"] is True
+    assert parse_uri(api_uri)["nodelist"] == [("127.0.0.1", 27017)]
     assert settings.s3_region is None
     assert settings.s3_resume_bucket is None

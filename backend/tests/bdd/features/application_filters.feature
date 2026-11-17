@@ -4,14 +4,14 @@ Feature: Application filtering and access control
   I want to filter applications by job and pipeline state
   So that I can review relevant candidates securely
 
-  @pending_implementation
+  @automated
   Scenario: Recruiter filters applications by job
     Given an authenticated recruiter exists
     And applications for multiple jobs exist
     When the recruiter filters applications by job
     Then only applications for the selected job should be returned
 
-  @pending_implementation
+  @automated
   Scenario: Recruiter filters applications by pipeline state
     Given an authenticated recruiter exists
     And applications in different pipeline states exist
@@ -48,20 +48,20 @@ Feature: Application filtering and access control
     When anonymous and wrong-role actors request the list and an existing detail
     Then anonymous reads should return 401 and wrong-role reads should return 403
 
-  @pending_implementation @pagination_contract
+  @automated @pagination_contract
   Scenario: Recruiter follows combined filters across every page and clears them
     Given a recruiter has more than twenty matching applications across several jobs
     When the recruiter follows all filtered pages and then clears the filters
     Then every matching application should appear exactly once with active filters
     And clearing the filters should start a fresh unfiltered first page
 
-  @pending_implementation @pagination_contract
+  @automated @pagination_contract
   Scenario: Interviewer scope is applied before pagination
     Given an interviewer has assigned applications after earlier unassigned records
     When the interviewer follows every two-item application page
     Then every assigned application and no unassigned application should be returned
 
-  @pending_implementation @pagination_contract
+  @automated @pagination_contract
   Scenario: Administrator audit includes only the returned application pages
     Given an administrator can read more applications than fit in two pages
     When the administrator reads the first two seven-item application pages

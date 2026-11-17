@@ -213,7 +213,13 @@ def completed_assessment(context):
                     "type": "required",
                     "result": "met",
                     "evidence_refs": ["skills[0]"],
-                }
+                },
+                {
+                    "criterion": "Synthetic unmet requirement",
+                    "type": "required",
+                    "result": "not_met",
+                    "evidence_refs": [],
+                },
             ],
             "raw_prompt": "Synthetic private prompt",
             "raw_ai_output": "Synthetic private output",
@@ -263,7 +269,7 @@ def assessment_profile(context):
 
 @then("the response should include qualification gaps")
 def assessment_gaps(context):
-    assert context.response.json()["qualification_gaps"] == []
+    assert context.response.json()["qualification_gaps"] == ["Synthetic unmet requirement"]
 
 
 @then("the assessment should be labeled as advisory only")

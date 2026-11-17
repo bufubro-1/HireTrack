@@ -1,6 +1,7 @@
 """Connection-free regressions for the opt-in acceptance database boundary."""
 
 import pytest
+from pymongo.uri_parser import parse_uri
 
 from tests import test_del0902_candidate_mongodb as acceptance
 
@@ -12,6 +13,7 @@ from tests import test_del0902_candidate_mongodb as acceptance
     "mongodb://user:pass@localhost",
     "mongodb://localhost/database",
     "mongodb://localhost/?replicaSet=remote",
+    "mongodb://localhost/?directConnection=false",
     "mongodb://localhost/#fragment",
     "mongodb+srv://localhost",
 ])
@@ -21,7 +23,7 @@ def test_unsafe_uri_rejected_before_clients(monkeypatch, uri):
         raise AssertionError("Client constructed before URI rejection")
     monkeypatch.setattr(acceptance, "MongoClient", forbidden)
     monkeypatch.setattr(acceptance, "create_app", forbidden)
-    with pytest.raises(pytest.fail.Exception, match="localhost MongoDB"):
+    with pytest.raises(pytest.fail.Exception, match="unauthenticated localhost"):
         with acceptance.candidate_database():
             pytest.fail("Unsafe URI reached database fixture")
 
@@ -34,7 +36,9 @@ def test_single_loopback_reaches_client_without_connection(monkeypatch, uri):
     class Validated(Exception):
         pass
     def client(actual, **kwargs):
-        assert actual == uri
+        parsed = parse_uri(actual)
+        assert parsed["nodelist"] == parse_uri(uri)["nodelist"]
+        assert parsed["options"]["directConnection"] is True
         raise Validated
     monkeypatch.setattr(acceptance, "MongoClient", client)
     with pytest.raises(Validated):
