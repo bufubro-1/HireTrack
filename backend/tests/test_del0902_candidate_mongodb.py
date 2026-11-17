@@ -2,9 +2,11 @@
 
 import os
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from itertools import count
+from threading import Barrier
 
 import pytest
 from bson import ObjectId
@@ -157,4 +159,47 @@ def test_failed_candidate_attempt_budget_survives_api_restart(monkeypatch):
         stored = db.candidate_access.find_one({"_id": original["_id"]})
         assert stored["challenge"]["failed_attempts"] == 5
         assert stored["sessions"] == []
+        assert db.applications.find_one({"_id": original["_id"]}) == original
+
+
+def test_simultaneous_candidate_exchange_across_api_instances_issues_one_session(monkeypatch):
+    """Both API instances read the same valid challenge before either can consume it."""
+    from app import candidate_access
+
+    sender = CaptureCodeSender()
+    with candidate_database() as (settings, db):
+        original = seed_application(db, datetime.now(UTC).replace(microsecond=0))
+        application_id = str(original["_id"])
+        with (
+            TestClient(create_app(settings, candidate_code_sender=sender)) as first,
+            TestClient(create_app(settings, candidate_code_sender=sender)) as second,
+        ):
+            assert request_code(first, application_id).status_code == 202
+            assert len(sender.messages) == 1
+            code = sender.messages[0][1]
+
+            both_read = Barrier(2)
+            real_code_hmac = candidate_access.code_hmac
+
+            def wait_before_comparing(*args):
+                both_read.wait(timeout=10)
+                return real_code_hmac(*args)
+
+            with monkeypatch.context() as race:
+                race.setattr(candidate_access, "code_hmac", wait_before_comparing)
+                with ThreadPoolExecutor(max_workers=2) as executor:
+                    first_exchange = executor.submit(exchange_code, first, application_id, code)
+                    second_exchange = executor.submit(exchange_code, second, application_id, code)
+                    responses = [first_exchange.result(), second_exchange.result()]
+
+            assert sorted(response.status_code for response in responses) == [200, 401]
+            winner = next(response for response in responses if response.status_code == 200)
+            token = winner.json()["access_token"]
+            assert candidate_view(second, application_id, token).status_code == 200
+            assert exchange_code(first, application_id, code).status_code == 401
+
+        stored = db.candidate_access.find_one({"_id": original["_id"]})
+        assert stored["challenge"]["consumed"] is True
+        assert stored["challenge"]["failed_attempts"] == 0
+        assert len(stored["sessions"]) == 1
         assert db.applications.find_one({"_id": original["_id"]}) == original

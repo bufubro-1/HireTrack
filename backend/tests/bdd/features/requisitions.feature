@@ -36,7 +36,7 @@ Feature: Job requisition management
     Then the requisition should appear in the published jobs list
 
   @automated
-  Scenario: Requisition creation and publication are audited
-    Given a recruiter has created and published a requisition
-    When an authorized user reviews the audit trail
-    Then creation and publication audit records should exist
+  Scenario: Requisition creation and publication persist actor and timestamp
+    Given a recruiter has created a valid draft requisition
+    When the recruiter publishes the requisition
+    Then the stored creation and publication audit records should identify the recruiter

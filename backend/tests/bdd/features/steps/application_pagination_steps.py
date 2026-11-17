@@ -7,12 +7,13 @@ from behave import given, then, when
 from bson import ObjectId
 
 from tests.application_support import application_environment, staff_headers
+from tests.bdd_support import bdd_settings
 
 
 def pagination_environment(context, role):
     patcher = pytest.MonkeyPatch()
     context.add_cleanup(patcher.undo)
-    manager = application_environment(patcher)
+    manager = application_environment(patcher, settings=bdd_settings())
     context.client, context.db, _, job_id, _ = manager.__enter__()
     context.add_cleanup(manager.__exit__, None, None, None)
     context.headers, context.actor_id = staff_headers(context.db, role)

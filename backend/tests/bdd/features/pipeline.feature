@@ -31,3 +31,4 @@ Feature: Human-controlled recruitment pipeline
     When an authorized recruiter moves it to Screened
     Then a notification event should be created
     And the notification should not expose confidential AI details
+    And the stored notification event should exclude the private transition reason

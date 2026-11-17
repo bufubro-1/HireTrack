@@ -365,3 +365,43 @@ The full pytest suite and local frontend checks were outside this follow-up's
 targeted rerun. #105 remains PARTIAL. The PR and #105 hold the published SHA,
 CI and re-review evidence. Live cloud, provider and course acceptance still
 require their respective owners and evidence.
+
+## 17 November follow-up - independent candidate exchange competition
+
+Tracking #105 / DEL-09-02. The new opted-in case starts two FastAPI TestClients
+backed by separate API-owned Mongo clients. A test barrier before code
+comparison makes both requests read the same unconsumed challenge. The real
+standalone server arbitrates the writes. The test checks one HTTP 200, one
+HTTP 401, a single persisted session, denied replay, and an unchanged
+application. Candidate email delivery uses the existing synthetic sender.
+
+Source was the GitHub test merge `feff0cc76ff6aa7277cd7726e0113e69c28a3e41`
+with only the working QA test file overlaid (test blob
+`ca0666e9dc88639ce79090ec1be6ed92398402f6`). Current main advanced to
+`66e97dd` through a documentation-only change. Backend, API and frontend
+inputs were preserved across that main change.
+
+- From `backend/`, `python -B -m pytest -q -rs --tb=short -p no:cacheprovider tests/test_candidate_mongodb_guard.py tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py tests/requirements/test_uc06_application_list_pagination.py` returned **76 passed** with standalone MongoDB 7.0.48 and the existing Python 3.12 Docker runner. Only the runner and MongoDB container shared a network namespace. MongoDB used loopback and tmpfs.
+- A temporary copy that replaced only the successful exchange update's atomic filter with application ID returned two HTTP 200 responses. The new scenario failed at the expected status assertion. The unmodified application source was used for the passing run.
+- With MongoDB and browser opt-ins disabled, Windows Python 3.14.0 ran `pytest tests -q -rs --tb=short -p no:cacheprovider` through a temporary executable-line observer. **1,022 passed, 20 skipped** (14 MongoDB opt-ins, one browser opt-in and five missing-boto3 cases). The observer registered `PY_START` and `LINE` events in `sys.monitoring`, intersected recorded lines with the standard-library `trace` executable line tables, and verified collection in a child thread before running pytest. **3,424 of 3,610 executable backend lines (94.85%)** were observed across 32 nonempty Python modules under `backend/app`. Branch, frontend and live-service coverage remain unmeasured.
+- `python -B -m ruff check --no-cache --select E9,F63,F7,F82,F401,F811 backend/tests/test_del0902_candidate_mongodb.py` and `git diff --check` passed.
+
+#105 remains partial. The two full-BDD notification cases still depend on #90,
+and cloud acceptance and course approval remain separate. Tests used synthetic
+records and did not connect to AWS, Atlas or a hosted provider.
+
+### Current PM review follow-up
+
+Addressed the [four findings on dd18e9f](https://github.com/bufubro-1/HireTrack/pull/123#pullrequestreview-5956118933) in the local QA candidate. Behave now uses explicit synthetic settings at boot and in its API fixtures. The process-environment and dotenv regression loads Behave in a fresh process with MongoDB and AWS factories blocked. A valid ambient configuration no longer reaches those factories. The notification scenario verifies that the private transition reason is retained in the decision and excluded from the stored event. The requisition audit scenario names the persistence it checks. Completed and low-confidence assessment scenarios verify their advisory messages, and the uncertain response has no fit rating.
+
+The new candidate overlays the working test changes onto `feff0cc`; application, OpenAPI and frontend source match that test merge. From its `backend/` with Windows Python 3.14.0:
+
+| Command | Actual result |
+| --- | --- |
+| `python -B -m pytest tests -q -rs --tb=short -p no:cacheprovider` | 1,025 passed, 20 skipped, exit 0. |
+| `python -B -m pytest tests/test_bdd_aws_isolation.py -q -rs --tb=short -p no:cacheprovider` | Three passed (partial process setting, full process settings, separately generated dotenv), exit 0. |
+| `python -B -m behave tests/bdd/features --tags @automated --format progress --no-snippets --logging-level ERROR` | 53 passed, two skipped, exit 0. |
+| `python -B -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` | 53 passed, two errors and eight undefined steps under #90, exit 1. |
+| `python -B -m ruff check --no-cache --select E9,F63,F7,F82 app tests` and `git diff --check` | Passed. |
+
+The focused MongoDB command above returned **76 passed** on this candidate as well. The original Behave fixtures failed under partial S3 settings and reached blocked factories under the complete ambient configuration. A separate copy with two blank assessment messages and the private reason injected into the stored event failed exactly three scenarios. No cloud calls occurred and the two outbound scenarios retain their pending assertions.

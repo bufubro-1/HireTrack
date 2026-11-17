@@ -10,7 +10,14 @@ Feature: AI-assisted candidate assessment
     Then the response should include the structured candidate profile
     And the response should include qualification gaps
     And the assessment should be labeled as advisory only
-    And the assessment should include uncertainty information
+    And the assessment should explain that a human makes the decision
+
+  Scenario: Low-confidence AI assessment has no fit rating
+    Given an application with a low-confidence AI assessment exists
+    When an authorized recruiter requests the assessment
+    Then the assessment processing status should be uncertain
+    And the assessment should explain its low confidence
+    And the assessment should be labeled as advisory only
 
   Scenario: Assessment processing is pending
     Given an application with pending AI processing exists

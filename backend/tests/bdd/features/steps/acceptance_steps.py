@@ -7,13 +7,17 @@ from behave import given, then, when
 from bson import ObjectId
 
 from tests.application_support import staff_headers
+from tests.bdd_support import bdd_settings
 from tests.workflow_support import operation, ratings, workflow_environment
+
+
+PRIVATE_TRANSITION_REASON = "Synthetic private rationale"
 
 
 def workflow(context, state="Applied"):
     patcher = pytest.MonkeyPatch()
     context.add_cleanup(patcher.undo)
-    manager = workflow_environment(patcher)
+    manager = workflow_environment(patcher, settings=bdd_settings())
     context.client, context.db, context.application_id = manager.__enter__()
     context.add_cleanup(manager.__exit__, None, None, None)
     context.acceptance_workflow = True
@@ -35,7 +39,7 @@ def transition(context, *, target="Screened", headers=None):
         json=operation(
             expected_state=before["state"],
             target_state=target,
-            reason="Synthetic private rationale",
+            reason=PRIVATE_TRANSITION_REASON,
         ),
     )
 
@@ -135,6 +139,16 @@ def notification_privacy(context):
     assert "Synthetic private" not in context.notification_response.text
 
 
+@then("the stored notification event should exclude the private transition reason")
+def stored_notification_privacy(context):
+    document = context.db.applications.find_one({"_id": context.application_id})
+    (decision,) = document["_transitions"]
+    (event,) = document["_notification_events"]
+    assert decision["reason"] == PRIVATE_TRANSITION_REASON
+    assert "reason" not in event
+    assert PRIVATE_TRANSITION_REASON not in repr(event)
+
+
 @then("no candidate notification should be created")
 def no_notification(context):
     doc = context.db.applications.find_one()
@@ -186,12 +200,39 @@ def notification_trace(context):
 @given("an application with completed AI processing exists")
 @given("an AI assessment has been generated")
 def completed_assessment(context):
+    seed_assessment(context, "completed", [
+        {
+            "criterion": "Python",
+            "type": "required",
+            "result": "met",
+            "evidence_refs": ["skills[0]"],
+        },
+        {
+            "criterion": "Synthetic unmet requirement",
+            "type": "required",
+            "result": "not_met",
+            "evidence_refs": [],
+        },
+    ])
+
+
+@given("an application with a low-confidence AI assessment exists")
+def low_confidence_assessment(context):
+    seed_assessment(context, "uncertain", [{
+        "criterion": "Python",
+        "type": "required",
+        "result": "unknown",
+        "evidence_refs": [],
+    }])
+
+
+def seed_assessment(context, status, criteria):
     workflow(context)
     context.db.applications.update_one(
         {"_id": context.application_id},
         {
             "$set": {
-                "resume": {"run_id": "synthetic-run", "processing_status": "completed"}
+                "resume": {"run_id": "synthetic-run", "processing_status": status}
             }
         },
     )
@@ -199,7 +240,7 @@ def completed_assessment(context):
         {
             "application_id": context.application_id,
             "run_id": "synthetic-run",
-            "processing_status": "completed",
+            "processing_status": status,
             "created_at": datetime(2026, 11, 13, tzinfo=UTC),
             "profile": {
                 "skills": ["Python"],
@@ -207,20 +248,7 @@ def completed_assessment(context):
                 "education": [],
                 "total_experience_years": 0,
             },
-            "criteria": [
-                {
-                    "criterion": "Python",
-                    "type": "required",
-                    "result": "met",
-                    "evidence_refs": ["skills[0]"],
-                },
-                {
-                    "criterion": "Synthetic unmet requirement",
-                    "type": "required",
-                    "result": "not_met",
-                    "evidence_refs": [],
-                },
-            ],
+            "criteria": criteria,
             "raw_prompt": "Synthetic private prompt",
             "raw_ai_output": "Synthetic private output",
             "credentials": "Synthetic private credentials",
@@ -278,9 +306,16 @@ def advisory(context):
     assert context.db.applications.find_one()["state"] == "Applied"
 
 
-@then("the assessment should include uncertainty information")
-def uncertainty(context):
-    assert isinstance(context.response.json()["uncertainty"], str)
+@then("the assessment should explain that a human makes the decision")
+def completed_assessment_advice(context):
+    assert context.response.json()["uncertainty"] == (
+        "Assessment is advisory; a human makes the decision."
+    )
+
+
+@then("the assessment should explain its low confidence")
+def assessment_uncertainty(context):
+    assert context.response.json()["uncertainty"] == "Evidence is incomplete or uncertain."
 
 
 @then("the assessment processing status should be {status}")
@@ -563,24 +598,11 @@ def invalid_filter(context):
     )
 
 
-@given("a recruiter has created and published a requisition")
-def audited_requisition(context):
-    context.execute_steps(
-        "Given a recruiter has created a valid draft requisition\n"
-        "When the recruiter publishes the requisition"
-    )
-
-
-@when("an authorized user reviews the audit trail")
-def review_requisition_audit(context):
-    context.requisition_audit = context.db.job_requisitions.find_one(
+@then("the stored creation and publication audit records should identify the recruiter")
+def requisition_audit(context):
+    events = context.db.job_requisitions.find_one(
         {"_id": ObjectId(context.job_id)}
     )["_audit"]
-
-
-@then("creation and publication audit records should exist")
-def requisition_audit(context):
-    events = context.requisition_audit
     assert [event["action"] for event in events] == [
         "requisition.created",
         "requisition.published",
