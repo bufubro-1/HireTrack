@@ -30,13 +30,13 @@ jobs:
         run: python -m ruff check --select E9,F63,F7,F82 app tests
       - name: Candidate MongoDB fixture isolation
         run: python -m pytest tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py -q -rs
-      - run: python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py tests/test_recruitment_read.py tests/test_ses_client.py -q
+      - run: python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py tests/test_recruitment_read.py tests/test_ses_client.py tests/test_mongo_uri_isolation.py -q
       - name: Implemented requirements
         run: python -m pytest tests/requirements/test_uc01_requisitions.py tests/requirements/test_nfr02_input_validation.py tests/requirements/test_nfr03_authentication.py tests/requirements/test_uc07_administration.py -q
       - name: AI/PDF prototype tests
         run: python -m pytest tests/ai -q
       - name: Application and verified resume intake
-        run: python -m pytest tests/requirements/test_uc02_applications.py tests/requirements/test_nfr06_processing_resilience.py tests/requirements/test_uc06_application_filters.py tests/test_resume_storage.py tests/test_s3_client.py tests/test_s3_runtime_wiring.py -q
+        run: python -m pytest tests/requirements/test_uc02_applications.py tests/requirements/test_nfr06_processing_resilience.py tests/requirements/test_uc06_application_filters.py tests/requirements/test_uc06_application_list_pagination.py tests/test_resume_storage.py tests/test_s3_client.py tests/test_s3_runtime_wiring.py -q
       - name: Assessment and human workflow requirements
         run: python -m pytest tests/requirements/test_uc03_assessments.py tests/requirements/test_uc04_pipeline.py tests/requirements/test_uc05_scorecards.py tests/requirements/test_uc08_notifications.py tests/test_application_workflow.py -q
       - name: Implemented BDD scenarios (pending scenarios tracked separately)

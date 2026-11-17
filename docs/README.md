@@ -1,5 +1,7 @@
 # HireTrack belgeleri
 
+**16 November 2026 — AI-DELIVERY-01:** Efe accepted the [transport and reanalysis implementation directions](decisions.md#ai-delivery-01--transport-and-reanalysis-decisions--16-november-2026) for #99/#100: HTTPX, bounded synthetic verification, separate active/published references, combined result/run status, one active run and a quality-gated 768-dimensional embedding candidate. Emirhan/Kaan review and Barkin's API/UI confirmation remain pending; this record does not establish implementation, authorize live execution or enable the worker.
+
 **14 November 2026 — SDD-01 TA revision:** The [design report](CMPE331/SOFTWARE_DESIGN_REPORT.md) now has a contents list, figure index and 17 embedded PNG diagrams with SVG/source links, including workflow, interview/scorecard, storage and worker module views. [Named decision attribution](decisions.md#sdd-review-01--decision-attribution--14-november-2026) separates responsibility from recorded approval; [verification evidence](design/VERIFICATION.md) is separate from the report narrative. The deployment model follows the already confirmed Stockholm AWS-REGION-01 decision. TA approval and external submission remain pending.
 
 Local integration QA: [INT-01 Docker runbook and setup checkpoint](reports/umut/INT01_DOCKER_RUNBOOK.md) (#79; prerequisite for #80).
