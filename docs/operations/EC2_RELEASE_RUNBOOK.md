@@ -28,15 +28,15 @@ deployed.
 
 ## Prerequisites and dependencies
 
-| Item | Owner | State on 16 November |
-|---|---|---|
-| #158 runtime index command (`app.prepare_runtime_indexes`) merged | Efe | Approved, not merged. `index-check` requires it. |
-| #159 default backend image installs `requirements.lock` with hashes | Efe | Approved, not merged. The API image uses the default `standard` target. |
-| #141 storage stack, then #156 host stack, executed by authorized change sets | Emirhan; Efe authorizes | Not executed. Order and cost are in the #144 execution package. |
-| Atlas setup and runtime users; Elastic IP on the Atlas allowlist | Efe | Users reported created; the allowlist depends on the #156 Elastic IP. |
-| SecureString parameters under `/hiretrack/runtime/` (names and versions only in Git) | Efe stores values; Emirhan supplies names | Not created. |
-| Trusted-proxy decision (see blockers) | Efe (EFE-05) with Emirhan | Open. |
-| Docker Compose plugin on the host | Emirhan | Missing: the #156 user data installs only `docker`. |
+| Item | Owner | State on 16 November | Update, 18 November |
+|---|---|---|---|
+| #158 runtime index command (`app.prepare_runtime_indexes`) merged | Efe | Approved, not merged. `index-check` requires it. | Merged on 17 November. |
+| #159 default backend image installs `requirements.lock` with hashes | Efe | Approved, not merged. The API image uses the default `standard` target. | Merged on 17 November. |
+| #141 storage stack, then #156 host stack, executed by authorized change sets | Emirhan; Efe authorizes | Not executed. Order and cost are in the #144 execution package. | Both stacks created on 18 November from the pinned PR heads (`dce93c8`, `4afa1b6`); record in #171. Pre-execution authorization is **UNVERIFIED** and waits for PM disposition on #144. |
+| Atlas setup and runtime users; Elastic IP on the Atlas allowlist | Efe | Users reported created; the allowlist depends on the #156 Elastic IP. | Elastic IP is `13.51.244.223`. The allowlist entry is not yet confirmed. |
+| SecureString parameters under `/hiretrack/runtime/` (names and versions only in Git) | Efe stores values; Emirhan supplies names | Not created. | Not created. Names: `/hiretrack/runtime/api/mongodb-uri`, `/hiretrack/runtime/api/jwt-secret`. |
+| Trusted-proxy decision (see blockers) | Efe (EFE-05) with Emirhan | Open. | Open. |
+| Docker Compose plugin on the host | Emirhan | Missing: the #156 user data installs only `docker`. | Still missing on the host (`docker compose version` failed on 18 November). A pinned, checksum-verified install is now in step 3.1. |
 
 ## 1. Identify the source
 
@@ -72,7 +72,43 @@ docker buildx imagetools inspect <web-repo>:<sha>
 ## 3. Prepare the host (SSM Session Manager; no SSH)
 
 1. Install the Docker Compose plugin from a pinned release with checksum
-   verification (needs approval; AL2023 does not package it).
+   verification (needs approval; AL2023 does not package it). The #156 user
+   data installs only `docker`. The plugin is installed here and not in user
+   data, because changing the launch template would replace the instance and
+   its root volume.
+
+   Pinned release: `docker/compose` **v5.7.1** (published 11 November 2026),
+   asset `docker-compose-linux-aarch64`, SHA-256
+   `f2f49f903240895fa764c0dca3a14548b754ad9426f6b609ccaf55ec5a3aa2a5`. On 18
+   November 2026 this value matched in both the release's `.sha256` asset and
+   its `checksums.txt`. The newer v5.7.2 and v5.8.0 were released the day
+   before. A version change is a reviewed runbook edit with a new checksum.
+
+   Run as root through SSM Session Manager or Run Command:
+
+   ```sh
+   set -euo pipefail
+   COMPOSE_VERSION=v5.7.1
+   COMPOSE_SHA256=f2f49f903240895fa764c0dca3a14548b754ad9426f6b609ccaf55ec5a3aa2a5
+   [ "$(uname -m)" = aarch64 ]
+   tmp=$(mktemp)
+   curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp" \
+     "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-aarch64"
+   echo "${COMPOSE_SHA256}  $tmp" | sha256sum -c -   # stops on mismatch
+   install -D -o root -g root -m 0755 "$tmp" /usr/local/lib/docker/cli-plugins/docker-compose
+   rm -f "$tmp"
+   docker compose version   # expect: Docker Compose version v5.7.1
+   ```
+
+   - `curl` is restricted to HTTPS. The binary is installed only after its
+     checksum matches. A failed download or a mismatch leaves no plugin
+     installed.
+   - Before step 6, run `docker compose -f compose.staging.yaml config --quiet`
+     on the host. This confirms that this Compose release works with the host
+     Docker engine (25.0.14 on 18 November 2026). If it fails, stop and record
+     the error. Do not switch to an unpinned version.
+   - Record the version and checksum with the release evidence. To remove the
+     plugin, delete `/usr/local/lib/docker/cli-plugins/docker-compose`.
 2. Check clock synchronization (`chronyc tracking`). Signed URLs, JWT expiry and
    ACME all depend on it.
 3. Copy the reviewed `compose*.yaml`, `deploy/staging/` and a `release.env`
