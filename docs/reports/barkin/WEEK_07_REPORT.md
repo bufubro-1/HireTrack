@@ -43,3 +43,17 @@ Verify the recruiter list and advisory assessment screens against the merged [#8
 | `git diff --cached --check` | PASS | Scoped source commit. |
 
 Independent human re-review and merge remain pending on #63.
+
+## 18 November second re-review follow-up
+
+[Efe's review of `c9b4bfd`](https://github.com/bufubro-1/HireTrack/pull/63#pullrequestreview-5955289029) confirmed the pagination and assessment recovery fixes and identified two remaining findings under [#92](https://github.com/bufubro-1/HireTrack/issues/92). [Source commit `fbcda0c`](https://github.com/bufubro-1/HireTrack/commit/fbcda0cb44a3907a0d4071809fae47d6775738a4) uses the authorized requisitions read for hiring-manager titles, including closed roles. Create and publish still require recruiter or administrator authority. Candidate detail validates the display fields and the requested ID before rendering or loading the assessment. Malformed detail responses can be retried.
+
+| Command or check | Actual result | Verification boundary |
+| --- | --- | --- |
+| `pnpm test` | PASS, 125 tests across 13 files | Covers closed titles, blocked hiring-manager writes, malformed detail recovery, and uppercase ObjectId links. |
+| `pnpm lint` and `pnpm build` | PASS | Node 24.22.1 and pnpm 11.28.5 on Windows. |
+| `python -m pytest tests/test_recruitment_read.py tests/requirements/test_uc06_application_list_pagination.py tests/requirements/test_uc06_application_filters.py tests/requirements/test_uc03_assessments.py -q` | PASS, 46 tests | Python 3.14 with `mongomock`, including server-side denial of hiring-manager writes. One Starlette TestClient deprecation warning. |
+| Headless Chrome against the live-mode build and local FastAPI | PASS | The hiring manager saw a closed title in the list, filter, and detail. A malformed detail response showed a retry and issued no assessment read before valid details arrived. Storage used synthetic `mongomock` fixtures. |
+| `git diff --cached --check` | PASS | Scoped source commit. |
+
+Independent human re-review, merge, and hosted acceptance remain pending.
