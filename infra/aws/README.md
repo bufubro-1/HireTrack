@@ -289,6 +289,17 @@ mismatch stops before execution.
    # Expected: hiretrack-staging-runtime-host
    ```
 
+   **Take the sender from the approved private operator channel** and confirm it is verified for
+   sending in `eu-north-1`. The template grants exactly this identity, so a different valid address
+   would pass every later structural check. Do not print or record the address; evidence uses
+   `<sender>`.
+
+   ```bash
+   read -r -s -p "Approved sender: " SENDER; echo
+   aws sesv2 get-email-identity --region eu-north-1 --email-identity "$SENDER"      --query "[IdentityType,VerifiedForSendingStatus]" --output text
+   # Expected: EMAIL_ADDRESS True. A NotFoundException, DOMAIN or False stops the procedure.
+   ```
+
 2. **Create the change set** with the derived name:
 
    ```bash
@@ -298,7 +309,7 @@ mismatch stops before execution.
      --template-body file://infra/aws/notification-sender.yml \
      --capabilities CAPABILITY_IAM \
      --parameters ParameterKey=RuntimeRoleName,ParameterValue="$ROLE_NAME" \
-                  ParameterKey=SenderEmail,ParameterValue=<approved sender>
+                  ParameterKey=SenderEmail,ParameterValue="$SENDER"
    ```
 
 3. **Review the change set against the derived values** before execution:
@@ -309,6 +320,12 @@ mismatch stops before execution.
      --query "[Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType], Parameters[?ParameterKey=='RuntimeRoleName'].ParameterValue | [0]]"
    # Expected: exactly one Add, SenderPolicy (AWS::IAM::ManagedPolicy), and the
    # RuntimeRoleName value equal to "$ROLE_NAME" from step 1.
+
+   # Compare SenderEmail with the approved sender without printing it:
+   CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1      --stack-name hiretrack-staging-notification-sender --change-set-name create-90-<sha>      --query "Parameters[?ParameterKey=='SenderEmail'].ParameterValue | [0]" --output text)
+   [ "$CS_SENDER" = "$SENDER" ] && echo "SenderEmail: MATCH" || echo "SenderEmail: MISMATCH"
+   # Expected: SenderEmail: MATCH. On MISMATCH, delete the change set and stop.
+   # Record only the MATCH/MISMATCH result.
    ```
 
 4. Execute the change set, wait for `CREATE_COMPLETE`, and enable termination protection. Confirm
@@ -321,7 +338,7 @@ mismatch stops before execution.
    Record the evidence with the address replaced by `<sender>`.
 
    ```bash
-   SENDER=<approved sender>
+   # SENDER is the verified approved sender from step 1.
    SENDER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/$SENDER"
    OTHER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/other@example.test"
    sim() { # action resource from-address api-version
