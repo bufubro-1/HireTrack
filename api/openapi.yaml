@@ -250,6 +250,7 @@ paths:
         current assignments, including for users with other roles.
         Administrator reads are audited for the returned page only.
         Scope is applied before filters and pagination. Results are ordered by id.
+        The response filters object echoes supplied job_id and state and is empty when both are omitted.
         Use the previous next_cursor with the same scope and filters to read the next page.
         Unknown, repeated or malformed query parameters return 422.
       operationId: listApplications
@@ -276,7 +277,19 @@ paths:
           schema: { type: string, enum: [assigned] }
           example: assigned
       responses:
-        '200': { description: Scoped applications and active filters, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationList' } } } }
+        '200':
+          description: Scoped applications and active filters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationList' }
+              examples:
+                assignedTechnicalInterview:
+                  summary: Response to scope=assigned and state=Technical Interview when no assignments match
+                  value:
+                    items: []
+                    filters:
+                      state: Technical Interview
+                    next_cursor: null
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
