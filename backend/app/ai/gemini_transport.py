@@ -52,6 +52,10 @@ class _ResponseTooLarge(Exception):
     pass
 
 
+class _UnsupportedEncoding(Exception):
+    pass
+
+
 def _reject_constant(name: str) -> Any:
     raise ValueError(name)
 
@@ -155,16 +159,33 @@ class HttpxTransport:
         else:
             raise RuntimeError("HttpxTransport is synchronous; do not call it from a running event loop")
         try:
-            status, raw = asyncio.run(
-                asyncio.wait_for(self._exchange(method, path, payload, float(timeout)), float(timeout))
-            )
-        except _ResponseTooLarge:
+            status, raw = self._run(self._exchange(method, path, payload, float(timeout)), float(timeout))
+        except (_ResponseTooLarge, _UnsupportedEncoding):
             raise ProviderError() from None
         except (TimeoutError, httpx.TimeoutException):
             raise ProviderTimeout() from None
         except Exception:  # noqa: BLE001 - never carry a transport or library message onward
             raise ProviderError() from None
         return TransportResponse(status, _parse_body(raw))
+
+    @staticmethod
+    def _run(exchange, timeout: float):
+        """Run one exchange under a hard total deadline, name resolution included.
+
+        ``asyncio.run`` would wait for the default executor at the end, and a stalled system
+        resolver keeps one of its threads busy, so the call would outlive its deadline. The loop
+        is therefore closed without joining the executor; a thread stuck in a lookup finishes on
+        its own (it holds nothing but the lookup, and an interpreter exit waits for it).
+        """
+
+        loop = asyncio.new_event_loop()
+        try:
+            return loop.run_until_complete(asyncio.wait_for(exchange, timeout))
+        finally:
+            try:
+                loop.run_until_complete(loop.shutdown_asyncgens())
+            finally:
+                loop.close()
 
     def _headers(self, with_body: bool) -> dict[str, str]:
         headers = {
@@ -190,12 +211,16 @@ class HttpxTransport:
                     # nor capped: an oversized or stalled body must not turn a received rate
                     # limit into a generic error. Leaving the stream closes the connection.
                     return 429, b""
+                # Only the identity coding is read: the size limit then applies to the raw stream,
+                # and a compressed body (a bomb) is never expanded.
+                if response.headers.get("content-encoding", "").strip().lower() not in ("", "identity"):
+                    raise _UnsupportedEncoding
                 declared = response.headers.get("content-length")
                 if declared is not None and declared.isdigit() and int(declared) > self._max_response_bytes:
                     raise _ResponseTooLarge
                 chunks: list[bytes] = []
                 total = 0
-                async for chunk in response.aiter_bytes():
+                async for chunk in response.aiter_raw():
                     total += len(chunk)
                     if total > self._max_response_bytes:
                         raise _ResponseTooLarge

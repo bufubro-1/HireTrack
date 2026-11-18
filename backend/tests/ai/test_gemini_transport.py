@@ -64,9 +64,23 @@ CRITERIA = {
 # --- MockTransport helpers -----------------------------------------------------------
 
 
+def streamed(handler):
+    """A mock response built from `content` is already read; a network response is a raw stream."""
+
+    def wrapper(request):
+        response = handler(request)
+        if hasattr(response, "_content"):
+            return httpx.Response(
+                response.status_code, headers=response.headers, stream=httpx.ByteStream(response.content)
+            )
+        return response
+
+    return wrapper
+
+
 def mock_factory(handler):
     return lambda timeout: httpx.AsyncClient(
-        transport=httpx.MockTransport(handler), timeout=timeout, follow_redirects=False
+        transport=httpx.MockTransport(streamed(handler)), timeout=timeout, follow_redirects=False
     )
 
 
@@ -198,11 +212,83 @@ def test_a_declared_length_above_the_cap_is_refused():
         transport_for(handler, max_response_bytes=1000).post_json(PATH, {}, timeout=5)
 
 
-def test_a_compressed_body_is_limited_after_decompression():
-    bomb = gzip.compress(b"0" * 50_000)
-    handler = respond(bomb, headers={"Content-Encoding": "gzip"})
+class CountingStream(httpx.AsyncByteStream):
+    """A response body that records whether anybody read it."""
+
+    def __init__(self, data):
+        self.data, self.reads = data, 0
+
+    async def __aiter__(self):
+        self.reads += 1
+        yield self.data
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "br", "deflate", "zstd", "GZIP", "gzip, identity", "identity, gzip", "x-unknown"])
+def test_a_body_with_a_non_identity_content_encoding_is_refused_before_it_is_read(encoding):
+    stream = CountingStream(gzip.compress(b'{"k": 1}'))
+    handler = lambda request: httpx.Response(200, headers={"Content-Encoding": encoding}, stream=stream)
+    with pytest.raises(ProviderError) as caught:
+        transport_for(handler).post_json(PATH, {}, timeout=5)
+    assert stream.reads == 0 and str(caught.value) == ""
+
+
+@pytest.mark.parametrize("encoding", [None, "", "identity", "Identity", " identity "])
+def test_an_identity_or_absent_content_encoding_is_accepted(encoding):
+    headers = {} if encoding is None else {"Content-Encoding": encoding}
+    result = transport_for(respond(b'{"k": 1}', headers=headers)).post_json(PATH, {}, timeout=5)
+    assert result == TransportResponse(200, {"k": 1})
+
+
+def test_a_429_is_still_returned_early_whatever_its_content_encoding():
+    stream = CountingStream(gzip.compress(b"{}"))
+    handler = lambda request: httpx.Response(429, headers={"Content-Encoding": "gzip"}, stream=stream)
+    assert transport_for(handler).post_json(PATH, {}, timeout=5) == TransportResponse(429, None)
+    assert stream.reads == 0
+
+
+def test_the_size_limit_is_enforced_on_the_raw_stream_not_on_decoded_bytes():
+    """With identity coding the raw bytes are the body; a chunked stream over the cap is cut off."""
+
+    chunks = [b" " * 600, b" " * 600]
+
+    class Chunked(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for chunk in chunks:
+                yield chunk
+
+    handler = lambda request: httpx.Response(200, headers={"Content-Encoding": "identity"}, stream=Chunked())
     with pytest.raises(ProviderError):
         transport_for(handler, max_response_bytes=1000).post_json(PATH, {}, timeout=5)
+
+
+# --- the deadline covers name resolution ---------------------------------------------------
+
+
+@pytest.mark.parametrize("call", ["get", "post"])
+def test_a_stalled_resolver_cannot_hold_the_call_past_its_deadline(monkeypatch, call):
+    """The default executor thread of a stalled lookup must not be joined when the call times out."""
+
+    import socket
+
+    release = threading.Event()
+
+    def stalled(*args, **kwargs):
+        release.wait(6)
+        raise socket.gaierror("synthetic stalled resolver")
+
+    monkeypatch.setattr(socket, "getaddrinfo", stalled)
+    transport = HttpxTransport(api_key=KEY)  # the real default client, no fake server
+    began = time.monotonic()
+    try:
+        with pytest.raises(ProviderTimeout):
+            if call == "get":
+                transport.get_json("/v1beta/models/synthetic", timeout=0.4)
+            else:
+                transport.post_json("/v1beta/models/synthetic:generateContent", {}, timeout=0.4)
+        elapsed = time.monotonic() - began
+    finally:
+        release.set()
+    assert elapsed < 0.4 + 1.5, elapsed  # unbounded behavior is the resolver's 6 s
 
 
 # --- errors are sanitized ------------------------------------------------------------
@@ -462,6 +548,10 @@ class FakeProvider:
         except OSError:
             self.closed_by_client.append(time.monotonic())
 
+    def mode_gzipbomb(self, conn):  # a small compressed body that would expand far above the cap
+        bomb = gzip.compress(b"0" * 5_000_000)
+        self._send(conn, b"200 OK", bomb, b"Content-Encoding: gzip\r\n")
+
     def mode_silent(self, conn):  # reads the request and never answers
         self._hold(conn, 8)
 
@@ -587,6 +677,15 @@ def test_an_oversized_non_429_error_is_still_refused(server):
     mock = lambda r: httpx.Response(500, headers={"content-length": "2000000"}, content=b"x" * 2_000_000)
     with pytest.raises(ProviderError):
         transport_for(mock, max_response_bytes=1000).post_json(PATH, {}, timeout=5)
+
+
+def test_a_compressed_body_is_refused_over_a_real_socket_without_being_expanded(server):
+    outcome, elapsed = timed(
+        lambda: real_transport(server, max_response_bytes=100_000).post_json(model_path("gzipbomb"), {}, timeout=5)
+    )
+    assert isinstance(outcome, ProviderError) and elapsed < 2
+    assert len(server.requests) == 1
+    assert server.requests[0][1]["accept-encoding"] == "identity"  # we asked for none
 
 
 def test_a_real_redirect_is_not_followed(server):
