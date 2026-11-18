@@ -890,6 +890,14 @@ components:
       type: string
       description: AI result and authorized-view events; there is no .started event.
       enum: [ai.text_extraction.completed, ai.text_extraction.failed, ai.profile.generated, ai.profile.failed, ai.assessment.generated, ai.assessment.failed, ai.embedding.generated, ai.embedding.failed, ai.assessment.viewed]
+    AiAuditSourceEventKey:
+      type: string
+      readOnly: true
+      maxLength: 160
+      description: Compact ASCII JSON encoding of the v1 application, logical run, worker attempt, stage, stage attempt and terminal outcome tuple.
+      pattern: '^\["v1","[0-9a-f]{24}","[A-Za-z0-9_.:-]{1,64}",[1-9][0-9]{0,9},("worker",0,"failed"|"(text_extraction|profile_extraction|assessment|embedding)",[1-9][0-9]{0,9},"(completed|uncertain|failed)")\](?![\s\S])'
+      examples:
+        - '["v1","0123456789abcdef01234567","0123456789abcdef0123456789abcdef",2,"assessment",1,"completed"]'
     AiStageName: { type: string, enum: [text_extraction, profile_extraction, assessment, embedding] }
     AiStageStatus: { type: string, enum: [pending, processing, completed, uncertain, failed] }
     AiStageSummary:
@@ -1137,6 +1145,16 @@ components:
       allOf:
         - if: { properties: { actor_type: { const: service } }, required: [actor_type] }
           then: { required: [service_name] }
+        - if: { required: [source_event_key] }
+          then:
+            properties:
+              actor_type: { const: service }
+              service_name: { const: ai-pipeline }
+              entity_type: { const: application }
+              action:
+                allOf:
+                  - { $ref: '#/components/schemas/AiAuditAction' }
+                  - not: { const: ai.assessment.viewed }
       properties:
         id: { $ref: '#/components/schemas/EntityId' }
         actor_type: { type: string, enum: [human_user, service] }
@@ -1146,6 +1164,7 @@ components:
         input_reference: { type: string, maxLength: 512 }
         output_reference: { type: string, maxLength: 512 }
         service_name: { type: string, maxLength: 120, description: Required for AI service events; omitted for human-user events such as ai.assessment.viewed. }
+        source_event_key: { $ref: '#/components/schemas/AiAuditSourceEventKey' }
         model_version: { type: string, maxLength: 200 }
         prompt_version: { type: string, maxLength: 200 }
         schema_version: { type: string, maxLength: 200 }

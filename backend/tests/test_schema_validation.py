@@ -1,4 +1,6 @@
 
+import json
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -52,6 +54,64 @@ def validate_payload(payload, schema_name):
     )
 
     validator.validate(payload)
+
+
+AUDIT_KEY_EXAMPLE = schemas["AiAuditSourceEventKey"]["examples"][0]
+
+
+def test_ai_audit_key_example_has_stable_canonical_id():
+    validate_payload(AUDIT_KEY_EXAMPLE, "AiAuditSourceEventKey")
+    digest = sha256(b"hiretrack.audit.ai.v1\0" + AUDIT_KEY_EXAMPLE.encode("ascii"))
+    assert digest.hexdigest()[:24] == "c4beddc9ba0a60ee8f88d202"
+
+
+@pytest.mark.parametrize(("stage", "attempt", "outcome"), [
+    ("worker", 0, "failed"),
+    ("assessment", 2, "uncertain"),
+    ("text_extraction", 1, "completed"),
+])
+def test_ai_audit_key_allows_stage_results_and_worker_failure(stage, attempt, outcome):
+    fields = json.loads(AUDIT_KEY_EXAMPLE)
+    key = json.dumps(fields[:4] + [stage, attempt, outcome], separators=(",", ":"))
+    validate_payload(key, "AiAuditSourceEventKey")
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    ('"v1"', '"v2"'),
+    (',2,', ',0,'),
+    (',1,', ',0,'),
+    ('"assessment",1,"completed"', '"worker",1,"failed"'),
+    ('"assessment",1,"completed"', '"worker",0,"completed"'),
+    ('"completed"', '"processing"'),
+    ('["v1"', '[ "v1"'),
+    (']', ']\n'),
+])
+def test_ai_audit_key_rejects_noncanonical_forms(old, new):
+    with pytest.raises(ValidationError):
+        validate_payload(AUDIT_KEY_EXAMPLE.replace(old, new), "AiAuditSourceEventKey")
+
+
+def test_audit_records_scope_source_keys_to_ai_service_outcomes():
+    record = {
+        "id": "c4beddc9ba0a60ee8f88d202",
+        "actor_type": "service",
+        "service_name": "ai-pipeline",
+        "action": "ai.assessment.generated",
+        "entity_type": "application",
+        "entity_id": "0123456789abcdef01234567",
+        "occurred_at": "2026-11-18T12:00:00Z",
+    }
+    validate_payload(record, "AuditRecord")
+    keyed_record = record | {"source_event_key": AUDIT_KEY_EXAMPLE}
+    validate_payload(keyed_record, "AuditRecord")
+    for fields in (
+        {"actor_type": "human_user"},
+        {"service_name": "other-service"},
+        {"entity_type": "requisition"},
+        {"action": "ai.assessment.viewed"},
+    ):
+        with pytest.raises(ValidationError):
+            validate_payload(keyed_record | fields, "AuditRecord")
 
 
 # --------------------------------------------------
