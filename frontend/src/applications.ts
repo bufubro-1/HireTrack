@@ -2,7 +2,8 @@ import axios from 'axios';
 import { canViewRecruitment, useAuth } from './auth';
 
 // Reused from Barkın's cached d238d28 client; W5 backend contract alignment.
-export type ProcessingStatus = 'pending' | 'processing' | 'completed' | 'uncertain' | 'failed';
+const PROCESSING_STATUSES = ['pending', 'processing', 'completed', 'uncertain', 'failed'] as const;
+export type ProcessingStatus = (typeof PROCESSING_STATUSES)[number];
 export type PipelineState = 'Applied' | 'Screened' | 'Technical Interview' | 'Offer' | 'Rejected';
 
 export const MAX_RESUME_BYTES = 5_000_000;
@@ -203,47 +204,75 @@ function hasStaffApplicationListFields(item: StaffApplication): boolean {
     && (item.processing_anomaly_code === undefined || typeof item.processing_anomaly_code === 'string');
 }
 
-export async function listStaffApplications(
+export async function getStaffApplicationPage(
   signal: AbortSignal,
-  filters?: StaffApplicationFilters,
-): Promise<StaffApplication[]> {
-  const items: StaffApplication[] = [];
-  const seen = new Set<string>();
-  let cursor: string | null = null;
-  const activeFilters: Record<string, string> = {};
-  if (filters?.job_id) activeFilters.job_id = filters.job_id;
-  if (filters?.state) activeFilters.state = filters.state;
-  do {
-    const params: Record<string, string> = {
-      ...activeFilters,
-      ...(cursor ? { cursor } : {}),
-    };
-    const page = await staffGet<{
-      items: StaffApplication[];
-      next_cursor: unknown;
-    }>(
-      '/applications',
-      signal,
-      Object.keys(params).length > 0 ? params : undefined,
-    );
-    if (!Array.isArray(page?.items) || !page.items.every(hasStaffApplicationListFields)) {
-      throw new StaffApplicationError('unavailable');
-    }
-    const nextCursor = page.next_cursor;
-    if (nextCursor !== null) {
-      if (typeof nextCursor !== 'string' || nextCursor.length === 0 || nextCursor.length > 24 || seen.has(nextCursor)) {
-        throw new StaffApplicationError('unavailable');
-      }
-      seen.add(nextCursor);
-    }
-    items.push(...page.items);
-    cursor = nextCursor;
-  } while (cursor !== null);
-  return items;
+  filters: StaffApplicationFilters = {},
+  cursor: string | null = null,
+): Promise<{ items: StaffApplication[]; nextCursor: string | null }> {
+  const params = {
+    ...(filters.job_id ? { job_id: filters.job_id } : {}),
+    ...(filters.state ? { state: filters.state } : {}),
+    ...(cursor === null ? {} : { cursor }),
+  };
+  const page = await staffGet<{ items: StaffApplication[]; next_cursor: unknown }>(
+    '/applications',
+    signal,
+    Object.keys(params).length > 0 ? params : undefined,
+  );
+  if (!Array.isArray(page?.items) || !page.items.every(hasStaffApplicationListFields)) {
+    throw new StaffApplicationError('unavailable');
+  }
+  const nextCursor = page.next_cursor;
+  if (nextCursor !== null && (typeof nextCursor !== 'string' || nextCursor.length === 0 || nextCursor.length > 24)) {
+    throw new StaffApplicationError('unavailable');
+  }
+  return { items: page.items, nextCursor };
 }
 
 export const getStaffApplication = (id: string, signal: AbortSignal) =>
   staffGet<StaffApplication>(`/applications/${encodeURIComponent(id)}`, signal);
 
-export const getApplicationAssessment = (id: string, signal: AbortSignal) =>
-  staffGet<StaffAssessment>(`/applications/${encodeURIComponent(id)}/assessment`, signal);
+function isTextList(value: unknown): boolean {
+  return Array.isArray(value) && value.every(item => typeof item === 'string');
+}
+
+function hasCandidateProfileFields(profile: CandidateProfile): boolean {
+  return !!profile
+    && typeof profile.total_experience_years === 'number'
+    && isTextList(profile.skills)
+    && Array.isArray(profile.experience) && profile.experience.every(item =>
+      typeof item?.title === 'string'
+      && typeof item.start_year === 'number'
+      && (item.end_year == null || typeof item.end_year === 'number')
+      && isTextList(item.skills_used))
+    && Array.isArray(profile.education) && profile.education.every(item =>
+      typeof item?.degree_level === 'string'
+      && (item.field_of_study == null || typeof item.field_of_study === 'string'));
+}
+
+function hasCriterionFields(criterion: CriterionResult): boolean {
+  return typeof criterion?.criterion === 'string'
+    && (criterion.type === 'required' || criterion.type === 'preferred')
+    && ['met', 'partially_met', 'not_met', 'unknown'].includes(criterion.result)
+    && isTextList(criterion.evidence_refs);
+}
+
+export async function getApplicationAssessment(id: string, signal: AbortSignal): Promise<StaffAssessment> {
+  const assessment = await staffGet<StaffAssessment>(`/applications/${encodeURIComponent(id)}/assessment`, signal);
+  if (!assessment || assessment.application_id !== id || assessment.advisory_only !== true
+    || !PROCESSING_STATUSES.includes(assessment.processing_status)) {
+    throw new StaffApplicationError('unavailable');
+  }
+
+  const { profile, criteria, qualification_gaps: gaps, uncertainty, fit_rating: fitRating } = assessment;
+  const labels = [assessment.run_id, assessment.anomaly_code, assessment.model_version,
+    assessment.prompt_version, assessment.schema_version, assessment.rating_basis, uncertainty];
+  if (labels.some(value => value !== undefined && typeof value !== 'string')
+    || (gaps !== undefined && !isTextList(gaps))
+    || (profile !== undefined && !hasCandidateProfileFields(profile))
+    || (criteria !== undefined && (!Array.isArray(criteria) || !criteria.every(hasCriterionFields)))
+    || (fitRating !== undefined && (!Number.isFinite(fitRating) || fitRating < 0 || fitRating > 100))) {
+    throw new StaffApplicationError('unavailable');
+  }
+  return { ...assessment, qualification_gaps: gaps ?? [], uncertainty: uncertainty ?? '' };
+}
