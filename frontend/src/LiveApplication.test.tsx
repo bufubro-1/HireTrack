@@ -58,7 +58,7 @@ it('submits an application, uploads the PDF with signed headers, completes verif
 
   expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
   expect(screen.getByText('Applied')).toBeTruthy();
-  const reference = screen.getByText('507f1f77bcf86cd799439012').textContent!;
+  expect(screen.getByText('507f1f77bcf86cd799439012')).toBeTruthy();
   expect(document.body.textContent).not.toContain('secret-upload-grant-123');
   expect(document.body.textContent).not.toContain('secret-completion-token-xyz');
   expect(storage).not.toHaveBeenCalled();
@@ -86,11 +86,12 @@ it('submits an application, uploads the PDF with signed headers, completes verif
     headers: { 'X-Upload-Completion-Token': 'secret-completion-token-xyz' },
   }));
 
+  expect(screen.getByText('Save this reference to check your application status later.')).toBeTruthy();
   const statusLink = within(screen.getByRole('main')).getByRole('link', { name: 'Check application status' });
   expect(statusLink.getAttribute('href')).toBe('/status');
   await user.click(statusLink);
   const referenceInput = await screen.findByLabelText('Application reference');
-  await user.type(referenceInput, reference);
+  expect((referenceInput as HTMLInputElement).value).toBe('507f1f77bcf86cd799439012');
   client.post.mockResolvedValueOnce({ status: 202 });
   await user.type(screen.getByLabelText('Email address'), 'candidate@example.test');
   await user.click(screen.getByRole('button', { name: 'Send code' }));
@@ -98,6 +99,9 @@ it('submits an application, uploads the PDF with signed headers, completes verif
     application_id: '507f1f77bcf86cd799439012', email: 'candidate@example.test',
   }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   expect(await screen.findByLabelText('One-time code')).toBeTruthy();
+  await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Back to all roles' }));
+  await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Check application status' }));
+  expect((await screen.findByLabelText('Application reference') as HTMLInputElement).value).toBe('');
   expect(storage).not.toHaveBeenCalled();
 });
 

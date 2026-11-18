@@ -13,16 +13,16 @@ type ErrorKey = keyof Contact | 'file';
 type ErrorReason = 'required' | 'invalidEmail' | 'invalidPhone' | 'invalidFile' | 'missingFile';
 const emptyContact: Contact = { name: '', email: '', phone: '' };
 
-export default function Application({ jobs }: { jobs: Job[] }) {
+export default function Application({ jobs, onStatusReference }: { jobs: Job[]; onStatusReference: (reference: string) => void }) {
   const { id } = useParams();
   const language = useLanguage(state => state.language);
   const job = jobs.find(item => item.id === id && item.status === 'published');
   if (!job) return <h1>{messages[language].missing}</h1>;
   // Key the form to its role so navigation cannot reuse another role's draft.
-  return <ApplicationForm key={job.id} job={job} />;
+  return <ApplicationForm key={job.id} job={job} onStatusReference={onStatusReference} />;
 }
 
-function ApplicationForm({ job }: { job: Job }) {
+function ApplicationForm({ job, onStatusReference }: { job: Job; onStatusReference: (reference: string) => void }) {
   const language = useLanguage(state => state.language);
   const t = applicationCopy[language];
   const statusCopy = candidateStatusCopy[language];
@@ -144,7 +144,12 @@ function ApplicationForm({ job }: { job: Job }) {
       {mockMode && <p>{t.next}</p>}
       {applicationReference && <>
         <dl className="review-details"><div><dt>{statusCopy.applicationId}</dt><dd>{applicationReference}</dd></div></dl>
-        <Link className="role-link" to="/status">{statusCopy.entry}</Link>
+        <p>{t.saveReference}</p>
+        <Link className="role-link" to="/status" onClick={event => {
+          if (event.button === 0 && !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey) {
+            onStatusReference(applicationReference);
+          }
+        }}>{statusCopy.entry}</Link>
       </>}
       <Link className="role-link" to="/">{messages[language].back}</Link>
     </div>}
