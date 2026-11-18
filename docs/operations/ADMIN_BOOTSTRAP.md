@@ -36,6 +36,9 @@ The API user-creation path requires `find`/`insert` and `listIndexes` for this
 collection, in addition to its separately reviewed application privileges.
 Do not grant API/worker identities `createIndex` just to make user creation
 work. Other application indexes and privileges are outside this task.
+For the complete five-index manifest, see the separate
+[controlled runtime setup](RUNTIME_INDEX_SETUP.md); this bootstrap command retains
+its users-only scope and does not authorize broader privileges.
 
 ## Controlled index preparation
 

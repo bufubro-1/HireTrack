@@ -45,14 +45,22 @@ def fake_botocore(monkeypatch):
 
 def test_import_requires_no_aws_sdk(monkeypatch):
     import importlib
+    import app
 
-    for name in ("boto3", "botocore", "botocore.config"):
-        monkeypatch.setitem(sys.modules, name, None)
-    monkeypatch.delitem(sys.modules, "app.ses_client", raising=False)
-    ses_client = importlib.import_module("app.ses_client")
-    assert ses_client.SES_CONNECT_TIMEOUT_SECONDS == 3
-    assert ses_client.SES_READ_TIMEOUT_SECONDS == 5
-    assert ses_client.SES_TOTAL_MAX_ATTEMPTS == 1
+    original = importlib.import_module("app.ses_client")
+    with monkeypatch.context() as isolated:
+        for name in ("boto3", "botocore", "botocore.config"):
+            isolated.setitem(sys.modules, name, None)
+        isolated.delattr(app, "ses_client", raising=False)
+        isolated.delitem(sys.modules, "app.ses_client", raising=False)
+        ses_client = importlib.import_module("app.ses_client")
+        assert ses_client.SES_CONNECT_TIMEOUT_SECONDS == 3
+        assert ses_client.SES_READ_TIMEOUT_SECONDS == 5
+        assert ses_client.SES_TOTAL_MAX_ATTEMPTS == 1
+
+    # Subsequent runtime fixtures must patch the same module the app retained.
+    assert sys.modules["app.ses_client"] is original
+    assert app.ses_client is original
 
 
 def test_client_config_is_bounded_and_disables_sdk_retries(fake_botocore):

@@ -22,8 +22,9 @@ from app.application_workflow import router as workflow_router
 from app.interview_workflow import router as interview_router
 from app.resume_storage import ResumeStore, S3ResumeStore
 from app.s3_client import build_s3_client
-from app.candidate_access import router as candidate_access_router
-from app.candidate_access_delivery import CandidateCodeSender
+from app.candidate_access import candidate_access_configured, router as candidate_access_router
+from app.candidate_access_delivery import CandidateCodeSender, SesCandidateCodeSender
+from app import ses_client
 
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,35 @@ def configured_resume_store(settings: Settings) -> ResumeStore | None:
     return S3ResumeStore(client, settings.s3_resume_bucket)
 
 
+def close_candidate_ses_client(client) -> None:
+    """Close only an owned SDK client, without exposing provider diagnostics."""
+    try:
+        close = getattr(client, "close", None)
+        if close is not None:
+            close()
+    except Exception:  # noqa: BLE001 - shutdown must not disclose SDK values
+        logger.warning("Candidate access: SES client shutdown failed")
+
+
+def configured_candidate_code_sender(settings: Settings) -> SesCandidateCodeSender | None:
+    """Compose the reviewed sender only after complete candidate-access opt-in."""
+    if (
+        not candidate_access_configured(settings)
+        or settings.ses_region is None
+        or settings.ses_sender_email is None
+    ):
+        return None
+    client = None
+    try:
+        client = ses_client.build_ses_client(settings.ses_region)
+        return SesCandidateCodeSender(client, str(settings.ses_sender_email))
+    except Exception:  # noqa: BLE001 - construction errors may contain secrets
+        logger.warning("Candidate access unavailable: SES sender construction failed")
+        if client is not None:
+            close_candidate_ses_client(client)
+        return None
+
+
 def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | None = None, candidate_code_sender: CandidateCodeSender | None = None) -> FastAPI:
     """Build the app without making a database connection at import time."""
 
@@ -115,9 +145,23 @@ def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | 
                 app.state.mongo_client = None
                 app.state.mongo_database = None
 
+        owned_candidate_sender = None
         try:
+            if (
+                candidate_code_sender is None
+                and app.state.mongo_database is not None
+                and candidate_access_configured(runtime_settings)
+            ):
+                owned_candidate_sender = await run_in_threadpool(
+                    configured_candidate_code_sender, runtime_settings
+                )
+                app.state.candidate_code_sender = owned_candidate_sender
             yield
         finally:
+            if owned_candidate_sender is not None:
+                await run_in_threadpool(
+                    close_candidate_ses_client, owned_candidate_sender.client
+                )
             if app.state.mongo_client is not None:
                 app.state.mongo_client.close()
 
