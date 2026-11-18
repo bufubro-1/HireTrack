@@ -256,6 +256,7 @@ function LiveAssignedScorecard() {
   const [form, setForm] = useState<CriteriaFormState>(emptyCriteriaForm);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [retryAction, setRetryAction] = useState<'save' | 'submit' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -293,6 +294,7 @@ function LiveAssignedScorecard() {
   }, [id, reloadCount]);
 
   function reloadScorecard() {
+    if (busy || retryAction) return;
     actionController.current?.abort();
     draftOp.current = null;
     submitOp.current = null;
@@ -377,11 +379,12 @@ function LiveAssignedScorecard() {
   }
 
   async function handleSaveDraft() {
-    if (busy) return;
+    if (busy || retryAction === 'submit') return;
     actionController.current?.abort();
     const controller = new AbortController();
     actionController.current = controller;
     setBusy(true);
+    setRetryAction(null);
     setActionError(null);
     setNotice(null);
 
@@ -430,11 +433,15 @@ function LiveAssignedScorecard() {
           draftOp.current = null;
           pendingRefresh.current = null;
           setActionError(live.conflictError);
-        } else if (err instanceof StaffApplicationError && err.kind === 'denied') {
+        } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
           draftOp.current = null;
           pendingRefresh.current = null;
           setActionError(t.noPermission);
+        } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
+          draftOp.current = null;
+          setActionError(live.incompleteCriteria);
         } else {
+          if (draftOp.current) setRetryAction('save');
           setActionError(live.unavailableError);
         }
       }
@@ -444,7 +451,7 @@ function LiveAssignedScorecard() {
   }
 
   async function handleSubmitScorecard() {
-    if (busy) return;
+    if (busy || retryAction === 'save') return;
     if (pendingRefresh.current !== 'submit' && !isCriteriaComplete(form)) {
       setActionError(live.incompleteCriteria);
       return;
@@ -453,6 +460,7 @@ function LiveAssignedScorecard() {
     const controller = new AbortController();
     actionController.current = controller;
     setBusy(true);
+    setRetryAction(null);
     setActionError(null);
     setNotice(null);
 
@@ -520,14 +528,16 @@ function LiveAssignedScorecard() {
           pendingRefresh.current = null;
           setActionError(live.conflictError);
         } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
+          draftOp.current = null;
           submitOp.current = null;
           setActionError(live.incompleteCriteria);
-        } else if (err instanceof StaffApplicationError && err.kind === 'denied') {
+        } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
           draftOp.current = null;
           submitOp.current = null;
           pendingRefresh.current = null;
           setActionError(t.noPermission);
         } else {
+          if (draftOp.current || submitOp.current) setRetryAction('submit');
           setActionError(live.unavailableError);
         }
       }
@@ -546,7 +556,7 @@ function LiveAssignedScorecard() {
       {actionError && (
         <div>
           <Notice tone="error" role="alert">{actionError}</Notice>
-          <Button secondary onClick={reloadScorecard}>{live.reloadScorecard}</Button>
+          <Button secondary disabled={busy || retryAction !== null} onClick={reloadScorecard}>{live.reloadScorecard}</Button>
         </div>
       )}
 
@@ -565,7 +575,7 @@ function LiveAssignedScorecard() {
                   <select
                     id={`rating-${key}`}
                     value={form[key].rating}
-                    disabled={busy}
+                    disabled={busy || retryAction !== null}
                     onChange={event => {
                       const value = event.target.value;
                       setForm(prev => ({ ...prev, [key]: { ...prev[key], rating: value } }));
@@ -585,7 +595,7 @@ function LiveAssignedScorecard() {
                   label={`${criteriaLabels[key]} — ${live.justificationLabel}`}
                   rows={3}
                   maxLength={2000}
-                  disabled={busy}
+                  disabled={busy || retryAction !== null}
                   value={form[key].justification}
                   onChange={event => {
                     const value = event.target.value;
@@ -598,10 +608,10 @@ function LiveAssignedScorecard() {
               </div>
             ))}
             <div className="form-actions">
-              <Button secondary disabled={busy} onClick={handleSaveDraft}>
+              <Button secondary disabled={busy || retryAction === 'submit'} onClick={handleSaveDraft}>
                 {live.saveDraft}
               </Button>
-              <Button disabled={busy} onClick={handleSubmitScorecard}>
+              <Button disabled={busy || retryAction === 'save'} onClick={handleSubmitScorecard}>
                 {live.submitScorecard}
               </Button>
             </div>

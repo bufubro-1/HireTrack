@@ -95,6 +95,51 @@ it('lists assigned live interviews in Technical Interview and opens the scorecar
   expect(screen.getByRole('link', { name: 'Open scorecard' })).toBeTruthy();
 });
 
+it.each(['create', 'update'] as const)('preserves an uncertain draft %s until identical replay (#94)', async operation => {
+  const criteria = { technical_knowledge: { rating: 4, justification: 'Reviewed API design.' } };
+  const draft = {
+    id: 'card-701', application_id: 'app-701', interviewer_id: interviewerUserId,
+    format: 'versioned', read_only: false, version: 1, status: 'draft', previous_version_id: null,
+    criteria,
+  };
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-701') return Promise.resolve({ data: interviewApplication });
+    return Promise.resolve({ data: { items: operation === 'update' ? [draft] : [], workflow_revision: 3 } });
+  });
+  const write = operation === 'update' ? client.patch : client.post;
+  write.mockRejectedValueOnce(httpError(503)).mockResolvedValueOnce({ data: { ...draft, workflow_revision: 4 } });
+
+  open('/interviews/app-701/scorecard');
+  const justification = await screen.findByLabelText<HTMLTextAreaElement>('Technical knowledge — Written justification');
+  const rating = screen.getByLabelText<HTMLSelectElement>('Technical knowledge — Rating (1–5)');
+  const save = screen.getByRole('button', { name: 'Save draft' });
+  const submit = screen.getByRole('button', { name: 'Submit scorecard' });
+  const user = userEvent.setup();
+  if (operation === 'create') await user.selectOptions(rating, '4');
+  await user.clear(justification);
+  await user.type(justification, 'Updated design feedback.');
+  await user.click(save);
+  await screen.findByText(/Scorecard action could not be confirmed/);
+
+  await user.type(justification, ' New edit');
+  await user.selectOptions(rating, '5');
+  expect(justification.value).toBe('Updated design feedback.');
+  expect(rating.value).toBe('4');
+  expect(submit).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: 'Reload scorecard' })).toHaveProperty('disabled', true);
+  client.get.mockResolvedValueOnce({
+    data: { items: [{ ...draft, criteria: { technical_knowledge: { rating: 4, justification: justification.value } } }], workflow_revision: 4 },
+  });
+  await user.click(save);
+  await screen.findByText('Scorecard draft saved.');
+
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(write.mock.calls[1].slice(0, 2)).toEqual(write.mock.calls[0].slice(0, 2));
+  expect(justification.value).toBe('Updated design feedback.');
+  await user.type(justification, ' New edit');
+  expect(justification.value).toBe('Updated design feedback. New edit');
+});
+
 it('creates a partial 4-criterion draft, validates all 4 criteria on submit, replays 503 submit, and refreshes GET scorecards (#94)', async () => {
   const storage = vi.spyOn(Storage.prototype, 'setItem');
   const cardId = '65f1a2b3c4d5e6f7a8b9c0f1';
@@ -226,6 +271,10 @@ it('creates a partial 4-criterion draft, validates all 4 criteria on submit, rep
   const firstSubmitCall = client.post.mock.calls[1];
   expect(firstSubmitCall[0]).toBe(`/applications/app-701/scorecards/${cardId}/submit`);
   expect(firstSubmitCall[1]).toMatchObject({ expected_revision: 5 });
+  const justification = screen.getByLabelText<HTMLTextAreaElement>('Technical knowledge — Written justification');
+  await user.type(justification, ' New edit');
+  expect(justification.value).toBe('Strong API design knowledge.');
+  expect(screen.getByRole('button', { name: 'Save draft' })).toHaveProperty('disabled', true);
 
   // Retrying submit after 503 must replay the exact same submit operation_id without calling PATCH again
   await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
