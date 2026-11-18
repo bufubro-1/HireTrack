@@ -301,9 +301,8 @@ replacement schema approved here. Define how completion and extraction read
 the same verified object despite subsequent writes/deletes; do not equate GCS
 generation, S3 VersionId, ETag and SHA-256. [S3 conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)
 
-The current [staging workflow](../../.github/workflows/deploy-staging.yml)
-remains **manual and GCP-specific**. It is not converted, invoked or validated
-by this change. Legacy cloud architecture, OIDC and CI plans remain historical
+The former manual GCP staging workflow (`deploy-staging.yml`) was removed on
+18 November 2026 because HireTrack no longer deploys to Google Cloud. Legacy cloud architecture, OIDC and CI plans remain historical
 guides; GCP resource names, IAM roles and billing evidence cannot be reused as
 AWS configuration or proof.
 
