@@ -230,3 +230,57 @@ modified because the tracked case-colliding template paths share one filesystem
 entry. It was present before these edits, was not edited for this task, and
 must be excluded from any authorized commit. Only this README and
 `docs/architecture/AWS_TRANSITION.md` belong to the follow-up.
+
+## Resume storage (#81, DEL-02-01)
+
+**Status, 15 November 2026:** reviewed configuration only. Not deployed. The
+stack must not be created until the PR is approved and the AWS change is
+separately authorized. Live S3/IAM/CORS acceptance is **UNVERIFIED**.
+
+[`resume-storage.yml`](resume-storage.yml) implements the
+[PM decision of 15 November](https://github.com/bufubro-1/HireTrack/issues/81#issuecomment-6893314395):
+
+- Bucket in `eu-north-1` only (template rule): private, all four Block Public
+  Access settings, `BucketOwnerEnforced`, versioning enabled, SSE-S3, and
+  `Retain` on delete/replace. No lifecycle rule; nothing expires until
+  retention and replay handling are agreed under AWS-SHARED-05.
+- Bucket policy: deny non-TLS requests, and deny any `PutObject` whose
+  `If-None-Match` is missing or not the literal `*`.
+- One shared EC2 instance role for the API and worker (Option A, synthetic
+  demo, accepted shared-role risk). This stack does **not** create that role
+  or its instance profile: the #75/#101 host stack owns both, so there is only
+  one runtime principal. This stack creates only the managed policy
+  `RuntimeResumeAccessPolicy`, which allows conditional `s3:PutObject`,
+  `s3:GetObject` and `s3:GetObjectVersion` on `resumes/*`. No list, delete,
+  ACL or bucket-administration actions. Any later policy (SES, SSM) is
+  attached separately and reviewed on its own.
+- CORS: one HTTPS origin (`FrontendOrigin`), `PUT` only, headers
+  `content-type`, `if-none-match`, `x-amz-checksum-sha256`, no exposed headers.
+
+Outputs map to runtime settings: `ResumeBucketName` -> `S3_RESUME_BUCKET`,
+`ResumeBucketRegion` -> `S3_REGION`. The host stack attaches
+`RuntimeResumeAccessPolicyArn` to its runtime role (for example in that role's
+`ManagedPolicyArns`); this stack attaches it to no principal. Until that
+attachment is reviewed and deployed, no host has S3 access. No keys are
+passed through configuration.
+
+Validation before any authorized deployment:
+
+```bash
+cfn-lint --regions eu-north-1 --template infra/aws/resume-storage.yml
+cfn-guard validate --rules infra/aws/resume-storage.guard --data infra/aws/resume-storage.yml
+```
+
+Checked with cfn-lint 1.60.1 and cfn-guard 3.2.1. The CI workflow does not
+run these checks. `FrontendOrigin` has no default, so CORS keeps one
+`Ref` in the template and the parameter pattern limits it to one HTTPS
+origin; Guard checks both.
+
+Access Analyzer reports `WILDCARD_WITHOUT_LIKE_OPERATOR` on the
+`s3:if-none-match` conditions. This is expected: the value is the literal
+`*`. Do not change the operator to `StringLike`, because that would accept
+any value.
+
+Deploy only through a reviewed change set (`CAPABILITY_IAM`, one
+`FrontendOrigin` verified by Emirhan and Barkin) and record the change-set ID,
+source SHA and resulting resource names under #81.
