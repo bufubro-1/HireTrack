@@ -1010,9 +1010,11 @@ The user reports that the team has approved GitHub Flow as its development strat
 ## DEPLOY-GAP-01 — Temporary staging deployment gap after GCP workflow removal — 18 November 2026
 
 **Tracking:** PR #175 (review by Efe, 18 November 2026, P2); NFR-09; draft PR #161.
-**Status:** PROPOSED. Emirhan approved on 18 November 2026 (recorded at his
-request by Claude Code). Efe Emin Uzundemir's (PM) approval is pending and must
-be recorded on PR #175 before it is merged. Publication is not PM approval.
+**Status:** APPROVED for PR #175. Emirhan approved on 18 November 2026
+(recorded at his request by Claude Code). Efe Emin Uzundemir (PM) approved on
+18 November 2026 in a [PR #175 comment](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926).
+NFR-09 remains open until a successful GitHub Actions staging or demo deployment
+is verified.
 
 PR #175 removes `.firebaserc`, `firebase.json` and the manual GCP
 `deploy-staging.yml` workflow because HireTrack no longer deploys to Google
