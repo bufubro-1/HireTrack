@@ -32,6 +32,7 @@ from app.applications import utcnow
 from app.assessment_worker import process_one_assessment
 from app.main import create_app
 from app.resume_processing import claim_resume_job, renew_lease
+from app.runtime_indexes import prepare_application_indexes, verify_application_indexes
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
 from tests.application_support import MemoryResumeStore, accepted_resume, staff_headers, synthetic_settings
 from tests.requirements.test_del0302_lease_renewal import Hooked
@@ -164,6 +165,9 @@ def real_environment():
     mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
     name = "hiretrack_synthetic_worker_" + secrets.token_hex(8)
     db = mongo[name]
+    # Current intake verifies the approved application indexes and refuses (503) without them;
+    # prepare them in this randomly named synthetic database only.
+    prepare_application_indexes(db.applications)
     store = MemoryResumeStore()
     job_id = db.job_requisitions.insert_one(
         {
@@ -205,6 +209,14 @@ def assert_native_types(db, app_id):
     assert isinstance(document["_id"], ObjectId) and document["application_id"] == app_id
     assert isinstance(document["application_id"], ObjectId) and isinstance(document["run_id"], str)
     assert isinstance(document["created_at"], datetime) and document["created_at"].tzinfo is not None
+
+
+def test_the_isolated_database_carries_the_approved_application_indexes_and_intake_accepts():
+    """Intake is fail-closed without them, so the fixture prepares them in its own database only."""
+
+    with real_environment() as (client, db, store, job_id):
+        verify_application_indexes(db.applications)  # raises when an approved index is missing
+        assert accepted(client, store, job_id)  # the actual intake path, not a bypass
 
 
 # --- competition for the claim -------------------------------------------------
