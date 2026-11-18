@@ -13,7 +13,7 @@ import {
   type StaffAssessment,
 } from './applications';
 import { useLanguage } from './i18n';
-import { listJobs, type Job } from './jobs';
+import type { Job } from './jobs';
 import { personaCopy } from './persona-copy';
 import { listRequisitions, RequisitionError } from './requisitions';
 import { staffCopy } from './staff-copy';
@@ -98,13 +98,9 @@ export const liveApplicationCopy = {
   },
 };
 
-function canReadRequisitions(roles: string[]) {
-  return roles.some(role => role === 'recruiter' || role === 'administrator');
-}
-
-async function loadJobLookup(roles: string[], signal: AbortSignal): Promise<Record<string, Job> | null> {
+async function loadJobLookup(signal: AbortSignal): Promise<Record<string, Job> | null> {
   try {
-    const items = canReadRequisitions(roles) ? await listRequisitions(signal) : await listJobs(signal);
+    const items = await listRequisitions(signal);
     return Object.fromEntries(items.map(job => [job.id, job]));
   } catch (reason) {
     return reason instanceof RequisitionError && reason.kind === 'denied' ? {} : null;
@@ -134,10 +130,10 @@ export function LiveApplications() {
   const language = useLanguage(state => state.language);
   const copy = liveApplicationCopy[language];
   const allowed = !!session && !session.demo && !!session.token && session.expiresAt > Date.now() && canViewRecruitment(session.user);
-  return allowed ? <LiveApplicationsContent key={`${session.token}:${session.user.roles.join(',')}`} roles={session.user.roles}/> : <StatePanel kind="denied" message={copy.denied}/>;
+  return allowed ? <LiveApplicationsContent key={`${session.token}:${session.user.roles.join(',')}`}/> : <StatePanel kind="denied" message={copy.denied}/>;
 }
 
-function LiveApplicationsContent({ roles }: { roles: string[] }) {
+function LiveApplicationsContent() {
   const language = useLanguage(state => state.language);
   const copy = liveApplicationCopy[language];
   const staff = staffCopy[language];
@@ -155,11 +151,11 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadJobLookup(roles, controller.signal).then(jobMap => {
+    void loadJobLookup(controller.signal).then(jobMap => {
       if (!controller.signal.aborted && jobMap) setJobsById(jobMap);
     });
     return () => controller.abort();
-  }, [roles, jobLookupRevision]);
+  }, [jobLookupRevision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -348,7 +344,7 @@ export function LiveCandidateDetail() {
   const copy = liveApplicationCopy[language];
   const allowed = !!session && !session.demo && !!session.token && session.expiresAt > Date.now() && canViewRecruitment(session.user);
   return allowed ? (
-    <LiveCandidateDetailContent key={`${session.token}:${id}`} id={id} roles={session.user.roles}/>
+    <LiveCandidateDetailContent key={`${session.token}:${session.user.roles.join(',')}:${id}`} id={id}/>
   ) : (
     <StatePanel kind="denied" message={copy.denied}/>
   );
@@ -358,7 +354,7 @@ type DetailResult =
   | { id: string; status: 'ready'; application: StaffApplication }
   | { id: string; status: 'error'; errorKind: StaffApplicationError['kind'] };
 
-function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[] }) {
+function LiveCandidateDetailContent({ id }: { id: string }) {
   const language = useLanguage(state => state.language);
   const copy = liveApplicationCopy[language];
   const persona = personaCopy[language];
@@ -369,11 +365,11 @@ function LiveCandidateDetailContent({ id, roles }: { id: string; roles: string[]
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadJobLookup(roles, controller.signal).then(jobMap => {
+    void loadJobLookup(controller.signal).then(jobMap => {
       if (!controller.signal.aborted && jobMap) setJobsById(jobMap);
     });
     return () => controller.abort();
-  }, [roles]);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();

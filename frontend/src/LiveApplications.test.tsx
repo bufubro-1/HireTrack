@@ -13,7 +13,7 @@ vi.mock('axios', async importOriginal => {
 });
 
 import App from './App';
-import { getStaffApplicationPage } from './applications';
+import { getStaffApplication, getStaffApplicationPage } from './applications';
 import { useAuth } from './auth';
 import { useLanguage } from './i18n';
 
@@ -183,21 +183,61 @@ it('lists live applications, resolves job titles, filters by stage on the server
   expect(storage).not.toHaveBeenCalled();
 });
 
-it('uses public /jobs lookup instead of recruiter-only /requisitions when signed in as hiring_manager', async () => {
+it('shows a closed requisition title in the hiring manager list, filter, and candidate detail', async () => {
   const session = useAuth.getState().session!;
+  const closedJob = { ...sampleJob, title: 'Closed Platform Role', status: 'closed' };
   useAuth.setState({
     session: { ...session, user: { ...session.user, roles: ['hiring_manager'] } },
   });
   client.get.mockImplementation((url: string) => {
     if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication], filters: {}, next_cursor: null } });
-    if (url === '/jobs') return Promise.resolve({ data: { items: [sampleJob] } });
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [closedJob], next_cursor: null } });
+    if (url === '/jobs') return Promise.resolve({ data: { items: [] } });
     return Promise.reject(httpError(403));
   });
 
   open('/staff/applications');
-  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
-  expect(client.get).toHaveBeenCalledWith('/jobs', expect.anything());
-  expect(client.get).not.toHaveBeenCalledWith('/requisitions', expect.anything());
+  expect(await screen.findByRole('cell', { name: closedJob.title })).toBeTruthy();
+  expect(screen.getByRole('option', { name: closedJob.title })).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole('link', { name: 'Review candidate: Synthetic Candidate One' }));
+  expect(await screen.findByText(`${closedJob.title} · ${sampleApplication.id}`)).toBeTruthy();
+  expect(client.get).toHaveBeenCalledWith('/requisitions', expect.objectContaining({
+    headers: { Authorization: 'Bearer recruiter-token' },
+  }));
+});
+
+it.each([
+  ['missing candidate', { ...sampleApplication, candidate: null }],
+  ['different application', secondApplication],
+  ['invalid phone', { ...sampleApplication, candidate: { ...sampleApplication.candidate, phone: {} } }],
+  ['unknown pipeline state', { ...sampleApplication, state: 'Unknown' }],
+])('shows a retryable detail error for a response with %s', async (_case, invalidDetail) => {
+  let detailAttempts = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') {
+      detailAttempts += 1;
+      return Promise.resolve({ data: detailAttempts === 1 ? invalidDetail : sampleApplication });
+    }
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+
+  open('/staff/applications/app-501');
+  expect((await screen.findByRole('alert')).textContent).toContain('Applications could not be loaded right now.');
+  expect(screen.queryByText('Synthetic Candidate Two')).toBeNull();
+  expect(client.get.mock.calls.some(([path]) => path.endsWith('/assessment'))).toBe(false);
+
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate One' })).toBeTruthy();
+  expect(detailAttempts).toBe(2);
+});
+
+it('accepts a canonical detail response for an uppercase ObjectId route', async () => {
+  const id = '507f1f77bcf86cd799439011';
+  client.get.mockResolvedValueOnce({ data: { ...sampleApplication, id } });
+  await expect(getStaffApplication(id.toUpperCase(), new AbortController().signal)).resolves.toMatchObject({ id });
 });
 
 it('renders structured candidate profile, advisory fit rating, criteria alignment, and traceability on completed assessment', async () => {

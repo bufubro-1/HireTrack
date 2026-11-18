@@ -3,8 +3,9 @@ import { canViewRecruitment, useAuth } from './auth';
 
 // Reused from Barkın's cached d238d28 client; W5 backend contract alignment.
 const PROCESSING_STATUSES = ['pending', 'processing', 'completed', 'uncertain', 'failed'] as const;
+const PIPELINE_STATES = ['Applied', 'Screened', 'Technical Interview', 'Offer', 'Rejected'] as const;
 export type ProcessingStatus = (typeof PROCESSING_STATUSES)[number];
-export type PipelineState = 'Applied' | 'Screened' | 'Technical Interview' | 'Offer' | 'Rejected';
+export type PipelineState = (typeof PIPELINE_STATES)[number];
 
 export const MAX_RESUME_BYTES = 5_000_000;
 export type CandidateInput = { name: string; email: string; phone: string };
@@ -193,14 +194,16 @@ export type StaffApplicationFilters = {
   state?: PipelineState;
 };
 
-function hasStaffApplicationListFields(item: StaffApplication): boolean {
+function hasStaffApplicationDisplayFields(item: StaffApplication): boolean {
   return typeof item?.id === 'string'
     && typeof item.job_id === 'string'
     && typeof item.candidate?.full_name === 'string'
     && typeof item.candidate.email === 'string'
-    && typeof item.state === 'string'
+    && (item.candidate.phone === undefined || typeof item.candidate.phone === 'string')
+    && PIPELINE_STATES.includes(item.state)
     && typeof item.created_at === 'string'
-    && (item.processing_status === undefined || typeof item.processing_status === 'string')
+    && Number.isFinite(Date.parse(item.created_at))
+    && (item.processing_status === undefined || PROCESSING_STATUSES.includes(item.processing_status))
     && (item.processing_anomaly_code === undefined || typeof item.processing_anomaly_code === 'string');
 }
 
@@ -219,7 +222,7 @@ export async function getStaffApplicationPage(
     signal,
     Object.keys(params).length > 0 ? params : undefined,
   );
-  if (!Array.isArray(page?.items) || !page.items.every(hasStaffApplicationListFields)) {
+  if (!Array.isArray(page?.items) || !page.items.every(hasStaffApplicationDisplayFields)) {
     throw new StaffApplicationError('unavailable');
   }
   const nextCursor = page.next_cursor;
@@ -229,8 +232,15 @@ export async function getStaffApplicationPage(
   return { items: page.items, nextCursor };
 }
 
-export const getStaffApplication = (id: string, signal: AbortSignal) =>
-  staffGet<StaffApplication>(`/applications/${encodeURIComponent(id)}`, signal);
+export async function getStaffApplication(id: string, signal: AbortSignal): Promise<StaffApplication> {
+  const application = await staffGet<StaffApplication>(`/applications/${encodeURIComponent(id)}`, signal);
+  if (!hasStaffApplicationDisplayFields(application)) throw new StaffApplicationError('unavailable');
+
+  const matchesId = application.id === id
+    || (/^[a-f0-9]{24}$/i.test(id) && application.id.toLowerCase() === id.toLowerCase());
+  if (!matchesId) throw new StaffApplicationError('unavailable');
+  return application;
+}
 
 function isTextList(value: unknown): boolean {
   return Array.isArray(value) && value.every(item => typeof item === 'string');
