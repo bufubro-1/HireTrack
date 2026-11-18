@@ -230,3 +230,75 @@ modified because the tracked case-colliding template paths share one filesystem
 entry. It was present before these edits, was not edited for this task, and
 must be excluded from any authorized commit. Only this README and
 `docs/architecture/AWS_TRANSITION.md` belong to the follow-up.
+
+## Notification sender permission (#90, DEL-06-02)
+
+**Status, 18 November 2026:** configuration for review only. Not deployed. Create the stack only
+after this PR is approved and the AWS change is separately authorized by Efe and Emirhan. Live SES
+acceptance is **UNVERIFIED**.
+
+[`notification-sender.yml`](notification-sender.yml) supplies the scoped `ses:SendEmail` item of the
+#90 permissions package (handoff item 3 in
+[`SES_NOTIFICATION_DELIVERY.md`](../../docs/architecture/SES_NOTIFICATION_DELIVERY.md)). It creates
+**one** customer managed policy and attaches it to the existing #156 `RuntimeRole` by name:
+
+- **Action:** `ses:SendEmail` only. No `ses:SendRawEmail`, templated or bulk send, identity,
+  configuration-set, suppression-list or account actions.
+- **Resource:** the single verified email-address identity
+  `arn:${AWS::Partition}:ses:eu-north-1:${AWS::AccountId}:identity/${SenderEmail}`. No wildcard.
+- **Conditions:** `ses:FromAddress` must equal `SenderEmail`, and `ses:ApiVersion` must equal `1`.
+  The backend uses only the SES v1 client (`backend/app/ses_client.py`,
+  `SesCandidateCodeSender.send_code` calls `send_email(Source=...)`).
+- **Parameters:** `RuntimeRoleName` (the #156 role name) and `SenderEmail` (the value of
+  `SES_SENDER_EMAIL`). Neither has a default. The sender address comes from the approved channel and
+  is not stored in Git, reports or PR text.
+- **Not created here:** SES identities, configuration sets, roles, users, keys or SSM parameters.
+  The sender identity is already verified in the `eu-north-1` sandbox and stays managed outside
+  CloudFormation. Importing it is a separate decision.
+
+The policy serves both SES senders that share the one runtime role (#81 Option A): candidate access
+codes (#127) and status notifications (#90). Recipient restriction comes from the SES sandbox: only
+verified synthetic recipients can receive mail. This policy does not restrict recipients.
+
+Validation before any authorized deployment:
+
+```bash
+cfn-lint --regions eu-north-1 --template infra/aws/notification-sender.yml
+cfn-guard validate --rules infra/aws/notification-sender.guard --data infra/aws/notification-sender.yml
+```
+
+Both checks were run with cfn-lint 1.60.1 and cfn-guard 3.2.2. The guard rules also reject these
+variants: wildcard action, wildcard identity, missing `ses:FromAddress`, missing `ses:ApiVersion`,
+and an additional resource. The CI workflow does not run these checks.
+
+Proposed execution (separately authorized, change set first):
+
+```bash
+aws cloudformation create-change-set --region eu-north-1 \
+  --stack-name hiretrack-staging-notification-sender \
+  --change-set-name create-90-<sha> --change-set-type CREATE \
+  --template-body file://infra/aws/notification-sender.yml \
+  --capabilities CAPABILITY_IAM \
+  --parameters ParameterKey=RuntimeRoleName,ParameterValue=<#156 RuntimeRole name> \
+               ParameterKey=SenderEmail,ParameterValue=<approved sender>
+# Expect exactly one Add: SenderPolicy (AWS::IAM::ManagedPolicy). Then execute,
+# enable termination protection and re-run the #144 IAM simulation with
+# aws:RequestedRegion=eu-north-1: SendEmail from the sender allowed; any other
+# identity, SendRawEmail and SES v2 denied.
+```
+
+Known limits and risks:
+
+- **Role ownership.** The #156 template lists the role's `ManagedPolicyArns` explicitly. After any
+  #156 update that changes that list, verify that this policy is still attached
+  (`aws iam list-attached-role-policies`). If a later #156 revision adds an optional extra-policy
+  parameter, move the attachment there.
+- **Sandbox.** The account is in the SES sandbox: 200 messages per 24 hours, verified recipients
+  only. Production access is not requested and not needed for the synthetic demo.
+- **Mailbox-provider sender.** If the sender is a consumer-mailbox address, messages sent through
+  SES fail that provider's DMARC alignment and can land in spam or be rejected. This affects
+  delivery, not SES acceptance. #90 already separates acceptance from confirmed delivery. A
+  verified domain identity with DKIM would remove the risk; it needs a project domain and a
+  separate decision.
+- **Live proof** (one synthetic send accepted by SES, a non-sender identity denied) belongs to the
+  separately authorized #90/#106 live check, not to this PR.
