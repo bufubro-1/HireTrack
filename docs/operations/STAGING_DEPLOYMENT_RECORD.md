@@ -300,7 +300,7 @@ directly (section 4): it has exactly the 3 template statements.
 | Resume bucket | 0 object versions, 0 delete markers; CORS origin `https://pending.invalid` | Empty and fail-closed. |
 | SSM parameters under `/hiretrack/` | 0 | No runtime secret exists. |
 | Log group | 14-day retention, 0 bytes stored | Nothing has run. |
-| Writes since 10:20 UTC (CloudTrail, all pages, `eu-north-1`) | Only two principals: the operator session (CloudFormation, EC2, S3, Logs, KMS grants from the change sets, termination protection, and the read-only SSM commands) and the instance itself (`ssm.amazonaws.com` agent registration and heartbeat) | No unexpected writer. IAM events are global and logged in `us-east-1`, which the organization SCP blocks for this role, so IAM write history is **UNVERIFIED**. The live IAM state above matches the template. |
+| Writes since 10:20 UTC (CloudTrail, all pages, `eu-north-1`) | Only two principals: the operator session (CloudFormation, EC2, S3, Logs, KMS grants from the change sets, termination protection, the two `DetectStackDrift` runs and the two read-only SSM commands; re-checked at 12:30 UTC after the delivery delay) and the instance itself (`ssm.amazonaws.com` agent registration and heartbeat) | No unexpected writer. IAM events are global and logged in `us-east-1`, which the organization SCP blocks for this role, so IAM write history is **UNVERIFIED**. The live IAM state above matches the template. |
 
 No material exposure or permission beyond the reviewed scope was found.
 
