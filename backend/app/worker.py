@@ -1,0 +1,201 @@
+"""Worker runtime entrypoint (#142): ``python -m app.worker``.
+
+Runs only ``process_one_assessment`` (never the extraction-only ``process_one_resume``, which
+claims the same jobs) with ``INITIAL_MVP_POLICY`` unchanged and ``real_data=False``.
+
+- Off by default (``WORKER_ENABLED``); a disabled start exits 0, so ``restart: on-failure`` does
+  not restart it. Enabling the worker is the PM's separate decision (#98).
+- Fails closed with exit 78 before any claim when configuration or a runtime component is missing
+  or invalid. Messages name only the missing setting, never a value or a provider/driver message.
+- Storage comes only from the reviewed ``configured_resume_store`` (no second S3 path).
+- SIGTERM/SIGINT set a stop event: an idle worker stops at once; a running attempt finishes
+  (Compose ``stop_grace_period``) and nothing new is claimed. SIGALRM is left untouched for the
+  #167 attempt watchdog, which ends the process by signal when an attempt outlives its lease.
+- Repeated attempt errors exit 75 so the runtime restart policy starts a fresh process.
+"""
+
+from __future__ import annotations
+
+import logging
+import signal
+import sys
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import ValidationError
+
+from app.assessment_worker import process_one_assessment
+from app.config import Settings
+from app.main import configured_resume_store, require_complete_storage_settings
+from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
+
+logger = logging.getLogger(__name__)
+
+EXIT_DISABLED = 0
+EXIT_RETRY = 75  # EX_TEMPFAIL: repeated attempt errors; the restart policy starts a new process
+EXIT_CONFIG = 78  # EX_CONFIG: missing or invalid configuration or component; nothing was claimed
+MAX_CONSECUTIVE_FAILURES = 5
+FAILURE_BACKOFF_SECONDS = 10.0
+
+
+@dataclass(frozen=True)
+class WorkerComponents:
+    """Runtime parts owned by other tasks, injected so the entrypoint stays testable offline.
+
+    ``open_database(settings) -> (client, database)``: the bounded client of #168.
+    ``build_provider(settings) -> AiProvider``: the provider factory of #99; no mock option.
+    ``make_watchdog() -> AttemptWatchdog``: the #167 watchdog, or None when not available.
+    """
+
+    open_database: Callable[[Settings], tuple[Any, Any]]
+    build_provider: Callable[[Settings], Any]
+    make_watchdog: Callable[[], Any] | None = None
+
+
+def default_components() -> WorkerComponents | None:
+    # shortcut: the #168 client builder, the #167 watchdog and the #99 provider factory are not
+    # on main yet, so a real start fails closed (exit 78); wire them here when they merge.
+    return None
+
+
+def install_stop_handlers(stop: threading.Event) -> None:
+    def request_stop(signum, frame) -> None:
+        stop.set()
+
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, request_stop)
+
+
+def _refuse(message: str) -> int:
+    logger.error("Worker not started: %s.", message)
+    return EXIT_CONFIG
+
+
+def _missing_settings(settings: Settings) -> list[str]:
+    missing = []
+    if settings.mongodb_uri is None:
+        missing.append("MONGODB_URI")
+    if not require_complete_storage_settings(settings):
+        missing.extend(["S3_REGION", "S3_RESUME_BUCKET"])
+    return missing
+
+
+def run_loop(
+    db,
+    store,
+    provider,
+    *,
+    stop,
+    policy: WorkerPolicy,
+    poll_seconds: float,
+    watchdog=None,
+    process: Callable[..., Any] = process_one_assessment,
+    max_consecutive_failures: int = MAX_CONSECUTIVE_FAILURES,
+    failure_backoff_seconds: float = FAILURE_BACKOFF_SECONDS,
+) -> int:
+    """Claim and process jobs until stopped; returns the process exit status."""
+
+    options = {"policy": policy, "real_data": False}
+    if watchdog is not None:
+        options["watchdog"] = watchdog
+    failures = 0
+    while not stop.is_set():
+        try:
+            result = process(db, store, provider, **options)
+        except Exception as exc:  # noqa: BLE001 - only the type is logged; messages may hold values
+            failures += 1
+            logger.warning(
+                "Worker attempt error %s (%d/%d).", type(exc).__name__, failures, max_consecutive_failures
+            )
+            if failures >= max_consecutive_failures:
+                logger.error("Worker stopping after repeated attempt errors; restart expected.")
+                return EXIT_RETRY
+            stop.wait(failure_backoff_seconds)
+            continue
+        failures = 0
+        if result is None:
+            stop.wait(poll_seconds)
+            continue
+        logger.info(
+            "Worker attempt finished: application=%s run=%s status=%s committed=%s.",
+            result.get("application_id"),
+            result.get("run_id"),
+            result.get("processing_status"),
+            result.get("committed"),
+        )
+    logger.info("Worker stopped.")
+    return EXIT_DISABLED
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    settings: Settings | None = None,
+    components: WorkerComponents | None = None,
+    stop: threading.Event | None = None,
+    install_signals: bool = True,
+    process: Callable[..., Any] = process_one_assessment,
+) -> int:
+    if argv:
+        return _refuse("unexpected arguments")
+    try:
+        settings = settings if settings is not None else Settings()
+    except ValidationError:
+        return _refuse("invalid settings")
+    if not settings.worker_enabled:
+        logger.info("Worker disabled (WORKER_ENABLED is false); no claim loop started.")
+        return EXIT_DISABLED
+    try:
+        missing = _missing_settings(settings)
+    except ValueError:
+        return _refuse("S3_REGION and S3_RESUME_BUCKET must be configured together")
+    if missing:
+        return _refuse("missing " + ", ".join(missing))
+    components = components if components is not None else default_components()
+    if components is None:
+        return _refuse("runtime components (database client, provider, watchdog) are not available")
+    store = configured_resume_store(settings)
+    if store is None:
+        return _refuse("resume storage unavailable")
+    try:
+        provider = components.build_provider(settings)
+    except Exception:  # noqa: BLE001 - factory messages may name values
+        return _refuse("AI provider configuration invalid")
+    watchdog = None
+    if components.make_watchdog is not None:
+        try:
+            watchdog = components.make_watchdog()
+            watchdog.ensure_ready()
+        except Exception:  # noqa: BLE001
+            return _refuse("attempt watchdog unavailable")
+    try:
+        client, db = components.open_database(settings)
+    except Exception:  # noqa: BLE001 - driver messages may quote the URI
+        return _refuse("database configuration invalid")
+    stop = stop if stop is not None else threading.Event()
+    if install_signals:
+        install_stop_handlers(stop)
+    try:
+        logger.info("Worker started.")
+        return run_loop(
+            db,
+            store,
+            provider,
+            stop=stop,
+            policy=INITIAL_MVP_POLICY,
+            poll_seconds=settings.worker_poll_seconds,
+            watchdog=watchdog,
+            process=process,
+        )
+    finally:
+        try:
+            client.close()
+        except Exception:  # noqa: BLE001
+            logger.warning("Worker database client close failed.")
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(name)s %(message)s")
+    raise SystemExit(main(sys.argv[1:]))
