@@ -1135,3 +1135,34 @@ record. #105 and the separate #90/#89/#106 acceptance gates remain open.
 ## GitHub Flow — reported team agreement
 
 The user reports that the team has approved GitHub Flow as its development strategy. Record the decision date, participating owners, agreement evidence, and any remaining naming or release details when available. This agreement does not authorize migration or deletion of existing branches, or establish that repository rules are active.
+
+## DEPLOY-GAP-01 — Temporary staging deployment gap after GCP workflow removal — 18 November 2026
+
+**Tracking:** PR #175 (review by Efe, 18 November 2026, P2); NFR-09; draft PR #161.
+**Status:** APPROVED for PR #175. Emirhan approved on 18 November 2026
+(recorded at his request by Claude Code). Efe Emin Uzundemir (PM) approved on
+18 November 2026 in a [PR #175 comment](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926).
+NFR-09 remains open until a successful GitHub Actions staging or demo deployment
+is verified.
+
+PR #175 removes `.firebaserc`, `firebase.json` and the manual GCP
+`deploy-staging.yml` workflow because HireTrack no longer deploys to Google
+Cloud. After the merge, `ci.yml` is the only GitHub Actions workflow on `main`,
+so NFR-09 (staging/demo deployment through GitHub Actions) is temporarily
+unmet. Draft PR #161 adds EC2 Compose files and a runbook but no deployment
+workflow.
+
+Proposed handling:
+
+- The gap lasts until a reviewed AWS deployment workflow is merged into `main`.
+  Replacement owner: Emirhan. Target merge date: 25 November 2026. A missed
+  date must be recorded here with a new date and reason.
+- No staging or demo deployment may be claimed through GitHub Actions while the
+  gap is open. Any manual demo deployment must be recorded as manual evidence.
+- Rollback path: revert PR #175, or restore the workflow from
+  `61b1a27689e12109374e1534d6d1969d09278d00`
+  (`git show 61b1a27:.github/workflows/deploy-staging.yml`). Restoring the file
+  does not prove that the GCP project, Workload Identity Federation or service
+  accounts still exist; their state is UNVERIFIED.
+
+This record changes no application code, CI workflow or cloud resource.
