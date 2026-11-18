@@ -29,12 +29,18 @@ The bounds are per driver operation; one attempt makes several operations, and t
 whole is bounded by the lease and, as the last resort, by the attempt watchdog. The initial values
 are proposals for the owners to confirm (they are not measured performance figures).
 
-This module neither connects nor reads settings. The URI is passed to the driver as given;
-explicit options here take precedence over any timeout in the URI.
+This module reads no settings. The URI must start with a MongoDB scheme and is otherwise passed
+to the driver as given; explicit options here take precedence over any timeout in the URI.
+Construction never raises a connection error and does not wait for the server, but PyMongo
+starts monitoring the deployment in background threads as soon as the client exists (its default
+``connect=True``), so a client built here may already be talking to the server. A malformed
+configuration, including one the driver only warns about, fails closed with one fixed message
+that never carries the URI or any part of it.
 """
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -43,6 +49,9 @@ from pydantic import SecretStr
 from pymongo import MongoClient
 
 from app.worker_policy import WorkerPolicy
+
+_SCHEMES = ("mongodb://", "mongodb+srv://")
+_INVALID = "invalid MongoDB configuration"
 
 MIN_TIMEOUT_MS = 100
 MAX_TIMEOUT_MS = 120_000
@@ -98,12 +107,23 @@ def build_worker_mongo_client(
     *,
     client_factory: Callable[..., Any] = MongoClient,
 ):
-    """Create the worker's client with the explicit bounds; it does not connect yet."""
+    """Create the worker's client with the explicit bounds.
+
+    Construction does not wait for the server; the driver starts background monitoring at once.
+    Anything wrong with the configuration (no MongoDB scheme, a malformed URI, an invalid option,
+    a driver warning or error) raises ``ValueError`` with a fixed message and no cause, so no part
+    of the URI can reach logs or diagnostics.
+    """
 
     if not isinstance(timeouts, MongoTimeouts):
         raise TypeError("timeouts must be MongoTimeouts")
     if isinstance(uri, SecretStr):
         uri = uri.get_secret_value()
-    if not isinstance(uri, str) or not uri:
-        raise ValueError("a MongoDB URI is required")
-    return client_factory(uri, **timeouts.client_options())
+    if not isinstance(uri, str) or not uri.startswith(_SCHEMES):
+        raise ValueError(_INVALID)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")  # the driver only warns about some invalid options
+            return client_factory(uri, **timeouts.client_options())
+    except Exception:  # noqa: BLE001 - the message of a driver error may quote the URI
+        raise ValueError(_INVALID) from None

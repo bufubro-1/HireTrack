@@ -135,6 +135,98 @@ def test_timeouts_must_be_a_timeouts_object():
         build_worker_mongo_client(URI, {"socketTimeoutMS": 1}, client_factory=Spy())
 
 
+SECRET = "synthetic-secret-value"
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "db.example.test",  # a bare host name: the driver would take it as a host
+        f"{SECRET}.example.test:27017",
+        " mongodb://127.0.0.1:1",  # leading space
+        "MONGODB://127.0.0.1:1",
+        "http://127.0.0.1:1",
+        "mongodb:/127.0.0.1:1",
+    ],
+)
+def test_a_uri_without_a_mongodb_scheme_is_refused_without_echoing_it(uri):
+    spy = Spy()
+    with pytest.raises(ValueError) as caught:
+        build_worker_mongo_client(uri, client_factory=spy)
+    assert spy.calls == []
+    assert str(caught.value) == "invalid MongoDB configuration" and caught.value.__cause__ is None
+    assert SECRET not in repr(caught.value)
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        f"mongodb://127.0.0.1:1/?readPreference={SECRET}",  # the driver warns with the raw value
+        f"mongodb://127.0.0.1:1/?bogusOption={SECRET}",
+        "mongodb://",
+        "mongodb://127.0.0.1:99999",
+        f"mongodb://user:{SECRET}@/",
+        f"mongodb://127.0.0.1:1/?replicaSet=a&directConnection=true&tls={SECRET}",
+    ],
+)
+def test_a_malformed_configuration_is_one_sanitized_failure_with_the_real_driver(uri, recwarn, capfd, caplog):
+    with caplog.at_level("DEBUG"), pytest.raises(ValueError) as caught:
+        build_worker_mongo_client(uri)
+    error = caught.value
+    assert str(error) == "invalid MongoDB configuration" and error.args == ("invalid MongoDB configuration",)
+    assert error.__cause__ is None and error.__suppress_context__
+    for place in (repr(error), str(error), caplog.text, capfd.readouterr().out, capfd.readouterr().err):
+        assert SECRET not in place
+    assert not [w for w in recwarn.list if SECRET in str(w.message)]  # nothing escaped as a warning
+
+
+def test_any_failure_inside_the_factory_is_sanitized():
+    def broken(uri, **options):
+        raise RuntimeError(f"cannot reach {SECRET}")
+
+    with pytest.raises(ValueError) as caught:
+        build_worker_mongo_client(URI, client_factory=broken)
+    assert str(caught.value) == "invalid MongoDB configuration" and SECRET not in repr(caught.value)
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__
+
+
+def test_a_driver_warning_becomes_a_failure_and_the_filters_are_restored():
+    import warnings
+
+    def warns(uri, **options):
+        warnings.warn(f"odd option {SECRET}")
+        return object()
+
+    before = list(warnings.filters)
+    with pytest.raises(ValueError):
+        build_worker_mongo_client(URI, client_factory=warns)
+    assert warnings.filters == before  # the stricter filter was local to the construction
+
+
+@pytest.mark.parametrize("scheme", ["mongodb://", "mongodb+srv://"])
+def test_both_mongodb_schemes_are_accepted(scheme):
+    spy = Spy()
+    build_worker_mongo_client(f"{scheme}127.0.0.1:1", client_factory=spy)
+    assert len(spy.calls) == 1
+
+
+def test_construction_starts_background_monitoring_even_before_any_operation():
+    """PyMongo connects in the background by default; the builder neither blocks nor raises for it."""
+
+    server = FakeServer(stall=set())
+    began = time.monotonic()
+    client = build_worker_mongo_client(server.uri, MongoTimeouts(1_000, 1_000, 1_000, 2_000))
+    try:
+        assert time.monotonic() - began < 0.5  # construction itself does not wait for the server
+        deadline = time.monotonic() + 3
+        while server.connections == 0 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert server.connections >= 1  # a monitor connected with no operation issued
+    finally:
+        client.close()
+        server.close()
+
+
 def test_the_real_driver_applies_the_options_and_overrides_the_uri():
     client = build_worker_mongo_client(URI + "/?socketTimeoutMS=999000&connectTimeoutMS=999000&timeoutMS=999000")
     try:
