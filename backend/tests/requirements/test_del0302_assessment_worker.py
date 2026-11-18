@@ -641,9 +641,11 @@ def test_the_policy_ceiling_limits_renewal(monkeypatch):
 
 
 class Mono:
+    """A monotonic clock that never moves, and a recorder of what the watchdog asks the timer to do."""
+
     def __init__(self):
         self.now = 5000.0
-        self.exits, self.lines = [], []
+        self.timer = []
 
     def __call__(self):
         return self.now
@@ -651,15 +653,7 @@ class Mono:
 
 class SpyWatchdog(AttemptWatchdog):
     def __init__(self, mono, lease=60, ceiling=600):
-        super().__init__(
-            lease,
-            ceiling,
-            monotonic=mono,
-            exit_process=mono.exits.append,
-            write=mono.lines.append,
-            start_thread=False,
-            backstop_seconds=None,
-        )
+        super().__init__(lease, ceiling, monotonic=mono, set_timer=mono.timer.append)
         self.events = []
 
     def arm(self, **identity):
@@ -761,24 +755,15 @@ def test_something_that_is_not_a_watchdog_is_refused_before_claiming(monkeypatch
         assert resume_of(db)["attempt"] == 0
 
 
-def test_a_stage_that_outlives_the_lease_makes_the_watchdog_end_the_process(monkeypatch):
-    """A provider call that never returns: the watchdog fires while the attempt is still running."""
+def test_the_timer_follows_the_attempt_from_the_claim_to_the_end(monkeypatch):
+    """Lease 60 s and the 5 s grace: 65 s from the claim, from each renewal, and cancelled at the end."""
 
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
-        app_id, _ = prepared(client, store, db, job_id)
+        prepared(client, store, db, job_id)
         mono = Mono()
         dog = SpyWatchdog(mono)
-
-        def hang():
-            mono.now += 64.9  # 60 s lease + 5 s grace, less 0.1 s
-            assert dog.check() is False
-            mono.now += 0.1
-            assert dog.check() is True  # what the watchdog thread does on a real stall
-
-        work(db, store, HookedProvider(on_profile=hang), watchdog=dog)
-        assert mono.exits == [75]
-        (line,) = mono.lines
-        assert '"application_id":"%s"' % app_id in line and '"attempt":"1"' in line
+        assert work(db, store, watchdog=dog)["committed"] is True
+        assert mono.timer == [65.0, 65.0, 65.0, 65.0, 0]  # claim, three stage renewals, disarm
 
 
 def test_without_a_watchdog_the_worker_behaves_as_before(monkeypatch):
