@@ -22,6 +22,16 @@ Use the reviewed Python 3.12 environment and hash-locked dependencies, from
 `backend/`. Deliver `MONGODB_URI` and `MONGODB_DATABASE` through the approved
 configuration channel, never command arguments or report/log values.
 
+For the #161 staging release, set `HIRETRACK_STAGING_SECRETS_DIR=/run/secrets/hiretrack`
+in the API and index-check process environments. Mount `mongodb_uri` read-only
+for both processes and `jwt_secret` read-only for the API only. The container
+user needs read access to its files. Each file contains one nonblank UTF-8
+value without line breaks or NUL bytes. The reader preserves valid values
+verbatim and refuses startup if a required file is missing, unreadable or
+invalid, even when a matching environment value exists. Keep
+`MONGODB_DATABASE` in the environment. Run `--prepare` separately with the
+approved setup identity through the operator configuration channel.
+
 ```sh
 # Metadata-only verification:
 python -m app.prepare_runtime_indexes --check

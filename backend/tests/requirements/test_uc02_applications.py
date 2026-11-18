@@ -1218,6 +1218,48 @@ def test_runtime_index_cli_sanitizes_connection_failure(monkeypatch, capsys):
     assert "synthetic-private-connection-value" not in capsys.readouterr().err
 
 
+def test_staging_runtime_index_check_uses_only_mounted_mongo_uri(monkeypatch, tmp_path, capsys):
+    import mongomock
+    from app import prepare_runtime_indexes as cli
+    from app.runtime_indexes import prepare_runtime_indexes
+
+    mongo = mongomock.MongoClient()
+    prepare_runtime_indexes(mongo.synthetic_setup)
+    uri = "mongodb://synthetic-mount.invalid"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HIRETRACK_STAGING_SECRETS_DIR", str(tmp_path))
+    monkeypatch.setenv("MONGODB_URI", "mongodb://synthetic-env.invalid")
+    monkeypatch.setenv("MONGODB_DATABASE", "synthetic_setup")
+    (tmp_path / "mongodb_uri").write_bytes(uri.encode("utf-8"))
+    (tmp_path / "jwt_secret").mkdir()
+
+    connections = []
+
+    def connect(candidate_uri, **kwargs):
+        connections.append(candidate_uri)
+        return mongo
+
+    monkeypatch.setattr(cli, "MongoClient", connect)
+    assert cli.main(["--check"]) == 0
+    assert connections == [uri]
+    assert uri not in capsys.readouterr().out
+
+
+def test_staging_runtime_index_check_refuses_invalid_mongo_file(monkeypatch, tmp_path, capsys):
+    from app import prepare_runtime_indexes as cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HIRETRACK_STAGING_SECRETS_DIR", str(tmp_path))
+    monkeypatch.setenv("MONGODB_URI", "mongodb://synthetic-private-env.invalid")
+    (tmp_path / "mongodb_uri").write_bytes(b"mongodb://synthetic-private-file.invalid\n")
+    def unexpected_client(*args, **kwargs):
+        pytest.fail("Invalid secret files must be rejected before connecting")
+
+    monkeypatch.setattr(cli, "MongoClient", unexpected_client)
+    assert cli.main(["--check"]) == 4
+    assert "synthetic-private" not in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("mode", ["--check", "--prepare"])
 def test_runtime_index_cli_refuses_user_ttl_without_repair(monkeypatch, mode):
     import mongomock

@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from pymongo import MongoClient
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
-from app.config import Settings
+from app.config import Settings, staging_secret_overrides
 from app.runtime_indexes import RuntimeIndexError, prepare_runtime_indexes, verify_runtime_indexes
 from app.user_identity import UserDataConflict, UserIndexError
 
@@ -31,7 +31,8 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError:
             print("Invalid index setup input; use --help.", file=sys.stderr)
             return 2
-        settings = Settings()
+        secret_overrides = staging_secret_overrides(require_jwt=False) if args.check else {}
+        settings = Settings(**secret_overrides)
         if settings.mongodb_uri is None:
             raise ValueError()
         with warnings.catch_warnings():

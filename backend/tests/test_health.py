@@ -1,11 +1,13 @@
 import logging
+from pathlib import Path
 
+import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from pymongo.errors import ConfigurationError, ServerSelectionTimeoutError
 
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.main import create_app, get_database
 
 
@@ -28,6 +30,102 @@ class FakeMongoClient:
 
     def close(self) -> None:
         self.closed = True
+
+
+@pytest.fixture
+def runtime_settings_directory(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    get_settings.cache_clear()
+    yield tmp_path
+    get_settings.cache_clear()
+
+
+def test_api_settings_keep_environment_and_dotenv_without_staging_opt_in(
+    monkeypatch, runtime_settings_directory
+):
+    monkeypatch.delenv("HIRETRACK_STAGING_SECRETS_DIR", raising=False)
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    monkeypatch.setenv("MONGODB_URI", "mongodb://synthetic-env.invalid")
+    (runtime_settings_directory / ".env").write_text(
+        "MONGODB_URI=mongodb://synthetic-dotenv.invalid\nJWT_SECRET=synthetic-dotenv-key\n",
+        encoding="utf-8",
+    )
+    settings = get_settings()
+    assert settings.mongodb_uri.get_secret_value() == "mongodb://synthetic-env.invalid"
+    assert settings.jwt_secret.get_secret_value() == "synthetic-dotenv-key"
+
+
+def test_staging_api_reads_mounted_values_verbatim(monkeypatch, runtime_settings_directory):
+    directory = runtime_settings_directory
+    monkeypatch.setenv("HIRETRACK_STAGING_SECRETS_DIR", str(directory))
+    monkeypatch.setenv("MONGODB_URI", "mongodb://synthetic-env.invalid")
+    monkeypatch.setenv("JWT_SECRET", "synthetic-env-key")
+    mongo_uri = "mongodb://synthetic-file.invalid"
+    jwt_secret = " synthetic-file-key-'$\\-é "
+    (directory / "mongodb_uri").write_bytes(mongo_uri.encode("utf-8"))
+    (directory / "jwt_secret").write_bytes(jwt_secret.encode("utf-8"))
+    settings = get_settings()
+    assert settings.mongodb_uri.get_secret_value() == mongo_uri
+    assert settings.jwt_secret.get_secret_value() == jwt_secret
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        b"",
+        b" \t ",
+        b"synthetic-private-file\n",
+        b"synthetic-private-file\r",
+        b"synthetic-private-file\r\n",
+        b"synthetic-private-file\x00",
+        b"synthetic-private-file\xff",
+    ],
+)
+@pytest.mark.parametrize("filename", ["mongodb_uri", "jwt_secret"])
+def test_staging_api_refuses_invalid_files_with_environment_fallback(
+    monkeypatch, runtime_settings_directory, filename, value
+):
+    directory = runtime_settings_directory
+    monkeypatch.setenv("HIRETRACK_STAGING_SECRETS_DIR", str(directory))
+    monkeypatch.setenv("MONGODB_URI", "mongodb://synthetic-private-env.invalid")
+    monkeypatch.setenv("JWT_SECRET", "synthetic-private-env-key")
+    for name, valid in [
+        ("mongodb_uri", b"mongodb://synthetic-private-valid.invalid"),
+        ("jwt_secret", b"synthetic-private-valid-key"),
+    ]:
+        contents = value if name == filename else valid
+        if contents is not None:
+            (directory / name).write_bytes(contents)
+
+    with pytest.raises(ValueError, match=rf"^Invalid staging secret file: {filename}\.$") as error:
+        create_app()
+
+    assert error.value.__suppress_context__ or error.value.__context__ is None
+
+
+def test_staging_api_refuses_unreadable_file_with_sanitized_error(
+    monkeypatch, runtime_settings_directory
+):
+    directory = runtime_settings_directory
+    monkeypatch.setenv("HIRETRACK_STAGING_SECRETS_DIR", str(directory))
+    monkeypatch.setenv("MONGODB_URI", "mongodb://synthetic-private-env.invalid")
+    (directory / "mongodb_uri").touch()
+
+    def unreadable(path):
+        raise PermissionError("synthetic-private-os-error")
+
+    monkeypatch.setattr(Path, "read_bytes", unreadable)
+    with pytest.raises(ValueError, match=r"^Invalid staging secret file: mongodb_uri\.$") as error:
+        create_app()
+    assert error.value.__suppress_context__
+
+
+@pytest.mark.parametrize("directory", ["", "synthetic-relative"])
+def test_staging_api_refuses_invalid_opt_in_directory(monkeypatch, runtime_settings_directory, directory):
+    monkeypatch.setenv("HIRETRACK_STAGING_SECRETS_DIR", directory)
+    with pytest.raises(ValueError, match=r"^HIRETRACK_STAGING_SECRETS_DIR must be an absolute path\.$"):
+        create_app()
 
 
 def test_health_reports_unconfigured_database_without_leaking_secrets() -> None:

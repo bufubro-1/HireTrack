@@ -1,6 +1,8 @@
-"""Runtime configuration loaded from environment variables."""
+"""Runtime configuration and opt-in staging secret files."""
 
 from functools import lru_cache
+from os import environ
+from pathlib import Path
 
 from pydantic import EmailStr, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -48,6 +50,38 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
 
+def _read_staging_secret(directory: Path, filename: str) -> SecretStr:
+    path = directory / filename
+    error = f"Invalid staging secret file: {filename}."
+    try:
+        if not path.is_file():
+            raise ValueError(error)
+        value = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeError):
+        raise ValueError(error) from None
+
+    # Validate the original text so line breaks cannot be normalized away.
+    if not value.strip() or value.splitlines() != [value] or "\0" in value:
+        raise ValueError(error)
+    return SecretStr(value)
+
+
+def staging_secret_overrides(*, require_jwt: bool) -> dict[str, SecretStr | None]:
+    """Read only the staging files required by the caller."""
+    directory_setting = environ.get("HIRETRACK_STAGING_SECRETS_DIR")
+    if directory_setting is None:
+        return {}
+
+    directory = Path(directory_setting)
+    if not directory.is_absolute():
+        raise ValueError("HIRETRACK_STAGING_SECRETS_DIR must be an absolute path.")
+
+    return {
+        "mongodb_uri": _read_staging_secret(directory, "mongodb_uri"),
+        "jwt_secret": _read_staging_secret(directory, "jwt_secret") if require_jwt else None,
+    }
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings(**staging_secret_overrides(require_jwt=True))
