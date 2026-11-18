@@ -29,3 +29,17 @@ Verify the recruiter list and advisory assessment screens against the merged [#8
 - Efe’s independent review and explicit merge approval are pending on #63. Cloud acceptance and real MongoDB verification remain separate under [#106](https://github.com/bufubro-1/HireTrack/issues/106).
 - #111 depends on the reviewed #63 merge. The assignment-scoped read contract needs Efe’s review before implementation.
 - The dated last-successful assessment view under #92 depends on the reviewed [#100 result-and-run contract](https://github.com/bufubro-1/HireTrack/issues/100).
+
+## 18 November re-review follow-up
+
+[Efe's review](https://github.com/bufubro-1/HireTrack/pull/63#pullrequestreview-5954839208) confirmed the #138 integration and identified two remaining P2 issues under [#92](https://github.com/bufubro-1/HireTrack/issues/92). [Source commit `38d45ce`](https://github.com/bufubro-1/HireTrack/commit/38d45cee102dff795624f1557417c97984525fcc) renders validated application pages as they arrive and retries a failed cursor with the same filters. A forbidden continuation clears previously loaded rows. The authorized application detail loads independently of the assessment, with a panel-level retry for transient or malformed responses. An assessment `401` revokes the session.
+
+| Command or check | Actual result | Verification boundary |
+| --- | --- | --- |
+| `pnpm test` | PASS, 119 tests across 13 files | Includes pending and failed continuations, filter changes during loading, assessment-only retries, and application and requisition access denials. |
+| `pnpm lint` and `pnpm build` | PASS | Node 24.22.1 and pnpm 11.28.5 on Windows. |
+| `python -m pytest tests/requirements/test_uc06_application_list_pagination.py tests/requirements/test_uc06_application_filters.py tests/requirements/test_uc03_assessments.py -q` | PASS, 34 tests | Python 3.14 with synthetic `mongomock` data and one Starlette TestClient deprecation warning. |
+| Headless Chrome against the live-mode build and local FastAPI | PASS | A controlled `503` kept the first 20 filtered rows visible and retry reused the cursor. A separate assessment `503` kept candidate details available, and assessment retry restored the result. Real MongoDB and hosted acceptance remain pending. |
+| `git diff --cached --check` | PASS | Scoped source commit. |
+
+Independent human re-review and merge remain pending on #63.
