@@ -4,9 +4,19 @@
 **Date:** 18 November 2026 (Europe/Istanbul).<br/>
 **Region:** `eu-north-1` (Stockholm, AWS-REGION-01).<br/>
 **Account:** the HireTrack course account. The account ID is redacted as `<account-id>` in this record.<br/>
-**Authorization:** Emirhan executed the change sets. Emirhan reports that Efe authorized the change in
-the session. The evidence link is **PENDING** and must be added before anyone relies on this record
-for acceptance.
+**Authorization:** **UNVERIFIED.** Emirhan executed both change sets. Emirhan reports that Efe
+authorized the execution. #144 requires a dated decision against the pinned execution package
+*before* the AWS change. No retrievable record links a contemporaneous approval that covers all of
+the following:
+
+- the two change-set IDs (`create-141-dce93c8`, `create-156-4afa1b6`);
+- the pinned source SHAs (`dce93c8`, `4afa1b6`);
+- the temporary `FrontendOrigin` value `https://pending.invalid`. The #141 review asked for the exact
+  HTTPS origin to be confirmed before deployment, and the placeholder is not that origin.
+
+This gap is recorded on #144 for PM disposition. Do not rely on this record for acceptance until the
+PM records that disposition. This record documents what was executed. It does not establish that
+the execution was authorized as #144 requires.
 
 This record covers the creation of two CloudFormation stacks. Neither stack is acceptance of the
 runtime, the release (#161), TLS, Atlas connectivity, SES delivery or any application route. No
@@ -192,7 +202,7 @@ about 3.2 USD per month for their volumes until #170 removes them.
 |---|---|---|---|
 | Add `13.51.244.223/32` to the Atlas IP access list | Efe | Atlas project network access | Every database call from the host |
 | Create the SecureString parameters `/hiretrack/runtime/api/mongodb-uri` and `/hiretrack/runtime/api/jwt-secret` (AWS-managed `aws/ssm` key) and report only names and versions | Efe stores values; Emirhan supplied the names | `ssm put-parameter --type SecureString` from an authorized operator identity, never from the runtime role | #161 step 4 |
-| Add the authorization evidence link to this record | Emirhan / Efe | Edit section 1 header | Acceptance reliance on this record |
+| Pre-execution authorization gap: no linked contemporaneous approval of the change-set IDs, source SHAs and the temporary `FrontendOrigin` | PM (Efe), disposition; Emirhan, records it on #144 | PM disposition on #144. If a retrievable approval exists, link it in the header. Otherwise keep it `UNVERIFIED`. | Acceptance reliance on this record |
 | Install the Docker Compose plugin on the host | Emirhan | Pinned, checksum-verified install. Proposed as a #161 runbook step, because changing #156 user data would replace the instance. | #161 step 6 |
 | Replace the `FrontendOrigin` placeholder | Emirhan, Barkin (#101) | Reviewed #141 stack update after browser-trusted HTTPS works | Browser resume upload |
 | Scoped `ses:SendEmail` for the runtime role | Emirhan | #90 policy PR (separate) | #90, #106 live checks |
