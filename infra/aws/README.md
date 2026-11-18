@@ -271,21 +271,82 @@ Both checks were run with cfn-lint 1.60.1 and cfn-guard 3.2.2. The guard rules a
 variants: wildcard action, wildcard identity, missing `ses:FromAddress`, missing `ses:ApiVersion`,
 and an additional resource. The CI workflow does not run these checks.
 
-Proposed execution (separately authorized, change set first):
+Proposed execution (separately authorized, change set first). Every step runs in this order, and any
+mismatch stops before execution.
 
-```bash
-aws cloudformation create-change-set --region eu-north-1 \
-  --stack-name hiretrack-staging-notification-sender \
-  --change-set-name create-90-<sha> --change-set-type CREATE \
-  --template-body file://infra/aws/notification-sender.yml \
-  --capabilities CAPABILITY_IAM \
-  --parameters ParameterKey=RuntimeRoleName,ParameterValue=<#156 RuntimeRole name> \
-               ParameterKey=SenderEmail,ParameterValue=<approved sender>
-# Expect exactly one Add: SenderPolicy (AWS::IAM::ManagedPolicy). Then execute,
-# enable termination protection and re-run the #144 IAM simulation with
-# aws:RequestedRegion=eu-north-1: SendEmail from the sender allowed; any other
-# identity, SendRawEmail and SES v2 denied.
-```
+1. **Derive the role from the intended #156 stack**, not from free text. `RuntimeRoleName` accepts any
+   syntactically valid role name, so a change set that shows the expected `1 Add` can still target
+   the wrong role.
+
+   ```bash
+   ROLE_ARN=$(aws cloudformation describe-stacks --region eu-north-1 \
+     --stack-name hiretrack-staging-runtime-host \
+     --query "Stacks[0].Outputs[?OutputKey=='RuntimeRoleArn'].OutputValue" --output text)
+   ROLE_NAME=${ROLE_ARN##*/}
+   # The role must exist and be tagged by the #156 stack:
+   aws iam list-role-tags --role-name "$ROLE_NAME" \
+     --query "Tags[?Key=='aws:cloudformation:stack-name'].Value" --output text
+   # Expected: hiretrack-staging-runtime-host
+   ```
+
+2. **Create the change set** with the derived name:
+
+   ```bash
+   aws cloudformation create-change-set --region eu-north-1 \
+     --stack-name hiretrack-staging-notification-sender \
+     --change-set-name create-90-<sha> --change-set-type CREATE \
+     --template-body file://infra/aws/notification-sender.yml \
+     --capabilities CAPABILITY_IAM \
+     --parameters ParameterKey=RuntimeRoleName,ParameterValue="$ROLE_NAME" \
+                  ParameterKey=SenderEmail,ParameterValue=<approved sender>
+   ```
+
+3. **Review the change set against the derived values** before execution:
+
+   ```bash
+   aws cloudformation describe-change-set --region eu-north-1 \
+     --stack-name hiretrack-staging-notification-sender --change-set-name create-90-<sha> \
+     --query "[Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType], Parameters[?ParameterKey=='RuntimeRoleName'].ParameterValue | [0]]"
+   # Expected: exactly one Add, SenderPolicy (AWS::IAM::ManagedPolicy), and the
+   # RuntimeRoleName value equal to "$ROLE_NAME" from step 1.
+   ```
+
+4. Execute the change set, wait for `CREATE_COMPLETE`, and enable termination protection. Confirm
+   the attachment with `aws iam list-attached-role-policies --role-name "$ROLE_NAME"`.
+
+5. **Simulate with all three condition inputs.** The allow statement requires exact
+   `ses:FromAddress` and `ses:ApiVersion` values. The organization SCP also needs
+   `aws:RequestedRegion`. Run one positive case. Then change one input per case, so that each denial
+   shows which restriction caused it. Use the approved sender only on the operator workstation.
+   Record the evidence with the address replaced by `<sender>`.
+
+   ```bash
+   SENDER=<approved sender>
+   SENDER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/$SENDER"
+   OTHER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/other@example.test"
+   sim() { # action resource from-address api-version
+     aws iam simulate-principal-policy --policy-source-arn "$ROLE_ARN" \
+       --action-names "$1" --resource-arns "$2" \
+       --context-entries \
+         ContextKeyName=aws:RequestedRegion,ContextKeyValues=eu-north-1,ContextKeyType=string \
+         "ContextKeyName=ses:FromAddress,ContextKeyValues=$3,ContextKeyType=string" \
+         "ContextKeyName=ses:ApiVersion,ContextKeyValues=$4,ContextKeyType=string" \
+       --query 'EvaluationResults[0].EvalDecision' --output text
+   }
+   sim ses:SendEmail          "$SENDER_ARN" "$SENDER"          1   # allowed
+   sim ses:SendEmail          "$OTHER_ARN"  "$SENDER"          1   # implicitDeny: identity ARN
+   sim ses:SendEmail          "$SENDER_ARN" other@example.test 1   # implicitDeny: ses:FromAddress
+   sim ses:SendEmail          "$SENDER_ARN" "$SENDER"          2   # implicitDeny: ses:ApiVersion
+   sim ses:SendRawEmail       "$SENDER_ARN" "$SENDER"          1   # implicitDeny: action
+   sim ses:SendTemplatedEmail "$SENDER_ARN" "$SENDER"          1   # implicitDeny: action
+   ```
+
+   Pre-deployment check of the policy logic, 18 November 2026: `aws iam simulate-custom-policy`
+   with the statement from this template ran against the synthetic identity
+   `sender@example.test` and a placeholder account. Results: positive `allowed`; other identity,
+   other From address, API version 2, `SendRawEmail` and `SendTemplatedEmail` all `implicitDeny`.
+   This exercises the policy document only. It does not cover the deployed role, the SCP or SES
+   itself.
 
 Known limits and risks:
 
