@@ -204,6 +204,32 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
         )}
       </div>
       <Notice>{copy.liveNotice}</Notice>
+      {!denied && (
+        <div className="staff-filters">
+          <label>
+            {staff.role}
+            <select value={jobId} onChange={event => updateJobId(event.target.value)}>
+              <option value="">{staff.allRoles}</option>
+              {distinctJobIds.map(id => (
+                <option key={id} value={id}>
+                  {jobsById[id]?.title || id}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {staff.stage}
+            <select value={stage} onChange={event => updateStage(event.target.value)}>
+              <option value="">{staff.allStages}</option>
+              {(Object.keys(staff.states) as PipelineState[]).map(value => (
+                <option key={value} value={value}>
+                  {staff.states[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {status === 'loading' && <StatePanel kind="loading" message={copy.loading}/>}
       {status === 'error' && errorKind && (
         <StatePanel kind={denied ? 'denied' : 'error'} message={copy[errorKind]}>
@@ -212,30 +238,6 @@ function LiveApplicationsContent({ roles }: { roles: string[] }) {
       )}
       {status === 'ready' && (
         <>
-          <div className="staff-filters">
-            <label>
-              {staff.role}
-              <select value={jobId} onChange={event => updateJobId(event.target.value)}>
-                <option value="">{staff.allRoles}</option>
-                {distinctJobIds.map(id => (
-                  <option key={id} value={id}>
-                    {jobsById[id]?.title || id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {staff.stage}
-              <select value={stage} onChange={event => updateStage(event.target.value)}>
-                <option value="">{staff.allStages}</option>
-                {(Object.keys(staff.states) as PipelineState[]).map(value => (
-                  <option key={value} value={value}>
-                    {staff.states[value]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
           {items.length > 0 ? (
             <DataTable caption={staff.applications}>
               <thead>

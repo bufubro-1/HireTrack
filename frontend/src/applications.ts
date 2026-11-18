@@ -192,13 +192,24 @@ export type StaffApplicationFilters = {
   state?: PipelineState;
 };
 
+function hasStaffApplicationListFields(item: StaffApplication): boolean {
+  return typeof item?.id === 'string'
+    && typeof item.job_id === 'string'
+    && typeof item.candidate?.full_name === 'string'
+    && typeof item.candidate.email === 'string'
+    && typeof item.state === 'string'
+    && typeof item.created_at === 'string'
+    && (item.processing_status === undefined || typeof item.processing_status === 'string')
+    && (item.processing_anomaly_code === undefined || typeof item.processing_anomaly_code === 'string');
+}
+
 export async function listStaffApplications(
   signal: AbortSignal,
   filters?: StaffApplicationFilters,
 ): Promise<StaffApplication[]> {
   const items: StaffApplication[] = [];
   const seen = new Set<string>();
-  let cursor: string | undefined;
+  let cursor: string | null = null;
   const activeFilters: Record<string, string> = {};
   if (filters?.job_id) activeFilters.job_id = filters.job_id;
   if (filters?.state) activeFilters.state = filters.state;
@@ -209,19 +220,25 @@ export async function listStaffApplications(
     };
     const page = await staffGet<{
       items: StaffApplication[];
-      filters?: Record<string, string>;
-      next_cursor?: string | null;
+      next_cursor: unknown;
     }>(
       '/applications',
       signal,
       Object.keys(params).length > 0 ? params : undefined,
     );
-    if (!Array.isArray(page?.items)) throw new StaffApplicationError('unavailable');
+    if (!Array.isArray(page?.items) || !page.items.every(hasStaffApplicationListFields)) {
+      throw new StaffApplicationError('unavailable');
+    }
+    const nextCursor = page.next_cursor;
+    if (nextCursor !== null) {
+      if (typeof nextCursor !== 'string' || nextCursor.length === 0 || nextCursor.length > 24 || seen.has(nextCursor)) {
+        throw new StaffApplicationError('unavailable');
+      }
+      seen.add(nextCursor);
+    }
     items.push(...page.items);
-    cursor = page.next_cursor || undefined;
-    if (cursor && seen.has(cursor)) throw new StaffApplicationError('unavailable');
-    if (cursor) seen.add(cursor);
-  } while (cursor);
+    cursor = nextCursor;
+  } while (cursor !== null);
   return items;
 }
 

@@ -13,6 +13,7 @@ vi.mock('axios', async importOriginal => {
 });
 
 import App from './App';
+import { listStaffApplications } from './applications';
 import { useAuth } from './auth';
 import { useLanguage } from './i18n';
 
@@ -188,7 +189,7 @@ it('uses public /jobs lookup instead of recruiter-only /requisitions when signed
     session: { ...session, user: { ...session.user, roles: ['hiring_manager'] } },
   });
   client.get.mockImplementation((url: string) => {
-    if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication], filters: {} } });
+    if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication], filters: {}, next_cursor: null } });
     if (url === '/jobs') return Promise.resolve({ data: { items: [sampleJob] } });
     return Promise.reject(httpError(403));
   });
@@ -346,4 +347,67 @@ it('loads all paginated /applications pages and applies server-side job_id/state
 
   const detailLink = screen.getByRole('link', { name: 'Review candidate: Twenty First Candidate' });
   expect(detailLink.getAttribute('href')).toBe('/staff/applications/app-021');
+});
+
+it.each([
+  ['missing', undefined],
+  ['empty', ''],
+  ['non-string', 123],
+  ['overlong', '1234567890123456789012345'],
+])('rejects a page when its continuation cursor is %s', async (_kind, cursor) => {
+  client.get.mockResolvedValueOnce({
+    data: { items: [sampleApplication], filters: {}, ...(cursor === undefined ? {} : { next_cursor: cursor }) },
+  });
+  client.get.mockResolvedValue({ data: { items: [secondApplication], filters: {}, next_cursor: null } });
+
+  await expect(listStaffApplications(new AbortController().signal)).rejects.toMatchObject({
+    kind: 'unavailable',
+  });
+  expect(client.get).toHaveBeenCalledTimes(1);
+});
+
+it('stops on a repeated cursor and forwards the same filters on the next page', async () => {
+  const filters = { job_id: sampleApplication.job_id, state: sampleApplication.state };
+  client.get.mockResolvedValue({ data: { items: [sampleApplication], filters, next_cursor: 'next-page' } });
+
+  await expect(listStaffApplications(new AbortController().signal, filters)).rejects.toMatchObject({
+    kind: 'unavailable',
+  });
+  expect(client.get).toHaveBeenCalledTimes(2);
+  expect(client.get).toHaveBeenNthCalledWith(
+    2, '/applications', expect.objectContaining({ params: { ...filters, cursor: 'next-page' } }),
+  );
+});
+
+it('rejects a malformed row on a later page without returning partial results', async () => {
+  client.get
+    .mockResolvedValueOnce({ data: { items: [sampleApplication], next_cursor: 'next-page' } })
+    .mockResolvedValueOnce({ data: { items: [{ ...secondApplication, candidate: null }], next_cursor: null } });
+
+  await expect(listStaffApplications(new AbortController().signal)).rejects.toMatchObject({
+    kind: 'unavailable',
+  });
+  expect(client.get).toHaveBeenCalledTimes(2);
+});
+
+it('recovers from a failed filtered request by clearing the filter', async () => {
+  client.get.mockImplementation((url: string, config?: { params?: { state?: string } }) => {
+    if (url === '/applications' && config?.params?.state) return Promise.reject(httpError(503));
+    if (url === '/applications') {
+      return Promise.resolve({ data: { items: [sampleApplication], filters: {}, next_cursor: null } });
+    }
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  open();
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText('Stage'), 'Screened');
+  expect(await screen.findByText('Applications could not be loaded right now.')).toBeTruthy();
+  expect(screen.queryByText('Synthetic Candidate One')).toBeNull();
+
+  await user.selectOptions(screen.getByLabelText('Stage'), '');
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
 });
