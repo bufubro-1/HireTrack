@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# The only start path for the EC2 release (#102): first start, start after a
+# host reboot, secret rotation, ACME directory change and rollback. Each run
+# redelivers the pinned secrets, checks the merged Compose configuration,
+# pulls the digest-pinned images from private ECR and recreates every
+# container, so no previous secret or setting stays active. index-check must
+# pass before the API starts. Run as root from the repository root on the host.
+#
+#   sudo deploy/staging/start.sh
+set -euo pipefail
+export LC_ALL=C
+cd -- "$(dirname -- "$0")/../.."
+
+release=deploy/staging/release.env
+refs=deploy/staging/secrets.ref
+[[ -f $release && -f $refs ]] || { echo "release.env and secrets.ref are required." >&2; exit 2; }
+# release.env holds only non-secret references (see release.env.example).
+set -a
+# shellcheck source=/dev/null
+. "./$release"
+set +a
+env_file=${HIRETRACK_RUNTIME_ENV_FILE:-/run/hiretrack/api.env}
+
+for image in "$HIRETRACK_API_IMAGE" "$HIRETRACK_WEB_IMAGE"; do
+  [[ $image == *.dkr.ecr.eu-north-1.amazonaws.com/*@sha256:* ]] ||
+    { echo "Images must be ECR references pinned by digest: $image" >&2; exit 2; }
+done
+registry=${HIRETRACK_API_IMAGE%%/*}
+[[ ${HIRETRACK_WEB_IMAGE%%/*} == "$registry" ]] || { echo "API and web images must share one registry." >&2; exit 2; }
+
+compose=(docker compose -f compose.staging.yaml -f compose.https.yaml --env-file "$release")
+
+# 1. Secrets first: the merged configuration needs the mounted file to exist.
+deploy/staging/write-runtime-env.sh "$refs" "$env_file"
+
+# 2. Preflight with the real release inputs.
+"${compose[@]}" config --quiet
+
+# 3. Authenticate to private ECR with the instance role, pull by digest (also
+#    for an uncached rollback) and drop the registry credential afterwards.
+trap 'docker logout "$registry" >/dev/null 2>&1 || true' EXIT
+aws ecr get-login-password --region eu-north-1 |
+  docker login --username AWS --password-stdin "$registry" >/dev/null
+"${compose[@]}" pull --quiet index-check api web tls
+docker logout "$registry" >/dev/null
+
+# 4. Recreate everything; Compose starts the API only after index-check exits 0.
+"${compose[@]}" up -d --force-recreate --remove-orphans
+
+# 5. Confirm the new containers are the active ones.
+check_id=$("${compose[@]}" ps -aq index-check)
+[[ $(docker inspect -f '{{.State.ExitCode}}' "$check_id") == 0 ]] ||
+  { echo "index-check failed; the API was not started." >&2; exit 5; }
+api_id=$("${compose[@]}" ps -q api)
+[[ -n $api_id ]] || { echo "The API container is not running." >&2; exit 5; }
+started=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$api_id")" +%s)
+[[ $started -ge $(stat -c %Y -- "$env_file") ]] ||
+  { echo "The API started before the current secret file was written." >&2; exit 5; }
+# Parameter names and versions only; never values.
+echo "Active secret references:"
+grep -E '^[A-Z]' "$refs"
+echo "Images: $HIRETRACK_API_IMAGE $HIRETRACK_WEB_IMAGE"
+echo "ACME directory: ${STAGING_ACME_DIRECTORY:-https://acme-staging-v02.api.letsencrypt.org/directory}"

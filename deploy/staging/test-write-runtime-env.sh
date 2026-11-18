@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Synthetic negative checks for write-runtime-env.sh (#102 / #161 review).
 # Linux only (needs /dev/shm on tmpfs); uses a stub `aws` and never calls AWS.
-# Optional: with Docker available, also round-trips accepted values through
-# `docker compose config`.
+# Optional: with python-dotenv available, also round-trips accepted values
+# through the parser that pydantic-settings uses for the mounted /app/.env.
 #
 #   bash deploy/staging/test-write-runtime-env.sh
 set -euo pipefail
@@ -29,6 +29,8 @@ printf '%s\n' "$STUB_VALUE"
 EOF
 chmod +x "$work/bin/aws"
 export PATH="$work/bin:$PATH" STUB_CALLS="$work/calls"
+# The writer chowns to the API container user; a non-root test owns the file itself.
+export HIRETRACK_RUNTIME_OWNER="$(id -u):$(id -g)"
 printf 'JWT_SECRET=/hiretrack/runtime/jwt:1\n' >"$work/refs"
 
 run() { # run <out> <value>; sets rc
@@ -69,27 +71,40 @@ for n in 1 2 3 4; do
   fi
 done
 
-# 4. Accepted values survive the real Compose parser unchanged.
-if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then
-  # Read the value inside a container: `config` output re-escapes '$' as '$$'.
-  printf 'services:\n  t:\n    image: busybox:1.37\n    env_file: [%s]\n' "$good" >"$work/compose.yaml"
-  for value in 'synthetic-value' 'a$b%c"d e' 'mongodb+srv://u:p@h.example.test/db?x=1&y=2' 'x{${HOME}}y'; do
+# 4. Trailing line breaks are refused, not trimmed, and the previous file is kept.
+for value in $'synthetic-value\n' $'synthetic-value\n\n' $'\n'; do
+  run "$good" "$value"
+  if [[ $rc -eq 4 && $(cat "$good") == "JWT_SECRET='synthetic-value'" ]]; then
+    pass "refused trailing line break, previous file kept"
+  else
+    fail "refused trailing line break (rc=$rc)"
+  fi
+done
+
+# 5. python-dotenv would expand ${VAR}, so such values are refused.
+run "$good" 'x{${HOME}}y'
+[[ $rc -eq 4 && $(cat "$good") == "JWT_SECRET='synthetic-value'" ]] &&
+  pass "refused \${ interpolation, previous file kept" || fail "refused \${ interpolation (rc=$rc)"
+run "$good" 'synthetic-value'
+
+# 6. Accepted values survive the python-dotenv parser unchanged.
+if python3 -c 'import dotenv' 2>/dev/null; then
+  for value in 'synthetic-value' 'a$b%c"d e' 'mongodb+srv://u:p@h.example.test/db?x=1&y=2' 'p$q{x}'; do
     run "$good" "$value"
-    got=$(docker compose --project-name synthetic-test -f "$work/compose.yaml" run --rm -T t printenv JWT_SECRET 2>/dev/null)
-    [[ $rc -eq 0 && $got == "$value" ]] && pass "compose round-trip" || fail "compose round-trip for a synthetic value"
+    got=$(python3 -c 'import sys; from dotenv import dotenv_values; print(dotenv_values(sys.argv[1])["JWT_SECRET"], end="")' "$good")
+    [[ $rc -eq 0 && $got == "$value" ]] && pass "dotenv round-trip" || fail "dotenv round-trip for a synthetic value"
   done
-  docker compose --project-name synthetic-test -f "$work/compose.yaml" down --remove-orphans >/dev/null 2>&1
 else
-  echo "SKIP compose round-trip (docker compose not available)"
+  echo "SKIP dotenv round-trip (python-dotenv not available)"
 fi
 
-# 5. No raw request target reaches the log sinks.
+# 7. No request path or query reaches the log sinks.
 if grep -q -- '--no-access-log' "$repo/compose.staging.yaml" &&
   grep -q 'access_log /dev/stdout sanitized;' "$repo/frontend/nginx.staging.conf" &&
-  ! grep -E '^\s*log_format' "$repo/frontend/nginx.staging.conf" | grep -q -E '\$(request|args|query_string|request_uri)\b'; then
-  pass "access logs exclude query strings"
+  ! grep -E '^\s*log_format' "$repo/frontend/nginx.staging.conf" | grep -q -E '\$(request|args|query_string|request_uri|uri|document_uri)\b'; then
+  pass "access logs exclude request paths and query strings"
 else
-  fail "access logs exclude query strings"
+  fail "access logs exclude request paths and query strings"
 fi
 
 [[ $failures -eq 0 ]] && echo "All checks passed." || { echo "$failures check(s) failed."; exit 1; }

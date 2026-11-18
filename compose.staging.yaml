@@ -1,9 +1,8 @@
 # EC2 release composition (#102) for the #156 runtime host. Images are pinned
 # by digest in deploy/staging/release.env; secrets come only from the 0600 file
 # written by deploy/staging/write-runtime-env.sh. No worker service until #142.
-#
-#   docker compose -f compose.staging.yaml -f compose.https.yaml \
-#     --env-file deploy/staging/release.env up -d
+# Start, restart, rotation and rollback all go through deploy/staging/start.sh,
+# which redelivers secrets, pulls by digest and recreates the containers.
 name: hiretrack-staging
 
 x-awslogs: &awslogs
@@ -22,7 +21,9 @@ x-hardening: &hardening
   read_only: true
   security_opt:
     - no-new-privileges:true
-  restart: unless-stopped
+  # Crash recovery only. The secret file below is on tmpfs, so after a host
+  # reboot the API cannot start until start.sh runs again.
+  restart: "on-failure:5"
   logging: *awslogs
 
 x-api-environment: &api-environment
@@ -46,9 +47,19 @@ services:
     image: "${HIRETRACK_API_IMAGE:?Set HIRETRACK_API_IMAGE to the API image digest}"
     restart: "no"
     command: ["python", "-m", "app.prepare_runtime_indexes", "--check"]
-    env_file:
-      - path: "${HIRETRACK_RUNTIME_ENV_FILE:-/run/hiretrack/api.env}"
-        required: true
+    # Secrets reach the process only as a read-only file that pydantic-settings
+    # loads as /app/.env, never as container environment (Docker persists that
+    # in its metadata). The source is on tmpfs, so after a host reboot the
+    # container cannot start until start.sh has redelivered secrets and rerun
+    # index-check.
+    user: "10001:10001"
+    volumes:
+      - type: bind
+        source: "${HIRETRACK_RUNTIME_ENV_FILE:-/run/hiretrack/api.env}"
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
     environment: *api-environment
     tmpfs:
       - /tmp
@@ -65,9 +76,19 @@ services:
     depends_on:
       index-check:
         condition: service_completed_successfully
-    env_file:
-      - path: "${HIRETRACK_RUNTIME_ENV_FILE:-/run/hiretrack/api.env}"
-        required: true
+    # Secrets reach the process only as a read-only file that pydantic-settings
+    # loads as /app/.env, never as container environment (Docker persists that
+    # in its metadata). The source is on tmpfs, so after a host reboot the
+    # container cannot start until start.sh has redelivered secrets and rerun
+    # index-check.
+    user: "10001:10001"
+    volumes:
+      - type: bind
+        source: "${HIRETRACK_RUNTIME_ENV_FILE:-/run/hiretrack/api.env}"
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
     environment: *api-environment
     tmpfs:
       - /tmp

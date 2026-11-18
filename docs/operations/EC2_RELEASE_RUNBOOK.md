@@ -21,7 +21,8 @@ deployed.
 | `frontend/Dockerfile`, `frontend/nginx.staging.conf` | Static web image; explicit SPA route allow-list. |
 | `deploy/staging/release.env.example` | Non-secret references (image digests, stack outputs, origin). |
 | `deploy/staging/secrets.ref.example` | SSM SecureString names with pinned versions; no values. |
-| `deploy/staging/write-runtime-env.sh` | Writes the API secret env file (0600, tmpfs) from the pinned versions. |
+| `deploy/staging/write-runtime-env.sh` | Writes the API secret file (0600, owned by the container user, tmpfs) from the pinned versions. |
+| `deploy/staging/start.sh` | The only start path: secret delivery, Compose preflight, ECR login, digest pull, recreate and post-start checks. |
 | `deploy/staging/test-write-runtime-env.sh` | Synthetic negative checks for the writer and the log formats; no AWS call. |
 | `deploy/staging/check-routes.sh` | SPA/API route checks, locally and on the host. |
 | `deploy/staging/compose.local.yaml` | Local-only logging override for verification. |
@@ -103,10 +104,12 @@ docker buildx imagetools inspect <web-repo>:<sha>
    - `curl` is restricted to HTTPS. The binary is installed only after its
      checksum matches. A failed download or a mismatch leaves no plugin
      installed.
-   - Before step 6, run `docker compose -f compose.staging.yaml config --quiet`
-     on the host. This confirms that this Compose release works with the host
-     Docker engine (25.0.14 on 18 November 2026). If it fails, stop and record
-     the error. Do not switch to an unpinned version.
+   - `start.sh` (step 6) runs `docker compose ... --env-file
+     deploy/staging/release.env config --quiet` after secret delivery, with the
+     real release inputs. Separately, confirm on the authorized host that this
+     Compose release works with the host Docker engine (25.0.14 on 18 November
+     2026) by running `start.sh` once. If either fails, stop and record the
+     error. Do not switch to an unpinned version.
    - Record the version and checksum with the release evidence. To remove the
      plugin, delete `/usr/local/lib/docker/cli-plugins/docker-compose`.
 2. Check clock synchronization (`chronyc tracking`). Signed URLs, JWT expiry and
@@ -115,7 +118,9 @@ docker buildx imagetools inspect <web-repo>:<sha>
    containing the stack outputs and image digests. `release.env` is not secret
    and is git-ignored.
 
-## 4. Deliver runtime secrets
+## 4. Runtime secrets
+
+`start.sh` runs this step itself on every start:
 
 ```sh
 sudo deploy/staging/write-runtime-env.sh deploy/staging/secrets.ref /run/hiretrack/api.env
@@ -123,19 +128,31 @@ sudo deploy/staging/write-runtime-env.sh deploy/staging/secrets.ref /run/hiretra
 
 - Only pinned `name:version` selectors are accepted; an unversioned (latest)
   read is never used.
-- Values are never printed and are written single-quoted, so Compose does not
-  interpolate them. Empty, multi-line, single-quote and backslash values are
-  refused before the previous file is replaced (a trailing backslash would
-  break Compose parsing).
+- The file is **not** passed as container environment. `index-check` and `api`
+  run as `10001:10001` and mount it read-only at `/app/.env`, which
+  pydantic-settings loads. Docker therefore does not store the values in
+  container metadata (`docker inspect` shows only the mount). The writer chowns
+  the file to `10001:10001` with mode 0600.
+- Values are never printed and are written single-quoted. Values that are empty,
+  contain a line break (including a trailing one), a single quote, a backslash
+  or `${` are refused, because python-dotenv would change them. A refused value
+  leaves the previous file intact. The trailing newline added by the AWS CLI is
+  the only one removed.
 - The destination must be an absolute path without `.`, `..` or symlinks, on a
   filesystem that `stat -f` reports as `tmpfs`. This is checked before any SSM
   read. The file lives on tmpfs, so a reboot requires rerunning this step.
 - `bash deploy/staging/test-write-runtime-env.sh` runs the synthetic negative
   checks (Linux; stub `aws`, no AWS call; Compose round-trip when Docker is
   available).
-- Rotation = a new parameter version, then an updated `secrets.ref`, then this
-  step and a restart.
-- Limitation: host root can read the value (the file, `docker inspect`). The
+- Rotation = a new parameter version, then an updated `secrets.ref`, then
+  `start.sh`. A plain `docker compose restart` is not used: `start.sh`
+  recreates the containers and fails if the API started before the current
+  secret file was written.
+- After a host reboot the tmpfs file is gone, so the API container cannot start
+  (`create_host_path: false`), and `on-failure` containers are not restarted by
+  the Docker daemon. Run `start.sh` again; it redelivers secrets and reruns
+  `index-check` before the API starts.
+- Limitation: host root can read the value (the tmpfs file). The
   instance role is shared by every container, and IMDS hop limit 2 lets every
   container obtain its credentials (accepted shared-role limitation, #144).
 
@@ -151,14 +168,33 @@ sudo deploy/staging/write-runtime-env.sh deploy/staging/secrets.ref /run/hiretra
 ## 6. Start
 
 ```sh
-docker compose -f compose.staging.yaml -f compose.https.yaml --env-file deploy/staging/release.env up -d
+sudo deploy/staging/start.sh
 ```
 
-- `index-check` runs `--check` with the runtime identity. The API starts only if
-  it exits 0. `/v1/health` does not report index readiness.
+In order, and stopping on the first failure:
+
+1. Writes the secret file (step 4).
+2. Runs the Compose preflight with `release.env`.
+3. Logs in to private ECR with the instance role
+   (`aws ecr get-login-password | docker login --password-stdin`), pulls the
+   digest-pinned images, then logs out. Image references must be ECR
+   `@sha256:` digests.
+4. Runs `up -d --force-recreate`. `index-check` runs `--check` with the
+   runtime identity, and the API starts only if it exits 0. `/v1/health` does
+   not report index readiness.
+5. Confirms that `index-check` exited 0 and that the API started after the
+   current secret file was written. Prints parameter names and versions,
+   image digests and the ACME directory for the release evidence; never values.
+
 - The first certificate comes from the Let's Encrypt **staging** directory. When
   staging issuance and the checks below pass, set the production
-  `STAGING_ACME_DIRECTORY` in `release.env` and restart `tls`.
+  `STAGING_ACME_DIRECTORY` in `release.env` and rerun `start.sh`, which recreates
+  `tls` with the new directory. Then confirm the active issuer:
+
+  ```sh
+  echo | openssl s_client -connect <PublicIp>:443 2>/dev/null | openssl x509 -noout -issuer
+  # Staging: an issuer containing "(STAGING)". Production: no "(STAGING)".
+  ```
 - After browser-trusted HTTPS works, update the #141 `FrontendOrigin` (CORS-only
   change set) to the exact `https://<PublicIp>` origin.
 
@@ -169,9 +205,10 @@ docker compose -f compose.staging.yaml -f compose.https.yaml --env-file deploy/s
 - `curl https://<PublicIp>/v1/health`: record the reported state.
 - Log streams for `index-check`, `api`, `web` and `tls` appear in the #156 log
   group, without URIs, secrets or candidate content. Request a synthetic query
-  value (for example `/status?upload_secret=synthetic`) and confirm it is absent:
-  the API runs with `--no-access-log`, nginx logs only `$uri` (no query string)
-  with `error_log` at `crit`, and Caddy has no access-log directive.
+  path and query marker (for example `/synthetic-path-marker?upload_secret=synthetic`)
+  and confirm that neither appears: the API runs with `--no-access-log`, nginx
+  logs only a fixed route label (`api`, `asset` or `page`) with `error_log` at
+  `crit`, and Caddy has no access-log directive.
 - Negative checks with the shared role:
   - `ssm:PutParameter` is denied;
   - a parameter outside the granted path is denied;
@@ -181,8 +218,9 @@ docker compose -f compose.staging.yaml -f compose.https.yaml --env-file deploy/s
 ## Rollback and stop
 
 - **Application:** set the previous image digests in `release.env`, then run
-  `docker compose ... up -d`. Index preparation is additive and needs no
-  rollback; data is never rewritten by this procedure.
+  `start.sh`. It authenticates to ECR and pulls by digest, so the rollback works
+  even when the previous image is not cached. Index preparation is additive and
+  needs no rollback; data is never rewritten by this procedure.
 - **Host:** stop and start manually (`aws ec2 stop-instances` /
   `start-instances`) according to the #144 operating window. Stack deletion and
   cleanup are separate authorized actions.
