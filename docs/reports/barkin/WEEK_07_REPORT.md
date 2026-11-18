@@ -1,0 +1,31 @@
+# Barkın Yılmaz — Week 7 report
+
+**Owner:** Barkın Yılmaz (`@magicontroll`)<br/>
+**Period:** 16–22 November 2026<br/>
+**Initial task plan and update:** 18 November 2026
+
+**Branch baseline:** [PR #63](https://github.com/bufubro-1/HireTrack/pull/63) at `3ca4c8a`, reviewed against `main` at `61b1a27`. The branch already contained the [#138 pagination API](https://github.com/bufubro-1/HireTrack/pull/138).
+
+## Plan before implementation
+
+Verify the recruiter list and advisory assessment screens against the merged [#86 pagination contract](https://github.com/bufubro-1/HireTrack/issues/86). Under [#92](https://github.com/bufubro-1/HireTrack/issues/92), test page completeness, filter recovery, authorization and assessment states. Reconcile [PR #111](https://github.com/bufubro-1/HireTrack/pull/111) after the reviewed #63 merge.
+
+## Dated progress and work delivered
+
+**18 November.** [Source commit `756e8e5`](https://github.com/bufubro-1/HireTrack/commit/756e8e5d2aee2354df404eddc4584b9a4c15fe56) requires an explicit cursor on each application page, rejects repeated or malformed cursors and rows, and keeps the role and stage filters available during retryable errors. The list shows a retryable error if any page fails. The API schema and dependency manifests retain their existing contract and versions.
+
+## Test and review evidence
+
+| Command or check | Actual result on 18 November | Verification boundary |
+| --- | --- | --- |
+| `pnpm test` | PASS, 109 tests across 13 files | Includes cursor, filter recovery, malformed-row and PDF replacement regressions. |
+| `pnpm lint` and `pnpm build` | PASS | Node 24.22.1 and pnpm 11.28.5 on Windows. |
+| `python -m pytest tests/requirements/test_uc06_application_list_pagination.py tests/requirements/test_uc06_application_filters.py tests/requirements/test_uc03_assessments.py -q` | PASS, 34 tests | Python 3.14 and synthetic `mongomock` data. Starlette emitted one TestClient deprecation warning. |
+| Headless Chrome against the live-mode build and local FastAPI | PASS | Recruiter and hiring manager reached 23 synthetic records. A combined filter reached 21 records across two pages. Empty and clear-filter flows, four assessment states, advisory labeling, and memory-only session behavior were exercised. Storage used `mongomock`. |
+| `git diff --cached --check` | PASS | Scoped source commit. |
+
+## Open work and review
+
+- Efe’s independent review and explicit merge approval are pending on #63. Cloud acceptance and real MongoDB verification remain separate under [#106](https://github.com/bufubro-1/HireTrack/issues/106).
+- #111 depends on the reviewed #63 merge. The assignment-scoped read contract needs Efe’s review before implementation.
+- The dated last-successful assessment view under #92 depends on the reviewed [#100 result-and-run contract](https://github.com/bufubro-1/HireTrack/issues/100).
