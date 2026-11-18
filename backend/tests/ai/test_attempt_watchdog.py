@@ -5,19 +5,22 @@ the test process. The real-process tests run a child interpreter with real value
 less and check how it ends; they are skipped where ``setitimer`` does not exist.
 """
 
+import os
 import pathlib
 import signal
 import subprocess
 import sys
 import threading
 import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.attempt_watchdog import DEFAULT_GRACE_SECONDS, AttemptWatchdog
-from app.worker_policy import INITIAL_MVP_POLICY
 
 posix_only = pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="needs setitimer")
+
+T0 = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)  # the worker's clock at the claim
 
 
 class Fake:
@@ -37,13 +40,17 @@ class Fake:
         self.timer.append(seconds)
 
 
-def watchdog(fake, lease=180, ceiling=600, grace=5.0):
-    return AttemptWatchdog(lease, ceiling, grace_seconds=grace, monotonic=fake, set_timer=fake.set_timer)
+def watchdog(fake, grace=5.0):
+    return AttemptWatchdog(grace_seconds=grace, monotonic=fake, set_timer=fake.set_timer)
+
+
+def at(seconds):
+    return T0 + timedelta(seconds=seconds)
 
 
 def armed(fake, **options):
     dog = watchdog(fake, **options)
-    dog.arm(application_id="a" * 24, run_id="b" * 24, attempt=1)
+    dog.arm(lease_expires_at=at(180), now=at(0))
     return dog
 
 
@@ -52,164 +59,191 @@ def armed(fake, **options):
 
 def test_the_accepted_values():
     assert DEFAULT_GRACE_SECONDS == 5.0
-    dog = AttemptWatchdog.for_policy(INITIAL_MVP_POLICY, set_timer=lambda seconds: None)
-    assert (dog.lease_seconds, dog.max_lease_seconds, dog.grace_seconds) == (180, 600, 5.0)
-
-
-@pytest.mark.parametrize("lease, ceiling", [(0, 600), (-1, 600), (180, 0), (1.5, 600), (True, 600), ("180", 600)])
-def test_invalid_lease_values_are_refused(lease, ceiling):
-    with pytest.raises(ValueError):
-        AttemptWatchdog(lease, ceiling, set_timer=lambda seconds: None)
-
-
-def test_a_ceiling_below_the_lease_is_refused():
-    with pytest.raises(ValueError):
-        AttemptWatchdog(180, 179, set_timer=lambda seconds: None)
+    assert AttemptWatchdog(set_timer=lambda seconds: None).grace_seconds == 5.0
 
 
 @pytest.mark.parametrize("grace", [0, -1, 61, float("nan"), float("inf"), True, "5", None])
 def test_invalid_grace_is_refused(grace):
     with pytest.raises(ValueError):
-        AttemptWatchdog(180, 600, grace_seconds=grace, set_timer=lambda seconds: None)
-
-
-def test_a_dictionary_is_not_a_policy():
-    with pytest.raises(TypeError):
-        AttemptWatchdog.for_policy({"lease_seconds": 180})
+        AttemptWatchdog(grace_seconds=grace, set_timer=lambda seconds: None)
 
 
 def test_without_setitimer_the_real_watchdog_refuses_to_exist(monkeypatch):
     monkeypatch.delattr(signal, "setitimer", raising=False)
     with pytest.raises(RuntimeError):
-        AttemptWatchdog(180, 600)
-    AttemptWatchdog(180, 600, set_timer=lambda seconds: None)  # an injected timer needs none
+        AttemptWatchdog()
+    AttemptWatchdog(set_timer=lambda seconds: None)  # an injected timer needs none
 
 
-# --- the deadline, as the timer is asked for it ---------------------------------------------------
+# --- the deadline, anchored to the persisted lease -------------------------------------------------
 
 
 def test_nothing_is_scheduled_until_armed():
     fake = Fake()
     dog = watchdog(fake)
     fake.advance(10_000)
-    dog.extend()  # a late renewal with nothing armed
+    dog.extend(lease_expires_at=at(500), now=at(0))  # a late renewal with nothing armed
     assert fake.timer == [] and dog.armed is False
 
 
-def test_arming_asks_for_the_lease_plus_the_grace():
+def test_arming_asks_for_the_persisted_expiry_plus_the_grace():
     fake = Fake()
     dog = armed(fake)
     assert fake.timer == [185.0] and dog.armed is True
 
 
-def test_a_renewal_postpones_the_deadline():
+def test_a_slow_claim_response_shortens_the_timer_instead_of_delaying_the_deadline():
+    fake = Fake()
+    dog = watchdog(fake)
+    # the claim persisted an expiry 180 s after its start, but the response arrived 12 s later
+    dog.arm(lease_expires_at=at(180), now=at(12))
+    assert fake.timer == [173.0]  # 168 s left on the persisted lease + 5 s grace, not 185 s
+
+
+def test_a_renewal_postpones_to_the_expiry_it_holds_measured_from_now():
     fake = Fake()
     dog = armed(fake)
     fake.advance(100)
-    dog.extend()  # the new deadline is 100 + 180 + 5 from the claim, measured from now
+    dog.extend(lease_expires_at=at(100 + 180), now=at(100))
     assert fake.timer == [185.0, 185.0]
+
+
+def test_a_slow_renewal_response_shortens_the_renewed_timer_too():
+    fake = Fake()
+    dog = armed(fake)
+    fake.advance(112)  # the renewal was granted at t = 100 but its response arrived at t = 112
+    dog.extend(lease_expires_at=at(280), now=at(112))
+    assert fake.timer[-1] == 173.0
 
 
 def test_a_renewal_never_moves_the_deadline_earlier():
     fake = Fake()
-    dog = armed(fake)
+    dog = armed(fake)  # deadline: 185 s from t = 0
     fake.advance(100)
-    dog.extend()
-    fake.advance(-50)  # a clock that is somehow behind must not shorten it
-    dog.extend()
-    assert fake.timer[-1] == 235.0  # still the deadline set by the earlier renewal (285 - 50)
+    dog.extend(lease_expires_at=at(120), now=at(100))  # an expiry that would be earlier than before
+    assert fake.timer[-1] == 85.0  # the earlier deadline (185 - 100) is kept
 
 
-def test_the_ceiling_caps_every_postponement():
-    fake = Fake()
-    dog = armed(fake)
-    for step in (170, 170, 170):  # renewals at t = 170, 340 and 510
-        fake.advance(step)
-        dog.extend()
-    assert fake.timer == [185.0, 185.0, 185.0, 95.0]  # the last one: 600 + 5 - 510
-
-
-def test_the_ceiling_counts_from_the_claim_start():
+def test_a_capped_expiry_stays_anchored_to_the_claim_start():
     fake = Fake()
     dog = watchdog(fake)
-    fake.advance(40)  # time passes before the claim
-    dog.arm(application_id="a", run_id="b", attempt=1)
-    fake.advance(599)
-    dog.extend()
-    assert fake.timer[-1] == pytest.approx(6.0)  # 40 + 600 + 5 - (40 + 599)
+    dog.arm(lease_expires_at=at(600), now=at(0))  # the persisted expiry stops at the 600 s ceiling
+    elapsed = 0
+    for step in (170, 170, 170):
+        elapsed += step
+        fake.advance(step)
+        dog.extend(lease_expires_at=at(600), now=at(elapsed))  # a renewal cannot grant more
+    assert fake.timer == [605.0, 435.0, 265.0, 95.0]  # always the same instant, 605 s after the claim
 
 
-def test_an_overdue_deadline_still_fires_instead_of_disarming():
+def test_times_without_a_zone_are_taken_as_utc():
     fake = Fake()
-    dog = armed(fake)
-    fake.advance(10_000)
-    dog.extend()  # setitimer(0) would disarm, so the smallest positive value is used
-    assert 0 < fake.timer[-1] < 0.01
+    dog = watchdog(fake)
+    dog.arm(lease_expires_at=datetime(2026, 11, 18, 10, 3), now=datetime(2026, 11, 18, 10, 0))  # naive
+    assert fake.timer == [185.0]
+    dog.arm(lease_expires_at=datetime(2026, 11, 18, 10, 3), now=T0)  # naive expiry, aware now
+    assert fake.timer[-1] == 185.0
+
+
+def test_an_overdue_expiry_fires_at_once_instead_of_disarming_or_waiting():
+    fake = Fake()
+    dog = watchdog(fake)
+    dog.arm(lease_expires_at=at(-100), now=at(0))  # the persisted lease is long over
+    assert 0 < fake.timer[-1] < 0.01  # setitimer(0) would disarm, so the smallest positive value
+    dog.disarm()
+    dog.arm(lease_expires_at=at(-2), now=at(0))  # over, but within the grace: still the time left
+    assert fake.timer[-1] == 3.0
+
+
+def test_a_renewal_that_finds_the_expiry_in_the_past_does_not_push_the_deadline_out():
+    fake = Fake()
+    dog = armed(fake)  # fires 185 s after the claim
+    fake.advance(184)
+    dog.extend(lease_expires_at=at(180), now=at(184))  # the same persisted expiry, now overdue
+    assert fake.timer[-1] == 1.0  # not a fresh grace period
 
 
 def test_disarming_cancels_the_timer_and_a_late_renewal_does_not_arm_it_again():
     fake = Fake()
     dog = armed(fake)
     dog.disarm()
-    dog.extend()  # a renewal that finishes after the attempt ended
+    dog.extend(lease_expires_at=at(500), now=at(0))  # a renewal that finishes after the attempt ended
     assert fake.timer == [185.0, 0] and dog.armed is False
     dog.disarm()  # idempotent
     assert fake.timer == [185.0, 0, 0]
 
 
-def test_it_can_be_armed_again_for_the_next_attempt():
+def test_arming_again_without_a_disarm_starts_from_the_new_lease_not_the_old_deadline():
+    fake = Fake()
+    dog = armed(fake)  # 185 s
+    dog.arm(lease_expires_at=at(60), now=at(0))  # a new attempt with a shorter lease
+    assert fake.timer == [185.0, 65.0]
+
+
+def test_arming_again_for_the_next_attempt_starts_from_its_own_lease():
     fake = Fake()
     dog = armed(fake)
     dog.disarm()
     fake.advance(50)
-    dog.arm(application_id="c", run_id="d", attempt=2)
-    assert fake.timer == [185.0, 0, 185.0] and dog.armed is True
+    dog.arm(lease_expires_at=at(50 + 60), now=at(50))  # a shorter lease than the earlier attempt's
+    assert fake.timer == [185.0, 0, 65.0] and dog.armed is True
 
 
-def test_the_hook_identity_is_accepted_and_ignored():
-    fake = Fake()
-    watchdog(fake).arm()
-    watchdog(fake).arm(application_id="x" * 500, run_id="\nline", attempt=object())  # nothing is written
+# --- what is refused, before any work is claimed ---------------------------------------------------
 
 
-# --- what arming refuses --------------------------------------------------------------------------
-
-
-def test_arming_off_the_main_thread_is_refused():
+def test_off_the_main_thread_it_is_not_ready_and_does_not_arm():
     fake, outcome = Fake(), []
     dog = watchdog(fake)
 
     def attempt():
-        try:
-            dog.arm()
-        except RuntimeError as error:
-            outcome.append(error)
+        for call in (dog.ensure_ready, lambda: dog.arm(lease_expires_at=at(180), now=at(0))):
+            try:
+                call()
+            except RuntimeError as error:
+                outcome.append(error)
 
     thread = threading.Thread(target=attempt)
     thread.start()
     thread.join()
-    assert len(outcome) == 1 and fake.timer == [] and dog.armed is False
+    assert len(outcome) == 2 and fake.timer == [] and dog.armed is False
 
 
 @posix_only
 @pytest.mark.parametrize("disposition", ["handler", "ignore"])
-def test_arming_is_refused_when_sigalrm_would_not_end_the_process(disposition):
+def test_it_is_not_ready_when_sigalrm_would_not_end_the_process(disposition):
     fake = Fake()
     dog = watchdog(fake)
     previous = signal.getsignal(signal.SIGALRM)
     signal.signal(signal.SIGALRM, (lambda signum, frame: None) if disposition == "handler" else signal.SIG_IGN)
     try:
         with pytest.raises(RuntimeError):
-            dog.arm()
+            dog.ensure_ready()
+        with pytest.raises(RuntimeError):
+            dog.arm(lease_expires_at=at(180), now=at(0))
     finally:
         signal.signal(signal.SIGALRM, previous)
     assert fake.timer == [] and dog.armed is False
-    dog.arm()  # the default action is back
-    assert fake.timer == [185.0]
+    dog.ensure_ready()  # the default action is back
+
+
+def test_it_is_not_ready_as_process_id_one(monkeypatch):
+    """The kernel never delivers a signal without a handler to PID 1 of a namespace."""
+
+    fake = Fake()
+    dog = watchdog(fake)
+    monkeypatch.setattr(os, "getpid", lambda: 1)
+    with pytest.raises(RuntimeError, match="init"):
+        dog.ensure_ready()
+    with pytest.raises(RuntimeError):
+        dog.arm(lease_expires_at=at(180), now=at(0))
+    assert fake.timer == []
+    monkeypatch.setattr(os, "getpid", lambda: 4242)
+    dog.ensure_ready()
 
 
 def test_the_defaults_are_the_monotonic_clock_and_the_real_timer():
-    dog = AttemptWatchdog(180, 600)
+    dog = AttemptWatchdog()
     assert dog._monotonic is time.monotonic  # deltas of a monotonic clock, never wall-clock time
     from app.attempt_watchdog import _real_timer
 
@@ -233,7 +267,17 @@ def run_child(body, *, timeout=10, stderr=subprocess.PIPE):
     """Run `body` in a fresh interpreter with the watchdog importable; kill it if it survives."""
 
     backend = str(pathlib.Path(__file__).resolve().parents[2])
-    program = f"import sys; sys.path.insert(0, {backend!r})\nfrom app.attempt_watchdog import AttemptWatchdog\n" + body
+    program = (
+        f"import sys; sys.path.insert(0, {backend!r})\n"
+        "from datetime import UTC, datetime, timedelta\n"
+        "from app.attempt_watchdog import AttemptWatchdog\n"
+        "def arm(dog, seconds):\n"
+        "    now = datetime.now(UTC)\n"
+        "    dog.arm(lease_expires_at=now + timedelta(seconds=seconds), now=now)\n"
+        "def extend(dog, seconds):\n"
+        "    now = datetime.now(UTC)\n"
+        "    dog.extend(lease_expires_at=now + timedelta(seconds=seconds), now=now)\n"
+    ) + body
     began = time.monotonic()
     child = subprocess.Popen([sys.executable, "-c", program], stdout=subprocess.PIPE, stderr=stderr)
     try:
@@ -257,7 +301,7 @@ def assert_killed_by_the_timer(child, elapsed, survived, *, at_least=0.9, at_mos
 def test_a_sleeping_process_is_ended_by_the_kernel_at_the_deadline():
     body = (
         "import time\n"
-        "AttemptWatchdog(1, 1, grace_seconds=0.2).arm(application_id='app-1', run_id='run-1', attempt=1)\n"
+        "arm(AttemptWatchdog(grace_seconds=0.2), 1)\n"
         "time.sleep(60)\n"
     )
     assert_killed_by_the_timer(*run_child(body), at_least=1.1)
@@ -269,7 +313,7 @@ def test_a_process_stuck_in_gil_holding_work_is_ended_all_the_same():
 
     body = (
         "import re\n"
-        "AttemptWatchdog(1, 1, grace_seconds=0.2).arm()\n"
+        "arm(AttemptWatchdog(grace_seconds=0.2), 1)\n"
         "re.fullmatch(r'(a+)+$', 'a' * 32 + '!')\n"
         "print('never reached')\n"
     )
@@ -287,7 +331,7 @@ def test_a_full_undrained_stderr_pipe_cannot_delay_the_end():
         "except BlockingIOError:\n"
         "    pass\n"
         "os.set_blocking(2, True)\n"
-        "AttemptWatchdog(1, 1, grace_seconds=0.2).arm()\n"
+        "arm(AttemptWatchdog(grace_seconds=0.2), 1)\n"
         "time.sleep(60)\n"
     )
     assert_killed_by_the_timer(*run_child(body), at_least=1.1)
@@ -297,10 +341,10 @@ def test_a_full_undrained_stderr_pipe_cannot_delay_the_end():
 def test_a_renewal_moves_the_deadline_and_a_disarm_leaves_the_process_alive():
     body = (
         "import time\n"
-        "dog = AttemptWatchdog(1, 5, grace_seconds=0.3)\n"
-        "dog.arm()\n"
+        "dog = AttemptWatchdog(grace_seconds=0.3)\n"
+        "arm(dog, 1)\n"
         "time.sleep(0.8)\n"  # 0.8 s of 1.3 s used
-        "dog.extend()\n"  # the deadline is now about 2.1 s after the claim
+        "extend(dog, 1)\n"  # the deadline is now about 2.1 s after the claim
         "time.sleep(0.8)\n"  # 1.6 s after the claim: it would be dead without the renewal
         "dog.disarm()\n"
         "time.sleep(1.5)\n"  # well past every deadline
@@ -311,18 +355,33 @@ def test_a_renewal_moves_the_deadline_and_a_disarm_leaves_the_process_alive():
 
 @posix_only
 def test_without_a_renewal_the_same_process_is_ended():
-    body = "import time\ndog = AttemptWatchdog(1, 5, grace_seconds=0.3)\ndog.arm()\ntime.sleep(2.5)\n"
+    body = "import time\ndog = AttemptWatchdog(grace_seconds=0.3)\narm(dog, 1)\ntime.sleep(2.5)\n"
     assert_killed_by_the_timer(*run_child(body), at_least=1.2)
 
 
 @posix_only
-def test_the_ceiling_ends_a_process_that_keeps_renewing():
+def test_a_persisted_expiry_that_cannot_grow_ends_a_process_that_keeps_renewing():
     body = (
         "import time\n"
-        "dog = AttemptWatchdog(1, 1, grace_seconds=0.3)\n"
-        "dog.arm()\n"
+        "dog = AttemptWatchdog(grace_seconds=0.3)\n"
+        "ceiling = datetime.now(UTC) + timedelta(seconds=1)\n"  # the persisted expiry at the ceiling
+        "dog.arm(lease_expires_at=ceiling, now=datetime.now(UTC))\n"
         "for _ in range(40):\n"
         "    time.sleep(0.2)\n"
-        "    dog.extend()\n"  # a renewal never gets past the 1 s ceiling
+        "    dog.extend(lease_expires_at=ceiling, now=datetime.now(UTC))\n"
     )
     assert_killed_by_the_timer(*run_child(body), at_least=1.2)
+
+
+@posix_only
+def test_a_process_with_an_ignored_sigalrm_is_refused_before_it_starts_anything():
+    body = (
+        "import signal\n"
+        "signal.signal(signal.SIGALRM, signal.SIG_IGN)\n"
+        "try:\n"
+        "    AttemptWatchdog().ensure_ready()\n"
+        "except RuntimeError:\n"
+        "    raise SystemExit(7)\n"
+    )
+    child, _, survived = run_child(body)
+    assert not survived and child.returncode == 7

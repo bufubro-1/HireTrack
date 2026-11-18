@@ -14,18 +14,23 @@ reports exit status 142); no line is written. The evidence of an overrun is the 
 the next claim closing the expired lease as PROCESSING_INTERRUPTED.
 
 - Armed when a claim starts, disarmed when the attempt ends.
-- Deadline: ``min(last renewal + lease_seconds, claim start + max_lease_seconds) + grace``, so it
-  never fires while the lease is live and never later than the ceiling plus the grace. Every
-  successful renewal postpones it, never beyond the ceiling and never earlier than before. All
-  deadlines are ``time.monotonic()`` deltas, never wall-clock time.
+- Anchored to the persisted lease: the caller passes the ``lease_expires_at`` the database holds
+  (from the claim, and the one a renewal granted, which already stops at the claim start plus the
+  attempt ceiling) and the current time, and the timer is set to ``lease_expires_at - now + grace``
+  on a monotonic clock. A slow database response therefore shortens the timer instead of
+  delaying the deadline, so it never fires while the lease is live and never later than the
+  persisted expiry plus the grace. A renewal postpones it, never earlier than before.
 - Ending the process is safe for the data: nothing is published after the lease ends, so a killed
   attempt leaves at most an orphan document that nothing points to (#146). The next claim closes
   the expired lease and reclaims it under the same logical run; the three-claim limit bounds a
   job that hangs every time.
 
-Constraints, enforced at ``arm``: POSIX only, the main thread only (the worker runs its attempts
-there), and ``SIGALRM`` must be at its default action (a handler or an ignore would defeat it).
-Arm it only in the worker process, never in the API process. Nothing else may use ``ITIMER_REAL``.
+Prerequisites, checked by ``ensure_ready`` before any work is claimed (a rejected one must not
+consume a claim): POSIX only, the main thread only (the worker runs its attempts there),
+``SIGALRM`` at its default action (a handler or an ignore would defeat it), and not process id 1
+of a PID namespace (the kernel never delivers a signal without a handler to it, so run the worker
+under an init, for example Compose ``init: true``). Arm it only in the worker process, never in
+the API process. Nothing else may use ``ITIMER_REAL``.
 
 This module does not start a worker, does not enable anything and has no effect unless a caller
 passes a watchdog to ``process_one_assessment``.
@@ -34,13 +39,12 @@ passes a watchdog to ``process_one_assessment``.
 from __future__ import annotations
 
 import math
+import os
 import signal
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
-
-from app.worker_policy import WorkerPolicy
+from datetime import UTC, datetime
 
 DEFAULT_GRACE_SECONDS = 5.0
 MAX_GRACE_SECONDS = 60.0
@@ -51,21 +55,18 @@ def _real_timer(seconds: float) -> None:
     signal.setitimer(signal.ITIMER_REAL, seconds)
 
 
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
 class AttemptWatchdog:
     def __init__(
         self,
-        lease_seconds: int,
-        max_lease_seconds: int,
         *,
         grace_seconds: float = DEFAULT_GRACE_SECONDS,
         monotonic: Callable[[], float] = time.monotonic,
         set_timer: Callable[[float], None] | None = None,
     ) -> None:
-        for name, value in (("lease_seconds", lease_seconds), ("max_lease_seconds", max_lease_seconds)):
-            if type(value) is not int or value < 1:
-                raise ValueError(f"{name} must be a positive integer")
-        if max_lease_seconds < lease_seconds:
-            raise ValueError("max_lease_seconds must be at least lease_seconds")
         if (
             isinstance(grace_seconds, bool)
             or not isinstance(grace_seconds, int | float)
@@ -77,57 +78,51 @@ class AttemptWatchdog:
             if not hasattr(signal, "setitimer"):
                 raise RuntimeError("the attempt watchdog needs a POSIX system")
             set_timer = _real_timer
-        self.lease_seconds = lease_seconds
-        self.max_lease_seconds = max_lease_seconds
         self.grace_seconds = float(grace_seconds)
         self._monotonic = monotonic
         self._set_timer = set_timer
-        self._started: float | None = None
         self._deadline: float | None = None
-
-    @classmethod
-    def for_policy(cls, policy: WorkerPolicy, **options: Any) -> AttemptWatchdog:
-        if not isinstance(policy, WorkerPolicy):
-            raise TypeError("policy must be a WorkerPolicy")
-        return cls(policy.lease_seconds, policy.max_lease_seconds, **options)
 
     @property
     def armed(self) -> bool:
         return self._deadline is not None
 
-    def arm(self, **identity: Any) -> None:
-        """Start watching a claimed attempt. ``identity`` is accepted for the hook and not used:
-        the kernel kill writes no line."""
+    def ensure_ready(self) -> None:
+        """Raise RuntimeError when the process cannot be ended by the timer; call before claiming."""
 
+        self._check()
+
+    def _check(self) -> None:
         if threading.current_thread() is not threading.main_thread():
-            raise RuntimeError("the attempt watchdog must be armed on the main thread")
+            raise RuntimeError("the attempt watchdog must be used on the main thread")
         if hasattr(signal, "SIGALRM") and signal.getsignal(signal.SIGALRM) is not signal.SIG_DFL:
             raise RuntimeError("SIGALRM must keep its default action for the attempt watchdog")
-        now = self._monotonic()
-        self._started = now
-        self._deadline = self._deadline_after(now)
-        self._set_timer(self._remaining(now))
+        if os.getpid() == 1:
+            raise RuntimeError("the attempt watchdog cannot work as process id 1; run the worker under an init")
 
-    def extend(self) -> None:
-        """Call after a renewal succeeded; a no-op when nothing is armed."""
+    def arm(self, *, lease_expires_at: datetime, now: datetime) -> None:
+        """Start watching a claimed attempt. Both times come from the worker's clock: the lease
+        expiry the claim persisted, and the time after the claim response arrived."""
 
-        if self._deadline is None:
-            return
-        now = self._monotonic()
-        self._deadline = max(self._deadline, self._deadline_after(now))
-        self._set_timer(self._remaining(now))
+        self._check()  # again, so arming alone is never unsafe
+        self._deadline = None
+        self._schedule(lease_expires_at, now)
+
+    def extend(self, *, lease_expires_at: datetime, now: datetime) -> None:
+        """Call after a renewal succeeded, with the expiry it holds; a no-op when nothing is armed."""
+
+        if self._deadline is not None:
+            self._schedule(lease_expires_at, now)
 
     def disarm(self) -> None:
         """The attempt ended; safe to call at any time and more than once."""
 
-        self._started = self._deadline = None
+        self._deadline = None
         self._set_timer(0)
 
-    def _deadline_after(self, renewed_at: float) -> float:
-        assert self._started is not None
-        granted = min(renewed_at + self.lease_seconds, self._started + self.max_lease_seconds)
-        return granted + self.grace_seconds
-
-    def _remaining(self, now: float) -> float:
-        assert self._deadline is not None
-        return max(self._deadline - now, _MIN_REMAINING)
+    def _schedule(self, lease_expires_at: datetime, now: datetime) -> None:
+        mono = self._monotonic()
+        left = (_aware(lease_expires_at) - _aware(now)).total_seconds()
+        deadline = mono + left + self.grace_seconds  # not clamped: an overdue expiry must not push it out
+        self._deadline = deadline if self._deadline is None else max(self._deadline, deadline)
+        self._set_timer(max(self._deadline - mono, _MIN_REMAINING))
