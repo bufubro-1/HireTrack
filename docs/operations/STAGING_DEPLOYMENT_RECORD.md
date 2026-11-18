@@ -14,9 +14,22 @@ the following:
 - the temporary `FrontendOrigin` value `https://pending.invalid`. The #141 review asked for the exact
   HTTPS origin to be confirmed before deployment, and the placeholder is not that origin.
 
-This gap is recorded on #144 for PM disposition. Do not rely on this record for acceptance until the
+This gap was recorded on #144 for PM disposition. Do not rely on this record for acceptance until the
 PM records that disposition. This record documents what was executed. It does not establish that
 the execution was authorized as #144 requires.
+
+**PM disposition, 18 November 2026 ([#144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6978088826)):**
+*Required changes.* Both stacks are retained temporarily for evidence and reconciliation, with
+termination protection in place. QA stays on hold. The pre-execution authorization stays
+**UNVERIFIED**. The disposition is forward-looking only: it grants temporary retention under
+conditions and does not retroactively authorize the execution. The conditions are:
+- app and QA ingress stay inactive;
+- the placeholder CORS stays fail-closed;
+- staging and synthetic data only;
+- every deployment, public activation, AWS/Atlas/IAM change, Compose installation, runtime secret
+  and worker/SES/candidate-access enablement needs its own explicit authorization.
+
+The reconciliation package that the disposition requires is section 10.
 
 This record covers the creation of two CloudFormation stacks. Neither stack is acceptance of the
 runtime, the release (#161), TLS, Atlas connectivity, SES delivery or any application route. No
@@ -235,3 +248,162 @@ about 3.2 USD per month for their volumes until a separately tracked and approve
   their own decision. Deleting the runtime-host stack releases the Elastic IP, which invalidates the
   Atlas allowlist entry.
 - This record authorizes no further change.
+
+## 10. Reconciliation package for the PM disposition (#144 item 2)
+
+**Prepared:** 18 November 2026, about 15:15 Istanbul (12:15 UTC), by Emirhan.
+**Method:** read-only only:
+- `describe-*`, `get-*` and `list-*` calls;
+- CloudFormation drift detection (it records a detection run and changes no resource);
+- IAM Access Analyzer `validate-policy`;
+- CloudTrail `lookup-events`;
+- one read-only SSM Run Command (`ss -ltnu`, `docker ps`, a Compose plugin presence test).
+
+No resource, policy, parameter or setting was changed. The account ID is redacted.
+
+### 10.1 Live stacks against the pinned templates
+
+| Check | `hiretrack-staging-resume-storage` | `hiretrack-staging-runtime-host` |
+|---|---|---|
+| Status, termination protection | `CREATE_COMPLETE`, enabled | `CREATE_COMPLETE`, enabled |
+| Deployed template (`get-template --template-stage Original`) against the pinned file | **byte-identical**; SHA-256 `201f6f5a…` = #141 `dce93c8` | **byte-identical**; SHA-256 `9aac0adc…` = #156 `4afa1b6` |
+| Drift detection (12:13 UTC) | `IN_SYNC`, 0 drifted (`ResumeBucket`, `RuntimeResumeAccessPolicy`) | `IN_SYNC`, 0 drifted (all 8 resources) |
+| Updates since creation | none (`LastUpdatedTime` is the creation/protection time) | none |
+
+Drift detection does not support `AWS::S3::BucketPolicy`. The bucket policy was therefore checked
+directly (section 4): it has exactly the 3 template statements.
+
+### 10.2 Role attachments and effective permissions
+
+- `RuntimeRole` has exactly the three managed policies in the template:
+  - `AmazonSSMManagedEC2InstanceDefaultPolicy` (AWS managed, default version `v2`);
+  - `RuntimeResumeAccessPolicy` (`v1`, 1 attachment);
+  - `RuntimeHostPolicy` (`v1`, 1 attachment).
+- No inline policy, no permissions boundary. Trust is `ec2.amazonaws.com` only. One instance
+  profile. Maximum session 3600 s.
+- Access Analyzer `validate-policy` results:
+  - `RuntimeHostPolicy`: no findings.
+  - `RuntimeResumeAccessPolicy`: one `WARNING` `WILDCARD_WITHOUT_LIKE_OPERATOR`, the same as in the
+    16 November package. It refers to the literal `*` in the `s3:if-none-match` condition, which
+    must be compared with `StringEquals` (the template comment explains why).
+- Effective permissions: the 15 simulated cases in section 6 are unchanged, because no policy was
+  updated (`v1`).
+
+### 10.3 Exposure
+
+| Item | Live state | Assessment |
+|---|---|---|
+| Security group ingress | TCP 80 and 443 from `0.0.0.0/0`; no other rule, no IPv6 | As in the template. **Nothing listens** on 80/443 (below), so connections are refused. App and QA ingress are inactive as the disposition requires. |
+| Listening sockets on the host (`ss -ltnu`) | TCP 22 (`sshd`, AL2023 default), loopback 46181 (SSM agent), chrony on loopback 323, DHCP clients | `sshd` cannot be reached, because the security group has no port 22 rule and the instance has no key pair. Disabling it is an optional hardening point (10.6). |
+| Containers, Compose plugin | 0 running containers; plugin absent | No application runtime is present. |
+| Instance metadata | IMDSv2 `required` | As in the template. |
+| Resume bucket | 0 object versions, 0 delete markers; CORS origin `https://pending.invalid` | Empty and fail-closed. |
+| SSM parameters under `/hiretrack/` | 0 | No runtime secret exists. |
+| Log group | 14-day retention, 0 bytes stored | Nothing has run. |
+| Writes since 10:20 UTC (CloudTrail, all pages, `eu-north-1`) | Only two principals: the operator session (CloudFormation, EC2, S3, Logs, KMS grants from the change sets, termination protection, and the read-only SSM commands) and the instance itself (`ssm.amazonaws.com` agent registration and heartbeat) | No unexpected writer. IAM events are global and logged in `us-east-1`, which the organization SCP blocks for this role, so IAM write history is **UNVERIFIED**. The live IAM state above matches the template. |
+
+No material exposure or permission beyond the reviewed scope was found.
+
+### 10.4 Deviations from the 16 November package and their disposition
+
+| Deviation (see section 2) | Proposed handling | Reason |
+|---|---|---|
+| #156 source `4afa1b6` instead of `6fc8076` | **Accept**, then merge #156 at `4afa1b6` unchanged | `4afa1b6` is the reviewed fix to the log-stream ARN, and #156 is approved at that head. `6fc8076` would grant a log permission that matches no stream. |
+| Stack names `hiretrack-staging-*` | **Accept**; record the names in #144 | Renaming a stack means deleting and recreating it. That would release the Elastic IP and recreate the role and host for a naming-only gain. |
+| Change-set names | **Accept** | Metadata only. |
+| AMI `ami-0ca4cc302f6161202` instead of `ami-067860620db69db65` | **Accept** | The package anticipated "re-resolved and pinned at execution". Changing the AMI would replace the instance. |
+| Tags (`Project`, `Environment`, `Issue`, `SourceSha`) | **Accept** | Metadata; no permission references them. |
+| Termination protection | **Keep** | Required by the disposition. |
+| USD 30 budget alert not created | **Decision point B** (10.6) | Existing alerts are at 1, 5 and 20 USD. |
+
+**No corrective template diff is required.** The live stacks equal the approved PR heads byte for
+byte. Merging #141 at `dce93c8` and #156 at `4afa1b6` without further changes makes `main` match
+the live state.
+
+### 10.5 Cost, operating window, stop and rollback
+
+**Actual spend:** 0.681 USD month to date (AWS Budgets, 18 November). Cost Explorer returned no
+per-service rows for this month, so there is no breakdown.
+
+**Rates.** The `t4g.small` rate is 0.0172 USD/h from the Pricing API for `eu-north-1`. The public
+IPv4 rate (0.005 USD/h) and the gp3 rate (about 0.084 USD per GB-month) are published list
+estimates and were not queried.
+
+| State | Billed items | About per day |
+|---|---|---|
+| Running (now) | instance 0.413 + public IPv4 0.120 + 20 GB gp3 0.056 | **0.59 USD** |
+| Stopped | public IPv4 0.120 + gp3 0.056 | **0.18 USD** |
+| Smoke leftovers (#180, untracked by these stacks) | 2 × 20 GB gp3 | 0.11 USD |
+
+**Requested operating window:** from now until 30 November 2026, 23:59 Istanbul. This is the window
+of the 16 November package. Use after 30 November, including the final demo date, needs a separate
+decision.
+
+- Running continuously for the whole window costs about **7.4 USD**.
+- Stopping the host until the corrective package and the #161 release are authorized (estimated
+  23 November) saves about **2 USD**. Nothing runs on the host now. The Elastic IP, and so the
+  future Atlas allowlist entry, is kept while the host is stopped.
+
+**Stop impact.** Run `aws ec2 stop-instances --instance-ids i-0fe57c4321877900b`. No data is lost:
+the host holds none. Docker stays installed on the root volume. A start takes about a minute and
+keeps `13.51.244.223`. The instance charge stops. The IPv4 and volume charges continue.
+
+**Rollback impact.** Each step needs separate approval, in this order:
+1. Disable termination protection on the host stack, then delete it. This terminates the instance
+   and its volume, **releases `13.51.244.223`** (a new address would be needed and any allowlist
+   entry would be invalid), and deletes the role, instance profile, host policy, security group,
+   launch template and the empty log group.
+2. Only then the storage stack: its managed policy cannot be deleted while it is attached to the
+   host role. The bucket is retained (`DeletionPolicy: Retain`) and empty. Removing it is a
+   separate step.
+
+The residual cost after a full rollback is about 0 USD (an empty bucket). The smoke resources are
+not affected (#180).
+
+### 10.6 Approval points and exact corrective diffs (nothing is executed by this package)
+
+**A. Accept the deviations in 10.4 and retain both stacks** under the disposition conditions until
+30 November. Owner: Efe.
+
+**B. Budget alert.** Choose one:
+1. Rely on the existing 20 USD alert. The month forecast is below 10 USD.
+2. Create the proposed USD 30 monthly cost budget with actual-cost alerts at 80% and 100%.
+
+Owner: Efe. My recommendation is option 1.
+
+**C. Host state until authorization.** Choose one:
+1. Keep the host running.
+2. Stop it now and start it at the authorized #161 release.
+
+Owner: Efe. My recommendation is option 2: it saves about 2 USD and removes the idle host.
+
+**D. CORS-only origin update (#141).** Run only after #101 confirms the browser-trusted origin (Emirhan and Barkın):
+
+```bash
+aws cloudformation create-change-set --region eu-north-1 \
+  --stack-name hiretrack-staging-resume-storage \
+  --change-set-name origin-<yyyymmdd> --change-set-type UPDATE \
+  --use-previous-template --capabilities CAPABILITY_IAM \
+  --parameters ParameterKey=FrontendOrigin,ParameterValue=https://<agreed origin>
+aws cloudformation describe-change-set --region eu-north-1 \
+  --stack-name hiretrack-staging-resume-storage --change-set-name origin-<yyyymmdd> \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,Replacement,Scope,Details[].Target.Name]'
+```
+
+Execute the change set only if it shows exactly one change:
+- `Modify ResumeBucket`, `Replacement: False`, scope `Properties`, target `CorsConfiguration`;
+- no change to `ResumeBucketPolicy` or `RuntimeResumeAccessPolicy`.
+
+The template does not change (`--use-previous-template`). The diff is the single parameter value
+`https://pending.invalid` → `https://<agreed origin>`. Owners: Efe authorizes; Emirhan executes.
+
+**E. Optional host hardening.** Before the release, disable `sshd` with
+`systemctl disable --now sshd` through SSM Session Manager. Access stays through SSM only. This is
+defense in depth: port 22 is already unreachable. It can be a #161 runbook step. Owner: Efe
+authorizes; Emirhan executes.
+
+**F. Merge #141 and #156 at the deployed heads** (`dce93c8`, `4afa1b6`) without further changes.
+Owner: the PM merges after the existing approvals.
+
+The later #144 item 3 steps (TLS origin, #161 release, Compose, Atlas and SecureString handoffs)
+are not part of this package. Each one keeps its own authorization.
