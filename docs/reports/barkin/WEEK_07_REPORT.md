@@ -57,3 +57,32 @@ Independent human re-review and merge remain pending on #63.
 | `git diff --cached --check` | PASS | Scoped source commit. |
 
 Independent human re-review, merge, and hosted acceptance remain pending.
+
+## 18 November — Administrator browser and API verification (#96)
+
+[PR #118](https://github.com/bufubro-1/HireTrack/pull/118) merged as `77bacedd01ea5b494e215ce6d1a70e3b13ead46b` after approval from Efe and Umut. The browser and API verification used the administrator screen and FastAPI source from `main` at `5cde0a14a62be35a0e431472aa3ef148987d3ddb`, with a loopback HTTP API and an isolated, synthetic `mongomock` database on Windows.
+
+| Check | Result |
+| --- | --- |
+| Browser at `/staff/users` with the live API client | PASS. An administrator created a synthetic user, assigned a different role, and verified it after refreshing the directory. Removing administrator authority denied access on the same screen. A recruiter session did not display the administration link. |
+| Direct HTTP requests as a non-administrator | PASS. Listing users and roles, creating a user, and updating user roles returned `403`. |
+| `node node_modules/vitest/vitest.mjs run src/LiveUsers.test.tsx src/Staff.test.tsx --maxWorkers=1 --no-file-parallelism` on `cce0e2b` | PASS, 12 tests. Includes duplicate and invalid input, unavailable verification reads, expired session, and role refresh. |
+| `python -B -m pytest -p no:cacheprovider tests/test_recruitment_read.py -q -k 'admin_user_and_role_management or wrong_password_expired_token' --tb=short` on `cce0e2b` | PASS, 2 tests, 10 deselected. One Starlette TestClient deprecation warning. |
+
+This evidence supports closing [#96](https://github.com/bufubro-1/HireTrack/issues/96) for the frontend implementation and synthetic browser/API scope. Independent verification on the hosted release and real MongoDB remain under [#106](https://github.com/bufubro-1/HireTrack/issues/106).
+
+## 18 November — DEL-04 workflow follow-up (#93, #94)
+
+[PR #111](https://github.com/bufubro-1/HireTrack/pull/111) connects human-controlled pipeline changes, responsible manager and interviewer assignments, and versioned scorecards. It preserves the original operation ID and request after an uncertain assignment write. On replay, the client reads the current assignment and revision before allowing another edit. The API supplies current transition permission and checks current interviewer assignment for scorecard detail and history. Earlier review work on replay and superseded scorecards is recorded in [the PR history](https://github.com/bufubro-1/HireTrack/pull/111/commits).
+
+On `cce0e2b`, local Windows checks passed 144 frontend tests with Vitest/jsdom and 153 selected backend tests using FastAPI TestClient and synthetic `mongomock` fixtures. On the later head `374cb32`, [both CI jobs passed](https://github.com/bufubro-1/HireTrack/actions/runs/44305491382). [Independent QA](https://github.com/bufubro-1/HireTrack/pull/111#pullrequestreview-5957404527) reported 130 backend passes and 46 frontend passes with two timeouts in the targeted combined run. The two timed-out tests passed when rerun separately. These results do not establish hosted acceptance.
+
+### Pending browser and API checks
+
+Run these with synthetic accounts on a pinned revision after the list contract in [#178](https://github.com/bufubro-1/HireTrack/pull/178) is integrated. Record the source SHA, environment, and observed HTTP outcomes under [#105](https://github.com/bufubro-1/HireTrack/issues/105).
+
+- **Pipeline:** Verify a responsible hiring manager can move an application and an unrelated manager cannot. Confirm a stale revision is rejected and an uncertain response is retried with the same operation ID and body.
+- **Assignments:** For both assignment forms, simulate a committed write with a lost response followed by a concurrent edit. Verify identical replay, a read of current assignments and revision, and preservation of the newer assignment.
+- **Scorecards:** Verify a dual-role interviewer sees only their assignments across pages. Revoke an assignment between pages and confirm direct detail and scorecard reads are denied. Confirm submitted cards are read-only and recruiter reopening preserves the earlier version.
+
+The dated assessment history under [#92](https://github.com/bufubro-1/HireTrack/issues/92) remains dependent on [#100](https://github.com/bufubro-1/HireTrack/issues/100). Actual S3 recovery and candidate email delivery remain pending on the integrated environment tracked in [#106](https://github.com/bufubro-1/HireTrack/issues/106).
