@@ -20,12 +20,21 @@ out=$2
 region=eu-north-1
 
 [[ -f $refs ]] || { echo "Reference file not found." >&2; exit 2; }
-case $out in
-  /run/*|/dev/shm/*) ;;
-  *) echo "Output must be on tmpfs (/run or /dev/shm)." >&2; exit 2 ;;
-esac
-
+# Validate the real destination before any AWS read or file creation: an
+# absolute path with no '.'/'..' components and no symlinks, whose nearest
+# existing ancestor is actually backed by tmpfs.
+if [[ $out != /* || /$out/ == */../* || /$out/ == */./* || $(realpath -m -- "$out") != "$out" ]]; then
+  echo "Output must be an absolute path without '.', '..' or symlinks." >&2
+  exit 2
+fi
 out_dir=$(dirname -- "$out")
+existing=$out_dir
+until [[ -d $existing ]]; do existing=$(dirname -- "$existing"); done
+if [[ $(stat -f -c %T -- "$existing") != tmpfs ]]; then
+  echo "Output must be on tmpfs." >&2
+  exit 2
+fi
+
 mkdir -p -m 0700 -- "$out_dir"
 tmp=$(mktemp -- "$out_dir/.runtime-env.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
@@ -46,9 +55,10 @@ while IFS= read -r line || [[ -n $line ]]; do
     echo "Parameter read failed: $name:$version (check name, version and permissions)." >&2
     exit 4
   fi
-  # Compose reads single-quoted env_file values literally (no interpolation).
-  if [[ -z $value || $value == *$'\n'* || $value == *"'"* ]]; then
-    echo "Parameter value rejected for $name:$version (empty, multi-line or quoted)." >&2
+  # Compose reads single-quoted env_file values literally (no interpolation),
+  # but a trailing backslash escapes the closing quote, so backslashes are refused.
+  if [[ -z $value || $value == *$'\n'* || $value == *"'"* || $value == *\\* ]]; then
+    echo "Parameter value rejected for $name:$version (empty, multi-line, quote or backslash)." >&2
     exit 4
   fi
   printf "%s='%s'\n" "$var" "$value" >>"$tmp"

@@ -60,6 +60,8 @@ services:
     build:
       context: ./backend
       target: standard
+    # Uvicorn's access log records the full query string; logs go to CloudWatch.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
     depends_on:
       index-check:
         condition: service_completed_successfully

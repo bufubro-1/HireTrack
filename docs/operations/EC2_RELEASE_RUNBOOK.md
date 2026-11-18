@@ -22,6 +22,7 @@ deployed.
 | `deploy/staging/release.env.example` | Non-secret references (image digests, stack outputs, origin). |
 | `deploy/staging/secrets.ref.example` | SSM SecureString names with pinned versions; no values. |
 | `deploy/staging/write-runtime-env.sh` | Writes the API secret env file (0600, tmpfs) from the pinned versions. |
+| `deploy/staging/test-write-runtime-env.sh` | Synthetic negative checks for the writer and the log formats; no AWS call. |
 | `deploy/staging/check-routes.sh` | SPA/API route checks, locally and on the host. |
 | `deploy/staging/compose.local.yaml` | Local-only logging override for verification. |
 
@@ -87,8 +88,15 @@ sudo deploy/staging/write-runtime-env.sh deploy/staging/secrets.ref /run/hiretra
 - Only pinned `name:version` selectors are accepted; an unversioned (latest)
   read is never used.
 - Values are never printed and are written single-quoted, so Compose does not
-  interpolate them.
-- The file lives on tmpfs, so a reboot requires rerunning this step.
+  interpolate them. Empty, multi-line, single-quote and backslash values are
+  refused before the previous file is replaced (a trailing backslash would
+  break Compose parsing).
+- The destination must be an absolute path without `.`, `..` or symlinks, on a
+  filesystem that `stat -f` reports as `tmpfs`. This is checked before any SSM
+  read. The file lives on tmpfs, so a reboot requires rerunning this step.
+- `bash deploy/staging/test-write-runtime-env.sh` runs the synthetic negative
+  checks (Linux; stub `aws`, no AWS call; Compose round-trip when Docker is
+  available).
 - Rotation = a new parameter version, then an updated `secrets.ref`, then this
   step and a restart.
 - Limitation: host root can read the value (the file, `docker inspect`). The
@@ -124,7 +132,10 @@ docker compose -f compose.staging.yaml -f compose.https.yaml --env-file deploy/s
   `--cacert <staging root>`; do not use `-k` for recorded evidence.
 - `curl https://<PublicIp>/v1/health`: record the reported state.
 - Log streams for `index-check`, `api`, `web` and `tls` appear in the #156 log
-  group, without URIs, secrets or candidate content.
+  group, without URIs, secrets or candidate content. Request a synthetic query
+  value (for example `/status?upload_secret=synthetic`) and confirm it is absent:
+  the API runs with `--no-access-log`, nginx logs only `$uri` (no query string)
+  with `error_log` at `crit`, and Caddy has no access-log directive.
 - Negative checks with the shared role:
   - `ssm:PutParameter` is denied;
   - a parameter outside the granted path is denied;
