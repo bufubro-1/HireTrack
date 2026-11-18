@@ -658,6 +658,7 @@ class SpyWatchdog(AttemptWatchdog):
             exit_process=mono.exits.append,
             write=mono.lines.append,
             start_thread=False,
+            backstop_seconds=None,
         )
         self.events = []
 

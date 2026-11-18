@@ -44,6 +44,7 @@ def watchdog(fake, lease=180, ceiling=600, grace=5.0, **options):
         exit_process=fake.exits.append,
         write=fake.lines.append,
         start_thread=False,
+        backstop_seconds=None,  # the C-level backstop would end the test process
         **options,
     )
 
@@ -234,7 +235,7 @@ def test_it_ends_the_process_even_when_the_line_cannot_be_written():
         raise OSError("stderr closed")
 
     dog = AttemptWatchdog(
-        180, 600, monotonic=fake, exit_process=fake.exits.append, write=broken, start_thread=False
+        180, 600, monotonic=fake, exit_process=fake.exits.append, write=broken, start_thread=False, backstop_seconds=None
     )
     dog.arm(application_id="a", run_id="b", attempt=1)
     fake.advance(1000)
@@ -242,15 +243,132 @@ def test_it_ends_the_process_even_when_the_line_cannot_be_written():
     assert fake.exits == [75]
 
 
-def test_the_default_writer_goes_to_stderr_only(capsys):
+def test_the_default_writer_goes_to_stderr_only(capfd):
     fake = Fake()
-    dog = AttemptWatchdog(180, 600, monotonic=fake, exit_process=fake.exits.append, start_thread=False)
+    dog = AttemptWatchdog(
+        180, 600, monotonic=fake, exit_process=fake.exits.append, start_thread=False, backstop_seconds=None
+    )
     dog.arm(application_id="a", run_id="b", attempt=1)
     fake.advance(1000)
     dog.check()
-    captured = capsys.readouterr()
+    captured = capfd.readouterr()
     assert captured.out == ""
     assert json.loads(captured.err)["event"] == EVENT
+
+
+def test_the_default_writer_skips_the_line_when_stderr_is_not_writable(monkeypatch, capfd):
+    import select
+
+    monkeypatch.setattr(select, "select", lambda r, w, x, t: ([], [], []))
+    AttemptWatchdog._write_stderr("never written\n")
+    assert capfd.readouterr().err == ""
+
+
+def test_the_default_writer_waits_a_bounded_time_for_stderr(monkeypatch):
+    import select
+
+    seen = []
+    monkeypatch.setattr(select, "select", lambda r, w, x, t: seen.append((w, t)) or ([], [], []))
+    AttemptWatchdog._write_stderr("x\n")
+    assert seen == [([2], 0.2)]
+
+
+# --- the C-level backstop ----------------------------------------------------------------------
+
+
+class FaultTimer:
+    """Records what the watchdog asks faulthandler to do, without arming anything real."""
+
+    def __init__(self, monkeypatch):
+        import faulthandler
+
+        self.calls = []
+        monkeypatch.setattr(
+            faulthandler,
+            "dump_traceback_later",
+            lambda timeout, repeat=False, file=None, exit=False: self.calls.append(("arm", timeout, file, exit)),
+        )
+        monkeypatch.setattr(faulthandler, "cancel_dump_traceback_later", lambda: self.calls.append(("cancel",)))
+
+
+def backed(fake, **options):
+    return AttemptWatchdog(
+        180,
+        600,
+        monotonic=fake,
+        exit_process=fake.exits.append,
+        write=fake.lines.append,
+        start_thread=False,
+        **options,
+    )
+
+
+def test_the_backstop_is_armed_a_margin_after_the_deadline(monkeypatch):
+    timer, fake = FaultTimer(monkeypatch), Fake()
+    dog = backed(fake)
+    dog.arm(application_id="a", run_id="b", attempt=1)
+    (call,) = timer.calls
+    kind, timeout, sink, exit_ = call
+    assert (kind, exit_) == ("arm", True)
+    assert timeout == pytest.approx(180 + 5.0 + 1.0)  # lease + grace + the default margin
+    import os
+
+    assert sink.name == os.devnull  # nothing is written by this path
+    assert dog.fired == 0
+
+
+def test_the_backstop_follows_every_renewal_and_the_ceiling(monkeypatch):
+    timer, fake = FaultTimer(monkeypatch), Fake()
+    dog = backed(fake, backstop_seconds=2.0)
+    dog.arm(application_id="a", run_id="b", attempt=1)  # t = 0
+    for step in (100, 170, 170):  # renewals at t = 100, 270 and 440
+        fake.advance(step)
+        dog.extend()
+    timeouts = [call[1] for call in timer.calls]
+    # lease 180 + grace 5 + margin 2 from each renewal, until the 600 s ceiling is closer than that:
+    assert timeouts == pytest.approx([187, 187, 187, 600 + 5 + 2 - 440])
+
+
+def test_the_backstop_is_cancelled_when_the_attempt_ends_or_the_thread_fires(monkeypatch):
+    timer, fake = FaultTimer(monkeypatch), Fake()
+    dog = backed(fake)
+    dog.arm(application_id="a", run_id="b", attempt=1)
+    dog.disarm()
+    assert timer.calls[-1] == ("cancel",)
+    dog.arm(application_id="a", run_id="b", attempt=2)
+    fake.advance(1000)
+    assert dog.check() is True
+    assert timer.calls[-1] == ("cancel",)  # the thread acted, so the backstop is not needed
+
+
+def test_without_a_backstop_faulthandler_is_never_touched(monkeypatch):
+    timer, fake = FaultTimer(monkeypatch), Fake()
+    dog = backed(fake, backstop_seconds=None)
+    dog.arm(application_id="a", run_id="b", attempt=1)
+    dog.extend()
+    dog.disarm()
+    assert timer.calls == []
+
+
+@pytest.mark.parametrize("bad", [0, -1, 61, float("nan"), float("inf"), True, "1"])
+def test_an_invalid_backstop_margin_is_refused(bad):
+    with pytest.raises(ValueError):
+        AttemptWatchdog(180, 600, backstop_seconds=bad, start_thread=False)
+
+
+def test_a_disarmed_attempt_is_not_ended_by_the_backstop_later():
+    import subprocess
+
+    body = (
+        "import time\n"
+        "from app.attempt_watchdog import AttemptWatchdog\n"
+        "dog = AttemptWatchdog(1, 1, grace_seconds=0.1, backstop_seconds=0.3)\n"
+        "dog.arm(application_id='app-1', run_id='run-1', attempt=1)\n"
+        "dog.disarm()\n"
+        "time.sleep(2.5)\n"
+    )
+    child, _, survived = run_child(body, stderr=subprocess.PIPE)
+    assert not survived and child.returncode == 0
 
 
 # --- the real clock and a real thread -----------------------------------------------------------
@@ -265,7 +383,8 @@ def threaded(lease, ceiling, grace):
         fired.set()
 
     dog = AttemptWatchdog(
-        lease, ceiling, grace_seconds=grace, exit_process=exit_process, write=lambda text: None
+        lease, ceiling, grace_seconds=grace, exit_process=exit_process, write=lambda text: None,
+        backstop_seconds=None,
     )
     return dog, fired, codes
 
@@ -340,3 +459,71 @@ def test_a_real_process_that_hangs_past_its_deadline_is_ended_with_code_75():
         "exit_code": 75,
     }
     assert elapsed < 15  # nowhere near the 60 s sleep
+
+
+# --- what a Python thread alone cannot do (PR #167 review) ---------------------------------------
+
+
+def run_child(body, *, stderr, timeout=10):
+    """Run `body` in a fresh interpreter with the watchdog module importable; kill it if it survives."""
+
+    import pathlib
+    import subprocess
+    import sys
+
+    backend = str(pathlib.Path(__file__).resolve().parents[2])
+    program = f"import sys; sys.path.insert(0, {backend!r})\n" + body
+    began = time.monotonic()
+    child = subprocess.Popen([sys.executable, "-c", program], stdout=subprocess.PIPE, stderr=stderr)
+    try:
+        child.wait(timeout=timeout)
+        survived = False
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+        survived = True
+    return child, time.monotonic() - began, survived
+
+
+def test_a_process_stuck_in_gil_holding_work_is_still_ended():
+    """A catastrophic regular expression holds the GIL, so no Python thread can run: the backstop acts."""
+
+    import subprocess
+
+    body = (
+        "import re\n"
+        "from app.attempt_watchdog import AttemptWatchdog\n"
+        "dog = AttemptWatchdog(1, 1, grace_seconds=0.1)\n"
+        "dog.arm(application_id='app-1', run_id='run-1', attempt=1)\n"
+        "re.fullmatch(r'(a+)+$', 'a' * 32 + '!')\n"
+        "print('never reached')\n"
+    )
+    child, elapsed, survived = run_child(body, stderr=subprocess.PIPE)
+    assert not survived, "the process was still running well after its deadline"
+    assert child.returncode in (75, 1)  # 75 if the thread got the GIL, 1 from the C-level backstop
+    assert child.stdout.read() == b""
+    assert elapsed < 6
+
+
+def test_a_full_undrained_stderr_pipe_cannot_delay_the_exit():
+    import subprocess
+
+    body = (
+        "import os, time\n"
+        "from app.attempt_watchdog import AttemptWatchdog\n"
+        "os.set_blocking(2, False)\n"
+        "try:\n"
+        "    while True:\n"
+        "        os.write(2, b'x' * 4096)\n"
+        "except BlockingIOError:\n"
+        "    pass\n"
+        "os.set_blocking(2, True)\n"
+        "dog = AttemptWatchdog(1, 1, grace_seconds=0.1)\n"
+        "dog.arm(application_id='app-1', run_id='run-1', attempt=1)\n"
+        "time.sleep(60)\n"
+    )
+    child, elapsed, survived = run_child(body, stderr=subprocess.PIPE)
+    assert not survived, "a blocked stderr write kept the process alive"
+    assert child.returncode == 75
+    assert b"worker.attempt_overrun" not in child.stderr.read()  # the pipe was full, the line was skipped
+    assert elapsed < 6
