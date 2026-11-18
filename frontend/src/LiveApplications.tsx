@@ -106,6 +106,7 @@ export const liveApplicationCopy = {
     interviewersSaved: 'Interviewer assignments updated.',
     interviewersConflict: 'Interviewer assignment or revision changed concurrently. Reload before saving again.',
     interviewersUnavailable: 'Interviewer assignment could not be saved. Retry to replay the same operation.',
+    interviewersRefreshFailed: 'Assignment saved, but the current list could not be loaded. Retry before editing.',
     scorecardsHeading: 'Interview scorecards',
     loadScorecards: 'Load interview scorecards',
     noScorecards: 'No submitted interview scorecards yet.',
@@ -182,6 +183,7 @@ export const liveApplicationCopy = {
     interviewersSaved: 'Görüşmeci atamaları güncellendi.',
     interviewersConflict: 'Görüşmeci ataması veya revizyon eşzamanlı değişti. Tekrar kaydetmeden önce yenile.',
     interviewersUnavailable: 'Görüşmeci ataması kaydedilemedi. Aynı işlemi tekrar denemek için yeniden gönder.',
+    interviewersRefreshFailed: 'Atama kaydedildi ancak güncel liste yüklenemedi. Düzenlemeden önce tekrar dene.',
     scorecardsHeading: 'Görüşme değerlendirmeleri (Scorecard)',
     loadScorecards: 'Görüşme değerlendirmelerini yükle',
     noScorecards: 'Henüz gönderilmiş görüşme değerlendirmesi yok.',
@@ -525,13 +527,8 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   const [interviewerBusy, setInterviewerBusy] = useState(false);
   const [interviewerNotice, setInterviewerNotice] = useState<string | null>(null);
   const [interviewerError, setInterviewerError] = useState<string | null>(null);
-  const interviewerOp = useRef<{
-    payload: {
-      operation_id: string;
-      expected_revision: number;
-      interviewer_ids: string[];
-    };
-  } | null>(null);
+  const interviewerRevision = useRef<number | null>(null);
+  const interviewerOp = useRef<Parameters<typeof assignApplicationInterviewers>[1] | 'refresh' | null>(null);
 
   // Scorecards review & reopen state (#94)
   const [scorecardsOpen, setScorecardsOpen] = useState(false);
@@ -614,6 +611,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
     transitionOp.current = null;
     pendingTransitionReconcile.current = null;
     interviewerOp.current = null;
+    interviewerRevision.current = null;
     reopenOp.current = null;
     pendingReopenCardId.current = null;
     setTransitionBusy(false);
@@ -796,6 +794,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
     try {
       const data = await getApplicationInterviewers(application.id, controller.signal);
       if (!mountedRef.current || interviewerController.current !== controller) return;
+      interviewerRevision.current = data.workflow_revision;
       updateApplicationRevision(data.workflow_revision);
       setInterviewerInput(data.interviewer_ids.join(', '));
       interviewerOp.current = null;
@@ -812,7 +811,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   }
 
   async function saveInterviewers() {
-    if (interviewerBusy) return;
+    if (interviewerBusy || interviewerRevision.current === null) return;
     const parsed = parseMemberIds(interviewerInput);
     if (!parsed) {
       setInterviewerError(copy.interviewerIdsInvalid);
@@ -824,26 +823,35 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
     setInterviewerBusy(true);
     setInterviewerError(null);
     setInterviewerNotice(null);
-    const payload = interviewerOp.current?.payload ?? {
-      operation_id: newOperationId(),
-      expected_revision: workflowRevision,
-      interviewer_ids: parsed,
-    };
-    interviewerOp.current = { payload };
+    const pending = interviewerOp.current;
     try {
-      const updated = await assignApplicationInterviewers(
-        application.id,
-        payload,
-        controller.signal,
-      );
+      let updated;
+      if (pending !== 'refresh') {
+        const payload = pending ?? {
+          operation_id: newOperationId(),
+          expected_revision: interviewerRevision.current,
+          interviewer_ids: parsed,
+        };
+        interviewerOp.current = payload;
+        updated = await assignApplicationInterviewers(application.id, payload, controller.signal);
+        if (!mountedRef.current || interviewerController.current !== controller) return;
+      }
+      if (pending !== null) {
+        interviewerOp.current = 'refresh';
+        updated = await getApplicationInterviewers(application.id, controller.signal);
+      }
       if (!mountedRef.current || interviewerController.current !== controller) return;
+      if (!updated) return;
       interviewerOp.current = null;
+      interviewerRevision.current = updated.workflow_revision;
       updateApplicationRevision(updated.workflow_revision);
       setInterviewerInput(updated.interviewer_ids.join(', '));
       setInterviewerNotice(copy.interviewersSaved);
     } catch (err) {
       if (!mountedRef.current || interviewerController.current !== controller) return;
-      if (err instanceof StaffApplicationError && err.kind === 'conflict') {
+      if (interviewerOp.current === 'refresh') {
+        setInterviewerError(copy.interviewersRefreshFailed);
+      } else if (err instanceof StaffApplicationError && err.kind === 'conflict') {
         interviewerOp.current = null;
         setInterviewerError(copy.interviewersConflict);
       } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
@@ -1164,19 +1172,19 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                     id="interviewer-ids-input"
                     label={copy.interviewerIdsLabel}
                     hint={copy.interviewerIdsHint}
-                    disabled={interviewerBusy || interviewerOp.current !== null}
+                    disabled={interviewerBusy || interviewerRevision.current === null || interviewerOp.current !== null}
                     value={interviewerInput}
                     onChange={event => setInterviewerInput(event.target.value)}
                   />
                   {interviewerNotice && <Notice role="status">{interviewerNotice}</Notice>}
                   {interviewerError && <p role="alert" className="field-error">{interviewerError}</p>}
                   <div className="form-actions">
-                    <Button disabled={interviewerBusy} onClick={saveInterviewers}>
-                      {copy.saveInterviewers}
+                    <Button disabled={interviewerBusy || interviewerRevision.current === null} onClick={saveInterviewers}>
+                      {interviewerOp.current === 'refresh' ? persona.retry : copy.saveInterviewers}
                     </Button>
-                    <Button secondary disabled={interviewerBusy || interviewerOp.current !== null} onClick={loadInterviewers}>
+                    {interviewerOp.current !== 'refresh' && <Button secondary disabled={interviewerBusy || interviewerOp.current !== null} onClick={loadInterviewers}>
                       {persona.retry}
-                    </Button>
+                    </Button>}
                   </div>
                 </div>
               )}

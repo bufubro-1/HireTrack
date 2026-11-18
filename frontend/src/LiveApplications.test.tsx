@@ -581,6 +581,8 @@ it('retains reopen confirmation when the follow-up GET scorecards fails (#94)', 
 it('manages interviewer assignments, loads scorecards, and reopens a submitted scorecard (#93/#94)', async () => {
   const interviewApp = { ...sampleApplication, state: 'Technical Interview' as const, workflow_revision: 4 };
   const interviewerId = '65f1a2b3c4d5e6f7a8b9c0d1';
+  let interviewerReads = 0;
+  const concurrentInterviewerId = '65f1a2b3c4d5e6f7a8b9c0e3';
   const submittedCard = {
     id: '65f1a2b3c4d5e6f7a8b9c0d9',
     application_id: 'app-501',
@@ -608,14 +610,20 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
     if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
     if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
     if (url === '/applications/app-501/interviewers') {
-      return Promise.resolve({ data: { application_id: 'app-501', interviewer_ids: [], workflow_revision: 4 } });
+      interviewerReads += 1;
+      if (interviewerReads === 2) return Promise.reject(httpError(503));
+      return Promise.resolve({ data: {
+        application_id: 'app-501',
+        interviewer_ids: interviewerReads === 1 ? [] : [concurrentInterviewerId],
+        workflow_revision: interviewerReads === 1 ? 4 : 6,
+      } });
     }
     if (url === '/applications/app-501/scorecards') {
       scorecardsCall += 1;
       return Promise.resolve({
         data: {
           items: [submittedCard],
-          workflow_revision: scorecardsCall === 1 ? 5 : 6,
+          workflow_revision: scorecardsCall === 1 ? 6 : 7,
         },
       });
     }
@@ -632,7 +640,7 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
       version: 2,
       status: 'draft',
       previous_version_id: submittedCard.id,
-      workflow_revision: 6,
+      workflow_revision: 7,
     },
   });
 
@@ -649,7 +657,12 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
   expect(input.disabled).toBe(true);
   expect(input.value).toBe(interviewerId);
   await user.click(screen.getByRole('button', { name: 'Save interviewers' }));
+  await screen.findByRole('alert');
+  expect(input.disabled).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('Interviewer assignments updated.')).toBeTruthy();
+  expect(input.value).toBe(concurrentInterviewerId);
+  expect(input.disabled).toBe(false);
   expect(client.put.mock.calls.map(call => call[1])).toEqual([client.put.mock.calls[0][1], client.put.mock.calls[0][1]]);
   expect(client.put).toHaveBeenCalledWith(
     '/applications/app-501/interviewers',
@@ -663,7 +676,7 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
   expect(await screen.findByText(/Scorecard reopened as a new editable draft version/)).toBeTruthy();
   expect(client.post).toHaveBeenCalledWith(
     `/applications/app-501/scorecards/${submittedCard.id}/reopen`,
-    expect.objectContaining({ expected_revision: 5, operation_id: expect.any(String) }),
+    expect.objectContaining({ expected_revision: 6, operation_id: expect.any(String) }),
     expect.anything(),
   );
   expect(screen.queryByRole('button', { name: 'Reopen scorecard' })).toBeNull();
@@ -740,10 +753,17 @@ it.each([false, true])('gates hiring manager transitions on the API permission (
 
 it('replays the same responsible manager assignment after a lost response (#93)', async () => {
   const managerId = '65f1a2b3c4d5e6f7a8b9c0e2';
+  const concurrentManagerId = '65f1a2b3c4d5e6f7a8b9c0e3';
+  let managerReads = 0;
   client.get.mockImplementation((url: string) => {
     if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
     if (url === '/requisitions/job-101/responsible-managers') {
-      return Promise.resolve({ data: { job_id: 'job-101', manager_ids: [], workflow_revision: 0 } });
+      managerReads += 1;
+      if (managerReads === 2) return Promise.reject(httpError(503));
+      return Promise.resolve({ data: {
+        job_id: 'job-101', manager_ids: managerReads === 1 ? [] : [concurrentManagerId],
+        workflow_revision: managerReads === 1 ? 0 : 2,
+      } });
     }
     return Promise.reject(new Error(`Unexpected URL: ${url}`));
   });
@@ -762,7 +782,12 @@ it('replays the same responsible manager assignment after a lost response (#93)'
   expect(input.disabled).toBe(true);
   expect(input.value).toBe(managerId);
   await user.click(screen.getByRole('button', { name: 'Save responsible managers' }));
+  await screen.findByRole('alert');
+  expect(input.disabled).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Reload managers' }));
   expect(await screen.findByText('Responsible hiring managers updated.')).toBeTruthy();
+  expect(input.value).toBe(concurrentManagerId);
+  expect(input.disabled).toBe(false);
   expect(client.put.mock.calls.map(call => call[1])).toEqual([client.put.mock.calls[0][1], client.put.mock.calls[0][1]]);
   expect(client.put).toHaveBeenCalledWith(
     '/requisitions/job-101/responsible-managers',

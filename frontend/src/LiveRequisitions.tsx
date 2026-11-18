@@ -37,6 +37,7 @@ export const liveCopy = {
     managersSaved: 'Responsible hiring managers updated.',
     managersConflict: 'Manager assignment changed concurrently. Reload managers before saving again.',
     managersUnavailable: 'Manager assignment could not be saved. Retry to replay the same operation.',
+    managersRefreshFailed: 'Assignment saved, but the current list could not be loaded. Reload before editing.',
   },
   tr: {
     loading: 'İlanlar yükleniyor…',
@@ -59,6 +60,7 @@ export const liveCopy = {
     managersSaved: 'Sorumlu işe alım yöneticileri güncellendi.',
     managersConflict: 'Yönetici ataması eşzamanlı olarak değişti. Tekrar kaydetmeden önce yöneticileri yenile.',
     managersUnavailable: 'Yönetici ataması kaydedilemedi. Aynı işlemi tekrar denemek için yeniden gönder.',
+    managersRefreshFailed: 'Atama kaydedildi ancak güncel liste yüklenemedi. Düzenlemeden önce listeyi yeniden yükle.',
   },
 };
 
@@ -79,7 +81,7 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pendingOp = useRef<Parameters<typeof assignResponsibleManagers>[1] | null>(null);
+  const pendingOp = useRef<Parameters<typeof assignResponsibleManagers>[1] | 'refresh' | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -123,15 +125,20 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
     setBusy(true);
     setError(null);
     setNotice(null);
-    const payload = pendingOp.current ?? { operation_id: newOperationId(), expected_revision: revision, manager_ids: parsed };
-    pendingOp.current = payload;
+    const pending = pendingOp.current;
     try {
-      const updated = await assignResponsibleManagers(
-        jobId,
-        payload,
-        controller.signal,
-      );
-      if (!controller.signal.aborted) {
+      let updated;
+      if (pending !== 'refresh') {
+        const payload = pending ?? { operation_id: newOperationId(), expected_revision: revision, manager_ids: parsed };
+        pendingOp.current = payload;
+        updated = await assignResponsibleManagers(jobId, payload, controller.signal);
+        if (controller.signal.aborted) return;
+      }
+      if (pending !== null) {
+        pendingOp.current = 'refresh';
+        updated = await getResponsibleManagers(jobId, controller.signal);
+      }
+      if (!controller.signal.aborted && updated) {
         setRevision(updated.workflow_revision);
         setInput(updated.manager_ids.join(', '));
         pendingOp.current = null;
@@ -139,7 +146,9 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
       }
     } catch (reason) {
       if (!controller.signal.aborted && !(reason instanceof DOMException && reason.name === 'AbortError')) {
-        if (reason instanceof StaffApplicationError && reason.kind === 'conflict') {
+        if (pendingOp.current === 'refresh') {
+          setError(t.managersRefreshFailed);
+        } else if (reason instanceof StaffApplicationError && reason.kind === 'conflict') {
           pendingOp.current = null;
           setError(t.managersConflict);
         } else if (reason instanceof StaffApplicationError && reason.kind === 'invalid') {
@@ -180,11 +189,11 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
       {error && <p role="alert" className="field-error">{error}</p>}
       <div className="form-actions">
         <Button disabled={busy || revision === null} onClick={saveManagers}>
-          {t.saveManagers}
+          {pendingOp.current === 'refresh' ? t.reloadManagers : t.saveManagers}
         </Button>
-        <Button secondary disabled={busy || pendingOp.current !== null} onClick={loadManagers}>
+        {pendingOp.current !== 'refresh' && <Button secondary disabled={busy || pendingOp.current !== null} onClick={loadManagers}>
           {t.reloadManagers}
-        </Button>
+        </Button>}
       </div>
     </div>
   );
