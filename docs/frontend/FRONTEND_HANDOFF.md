@@ -28,10 +28,8 @@ Use fictional data only. No resumes, personal candidate data, passwords, tokens,
 
 Workspace used: `C:\HireTrackV1\HireTrack`; remote `https://github.com/bufubro-1/HireTrack`.
 
-- Verified `origin/main`: `ebbe695` (includes merged Week 5 upload UI/recovery `#56`/`#82`/`#83`, DEL-04 workflow/scorecards backend `#109`, candidate own-status backend `#115`, admin bootstrap `#132`, and S3/SES runtime modules).
-- Week 5/6 live applications & assessment PR: [PR #63](https://github.com/bufubro-1/HireTrack/pull/63) (`feature/w6-live-applications-assessment` at `e25f22c`, aligned with `#86` / [PR #138](https://github.com/bufubro-1/HireTrack/pull/138) server-side `job_id`/`state` filters and `cursor` pagination).
-- Active DEL-04 frontend PR: [PR #111](https://github.com/bufubro-1/HireTrack/pull/111) (`feature/del04-frontend-workflow-scorecards`, reconciled with `origin/main` `ebbe695` and PR #63 `e25f22c`), implementing Issues `#93` (live pipeline transitions, responsible hiring manager assignment, interviewer assignment) and `#94` (live interviewer workspace and versioned 4-criterion scorecards, including `superseded` metadata and session-scoped reopen suppression across remounts/reloads).
-- Parallel follow-up branches (separate PRs): `feature/95-candidate-own-status` ([PR #117](https://github.com/bufubro-1/HireTrack/pull/117)), and `feature/96-admin-user-role-management` ([PR #118](https://github.com/bufubro-1/HireTrack/pull/118)). When merging `#118` with `#63`/`#111`, reconcile `Staff.tsx` so both live application/workflow routes and administrator user/role management routes stay active.
+- Verified origin/main: `5cde0a1` (includes merged PRs #63, #117, #118 and #138).
+- Active DEL-04 frontend PR: [PR #111](https://github.com/bufubro-1/HireTrack/pull/111), tracking human pipeline and assignments (#93) and versioned interviewer scorecards (#94).
 
 ## What exists
 
@@ -70,7 +68,8 @@ Routes: `/`, `/jobs/:id`, `/jobs/:id/apply`, `/staff/login`, `/staff`, `/staff/j
 - Local final code checks on 15 November 2026 (`feature/del04-frontend-workflow-scorecards` reconciled with `origin/main` `ebbe695` and PR #63 `e25f22c`): Vitest (`12` test files), ESLint, TypeScript (`tsc -b`), Vite production build, Python `py_compile`, and `git diff --check` verified before pushing PR #111 updates. See [Week 6 report](../reports/barkin/WEEK_06_REPORT.md) for exact command results and pending integration items.
 - All workflow mutations (`POST /transitions`, `PUT /responsible-managers`, `PUT /interviewers`, `POST/PATCH/submit/reopen /scorecards`) send a UUID `operation_id` and `expected_revision`, freeze the full pending mutation payload across unrelated panel reads, retain the identical `operation_id` on `503`/network retry for safe actor-bound replay, reconcile current authorized state via `GET` after replay, and clear the operation while prompting state reload on `409` conflict.
 - Recruiter scorecard lists read optional server `superseded` metadata (computed from all `_scorecards` while hiding private interviewer draft criteria) plus session-scoped reopen receipts so superseded submitted versions cannot be reopened again even after navigating away/returning or reloading.
-- Backend `GET /v1/applications` `cursor`, `job_id`, and `state` implementation remains tracked under `#86` / PR `#138`; live browser/MongoDB/cloud acceptance across `#86`, `#92`–`#96`, and `#106` remains open.
+- PR #138 supplies cursor pagination and server-side job/state filters. Live browser, MongoDB and cloud acceptance remains tracked separately.
+- HTTP cancellation cannot guarantee server rollback. UI warns to inspect list before retrying uncertain mutations. Late/stale-session responses are discarded.
 
 ## Maintain this handoff
 

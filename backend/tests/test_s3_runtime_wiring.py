@@ -22,6 +22,7 @@ from pymongo.errors import ServerSelectionTimeoutError
 
 from app.main import create_app
 from app.resume_storage import S3ResumeStore
+from app.runtime_indexes import prepare_application_indexes
 from tests.application_support import (
     SYNTHETIC_PDF,
     MemoryResumeStore,
@@ -87,6 +88,7 @@ class StubS3Client:
 @pytest.fixture
 def mongo(monkeypatch):
     client = mongomock.MongoClient(tz_aware=True)
+    prepare_application_indexes(client["hiretrack_applications_test"].applications)
     monkeypatch.setattr("app.main.MongoClient", lambda *args, **kwargs: client)
     return client
 
@@ -364,6 +366,7 @@ def test_local_mongo_s3_composition_persists_exact_version(stub_s3):
     try:
         mongo.admin.command("ping")
         db = mongo[settings.mongodb_database]
+        prepare_application_indexes(db.applications)
         with TestClient(create_app(settings)) as client:
             assert isinstance(client.app.state.resume_store, S3ResumeStore)
             grant = submit(client, published_job(db)).json()

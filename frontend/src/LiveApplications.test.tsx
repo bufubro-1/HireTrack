@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -13,6 +13,7 @@ vi.mock('axios', async importOriginal => {
 });
 
 import App from './App';
+import { getStaffApplication, getStaffApplicationPage } from './applications';
 import { useAuth } from './auth';
 import { useLanguage } from './i18n';
 
@@ -185,21 +186,61 @@ it('lists live applications, resolves job titles, filters by stage on the server
   expect(storage).not.toHaveBeenCalled();
 });
 
-it('uses public /jobs lookup instead of recruiter-only /requisitions when signed in as hiring_manager', async () => {
+it('shows a closed requisition title in the hiring manager list, filter, and candidate detail', async () => {
   const session = useAuth.getState().session!;
+  const closedJob = { ...sampleJob, title: 'Closed Platform Role', status: 'closed' };
   useAuth.setState({
     session: { ...session, user: { ...session.user, roles: ['hiring_manager'] } },
   });
   client.get.mockImplementation((url: string) => {
-    if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication], filters: {} } });
-    if (url === '/jobs') return Promise.resolve({ data: { items: [sampleJob] } });
+    if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication], filters: {}, next_cursor: null } });
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [closedJob], next_cursor: null } });
+    if (url === '/jobs') return Promise.resolve({ data: { items: [] } });
     return Promise.reject(httpError(403));
   });
 
   open('/staff/applications');
-  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
-  expect(client.get).toHaveBeenCalledWith('/jobs', expect.anything());
-  expect(client.get).not.toHaveBeenCalledWith('/requisitions', expect.anything());
+  expect(await screen.findByRole('cell', { name: closedJob.title })).toBeTruthy();
+  expect(screen.getByRole('option', { name: closedJob.title })).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole('link', { name: 'Review candidate: Synthetic Candidate One' }));
+  expect(await screen.findByText(`${closedJob.title} · ${sampleApplication.id}`)).toBeTruthy();
+  expect(client.get).toHaveBeenCalledWith('/requisitions', expect.objectContaining({
+    headers: { Authorization: 'Bearer recruiter-token' },
+  }));
+});
+
+it.each([
+  ['missing candidate', { ...sampleApplication, candidate: null }],
+  ['different application', secondApplication],
+  ['invalid phone', { ...sampleApplication, candidate: { ...sampleApplication.candidate, phone: {} } }],
+  ['unknown pipeline state', { ...sampleApplication, state: 'Unknown' }],
+])('shows a retryable detail error for a response with %s', async (_case, invalidDetail) => {
+  let detailAttempts = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') {
+      detailAttempts += 1;
+      return Promise.resolve({ data: detailAttempts === 1 ? invalidDetail : sampleApplication });
+    }
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+
+  open('/staff/applications/app-501');
+  expect((await screen.findByRole('alert')).textContent).toContain('Applications could not be loaded right now.');
+  expect(screen.queryByText('Synthetic Candidate Two')).toBeNull();
+  expect(client.get.mock.calls.some(([path]) => path.endsWith('/assessment'))).toBe(false);
+
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate One' })).toBeTruthy();
+  expect(detailAttempts).toBe(2);
+});
+
+it('accepts a canonical detail response for an uppercase ObjectId route', async () => {
+  const id = '507f1f77bcf86cd799439011';
+  client.get.mockResolvedValueOnce({ data: { ...sampleApplication, id } });
+  await expect(getStaffApplication(id.toUpperCase(), new AbortController().signal)).resolves.toMatchObject({ id });
 });
 
 it('renders structured candidate profile, advisory fit rating, criteria alignment, and traceability on completed assessment', async () => {
@@ -213,8 +254,8 @@ it('renders structured candidate profile, advisory fit rating, criteria alignmen
 
   open('/staff/applications/app-501');
   expect(await screen.findByRole('heading', { name: 'Synthetic Candidate One' })).toBeTruthy();
+  expect(await screen.findByText(/86\/100/)).toBeTruthy();
   expect(screen.getByText('Advisory only')).toBeTruthy();
-  expect(screen.getByText(/86\/100/)).toBeTruthy();
   expect(screen.getByText('Strong required criterion alignment with minor preferred gap.')).toBeTruthy();
   expect(screen.getByText('FastAPI')).toBeTruthy();
   expect(screen.getByText('Backend Engineer')).toBeTruthy();
@@ -252,7 +293,7 @@ it('omits fit rating and surfaces diagnostic code and uncertainty guidance when 
 
   open('/staff/applications/app-502');
   expect(await screen.findByRole('heading', { name: 'Synthetic Candidate Two' })).toBeTruthy();
-  expect(screen.getByText(/Diagnostic code: LOW_CONFIDENCE/)).toBeTruthy();
+  expect(await screen.findByText(/Diagnostic code: LOW_CONFIDENCE/)).toBeTruthy();
   expect(screen.getByText(/Resume text was sparse; review the uploaded PDF manually/)).toBeTruthy();
   expect(screen.queryByText(/99\/100/)).toBeNull();
   expect(screen.queryByText(/Advisory fit rating/)).toBeNull();
@@ -278,7 +319,8 @@ it('handles 404 missing application, 403 forbidden, and 401 session revocation c
 it('cancels in-flight detail requests when navigating back to the application list', async () => {
   client.get.mockImplementation(() => new Promise(() => {}));
   open('/staff/applications/app-501');
-  const signal = client.get.mock.calls[0][1].signal as AbortSignal;
+  const detailCall = client.get.mock.calls.find(([path]) => path === '/applications/app-501');
+  const signal = detailCall?.[1].signal as AbortSignal;
   await userEvent.setup().click(screen.getByRole('link', { name: /Back to applications/ }));
   expect(signal.aborted).toBe(true);
 });
@@ -695,6 +737,158 @@ it('assigns responsible hiring managers on /staff/jobs for a recruiter (#93)', a
   );
 });
 
+it.each([
+  ['an unavailable', () => Promise.reject(httpError(503))],
+  ['a malformed', () => Promise.resolve({ data: null })],
+  ['an invalid-profile', () => Promise.resolve({ data: { ...completedAssessment, profile: null } })],
+] as const)('keeps authorized application details available while retrying %s assessment', async (_case, failAssessment) => {
+  const detailPath = '/applications/app-501';
+  const assessmentPath = `${detailPath}/assessment`;
+  let assessmentAttempts = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === detailPath) return Promise.resolve({ data: sampleApplication });
+    if (url === assessmentPath) {
+      assessmentAttempts += 1;
+      return assessmentAttempts === 1
+        ? failAssessment()
+        : Promise.resolve({ data: completedAssessment });
+    }
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+
+  open(`/staff${detailPath}`);
+  expect(await screen.findByRole('heading', { name: 'Synthetic Candidate One' })).toBeTruthy();
+  expect((await screen.findByRole('alert')).textContent).toContain('The assessment could not be loaded.');
+  expect(screen.getByText(sampleApplication.candidate.email)).toBeTruthy();
+  expect(screen.queryByText(/86\/100/)).toBeNull();
+
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Retry assessment' }));
+  expect(await screen.findByText(/86\/100/)).toBeTruthy();
+  expect(client.get.mock.calls.filter(([path]) => path === detailPath)).toHaveLength(1);
+  expect(assessmentAttempts).toBe(2);
+});
+
+it('clears the candidate details when the assessment request revokes the session', async () => {
+  let revoke!: () => void;
+  const assessment = new Promise((_resolve, reject) => {
+    revoke = () => reject(httpError(401));
+  });
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url === '/applications/app-501/assessment') return assessment;
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+
+  open('/staff/applications/app-501');
+  expect(await screen.findByText(sampleApplication.candidate.email)).toBeTruthy();
+  revoke();
+  expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+  expect(screen.queryByText(sampleApplication.candidate.email)).toBeNull();
+  expect(useAuth.getState().session).toBeNull();
+});
+
+it('renders the first application page while its continuation is still pending', async () => {
+  let finishContinuation!: () => void;
+  const continuation = new Promise(resolve => {
+    finishContinuation = () => resolve({ data: { items: [secondApplication], next_cursor: null } });
+  });
+  client.get.mockImplementation((url: string, config) => {
+    if (url === '/applications') {
+      return config?.params?.cursor ? continuation : Promise.resolve({
+        data: { items: [sampleApplication], next_cursor: 'page-two' },
+      });
+    }
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+
+  open();
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+  expect(screen.queryByText('Synthetic Candidate Two')).toBeNull();
+
+  finishContinuation();
+  expect(await screen.findByText('Synthetic Candidate Two')).toBeTruthy();
+  expect(screen.getAllByText('Synthetic Candidate One')).toHaveLength(1);
+});
+
+it('keeps successful filtered rows and retries only the failed continuation', async () => {
+  let continuationAttempts = 0;
+  client.get.mockImplementation((url: string, config) => {
+    if (url !== '/applications') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    if (config?.params?.cursor) {
+      continuationAttempts += 1;
+      return continuationAttempts === 1
+        ? Promise.reject(httpError(503))
+        : Promise.resolve({ data: { items: [secondApplication], next_cursor: null } });
+    }
+    return Promise.resolve({
+      data: { items: [sampleApplication], next_cursor: config?.params?.state ? 'page-two' : null },
+    });
+  });
+
+  open();
+  await screen.findByText('Synthetic Candidate One');
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText('Stage'), 'Screened');
+  await screen.findByRole('alert');
+  expect(screen.getByText('Synthetic Candidate One')).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Synthetic Candidate Two')).toBeTruthy();
+  expect(screen.getAllByText('Synthetic Candidate One')).toHaveLength(1);
+  expect(client.get.mock.calls.filter(([path]) => path === '/applications').map(([, config]) => config?.params)).toEqual([
+    undefined,
+    { state: 'Screened' },
+    { state: 'Screened', cursor: 'page-two' },
+    { state: 'Screened', cursor: 'page-two' },
+  ]);
+});
+
+it('removes already loaded application rows when the continuation is forbidden', async () => {
+  let deny!: () => void;
+  const continuation = new Promise((_resolve, reject) => {
+    deny = () => reject(httpError(403));
+  });
+  client.get.mockImplementation((url: string, config) => {
+    if (url !== '/applications') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return config?.params?.cursor ? continuation : Promise.resolve({
+      data: { items: [sampleApplication], next_cursor: 'page-two' },
+    });
+  });
+
+  open();
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+  deny();
+  expect(await screen.findByText('You do not have permission to view candidate applications.')).toBeTruthy();
+  expect(screen.queryByText('Synthetic Candidate One')).toBeNull();
+  expect(screen.queryByLabelText('Stage')).toBeNull();
+});
+
+it('cancels a pending continuation when a new filter replaces its results', async () => {
+  let finishContinuation!: () => void;
+  const continuation = new Promise(resolve => {
+    finishContinuation = () => resolve({ data: { items: [secondApplication], next_cursor: null } });
+  });
+  client.get.mockImplementation((url: string, config) => {
+    if (url !== '/applications') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    if (config?.params?.cursor) return continuation;
+    return Promise.resolve({ data: config?.params?.state
+      ? { items: [], next_cursor: null }
+      : { items: [sampleApplication], next_cursor: 'page-two' },
+    });
+  });
+
+  open();
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+  const pendingCall = client.get.mock.calls.find(([path, config]) => path === '/applications' && config?.params?.cursor);
+  await userEvent.setup().selectOptions(screen.getByLabelText('Stage'), 'Offer');
+  expect(await screen.findByText('No applications match these filters.')).toBeTruthy();
+
+  expect(pendingCall?.[1].signal.aborted).toBe(true);
+  await act(async () => finishContinuation());
+  expect(screen.queryByText('Synthetic Candidate One')).toBeNull();
+  expect(screen.queryByText('Synthetic Candidate Two')).toBeNull();
+});
+
 it('loads all paginated /applications pages and applies server-side job_id/state filters (PR #63 / #86)', async () => {
   const secondJob = { ...sampleJob, id: 'job-202', title: 'Platform Security Engineer' };
   const firstPage = Array.from({ length: 20 }, (_, index) => ({
@@ -761,4 +955,111 @@ it('loads all paginated /applications pages and applies server-side job_id/state
 
   const detailLink = screen.getByRole('link', { name: 'Review candidate: Twenty First Candidate' });
   expect(detailLink.getAttribute('href')).toBe('/staff/applications/app-021');
+});
+
+it.each([
+  ['missing', undefined],
+  ['empty', ''],
+  ['non-string', 123],
+  ['overlong', '1234567890123456789012345'],
+])('rejects a page when its continuation cursor is %s', async (_kind, cursor) => {
+  client.get.mockResolvedValueOnce({
+    data: { items: [sampleApplication], filters: {}, ...(cursor === undefined ? {} : { next_cursor: cursor }) },
+  });
+  client.get.mockResolvedValue({ data: { items: [secondApplication], filters: {}, next_cursor: null } });
+
+  await expect(getStaffApplicationPage(new AbortController().signal)).rejects.toMatchObject({
+    kind: 'unavailable',
+  });
+  expect(client.get).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the first page and stops when the continuation repeats its cursor', async () => {
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications') return Promise.resolve({ data: { items: [sampleApplication], next_cursor: 'next-page' } });
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+
+  open();
+  expect(await screen.findByText('Some applications could not be loaded.')).toBeTruthy();
+  expect(screen.getAllByText('Synthetic Candidate One')).toHaveLength(1);
+  expect(client.get.mock.calls.filter(([path]) => path === '/applications')).toHaveLength(2);
+});
+
+it('keeps the first page when the next page contains a malformed row', async () => {
+  client.get.mockImplementation((url: string, config) => {
+    if (url !== '/applications') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return config?.params?.cursor
+      ? Promise.resolve({ data: { items: [{ ...secondApplication, candidate: null }], next_cursor: null } })
+      : Promise.resolve({ data: { items: [sampleApplication], next_cursor: 'next-page' } });
+  });
+
+  open();
+  expect(await screen.findByText('Some applications could not be loaded.')).toBeTruthy();
+  expect(screen.getByText('Synthetic Candidate One')).toBeTruthy();
+  expect(screen.queryByText('Synthetic Candidate Two')).toBeNull();
+});
+
+it('recovers from a failed filtered request by clearing the filter', async () => {
+  client.get.mockImplementation((url: string, config?: { params?: { state?: string } }) => {
+    if (url === '/applications' && config?.params?.state) return Promise.reject(httpError(503));
+    if (url === '/applications') {
+      return Promise.resolve({ data: { items: [sampleApplication], filters: {}, next_cursor: null } });
+    }
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  open();
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+
+  const user = userEvent.setup();
+  await user.selectOptions(screen.getByLabelText('Stage'), 'Screened');
+  expect(await screen.findByText('Applications could not be loaded right now.')).toBeTruthy();
+  expect(screen.queryByText('Synthetic Candidate One')).toBeNull();
+
+  await user.selectOptions(screen.getByLabelText('Stage'), '');
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+});
+
+it('recovers job labels and options on a full refresh after the initial job lookup fails', async () => {
+  const anotherJob = { ...sampleJob, id: 'job-never-applied', title: 'Synthetic Role Without Applications' };
+  let jobLookups = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/requisitions') {
+      jobLookups += 1;
+      return jobLookups === 1
+        ? Promise.reject(httpError(503))
+        : Promise.resolve({ data: { items: [sampleJob, anotherJob], next_cursor: null } });
+    }
+    return Promise.resolve({ data: { items: [sampleApplication], next_cursor: null } });
+  });
+
+  open();
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+  expect(screen.queryByRole('option', { name: anotherJob.title })).toBeNull();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh applications' }));
+  expect(await screen.findByRole('option', { name: anotherJob.title })).toBeTruthy();
+  expect(jobLookups).toBe(2);
+});
+
+it('clears private requisition titles after a refresh is denied access to requisitions', async () => {
+  const draftJob = { ...sampleJob, id: 'job-private', title: 'Synthetic Private Role', status: 'draft' };
+  let allowRequisitions = true;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/requisitions') {
+      return allowRequisitions
+        ? Promise.resolve({ data: { items: [draftJob], next_cursor: null } })
+        : Promise.reject(httpError(403));
+    }
+    return Promise.resolve({ data: { items: [sampleApplication], next_cursor: null } });
+  });
+
+  open();
+  expect(await screen.findByRole('option', { name: draftJob.title })).toBeTruthy();
+  allowRequisitions = false;
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh applications' }));
+
+  await waitFor(() => expect(screen.queryByRole('option', { name: draftJob.title })).toBeNull());
+  expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
 });

@@ -65,6 +65,7 @@ def verify_user_indexes(collection) -> None:
         or list(index.get("key", [])) != [("email", 1)]
         or index.get("unique") is not True
         or index.get("sparse", False)
+        or "expireAfterSeconds" in index
         or "partialFilterExpression" in index
         or index.get("collation", {}).get("locale", "simple") != "simple"
     ):
@@ -86,5 +87,5 @@ def prepare_user_indexes(collection) -> None:
             raise UserDataConflict() from None
         seen.add(canonical)
     if EMAIL_INDEX not in collection.index_information():
-        collection.create_index("email", unique=True, name=EMAIL_INDEX)
+        collection.create_index("email", unique=True, name=EMAIL_INDEX, collation={"locale": "simple"})
     verify_user_indexes(collection)

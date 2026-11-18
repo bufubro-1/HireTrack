@@ -84,7 +84,7 @@ function open(path = '/interviews') {
 
 it('lists assigned live interviews in Technical Interview and opens the scorecard (#94)', async () => {
   client.get.mockImplementation((url: string) => {
-    if (url === '/applications') return Promise.resolve({ data: { items: [interviewApplication], filters: {} } });
+    if (url === '/applications') return Promise.resolve({ data: { items: [interviewApplication], filters: {}, next_cursor: null } });
     if (url === '/jobs') return Promise.resolve({ data: { items: [sampleJob] } });
     return Promise.reject(new Error(`Unexpected URL: ${url}`));
   });
