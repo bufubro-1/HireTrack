@@ -184,6 +184,12 @@ class HttpxTransport:
             async with client.stream(
                 method, self._base + path, content=payload, headers=self._headers(payload is not None)
             ) as response:
+                if response.status_code == 429:
+                    # The status is what the caller acts on (the first-429 stop, the retry
+                    # policy). The headers already established it, so the body is neither read
+                    # nor capped: an oversized or stalled body must not turn a received rate
+                    # limit into a generic error. Leaving the stream closes the connection.
+                    return 429, b""
                 declared = response.headers.get("content-length")
                 if declared is not None and declared.isdigit() and int(declared) > self._max_response_bytes:
                     raise _ResponseTooLarge

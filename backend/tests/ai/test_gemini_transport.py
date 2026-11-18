@@ -441,6 +441,27 @@ class FakeProvider:
             conn.sendall(b"x")
         self._hold(conn, 8)
 
+    def mode_limited_huge(self, conn):  # a 429 whose body is far above the cap
+        conn.sendall(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 100000000\r\nConnection: close\r\n\r\n")
+        try:
+            for _ in range(2000):
+                conn.sendall(b"y" * 65536)
+        except OSError:
+            self.closed_by_client.append(time.monotonic())
+
+    def mode_limited_stall(self, conn):  # a 429 whose body never arrives
+        conn.sendall(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 100\r\nConnection: close\r\n\r\n")
+        self._hold(conn, 8)
+
+    def mode_limited_drip(self, conn):  # a 429 whose body drips too slowly to finish
+        conn.sendall(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 100\r\nConnection: close\r\n\r\n")
+        try:
+            for _ in range(100):
+                time.sleep(0.3)
+                conn.sendall(b"x")
+        except OSError:
+            self.closed_by_client.append(time.monotonic())
+
     def mode_silent(self, conn):  # reads the request and never answers
         self._hold(conn, 8)
 
@@ -534,6 +555,38 @@ def test_an_oversized_stream_is_cut_off_and_refused(server):
     while not server.closed_by_client and time.monotonic() < deadline:
         time.sleep(0.02)
     assert server.closed_by_client  # it stopped reading, it did not drain the stream
+
+
+@pytest.mark.parametrize("mode", ["limited_huge", "limited_stall", "limited_drip"])
+def test_a_received_429_is_kept_whatever_its_body_does(server, mode):
+    """The status arrived with the headers; an oversized or stalled body must not hide it."""
+
+    outcome, elapsed = timed(lambda: real_transport(server, max_response_bytes=100_000).post_json(model_path(mode), {}, timeout=5))
+    assert outcome == TransportResponse(429, None), outcome
+    assert elapsed < 2  # it did not wait for the body or for the deadline
+    deadline = time.monotonic() + 1.0
+    while not server.closed_by_client and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert server.closed_by_client  # the unread body was abandoned, not drained
+    assert len(server.requests) == 1
+
+
+def test_a_received_429_is_kept_when_the_body_cannot_be_read_through_a_mock():
+    class Breaks(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            raise httpx.ReadTimeout("stalled body")
+            yield b""
+
+    def handler(request):
+        return httpx.Response(429, headers={"content-length": "2000000"}, stream=Breaks())
+
+    assert transport_for(handler, max_response_bytes=1000).post_json(PATH, {}, timeout=5) == TransportResponse(429, None)
+
+
+def test_an_oversized_non_429_error_is_still_refused(server):
+    mock = lambda r: httpx.Response(500, headers={"content-length": "2000000"}, content=b"x" * 2_000_000)
+    with pytest.raises(ProviderError):
+        transport_for(mock, max_response_bytes=1000).post_json(PATH, {}, timeout=5)
 
 
 def test_a_real_redirect_is_not_followed(server):
