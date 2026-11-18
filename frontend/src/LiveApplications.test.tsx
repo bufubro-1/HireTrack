@@ -34,6 +34,7 @@ const sampleJob = {
 const sampleApplication = {
   id: 'app-501',
   workflow_revision: 2,
+  can_transition: true,
   job_id: 'job-101',
   candidate: {
     full_name: 'Synthetic Candidate One',
@@ -620,7 +621,7 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
     }
     return Promise.reject(new Error(`Unexpected URL: ${url}`));
   });
-  client.put.mockResolvedValueOnce({
+  client.put.mockRejectedValueOnce(httpError(503)).mockResolvedValueOnce({
     data: { application_id: 'app-501', interviewer_ids: [interviewerId], workflow_revision: 5 },
   });
   client.post.mockResolvedValueOnce({
@@ -640,10 +641,16 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
 
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Manage interviewers' }));
-  const input = await screen.findByLabelText(/Assigned interviewer user IDs/);
+  const input = await screen.findByLabelText<HTMLInputElement>(/Assigned interviewer user IDs/);
   await user.type(input, interviewerId);
   await user.click(screen.getByRole('button', { name: 'Save interviewers' }));
+  await screen.findByRole('alert');
+  await user.type(input, ', 65f1a2b3c4d5e6f7a8b9c0ee');
+  expect(input.disabled).toBe(true);
+  expect(input.value).toBe(interviewerId);
+  await user.click(screen.getByRole('button', { name: 'Save interviewers' }));
   expect(await screen.findByText('Interviewer assignments updated.')).toBeTruthy();
+  expect(client.put.mock.calls.map(call => call[1])).toEqual([client.put.mock.calls[0][1], client.put.mock.calls[0][1]]);
   expect(client.put).toHaveBeenCalledWith(
     '/applications/app-501/interviewers',
     expect.objectContaining({ expected_revision: 4, interviewer_ids: [interviewerId], operation_id: expect.any(String) }),
@@ -718,7 +725,20 @@ it('suppresses Reopen scorecard on a fresh mount when GET scorecards reports an 
   expect(screen.queryByRole('button', { name: 'Reopen scorecard' })).toBeNull();
 });
 
-it('assigns responsible hiring managers on /staff/jobs for a recruiter (#93)', async () => {
+it.each([false, true])('gates hiring manager transitions on the API permission (%s) (#93)', async canTransition => {
+  const session = useAuth.getState().session!;
+  useAuth.setState({ session: { ...session, user: { ...session.user, roles: ['hiring_manager'] } } });
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: { ...sampleApplication, can_transition: canTransition } });
+    if (url.endsWith('/assessment')) return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+  open('/staff/applications/app-501');
+  await screen.findByRole('heading', { name: 'Synthetic Candidate One' });
+  expect(Boolean(screen.queryByRole('button', { name: 'Record stage transition' }))).toBe(canTransition);
+});
+
+it('replays the same responsible manager assignment after a lost response (#93)', async () => {
   const managerId = '65f1a2b3c4d5e6f7a8b9c0e2';
   client.get.mockImplementation((url: string) => {
     if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
@@ -727,17 +747,23 @@ it('assigns responsible hiring managers on /staff/jobs for a recruiter (#93)', a
     }
     return Promise.reject(new Error(`Unexpected URL: ${url}`));
   });
-  client.put.mockResolvedValueOnce({
+  client.put.mockRejectedValueOnce(httpError(503)).mockResolvedValueOnce({
     data: { job_id: 'job-101', manager_ids: [managerId], workflow_revision: 1 },
   });
 
   open('/staff/jobs');
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Responsible hiring managers: Backend Platform Engineer' }));
-  const input = await screen.findByLabelText(/Hiring manager user IDs/);
+  const input = await screen.findByLabelText<HTMLInputElement>(/Hiring manager user IDs/);
   await user.type(input, managerId);
   await user.click(screen.getByRole('button', { name: 'Save responsible managers' }));
+  await screen.findByRole('alert');
+  await user.type(input, ', 65f1a2b3c4d5e6f7a8b9c0ee');
+  expect(input.disabled).toBe(true);
+  expect(input.value).toBe(managerId);
+  await user.click(screen.getByRole('button', { name: 'Save responsible managers' }));
   expect(await screen.findByText('Responsible hiring managers updated.')).toBeTruthy();
+  expect(client.put.mock.calls.map(call => call[1])).toEqual([client.put.mock.calls[0][1], client.put.mock.calls[0][1]]);
   expect(client.put).toHaveBeenCalledWith(
     '/requisitions/job-101/responsible-managers',
     expect.objectContaining({ expected_revision: 0, manager_ids: [managerId], operation_id: expect.any(String) }),

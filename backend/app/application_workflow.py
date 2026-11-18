@@ -19,6 +19,8 @@ from app.applications import (
     application_reader,
     audit_admin_read,
     aware,
+    can_transition_application,
+    is_transition_actor,
     object_id,
     public_application,
     staff_scope,
@@ -78,9 +80,9 @@ def human_reader(user: Annotated[dict, Depends(application_reader)]):
     return user
 
 
-def scoped_application(db, application_id, user):
+def scoped_application(db, application_id, user, *, assigned=False):
     doc = db.applications.find_one(
-        {"_id": object_id(application_id), **staff_scope(user)}
+        {"_id": object_id(application_id), **staff_scope(user, assigned=assigned)}
     )
     if doc is None:
         raise HTTPException(404, "Application not found")
@@ -208,12 +210,7 @@ def read_assessment(
 
 
 def transition_user(user: Annotated[dict, Depends(current_user)]):
-    roles = set(user.get("roles", []))
-    if (
-        user.get("actor_type", "human_user") != "human_user"
-        or "administrator" in roles
-        or not roles & {"recruiter", "hiring_manager"}
-    ):
+    if not is_transition_actor(user):
         raise HTTPException(
             403, "Only authorized human users may make this transition."
         )
@@ -229,17 +226,8 @@ def transition_application(
 ):
     db = database(request)
     doc = db.applications.find_one({"_id": object_id(application_id)})
-    if doc is None:
+    if doc is None or not can_transition_application(db, doc, user):
         raise HTTPException(404, "Application not found")
-    if "recruiter" not in user["roles"]:
-        job = db.job_requisitions.find_one(
-            {
-                "_id": doc["job_id"],
-                "responsible_manager_ids": user["_id"],
-            }
-        )
-        if job is None:
-            raise HTTPException(404, "Application not found")
     result = replay(doc, body, user, "application.transitioned")
     if result is not None:
         return {**public_application(doc), **result}

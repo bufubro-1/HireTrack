@@ -114,6 +114,7 @@ export type ApplicationGrant = {
 export type StaffApplication = {
   id: string;
   workflow_revision?: number;
+  can_transition?: boolean;
   job_id: string;
   candidate: { full_name: string; email: string; phone?: string };
   state: PipelineState;
@@ -338,6 +339,7 @@ function hasStaffApplicationDisplayFields(item: StaffApplication): boolean {
     && PIPELINE_STATES.includes(item.state)
     && typeof item.created_at === 'string'
     && Number.isFinite(Date.parse(item.created_at))
+    && (item.can_transition === undefined || typeof item.can_transition === 'boolean')
     && (item.processing_status === undefined || PROCESSING_STATUSES.includes(item.processing_status))
     && (item.processing_anomaly_code === undefined || typeof item.processing_anomaly_code === 'string');
 }
@@ -385,8 +387,8 @@ export async function listAssignedInterviews(signal: AbortSignal): Promise<Staff
   return items;
 }
 
-export async function getStaffApplication(id: string, signal: AbortSignal): Promise<StaffApplication> {
-  const application = await staffGet<StaffApplication>(`/applications/${encodeURIComponent(id)}`, signal, true);
+export async function getStaffApplication(id: string, signal: AbortSignal, scope?: 'assigned'): Promise<StaffApplication> {
+  const application = await staffGet<StaffApplication>(`/applications/${encodeURIComponent(id)}`, signal, true, scope ? { scope } : undefined);
   if (!hasStaffApplicationDisplayFields(application)) throw new StaffApplicationError('unavailable');
 
   const matchesId = application.id === id
@@ -498,8 +500,8 @@ export async function assignApplicationInterviewers(
   return staffWrite<InterviewerAssignment>('put', `/applications/${encodeURIComponent(applicationId)}/interviewers`, input, signal, false);
 }
 
-export async function listApplicationScorecards(applicationId: string, signal: AbortSignal): Promise<ScorecardListResponse> {
-  const data = await staffGet<ScorecardListResponse>(`/applications/${encodeURIComponent(applicationId)}/scorecards`, signal, true);
+export async function listApplicationScorecards(applicationId: string, signal: AbortSignal, scope?: 'assigned'): Promise<ScorecardListResponse> {
+  const data = await staffGet<ScorecardListResponse>(`/applications/${encodeURIComponent(applicationId)}/scorecards`, signal, true, scope ? { scope } : undefined);
   if (!Array.isArray(data?.items) || typeof data.workflow_revision !== 'number') {
     throw new StaffApplicationError('unavailable');
   }

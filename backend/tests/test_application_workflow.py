@@ -78,9 +78,9 @@ def test_non_decision_roles_cannot_transition(monkeypatch, role):
 def test_manager_read_access_does_not_grant_write_access(monkeypatch):
     with workflow_environment(monkeypatch) as (client, db, app_id):
         headers, manager_id = staff_headers(db, "hiring_manager")
-        assert (
-            client.get(f"/v1/applications/{app_id}", headers=headers).status_code == 200
-        )
+        detail = client.get(f"/v1/applications/{app_id}", headers=headers)
+        assert detail.status_code == 200
+        assert detail.json().get("can_transition") is False
         path = f"/v1/applications/{app_id}/transitions"
         assert (
             client.post(
@@ -94,6 +94,8 @@ def test_manager_read_access_does_not_grant_write_access(monkeypatch):
             {"_id": db.applications.find_one({"_id": app_id})["job_id"]},
             {"$set": {"responsible_manager_ids": [manager_id]}},
         )
+        detail = client.get(f"/v1/applications/{app_id}", headers=headers)
+        assert detail.json().get("can_transition") is True
         assert (
             client.post(
                 path,
@@ -102,6 +104,24 @@ def test_manager_read_access_does_not_grant_write_access(monkeypatch):
             ).status_code
             == 200
         )
+
+
+def test_revoked_dual_role_interviewer_loses_assignment_scoped_reads(monkeypatch):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        headers, actor_id = staff_headers(db, "recruiter")
+        db.internal_users.update_one(
+            {"_id": actor_id}, {"$set": {"roles": ["recruiter", "interviewer"]}}
+        )
+        detail = f"/v1/applications/{app_id}"
+        paths = (detail, f"{detail}/scorecards")
+        db.applications.update_one({"_id": app_id}, {"$set": {"interviewer_ids": [actor_id]}})
+        for path in paths:
+            assert client.get(path, params={"scope": "assigned"}, headers=headers).status_code == 200
+
+        db.applications.update_one({"_id": app_id}, {"$set": {"interviewer_ids": []}})
+        for path in paths:
+            assert client.get(path, headers=headers).status_code == 200
+            assert client.get(path, params={"scope": "assigned"}, headers=headers).status_code == 404
 
 
 def test_transition_database_failure_has_no_partial_event(monkeypatch):

@@ -79,12 +79,13 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pendingOp = useRef<{ key: string; operationId: string } | null>(null);
+  const pendingOp = useRef<Parameters<typeof assignResponsibleManagers>[1] | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   async function loadManagers() {
+    if (busy || pendingOp.current) return;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -110,7 +111,7 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
   }
 
   async function saveManagers() {
-    if (revision === null) return;
+    if (busy || revision === null) return;
     const parsed = parseMemberIds(input);
     if (!parsed) {
       setError(t.managerIdsInvalid);
@@ -122,13 +123,12 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
     setBusy(true);
     setError(null);
     setNotice(null);
-    const key = `${revision}:${parsed.join(',')}`;
-    const operationId = pendingOp.current?.key === key ? pendingOp.current.operationId : newOperationId();
-    pendingOp.current = { key, operationId };
+    const payload = pendingOp.current ?? { operation_id: newOperationId(), expected_revision: revision, manager_ids: parsed };
+    pendingOp.current = payload;
     try {
       const updated = await assignResponsibleManagers(
         jobId,
-        { operation_id: operationId, expected_revision: revision, manager_ids: parsed },
+        payload,
         controller.signal,
       );
       if (!controller.signal.aborted) {
@@ -145,6 +145,10 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
         } else if (reason instanceof StaffApplicationError && reason.kind === 'invalid') {
           pendingOp.current = null;
           setError(t.managerIdsInvalid);
+        } else if (reason instanceof StaffApplicationError && (reason.kind === 'denied' || reason.kind === 'missing')) {
+          pendingOp.current = null;
+          setRevision(null);
+          setError(t.denied);
         } else {
           setError(t.managersUnavailable);
         }
@@ -169,11 +173,8 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
         label={t.managerIdsLabel}
         hint={t.managerIdsHint}
         value={input}
-        disabled={busy || revision === null}
-        onChange={event => {
-          setInput(event.target.value);
-          pendingOp.current = null;
-        }}
+        disabled={busy || revision === null || pendingOp.current !== null}
+        onChange={event => setInput(event.target.value)}
       />
       {notice && <Notice role="status">{notice}</Notice>}
       {error && <p role="alert" className="field-error">{error}</p>}
@@ -181,7 +182,7 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
         <Button disabled={busy || revision === null} onClick={saveManagers}>
           {t.saveManagers}
         </Button>
-        <Button secondary disabled={busy} onClick={loadManagers}>
+        <Button secondary disabled={busy || pendingOp.current !== null} onClick={loadManagers}>
           {t.reloadManagers}
         </Button>
       </div>

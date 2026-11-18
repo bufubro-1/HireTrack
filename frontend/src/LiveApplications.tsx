@@ -662,7 +662,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   const jobTitle = jobsById[application.job_id]?.title || application.job_id;
 
   const workflowRevision = application.workflow_revision ?? 0;
-  const canTransition = session?.user.roles.some(role => role === 'recruiter' || role === 'hiring_manager');
+  const canTransition = application.can_transition === true;
   const isRecruiter = session?.user.roles.includes('recruiter');
   const nextStates = allowedTargetStates(application.state);
   const transitionPending = Boolean(transitionOp.current || pendingTransitionReconcile.current);
@@ -687,7 +687,10 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
     const updatedTargets = allowedTargetStates(reconciled.state);
     setTargetStage(updatedTargets[0] || '');
     setTransitionNotice(copy.transitionSaved);
-    setResult(prev => (prev && prev.status === 'ready' ? { ...prev, application: reconciled } : prev));
+    setResult(prev => (prev && prev.status === 'ready' ? {
+      ...prev,
+      application: { ...reconciled, can_transition: reconciled.can_transition ?? prev.application.can_transition },
+    } : prev));
   }
 
   async function submitTransition() {
@@ -783,7 +786,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   }
 
   async function loadInterviewers() {
-    if (interviewerBusy) return;
+    if (interviewerBusy || interviewerOp.current) return;
     interviewerController.current?.abort();
     const controller = new AbortController();
     interviewerController.current = controller;
@@ -821,15 +824,11 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
     setInterviewerBusy(true);
     setInterviewerError(null);
     setInterviewerNotice(null);
-    const payload =
-      interviewerOp.current &&
-      interviewerOp.current.payload.interviewer_ids.join(',') === parsed.join(',')
-        ? interviewerOp.current.payload
-        : {
-            operation_id: newOperationId(),
-            expected_revision: workflowRevision,
-            interviewer_ids: parsed,
-          };
+    const payload = interviewerOp.current?.payload ?? {
+      operation_id: newOperationId(),
+      expected_revision: workflowRevision,
+      interviewer_ids: parsed,
+    };
     interviewerOp.current = { payload };
     try {
       const updated = await assignApplicationInterviewers(
@@ -850,6 +849,9 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
       } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
         interviewerOp.current = null;
         setInterviewerError(copy.interviewerIdsInvalid);
+      } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
+        interviewerOp.current = null;
+        setInterviewerError(copy[err.kind]);
       } else {
         setInterviewerError(copy.interviewersUnavailable);
       }
@@ -1162,12 +1164,9 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                     id="interviewer-ids-input"
                     label={copy.interviewerIdsLabel}
                     hint={copy.interviewerIdsHint}
-                    disabled={interviewerBusy}
+                    disabled={interviewerBusy || interviewerOp.current !== null}
                     value={interviewerInput}
-                    onChange={event => {
-                      setInterviewerInput(event.target.value);
-                      interviewerOp.current = null;
-                    }}
+                    onChange={event => setInterviewerInput(event.target.value)}
                   />
                   {interviewerNotice && <Notice role="status">{interviewerNotice}</Notice>}
                   {interviewerError && <p role="alert" className="field-error">{interviewerError}</p>}
@@ -1175,7 +1174,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                     <Button disabled={interviewerBusy} onClick={saveInterviewers}>
                       {copy.saveInterviewers}
                     </Button>
-                    <Button secondary disabled={interviewerBusy} onClick={loadInterviewers}>
+                    <Button secondary disabled={interviewerBusy || interviewerOp.current !== null} onClick={loadInterviewers}>
                       {persona.retry}
                     </Button>
                   </div>

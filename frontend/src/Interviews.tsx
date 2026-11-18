@@ -246,6 +246,10 @@ function isCriteriaComplete(form: CriteriaFormState): boolean {
 
 function LiveAssignedScorecard() {
   const { id = '' } = useParams();
+  return <LiveAssignedScorecardEditor key={id} id={id}/>;
+}
+
+function LiveAssignedScorecardEditor({ id }: { id: string }) {
   const session = useAuth(state => state.session);
   const language = useLanguage(state => state.language);
   const t = personaCopy[language];
@@ -275,7 +279,7 @@ function LiveAssignedScorecard() {
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([getStaffApplication(id, controller.signal), listApplicationScorecards(id, controller.signal)])
+    Promise.all([getStaffApplication(id, controller.signal, 'assigned'), listApplicationScorecards(id, controller.signal, 'assigned')])
       .then(([appData, cardData]) => {
         if (!controller.signal.aborted) {
           setApplication(appData);
@@ -348,6 +352,20 @@ function LiveAssignedScorecard() {
   const canEditOrCreate = !submittedPendingRefresh && (!!activeDraft || myCards.length === 0);
   const historyCards = scorecards.filter(card => card.read_only);
 
+  function clearDeniedEditor() {
+    draftOp.current = null;
+    submitOp.current = null;
+    pendingRefresh.current = null;
+    setApplication(null);
+    setScorecards([]);
+    setForm(emptyCriteriaForm());
+    setDirty(false);
+    setRetryAction(null);
+    setSubmittedPendingRefresh(false);
+    setErrorKind('denied');
+    setLoadState('error');
+  }
+
   function upsertDraftInState(receipt: ScorecardMutationReceipt, criteriaPayload: ScorecardCriteriaMap) {
     setScorecards(prev => {
       const exists = prev.some(card => card.id === receipt.id);
@@ -369,7 +387,7 @@ function LiveAssignedScorecard() {
   }
 
   async function refreshCards(signal: AbortSignal) {
-    const refreshed = await listApplicationScorecards(currentApp.id, signal);
+    const refreshed = await listApplicationScorecards(currentApp.id, signal, 'assigned');
     if (!signal.aborted) {
       pendingRefresh.current = null;
       setSubmittedPendingRefresh(false);
@@ -440,9 +458,7 @@ function LiveAssignedScorecard() {
           pendingRefresh.current = null;
           setActionError(live.conflictError);
         } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
-          draftOp.current = null;
-          pendingRefresh.current = null;
-          setActionError(t.noPermission);
+          clearDeniedEditor();
         } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
           draftOp.current = null;
           setActionError(live.incompleteCriteria);
@@ -529,7 +545,9 @@ function LiveAssignedScorecard() {
       }
     } catch (err) {
       if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
-        if (pendingRefresh.current === 'submit') {
+        if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
+          clearDeniedEditor();
+        } else if (pendingRefresh.current === 'submit') {
           setActionError(live.historyRefreshError);
         } else if (err instanceof StaffApplicationError && err.kind === 'conflict') {
           draftOp.current = null;
@@ -540,11 +558,6 @@ function LiveAssignedScorecard() {
           draftOp.current = null;
           submitOp.current = null;
           setActionError(live.incompleteCriteria);
-        } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
-          draftOp.current = null;
-          submitOp.current = null;
-          pendingRefresh.current = null;
-          setActionError(t.noPermission);
         } else {
           if (draftOp.current || submitOp.current) setRetryAction('submit');
           setActionError(live.unavailableError);

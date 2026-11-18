@@ -119,6 +119,29 @@ it('requests only the signed-in interviewer’s assignments when the user is als
   expect(screen.queryByText('Unassigned Interview Candidate')).toBeNull();
 });
 
+it.each(['before navigation', 'after opening'] as const)('blocks the dual-role scorecard editor when an assignment is revoked %s (#94)', async when => {
+  const session = useAuth.getState().session!;
+  useAuth.setState({ session: { ...session, user: { ...session.user, roles: ['interviewer', 'recruiter'] } } });
+  const detailPath = '/applications/app-701';
+  client.get.mockImplementation((url: string, config?: { params?: { scope?: string } }) => {
+    if (url === detailPath) {
+      if (when === 'before navigation' && config?.params?.scope === 'assigned') return Promise.reject(httpError(404));
+      return Promise.resolve({ data: interviewApplication });
+    }
+    if (url === `${detailPath}/scorecards`) return Promise.resolve({ data: { items: [], workflow_revision: 3 } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+  client.post.mockRejectedValueOnce(httpError(403));
+
+  open('/interviews/app-701/scorecard');
+  if (when === 'after opening') {
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Save draft' }));
+  }
+  await screen.findByText('You cannot access this assigned interview.');
+  expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+  expect(screen.queryByLabelText(/Technical knowledge — Written justification/)).toBeNull();
+});
+
 it.each(['create', 'update'] as const)('preserves an uncertain draft %s until identical replay (#94)', async operation => {
   const criteria = { technical_knowledge: { rating: 4, justification: 'Reviewed API design.' } };
   const draft = {

@@ -275,15 +275,21 @@ paths:
     get:
       tags: [Applications]
       summary: Read an application
-      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. An out-of-scope or missing application returns 404. Grants, object references and internal processing records are excluded.'
+      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. The response includes the current actor''s can_transition permission. With scope=assigned, access requires an active assignment for the signed-in interviewer and can_transition is false. An out-of-scope or missing application returns 404. Grants, object references and internal processing records are excluded.'
       operationId: getApplication
       security: [{ bearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - name: scope
+          in: query
+          description: Require the interviewer role and a current assignment to this application.
+          schema: { type: string, enum: [assigned] }
       responses:
         '200': { description: Scoped application, content: { application/json: { schema: { $ref: '#/components/schemas/Application' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /applications/{application_id}/resume-upload-initiation:
     post:
       tags: [Applications]
@@ -551,9 +557,14 @@ paths:
       tags: [Applications]
       operationId: listScorecards
       summary: Read authorized scorecard versions
-      description: Recruiters and single-organization hiring managers review submitted versions; assigned interviewers also see their own drafts. Administrator reads are audited. Legacy records remain read-only. The envelope includes the current application workflow revision.
+      description: Recruiters and single-organization hiring managers review submitted versions; assigned interviewers also see their own drafts. With scope=assigned, only the current interviewer's own versions are returned and the interviewer must still be assigned. Administrator reads are audited. Legacy records remain read-only. The envelope includes the current application workflow revision.
       security: [{ bearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - name: scope
+          in: query
+          description: Require the interviewer role and a current assignment to this application.
+          schema: { type: string, enum: [assigned] }
       responses:
         '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardList' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -776,6 +787,7 @@ components:
       required: [id, job_id, candidate, state, created_at]
       properties:
         workflow_revision: { type: integer, minimum: 0, description: Shared optimistic revision for workflow writes; legacy documents start at zero. }
+        can_transition: { type: boolean, description: Actor-specific permission returned by the staff detail endpoint. Transition writes always recheck authorization. }
         id: { $ref: '#/components/schemas/EntityId' }
         job_id: { $ref: '#/components/schemas/EntityId' }
         candidate: { $ref: '#/components/schemas/CandidateContact' }

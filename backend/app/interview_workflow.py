@@ -4,7 +4,7 @@ from copy import deepcopy
 from typing import Annotated, Literal
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.application_workflow import human_audit, human_reader, scoped_application
@@ -436,11 +436,14 @@ def reopen_scorecard(
 
 @router.get("/applications/{application_id}/scorecards")
 def list_scorecards(
-    application_id: str, request: Request, user: Annotated[dict, Depends(human_reader)]
+    application_id: str,
+    request: Request,
+    user: Annotated[dict, Depends(human_reader)],
+    scope: Literal["assigned"] | None = Query(default=None),
 ):
     db = database(request)
-    doc = scoped_application(db, application_id, user)
-    reviewer = bool(
+    doc = scoped_application(db, application_id, user, assigned=scope == "assigned")
+    reviewer = scope is None and bool(
         set(user["roles"]) & {"recruiter", "hiring_manager", "administrator"}
     )
     all_cards = doc.get("_scorecards", [])

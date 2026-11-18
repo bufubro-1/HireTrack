@@ -178,11 +178,34 @@ def application_reader(user: Annotated[dict, Depends(current_user)]):
     return user
 
 
-def staff_scope(user):
+def staff_scope(user, *, assigned=False):
+    if assigned:
+        if "interviewer" not in user["roles"]:
+            raise HTTPException(403, "Forbidden")
+        return {"interviewer_ids": user["_id"]}
     if set(user["roles"]) & {"recruiter", "hiring_manager", "administrator"}:
         return {}
     # Read-only membership representation; no assignment mutation API is added.
     return {"interviewer_ids": user["_id"]}
+
+
+def is_transition_actor(user):
+    roles = set(user.get("roles", []))
+    return (
+        user.get("actor_type", "human_user") == "human_user"
+        and "administrator" not in roles
+        and bool(roles & {"recruiter", "hiring_manager"})
+    )
+
+
+def can_transition_application(db, doc, user):
+    if not is_transition_actor(user):
+        return False
+    if "recruiter" in user["roles"]:
+        return True
+    return db.job_requisitions.find_one(
+        {"_id": doc["job_id"], "responsible_manager_ids": user["_id"]}, {"_id": 1}
+    ) is not None
 
 
 def audit_admin_read(db, user, documents):
@@ -224,12 +247,9 @@ def list_applications(
     ):
         raise HTTPException(422, "Unsupported application query")
     filters = {}
-    role_scope = staff_scope(user)
+    role_scope = staff_scope(user, assigned=scope == "assigned")
     if scope == "assigned":
-        if "interviewer" not in user["roles"]:
-            raise HTTPException(403, "Forbidden")
         filters["scope"] = scope
-        role_scope = {"interviewer_ids": user["_id"]}
     clauses = [role_scope, parse_cursor(cursor)]
     if job_id is not None:
         filters["job_id"] = job_id.lower()
@@ -258,15 +278,19 @@ def get_application(
     application_id: str,
     request: Request,
     user: Annotated[dict, Depends(application_reader)],
+    scope: Literal["assigned"] | None = Query(default=None),
 ):
     db = database(request)
     doc = db.applications.find_one(
-        {"_id": object_id(application_id), **staff_scope(user)}
+        {"_id": object_id(application_id), **staff_scope(user, assigned=scope == "assigned")}
     )
     if doc is None:
         raise HTTPException(404, "Application not found")
     audit_admin_read(db, user, [doc])
-    return public_application(doc)
+    return {
+        **public_application(doc),
+        "can_transition": scope is None and can_transition_application(db, doc, user),
+    }
 
 
 @router.post("/applications/{application_id}/resume-upload-initiation", status_code=201)
