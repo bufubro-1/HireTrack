@@ -3,8 +3,8 @@
 **Owner:** Emirhan Sandal (`@Emoli22`), AWS/infrastructure, runtime, CI and non-functional evidence<br/>
 **Period:** 16-22 November 2026<br/>
 **First plan date:** 16 November 2026<br/>
-**Last update:** 16 November 2026<br/>
-**Working branches (all from `main`):** `feature/86-application-pagination` (#138), `feature/81-resume-storage-config` (#141), `feature/144-ec2-host-stack` (#156), `docs/75-emirhan-week6-update` (this report and the Week 6 update)
+**Last update:** 18 November 2026 (see [18 November update](#18-november-update))<br/>
+**Working branches (all from `main`):** `feature/86-application-pagination` (#138), `feature/81-resume-storage-config` (#141), `feature/144-ec2-host-stack` (#156), `docs/75-emirhan-week6-update` (this report and the Week 6 update); added 18 Nov: `docs/144-staging-deploy-evidence` (#171), `feature/90-ses-send-policy` (#172), `feature/102-ec2-release` (#161), `feature/142-worker-entrypoint` (#177), `fix/remove-firebase-gcp` (#175), `docs/75-emirhan-week7-update` (this update)
 
 **Start-of-week branch state.** The team uses GitHub Flow, so no personal-branch
 sync was done. On 16 November `main` was verified at `c6446ab` with `git ls-remote`.
@@ -95,3 +95,54 @@ These checks were run by me in the 16 November sessions.
 **Commit merged to main:** not merged yet.
 
 No other member's work is recorded here as completed on their behalf.
+
+## 18 November update
+
+The sections above are kept as the 16 November record. This section adds the
+18 November evidence; it does not rewrite earlier rows.
+
+**Correction (18 Nov).** The "End-of-week PR" note above said the report PR was not
+opened. This report was added in [#157](https://github.com/bufubro-1/HireTrack/pull/157),
+which was merged on 18 November (`6976bea`). #138 was also merged on 18 November.
+
+### Progress and completed work (18 Nov)
+
+| Date | Task | Output | PR / Project / decision link | Status |
+|---|---|---|---|---|
+| 18 Nov | EMI-01/EMI-02: staging stacks | Executed change sets `create-141-dce93c8` and `create-156-4afa1b6` in `eu-north-1`. They created `hiretrack-staging-resume-storage` and `hiretrack-staging-runtime-host`, with termination protection on. `FrontendOrigin` is the placeholder `https://pending.invalid`. No contemporaneous approval of this exact execution package was found; I disclosed this on #144. | [#144 disclosure](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6976818902), [#171](https://github.com/bufubro-1/HireTrack/pull/171) | Pre-execution authorization `UNVERIFIED` |
+| 18 Nov | PM disposition on #144 | Required changes. Both stacks are kept temporarily for evidence and reconciliation. QA is on hold. Ingress stays inactive and CORS stays on the placeholder. Compose, secret, AWS, Atlas and IAM changes each need separate approval. | [PM disposition](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6978088826) | Recorded in #171 |
+| 18 Nov | Deployment record and reconciliation package | `docs/operations/STAGING_DEPLOYMENT_RECORD.md`; section 10 holds the read-only reconciliation package. The summary on #144 asks the PM for decisions A-F (retention, budgets, operating window, CORS-only change, `sshd`, merging #141/#156). | [#171](https://github.com/bufubro-1/HireTrack/pull/171) at `7c864e5`, [#144 summary](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6978644959) | Draft; PM re-review requested; A-F decisions pending |
+| 18 Nov | #90 SES send policy | `infra/aws/notification-sender.yml` with a scoped SES send policy for the runtime role. Fix `d6a1478` addresses the PM's two P2 findings; it derives the role name from the #156 stack output before execution. | [#172](https://github.com/bufubro-1/HireTrack/pull/172) | Draft; PM re-review requested. Not deployed |
+| 18 Nov | #102 release runbook | `38f79e5` fixes the three P2 findings from the `edf59c6` review. `c731085` adds a pinned Docker Compose v5.7.1 plugin install step to the runbook. | [#161](https://github.com/bufubro-1/HireTrack/pull/161) | Draft; PM re-review requested. Nothing released |
+| 18 Nov | EMI-03 worker entrypoint (#142) | `python -m app.worker`, disabled by default and fail-closed before any claim. Real startup stays disabled until Kaan's #167, #168 and #99 provider factory work is merged. | [#177](https://github.com/bufubro-1/HireTrack/pull/177) at `0ee8cec` | Draft; reviewers `@bufubro-1`, `@kaant7` |
+| 18 Nov | Firebase/GCP removal | Removed the obsolete Firebase and GCP staging configuration and its manual workflow. The PM approved the temporary NFR-09 gap `DEPLOY-GAP-01`. I own the replacement AWS deployment workflow; target merge date is 25 November 2026. | [#175](https://github.com/bufubro-1/HireTrack/pull/175), [gap approval](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926) | Merged 18 Nov. NFR-09 stays open |
+| 18 Nov | New tracking Issues | [#179](https://github.com/bufubro-1/HireTrack/issues/179): two case-colliding PR templates. [#180](https://github.com/bufubro-1/HireTrack/issues/180): cleanup of hand-made smoke resources (2 instances, the `launch-wizard-1` SG with TCP 22 open, roles). | #179, #180 | Opened; decisions with the PM. Nothing deleted |
+| 18 Nov | Reviews requested from me | Approved [#160](https://github.com/bufubro-1/HireTrack/pull/160#pullrequestreview-5953688075), [#163](https://github.com/bufubro-1/HireTrack/pull/163#pullrequestreview-5954523539), [#165](https://github.com/bufubro-1/HireTrack/pull/165#pullrequestreview-5953777241), [#166](https://github.com/bufubro-1/HireTrack/pull/166#pullrequestreview-5953850440), [#167](https://github.com/bufubro-1/HireTrack/pull/167#pullrequestreview-5955532370), [#168](https://github.com/bufubro-1/HireTrack/pull/168#pullrequestreview-5953759112), [#170](https://github.com/bufubro-1/HireTrack/pull/170#pullrequestreview-5954330219). Commented on [#164](https://github.com/bufubro-1/HireTrack/pull/164#pullrequestreview-5954359949). | Review links in the Output column | Submitted |
+
+### Test and review evidence (18 Nov)
+
+These are read-only checks. Their details are in #171 section 10 and the #144 summary.
+
+| Date | Command or check | Actual result | Limit / open risk |
+|---|---|---|---|
+| 18 Nov | `aws cloudformation get-template` (Original) on both stacks, compared with #141 `dce93c8` and #156 `4afa1b6` | Byte-identical | Template comparison only |
+| 18 Nov | Drift detection on both stacks (12:13 UTC) | `IN_SYNC`, 0 drifted resources. The bucket policy is not covered by drift detection; a direct check showed its 3 template statements | Point-in-time check |
+| 18 Nov | IAM read-only inspection of the runtime role | Exactly the three template policies (both custom policies at `v1`); no inline policy, no boundary; trust `ec2.amazonaws.com` only | IAM simulation needs `aws:RequestedRegion=eu-north-1` because of the SCP |
+| 18 Nov | Access Analyzer `validate-policy` | No findings on the host policy; storage policy has only the known `WILDCARD_WITHOUT_LIKE_OPERATOR` warning | Static validation |
+| 18 Nov | Read-only SSM Run Command on `i-0fe57c4321877900b` | Docker 25.0.14; `docker: 'compose' is not a docker command`; 0 containers. Nothing listens on 80/443. `sshd` listens on 22 but has no security group rule and no key pair | Host is running; it is not stopped yet |
+| 18 Nov | Cost Explorer, month to date | $0.681 | Budget alarms at $1, $5 and $20 |
+
+### Carried-over work, blockers and decisions (18 Nov)
+
+| Topic | Owner | Next step / target date | Source or evidence |
+|---|---|---|---|
+| #144 decisions A-F | Efe | Decide on the reconciliation package. Retention review on 20 November, 17:00 Istanbul | [#144 summary](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6978644959) |
+| Stop the runtime host | Emirhan, after Efe approves decision C | `aws ec2 stop-instances --instance-ids i-0fe57c4321877900b`; record the time in #171 | #144 |
+| Smoke resource cleanup | Emirhan (execution), Efe (approval of each step) | `launch-wizard-1` SG first; each step approved separately | [#180](https://github.com/bufubro-1/HireTrack/issues/180) |
+| Runtime inputs | Efe | `13.51.244.223/32` on the Atlas allowlist; SSM SecureString parameters `/hiretrack/runtime/api/mongodb-uri` and `/hiretrack/runtime/api/jwt-secret`; #89 Atlas role and index | #144, #89 |
+| PR reviews | Efe (and Kaan for #177) | Re-review #171, #172, #161; review #177 | #171, #172, #161, #177 |
+| Worker integration | Kaan, then Emirhan | Merge #167, #168, #165 and the `build_provider` factory (#99); then wire `default_components()` in #177 and add the worker service to the #161 composition. Enabling the worker is the PM's decision (#98) | #177, #98 |
+| Exact HTTPS origin | Barkın + Emirhan | Confirm under #101; then a CORS-only change set (decision D) | [#101](https://github.com/bufubro-1/HireTrack/issues/101) |
+| Replacement AWS deployment workflow (`DEPLOY-GAP-01`) | Emirhan | Target merge 25 November 2026; record the reason and new date if it slips | [#175](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926) |
+| PR template case collision | Efe (decision), Emirhan | Keep the local change uncommitted until the PM decides | [#179](https://github.com/bufubro-1/HireTrack/issues/179) |
+| Live S3/SES acceptance | Emirhan, Umut | UNVERIFIED: the bucket is empty and nothing is released | #81, #85, #102 |
