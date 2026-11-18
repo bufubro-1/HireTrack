@@ -95,6 +95,30 @@ it('lists assigned live interviews in Technical Interview and opens the scorecar
   expect(screen.getByRole('link', { name: 'Open scorecard' })).toBeTruthy();
 });
 
+it('requests only the signed-in interviewer’s assignments when the user is also a recruiter (#94)', async () => {
+  const session = useAuth.getState().session!;
+  useAuth.setState({ session: { ...session, user: { ...session.user, roles: ['interviewer', 'recruiter'] } } });
+  const unassignedApplication = {
+    ...interviewApplication,
+    id: 'app-702',
+    candidate: { full_name: 'Unassigned Interview Candidate', email: 'unassigned@example.test' },
+  };
+  client.get.mockImplementation((url: string, config?: { params?: { scope?: string } }) => {
+    if (url === '/applications') {
+      const items = config?.params?.scope === 'assigned'
+        ? [interviewApplication]
+        : [interviewApplication, unassignedApplication];
+      return Promise.resolve({ data: { items, filters: config?.params ?? {}, next_cursor: null } });
+    }
+    if (url === '/jobs') return Promise.resolve({ data: { items: [sampleJob] } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  open('/interviews');
+  expect(await screen.findByText('Assigned Interview Candidate')).toBeTruthy();
+  expect(screen.queryByText('Unassigned Interview Candidate')).toBeNull();
+});
+
 it.each(['create', 'update'] as const)('preserves an uncertain draft %s until identical replay (#94)', async operation => {
   const criteria = { technical_knowledge: { rating: 4, justification: 'Reviewed API design.' } };
   const draft = {
@@ -422,11 +446,13 @@ it('preserves confirmed draft and submit receipts when the follow-up GET scoreca
 
   // Submit scorecard: POST /submit succeeds (rev 5), follow-up GET fails with 503
   await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
-  expect(await screen.findByText(/Scorecard action could not be confirmed/)).toBeTruthy();
+  expect(await screen.findByText(/Could not refresh scorecard history/)).toBeTruthy();
   expect(client.post).toHaveBeenCalledTimes(2);
+  expect(screen.queryByLabelText('Technical knowledge — Written justification')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Submit scorecard' })).toBeNull();
 
-  // Clicking Submit scorecard again retries only the GET, without issuing a duplicate submit POST
-  await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));
+  await user.click(screen.getByRole('button', { name: 'Refresh scorecard history' }));
   expect(await screen.findByText(/Submitted \(read-only\)/)).toBeTruthy();
   expect(client.post).toHaveBeenCalledTimes(2);
   expect(client.patch).not.toHaveBeenCalled();

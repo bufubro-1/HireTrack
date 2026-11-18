@@ -361,6 +361,12 @@ it('replays the identical operation_id on transition 503 retry, reconciles state
   });
   expect(firstPayload.operation_id).toMatch(/^[0-9a-f-]{36}$/i);
 
+  const rationale = screen.getByLabelText<HTMLTextAreaElement>('Decision rationale (optional)');
+  const stage = screen.getByLabelText<HTMLSelectElement>('Next pipeline stage');
+  expect(stage.disabled).toBe(true);
+  await user.type(rationale, ' Unconfirmed edit.');
+  expect(rationale.value).toBe('Strong backend fundamentals.');
+
   // Retry after 503 must reuse the exact same operation_id and body, then reconcile via GET
   await user.click(screen.getByRole('button', { name: 'Record stage transition' }));
   expect(await screen.findByText('Pipeline stage updated.')).toBeTruthy();
@@ -557,6 +563,8 @@ it('retains reopen confirmation when the follow-up GET scorecards fails (#94)', 
   open('/staff/applications/app-501');
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'Load interview scorecards' }));
+  const submittedTime = await screen.findByText(/Nov 12, 2026.*10:05/);
+  expect(submittedTime.getAttribute('datetime')).toBe(submittedCard.submitted_at);
   await user.click(await screen.findByRole('button', { name: 'Reopen scorecard' }));
 
   expect(await screen.findByText(/Scorecard action could not be completed/)).toBeTruthy();

@@ -5,7 +5,7 @@ import {
   createScorecardDraft,
   getStaffApplication,
   listApplicationScorecards,
-  listStaffApplications,
+  listAssignedInterviews,
   newOperationId,
   SCORECARD_CRITERIA,
   StaffApplicationError,
@@ -42,6 +42,8 @@ export const liveInterviewCopy = {
     conflictError: 'Scorecard state or workflow revision changed concurrently. Reload the scorecard before continuing.',
     unavailableError: 'Scorecard action could not be confirmed. Retry to replay the identical operation safely.',
     reloadScorecard: 'Reload scorecard',
+    refreshHistory: 'Refresh scorecard history',
+    historyRefreshError: 'Could not refresh scorecard history. Your submission was saved.',
     historyHeading: 'Submitted & prior scorecard versions',
     versionBadge: 'Version',
     legacyBadge: 'Legacy read-only',
@@ -64,6 +66,8 @@ export const liveInterviewCopy = {
     conflictError: 'Değerlendirme durumu veya iş akışı revizyonu eşzamanlı değişti. Devam etmeden önce değerlendirmeyi yenile.',
     unavailableError: 'Değerlendirme işlemi doğrulanamadı. Aynı işlemi güvenle tekrar göndermek için yeniden dene.',
     reloadScorecard: 'Değerlendirmeyi yenile',
+    refreshHistory: 'Değerlendirme geçmişini yenile',
+    historyRefreshError: 'Değerlendirme geçmişi yenilenemedi. Gönderimin kaydedildi.',
     historyHeading: 'Gönderilmiş ve önceki değerlendirme sürümleri',
     versionBadge: 'Sürüm',
     legacyBadge: 'Eski sürüm (salt okunur)',
@@ -133,7 +137,7 @@ function LiveAssignedInterviews() {
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
-      listStaffApplications(controller.signal),
+      listAssignedInterviews(controller.signal),
       listJobs(controller.signal).catch(() => [] as Job[]),
     ])
       .then(([applications, jobs]) => {
@@ -257,6 +261,7 @@ function LiveAssignedScorecard() {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [retryAction, setRetryAction] = useState<'save' | 'submit' | null>(null);
+  const [submittedPendingRefresh, setSubmittedPendingRefresh] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -340,7 +345,7 @@ function LiveAssignedScorecard() {
   const activeDraft = myCards.find(
     (card): card is VersionedScorecard => card.format === 'versioned' && card.status === 'draft' && !card.read_only,
   );
-  const canEditOrCreate = !!activeDraft || myCards.length === 0;
+  const canEditOrCreate = !submittedPendingRefresh && (!!activeDraft || myCards.length === 0);
   const historyCards = scorecards.filter(card => card.read_only);
 
   function upsertDraftInState(receipt: ScorecardMutationReceipt, criteriaPayload: ScorecardCriteriaMap) {
@@ -367,6 +372,7 @@ function LiveAssignedScorecard() {
     const refreshed = await listApplicationScorecards(currentApp.id, signal);
     if (!signal.aborted) {
       pendingRefresh.current = null;
+      setSubmittedPendingRefresh(false);
       setScorecards(refreshed.items);
       setWorkflowRevision(refreshed.workflow_revision);
       const latestDraft = refreshed.items.find(
@@ -516,13 +522,16 @@ function LiveAssignedScorecard() {
         submitOp.current = null;
         setWorkflowRevision(submitReceipt.workflow_revision);
         setDirty(false);
+        setSubmittedPendingRefresh(true);
         pendingRefresh.current = 'submit';
         await refreshCards(controller.signal);
         if (!controller.signal.aborted) setNotice(live.submittedNotice);
       }
     } catch (err) {
       if (!controller.signal.aborted && !(err instanceof DOMException && err.name === 'AbortError')) {
-        if (err instanceof StaffApplicationError && err.kind === 'conflict') {
+        if (pendingRefresh.current === 'submit') {
+          setActionError(live.historyRefreshError);
+        } else if (err instanceof StaffApplicationError && err.kind === 'conflict') {
           draftOp.current = null;
           submitOp.current = null;
           pendingRefresh.current = null;
@@ -556,7 +565,11 @@ function LiveAssignedScorecard() {
       {actionError && (
         <div>
           <Notice tone="error" role="alert">{actionError}</Notice>
-          <Button secondary disabled={busy || retryAction !== null} onClick={reloadScorecard}>{live.reloadScorecard}</Button>
+          {submittedPendingRefresh ? (
+            <Button secondary disabled={busy} onClick={handleSubmitScorecard}>{live.refreshHistory}</Button>
+          ) : (
+            <Button secondary disabled={busy || retryAction !== null} onClick={reloadScorecard}>{live.reloadScorecard}</Button>
+          )}
         </div>
       )}
 

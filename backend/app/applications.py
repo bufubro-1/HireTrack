@@ -204,7 +204,7 @@ def audit_admin_read(db, user, documents):
             )
 
 
-LIST_QUERY_PARAMETERS = frozenset({"limit", "cursor", "job_id", "state"})
+LIST_QUERY_PARAMETERS = frozenset({"limit", "cursor", "job_id", "state", "scope"})
 
 
 @router.get("/applications")
@@ -215,6 +215,7 @@ def list_applications(
     cursor: str | None = Query(default=None, min_length=1, max_length=24),
     job_id: str | None = Query(default=None, pattern=r"^[a-fA-F0-9]{24}$"),
     state: PipelineState | None = Query(default=None),
+    scope: Literal["assigned"] | None = Query(default=None),
 ):
     # Unknown or repeated parameters must not be silently ignored.
     params = request.query_params
@@ -223,7 +224,13 @@ def list_applications(
     ):
         raise HTTPException(422, "Unsupported application query")
     filters = {}
-    clauses = [staff_scope(user), parse_cursor(cursor)]
+    role_scope = staff_scope(user)
+    if scope == "assigned":
+        if "interviewer" not in user["roles"]:
+            raise HTTPException(403, "Forbidden")
+        filters["scope"] = scope
+        role_scope = {"interviewer_ids": user["_id"]}
+    clauses = [role_scope, parse_cursor(cursor)]
     if job_id is not None:
         filters["job_id"] = job_id.lower()
         clauses.append({"job_id": ObjectId(job_id)})

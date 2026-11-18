@@ -151,6 +151,30 @@ def test_interviewer_scope_is_applied_before_filters_and_pagination(monkeypatch)
         assert client.get("/v1/applications?state=Applied", headers=headers).json()["items"] == []
 
 
+def test_assigned_scope_narrows_dual_role_recruiter_before_pagination(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, _, job_id, _):
+        headers, user_id = staff_headers(db, "recruiter")
+        db.internal_users.update_one(
+            {"_id": user_id}, {"$set": {"roles": ["recruiter", "interviewer"]}}
+        )
+        other_id = ObjectId()
+        assignments = lambda index: [user_id] if index % 3 == 2 else [other_id]  # noqa: E731
+        all_ids = seed(db, job_id, 27, state="Technical Interview", interviewer_ids=assignments)
+        seed(db, job_id, 1, state="Screened", interviewer_ids=lambda _: [user_id])
+        query = "limit=2&scope=assigned&state=Technical%20Interview"
+        pages = read_all(client, headers, query)
+        assert ids(pages) == sorted(all_ids[2::3])
+        assert [len(page["items"]) for page in pages] == [2, 2, 2, 2, 1]
+        assert all(page["filters"] == {"scope": "assigned", "state": "Technical Interview"} for page in pages)
+        assert len(ids(read_all(client, headers, "state=Technical%20Interview"))) == 27
+
+
+def test_assigned_scope_requires_the_interviewer_role(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, _, _, _):
+        headers, _ = staff_headers(db, "recruiter")
+        assert client.get("/v1/applications?scope=assigned", headers=headers).status_code == 403
+
+
 def test_administrator_read_audits_only_the_returned_page(monkeypatch):
     with application_environment(monkeypatch) as (client, db, _, job_id, _):
         seeded = sorted(seed(db, job_id, 5))
@@ -204,6 +228,8 @@ def test_unauthenticated_and_unauthorized_reads_are_denied(monkeypatch):
         "state=",
         "state=applied",
         "state=Hired",
+        "scope=all",
+        "scope=assigned&scope=assigned",
     ],
 )
 def test_unknown_repeated_or_malformed_parameters_return_422(monkeypatch, query):

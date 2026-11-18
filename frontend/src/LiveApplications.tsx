@@ -110,6 +110,7 @@ export const liveApplicationCopy = {
     loadScorecards: 'Load interview scorecards',
     noScorecards: 'No submitted interview scorecards yet.',
     versionLabel: 'Version',
+    submittedTime: 'Submitted',
     legacyBadge: 'Legacy read-only',
     readOnlyBadge: 'Submitted (immutable)',
     draftBadge: 'Draft',
@@ -185,6 +186,7 @@ export const liveApplicationCopy = {
     loadScorecards: 'Görüşme değerlendirmelerini yükle',
     noScorecards: 'Henüz gönderilmiş görüşme değerlendirmesi yok.',
     versionLabel: 'Sürüm',
+    submittedTime: 'Gönderim zamanı',
     legacyBadge: 'Eski sürüm (salt okunur)',
     readOnlyBadge: 'Gönderildi (değiştirilemez)',
     draftBadge: 'Taslak',
@@ -207,10 +209,12 @@ async function loadJobLookup(signal: AbortSignal): Promise<Record<string, Job> |
   }
 }
 
-function formatReceivedDate(iso: string, language: 'en' | 'tr') {
+function formatReceivedDate(iso: string, language: 'en' | 'tr', includeTime = false) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat(language, {
+    dateStyle: 'medium', timeStyle: includeTime ? 'short' : undefined, timeZone: 'UTC',
+  }).format(date);
 }
 
 function processingTone(status: ProcessingStatus): 'neutral' | 'success' | 'warning' {
@@ -661,6 +665,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   const canTransition = session?.user.roles.some(role => role === 'recruiter' || role === 'hiring_manager');
   const isRecruiter = session?.user.roles.includes('recruiter');
   const nextStates = allowedTargetStates(application.state);
+  const transitionPending = Boolean(transitionOp.current || pendingTransitionReconcile.current);
 
   function updateApplicationRevision(nextRevision: number, nextState?: PipelineState) {
     setResult(prev => {
@@ -1008,6 +1013,11 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                           </>
                         )}
                       </div>
+                      {card.format === 'versioned' && card.status === 'submitted' && card.submitted_at && (
+                        <p><strong>{copy.submittedTime}:</strong>{' '}
+                          <time dateTime={card.submitted_at}>{formatReceivedDate(card.submitted_at, language, true)}</time>
+                        </p>
+                      )}
                       {card.format === 'legacy' ? (
                         <div>
                           <p>
@@ -1103,7 +1113,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                     <select
                       id="target-stage-select"
                       value={targetStage}
-                      disabled={transitionBusy}
+                      disabled={transitionBusy || transitionPending}
                       onChange={event => {
                         setTargetStage(event.target.value as PipelineState);
                         transitionOp.current = null;
@@ -1122,7 +1132,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                     hint={copy.transitionReasonHint}
                     rows={3}
                     maxLength={2000}
-                    disabled={transitionBusy}
+                    disabled={transitionBusy || transitionPending}
                     value={reason}
                     onChange={event => {
                       setReason(event.target.value);

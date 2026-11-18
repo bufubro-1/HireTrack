@@ -326,6 +326,7 @@ async function staffWrite<T>(
 export type StaffApplicationFilters = {
   job_id?: string;
   state?: PipelineState;
+  scope?: 'assigned';
 };
 
 function hasStaffApplicationDisplayFields(item: StaffApplication): boolean {
@@ -349,6 +350,7 @@ export async function getStaffApplicationPage(
   const params = {
     ...(filters.job_id ? { job_id: filters.job_id } : {}),
     ...(filters.state ? { state: filters.state } : {}),
+    ...(filters.scope ? { scope: filters.scope } : {}),
     ...(cursor === null ? {} : { cursor }),
   };
   const page = await staffGet<{ items: StaffApplication[]; next_cursor: unknown }>(
@@ -367,12 +369,12 @@ export async function getStaffApplicationPage(
   return { items: page.items, nextCursor };
 }
 
-export async function listStaffApplications(signal: AbortSignal, filters?: StaffApplicationFilters): Promise<StaffApplication[]> {
+export async function listAssignedInterviews(signal: AbortSignal): Promise<StaffApplication[]> {
   const items: StaffApplication[] = [];
   const seenCursors = new Set<string>();
   let cursor: string | null = null;
   do {
-    const page = await getStaffApplicationPage(signal, filters, cursor);
+    const page = await getStaffApplicationPage(signal, { scope: 'assigned', state: 'Technical Interview' }, cursor);
     items.push(...page.items);
     cursor = page.nextCursor;
     if (cursor !== null) {
