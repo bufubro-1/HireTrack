@@ -1,5 +1,11 @@
 # Continue Emirhan's work on a new computer
 
+## Latest handoff — 18 November 2026
+
+Read [the 18 November session handoff](SESSION_HANDOFF_2026-11-18.md) first.
+It supersedes the operational status in the 13 November handoff and the sections below;
+those remain historical records.
+
 ## Latest handoff — end of 13 November 2026
 
 Read [the current session handoff](SESSION_HANDOFF_2026-11-13.md) first.
