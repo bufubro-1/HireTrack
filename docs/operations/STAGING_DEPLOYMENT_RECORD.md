@@ -42,8 +42,9 @@ An organization service control policy denies the account access to every region
 `eu-north-1`, and denies `iam:ListOpenIDConnectProviders`. The OIDC providers and the other regions
 are therefore **UNVERIFIED**.
 
-The smoke resources were not changed, replaced or deleted. Their cleanup belongs to the separate #170
-proposal. That proposal should include the open `launch-wizard-1` security group.
+The smoke resources were not changed, replaced or deleted. Their cleanup is **untracked**: no Issue
+or PR covers it yet. #170 covers synthetic MongoDB records and S3 object versions, not this
+infrastructure. A future cleanup item should include the open `launch-wizard-1` security group.
 
 ## 2. Sources
 
@@ -59,6 +60,22 @@ the time of this record.
 
 If either PR changes these files before it merges, the merged template differs from the deployed
 template. The stack must then be reconciled through a new reviewed change set.
+
+### Deviations from the 16 November execution package
+
+The [execution package on #144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6921767387)
+is the reviewable proposal. The execution differed from it as follows. The PM's disposition on #144
+covers these differences too.
+
+| Item | 16 November package | Executed on 18 November | Reason |
+|---|---|---|---|
+| #156 source | `6fc8076` | `4afa1b6` | `4afa1b6` is the later #156 head. It fixes the `WriteHostLogs` log-stream ARN from the #156 review. This template version was not part of the package. |
+| Stack names | `hiretrack-resume-storage`, `hiretrack-runtime-host` | `hiretrack-staging-resume-storage`, `hiretrack-staging-runtime-host` | Chosen at execution. Not in the package. |
+| Change-set names | `create-dce93c8`, `create-6fc8076` | `create-141-dce93c8`, `create-156-4afa1b6` | Follow the stack and SHA change |
+| `ImageId` | `ami-067860620db69db65` | `ami-0ca4cc302f6161202` | The package said "re-resolved and pinned at execution" |
+| Tags, termination protection | not specified | added (`Project`, `Environment`, `Issue`, `SourceSha`); protection enabled | Added at execution |
+| `FrontendOrigin`, subnet, instance type, ECR repositories | `https://pending.invalid`, `eu-north-1b`, `t4g.small`, smoke repositories | same | — |
+| USD 30 budget alert | proposed as a separate approved change | not created | Not part of these stacks |
 
 ## 3. Pre-deployment checks (run fresh on 18 November 2026)
 
@@ -194,19 +211,19 @@ These are on-demand estimates for `eu-north-1`. They were not taken from the Pri
 The total is about 17 USD per month while the instance runs. The 5 USD budget alert is expected this
 month. Stopping the instance outside operating windows removes the instance-hour cost. The Elastic IP
 and the volume are still billed while the instance is stopped. The two stopped smoke instances add
-about 3.2 USD per month for their volumes until #170 removes them.
+about 3.2 USD per month for their volumes until a separately tracked and approved cleanup removes them.
 
 ## 8. Handoffs and open items
 
 | Item | Owner | Next step | Blocks |
 |---|---|---|---|
-| Add `13.51.244.223/32` to the Atlas IP access list | Efe | Atlas project network access | Every database call from the host |
-| Create the SecureString parameters `/hiretrack/runtime/api/mongodb-uri` and `/hiretrack/runtime/api/jwt-secret` (AWS-managed `aws/ssm` key) and report only names and versions | Efe stores values; Emirhan supplied the names | `ssm put-parameter --type SecureString` from an authorized operator identity, never from the runtime role | #161 step 4 |
+| Add `13.51.244.223/32` to the Atlas IP access list | Efe | **Blocked.** Waits for the PM disposition on #144 and then the separate approval for this Atlas change. Use Atlas project network access, not the runtime host. | Every database call from the host |
+| Create the SecureString parameters `/hiretrack/runtime/api/mongodb-uri` and `/hiretrack/runtime/api/jwt-secret` (AWS-managed `aws/ssm` key) and report only names and versions | Efe stores values; Emirhan supplied the names | **Blocked.** Waits for the PM disposition on #144 and then the separate approval for creating runtime secrets. Then run `ssm put-parameter --type SecureString` from an authorized operator identity, never from the runtime role. | #161 step 4 |
 | Pre-execution authorization gap: no linked contemporaneous approval of the change-set IDs, source SHAs and the temporary `FrontendOrigin` | PM (Efe), disposition; Emirhan, records it on #144 | PM disposition on #144. If a retrievable approval exists, link it in the header. Otherwise keep it `UNVERIFIED`. | Acceptance reliance on this record |
-| Install the Docker Compose plugin on the host | Emirhan | Pinned, checksum-verified install. Proposed as a #161 runbook step, because changing #156 user data would replace the instance. | #161 step 6 |
+| Install the Docker Compose plugin on the host | Emirhan | Pinned, checksum-verified install in step 3 of the #161 runbook (`c731085`). It is not done through user data, because changing #156 user data would replace the instance. Separately approved, after the #144 disposition. | #161 release start (step 6) |
 | Replace the `FrontendOrigin` placeholder | Emirhan, Barkin (#101) | Reviewed #141 stack update after browser-trusted HTTPS works | Browser resume upload |
 | Scoped `ses:SendEmail` for the runtime role | Emirhan | #90 policy PR (separate) | #90, #106 live checks |
-| Smoke-resource cleanup, including the open `launch-wizard-1` security group | Emirhan | #170, with its own approval | Cost and hygiene only |
+| Smoke-resource cleanup, including the open `launch-wizard-1` security group | Emirhan | **Untracked.** Open a dedicated Issue with its own approval. #170 does not cover it. | Cost and hygiene only |
 | Merge #141 and #156 with the deployed source unchanged | PR authors, PM | Review and merge | Source/stack consistency |
 
 ## 9. Rollback and stop
