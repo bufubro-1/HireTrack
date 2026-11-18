@@ -59,7 +59,12 @@ placeholder; each Compose/secret/AWS/Atlas/IAM change needs its own approval.
 | #180 | Issue | Smoke resource cleanup (2 instances, `launch-wizard-1` SG with 22 open, roles; ECR out of scope) | Approval of each step |
 
 Review requested from me: **#178** (Oğuzhan, DEL-04 interviewer queue). Efe already
-requested changes there. Nothing posted yet.
+requested changes there. I posted a COMMENT review at `f2d957e` on 18 November: no
+correctness defect in the diff (server-side `interviewer` role check, existing
+`interviewer_ids` scope); I agreed the #178/#111 `filters` shape and the overlapping
+`applications.py`/OpenAPI changes must be reconciled with Barkın (#173/#94) before merge.
+Tests and the browser/API journey were not run locally. Next: re-review after the author
+reconciles with #111.
 
 New ownership: PM approved `DEPLOY-GAP-01` on #175. I own the replacement AWS deployment
 workflow, **target merge 25 November 2026**. If it slips, record the reason and new date.
