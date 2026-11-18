@@ -1,9 +1,9 @@
 # HireTrack — Week 7 recovery backlog
 
 **PM / preparer:** Efe Emin Uzundemir (`@bufubro-1`)<br/>
-**Period:** 16–22 November 2026; recovery prepared 17 November, Europe/Istanbul<br/>
-**Status:** PM-approved local planning baseline; owner capacity/ETAs and independent peer review outstanding<br/>
-**Baseline:** verified GitHub/local main `f60af5c3faa2b173cdba450d7bf9956ddae34fc6`<br/>
+**Period:** 16–22 November 2026; recovery prepared 17 November, refreshed 18 November, Europe/Istanbul<br/>
+**Status:** PM-approved 17 November baseline. 18 November revision pending independent re-review<br/>
+**Baseline:** verified GitHub main `d125bacad6570cafbafc219710c8ddecf20312db` on 18 November<br/>
 **Branch:** `docs/78-week7-recovery-plan`; commit/push/PR publication authorized 17 November; no main integration authorized<br/>
 **Plan:** [Week 7 recovery plan](../weekly_plan/WEEK_07_PLAN.md)<br/>
 **Tracking / source:** [DEL-00 #78](https://github.com/bufubro-1/HireTrack/issues/78), [remaining delivery checklist](../../../HireTrack_DELIVERY_TODO_2026-11-16.md), [backlog template](../WEEKLY_BACKLOG_TEMPLATE.md)<br/>
@@ -11,31 +11,32 @@
 
 ## Status and acceptance rules
 
-Reuse existing DEL/EFE/EMI/BAR/KAA/UMU/OGU identifiers; table rows are delivery views, not new Issues or accepted reassignments. Local statuses below do not change remote Issue/Project fields. `Ready` permits only the named proposal/document scope. Merged component code is not full integrated acceptance. Nothing is marked `Done` here. Efe explicitly approved the prepared documents in the 17 November task conversation; this supplies PM planning approval, not independent peer review, other owners' commitments or #89/#90 approval. No conversation permalink is available.
+Reuse existing DEL/EFE/EMI/BAR/KAA/UMU/OGU identifiers; table rows are delivery views, not new Issues or accepted reassignments. Local statuses below do not change remote Issue/Project fields. `Ready` permits only the named proposal/document scope. Merged component code is not full integrated acceptance. Nothing is marked `Done` here. Efe approved the original planning baseline in the 17 November task conversation. Emirhan supplied separate scoped implementation positions for #89/#90 on 18 November. Independent review and other owners’ capacity commitments remain open.
 
 Requirements remain [UC-01–UC-08](../../requirements/USE_CASES.md), [FR/NFR requirements](../../REQUIREMENTS.md), [OpenAPI](../../../api/openapi.yaml), [accepted decisions](../../decisions.md) and the [syllabus](../../CMPE331/syllabus.md). Existing PERT mappings/schedules are unchanged; EFE-01 is delivery governance, not a new runtime work package. Use synthetic data; preserve server-side authorization, candidate-safe projections and human-only hiring decisions. Do not publish credentials, codes/tokens, signed URLs, candidate content or provider payloads.
 
-## Task register
+## Task register — 18 November checkpoint
 
-Effort for Efe's document/handoff tasks is the proposed allocation, not measured time. Other estimates and delivery commitments remain UNCONFIRMED.
+Efe’s hours in this register are the proposed Week 7 allocation. The audit and SES effort estimates in the task cards require capacity confirmation for 23–26 November.
 
 | Existing task / Issue | Requirement / purpose | Accountable owner; contributor distinction | Priority | Proposed Efe hours | Target / checkpoint | Local status / first dependency |
 |---|---|---|---|---:|---|---|
-| EFE-01 / #78 | Delivery ownership, capacity and evidence | Efe; domain responses from active owners | P0 | 1.5 | 17 Nov checkpoint | In Progress; documents PM-approved locally; publication/independent review and owner confirmations pending |
-| EFE-02 / #146, #149, #152 | UC-03; FR-18; NFR-04–06; cleanup/AI/audit decisions | Efe coordinates; Kaan/Emirhan/Umut domain input | P0 | 1.0 | 17 Nov proposal checkpoint | Ready for proposal; decisions/reviews remain pending |
-| EFE-03 / #89 | FR-18; UC-04/05/07/08; NFR-05/06 | Efe | P0 | Not allocated | Original 16 Nov; 18 Nov gate at risk | Blocked; PM-required Emirhan implementation/runtime approval |
-| EFE-04 / #90 | UC-08; FR-15/18; NFR-04–06 | Efe; Emirhan runtime, Barkin UI, Umut QA | P0 | Not allocated | 18 Nov target at risk | Blocked; PM-required Emirhan approval and capacity decision |
-| EFE-05 / #75/#102/#126/#127 | UC-02/03; FR-16/18; runtime/acceptance handoff | Efe supplies API/data inputs; Emirhan owns runtime | P0 | 1.0 | Inputs 17–18 Nov | Ready for inventory; live readiness UNVERIFIED |
+| EFE-01 / #78 | Delivery ownership, capacity and evidence | Efe; domain responses from active owners | P0 | 1.5 | 18 Nov revision | #164 under independent re-review after conflict resolution and handoff refresh |
+| EFE-02 / #146, #149, #152 | UC-03; FR-18; NFR-04–06; cleanup/AI/audit decisions | Efe coordinates; Kaan/Emirhan/Umut domain input | P0 | 1.0 | 24 Nov operator handoff target | #170 and #149 merged. #152 open, approved at design scope |
+| EFE-03 / #89 | FR-18; UC-04/05/07/08; NFR-05/06 | Efe | P0 | Not allocated | First, 24 Nov review-ready estimate | Development may start under scoped conditions. Confirm hours/reviewer on 20 Nov. Deployment gates open |
+| EFE-04 / #90 | UC-08; FR-15/18; NFR-04–06 | Efe; Emirhan runtime, Barkin UI, Umut QA | P0 | Not allocated | Second, 26 Nov review-ready estimate | Development may start against reviewed SES v1 client. Live sending waits for #172, #144 and #161 |
+| EFE-05 / #75/#102/#126/#127 | UC-02/03; FR-16/18; runtime/acceptance handoff | Efe supplies API/data inputs; Emirhan owns runtime | P0 | 1.0 | #144 package 19 Nov 17:00, decision 20 Nov 17:00 | Runtime inputs and live readiness UNVERIFIED |
 | EFE-06 / #76 | Course testing report and human submission coordination | Efe coordinates; Umut owns report | P0 | 1.0 | Inputs 20 Nov; submission 22 Nov 23:59 | Ready for checklist; report/acceptance evidence pending |
-| EMI-01/02/03 / #75/#81/#101/#102/#142/#144 | AWS-02/03; runtime, exact-version storage and safe worker setup | Emirhan; Kaan worker review and Efe inputs | P0 | — | D2 17 Nov; integrated target 18 Nov | In Review for host/release packages; #161 requested changes, #142 pending |
-| #85/#86 / EFE-05, EMI-02/04 | UC-02/06; FR-03–05/11/16 | Efe remains recorded assignee; Emirhan implemented #137/#138 | P0 | Included in EFE-05 | 18 Nov integration target | In Review; ownership confirmation, #138 final frontend review and live acceptance |
+| EMI-01/02/03 / #75/#81/#101/#102/#142/#144 | AWS-02/03; runtime, exact-version storage and safe worker setup | Emirhan; Kaan worker review and Efe inputs | P0 | — | #144 reconciliation 19–20 Nov | #161 draft `c731085` has changes requested. #177 draft under #142. Staging QA held |
+| #85/#86 / EFE-05, EMI-02/04 | UC-02/06; FR-03–05/11/16 | Efe remains recorded assignee; Emirhan implemented #137/#138 | P0 | Included in EFE-05 | Merged pagination baseline 18 Nov | #137 and #138 merged. Ownership confirmation and live acceptance remain open |
 | KAA-01–05 / #98/#99/#100/#146 | UC-03/06; FR-06–08/18; NFR-04–07 | Kaan; Emirhan runtime, Efe decisions, Umut QA | P0 | — | 17 Nov handoff; 18 Nov target at risk | In Progress with enablement blocked by runtime/cleanup evidence |
-| BAR-01–04 / #91–#94, #74 | UC-02–06; truthful UI and failure recovery | Barkin; Efe/Kaan contracts, Umut acceptance | P0 | — | 18 Nov features; 19–20 Nov acceptance | In Review; #63/#111 changes requested, #138 dependency |
-| UMU-01/02 / #105 | UC-01–UC-08 executable acceptance | Umut; component-owner corrections | P0 | — | 18 Nov coverage checkpoint | In Review; #123 changes requested; full-BDD gaps remain visible |
+| BAR-01–04 / #91–#94, #74 | UC-02–06; truthful UI and failure recovery | Barkin; Efe/Kaan contracts, Umut acceptance | P0 | — | Pinned browser verification by UMU-02 on 20 Nov | #63 merged. #111 and #178 changes requested. Align the #173 assigned-list contract before final verification |
+| UMU-01 / #105 | UC-01–UC-08 executable acceptance | Umut; component-owner corrections | P0 | — | 18 Nov coverage checkpoint | #123 changes requested. Map full BDD gaps, CI selection and measured coverage to #76 |
+| UMU-02 / #105 → #76 | Independent isolated MongoDB and browser verification | Umut; Barkin investigates default frontend failures, Emirhan supplies locked setup | P0 | — | 20 Nov independent evidence checkpoint | Recheck pinned #138/#147 and integrated #123/#154. Record commands, revisions, PASS/FAIL/SKIP counts, isolation and SDK/environment limits. Carry unresolved results separately into #76 |
 | EMI-05 / #103 | NFR quality; security, SonarQube, metadata performance | Emirhan; Umut independent evidence consumption | P0 | — | Inputs 20 Nov | Backlog in this recovery view; live environment/tool prerequisites unverified |
-| UMU-03 / #106 | Independent same-release cloud/privacy/failure acceptance | Umut; all component owners support | P0 | — | 19–20 Nov target | Blocked at environment identification |
+| UMU-03 / #106 | Independent same-release cloud/privacy/failure acceptance | Umut; all component owners support | P0 | — | Conditional handoff 23 Nov 17:00, independent run 24–25 Nov | Blocked at environment identification and #144 scoped execution decision. Zero cloud cases reported run |
 | UMU-04 / #76 | Reviewed English testing report/PDF and evidence | Umut; Efe submission coordination | P0 | — | Review 21–22 Nov; submission 22 Nov 23:59 | In Progress preparation; complete inputs and review pending |
-| OGU-01 / #71/#105 | Bounded human workflow/scorecard review | Oguzhan, subject to confirmation | P2 | — | Proposed 18–19 Nov | Backlog; reduced availability unconfirmed; no critical dependency |
+| OGU-01 / #71/#105 | Bounded human workflow/scorecard review | Oguzhan, with Barkin on the assigned-list contract | P2 | — | Align #111/#178 and hand off integrated evidence to #105 | #169 changes requested. Additional capacity unconfirmed |
 
 ## Efe task cards
 
@@ -51,7 +52,7 @@ Effort for Efe's document/handoff tasks is the proposed allocation, not measured
 
 ### EFE-02 — Decision proposal and scoped domain responses (#146/#149/#152)
 
-**Entry:** Proposal drafting can proceed from the existing checklist and decision records; it does not require starting the blocked #89/#90 implementations.
+**Entry:** The merged #170 cleanup decision and the existing checklist guide the operator handoff. Emirhan reported a 24 November target for the procedure and operator IAM PR.
 
 **Steps:** Inventory failed publication, crash-after-insert, stale/late inserts, application-deletion races and retained S3 versions; compare cleanup triggers/ownership/late-write recovery options. Request Kaan/Emirhan/Umut input through an authorized communication route. Obtain remaining #149/#152 responses and record approval scope, disagreement and feasible delivery estimates.
 
@@ -61,25 +62,25 @@ Effort for Efe's document/handoff tasks is the proposed allocation, not measured
 
 ### EFE-03 — Canonical audit materialization (#89)
 
-**Entry:** **Blocked.** In the 17 November task conversation, the PM explicitly stated that work cannot start without Emirhan's approval. #152's overall review decision is APPROVED, but documentary review is not treated as release of this implementation/runtime hold. Confirm its exact scope with Emirhan; Kaan's requested review remains pending. No conversation permalink is available.
+**Entry:** [Emirhan’s 18 November position](https://github.com/bufubro-1/HireTrack/issues/89#issuecomment-6977112855) permits development. Use the #152 design and #174 source-intent evidence. Deployment requires the reviewed compound index manifest/check/prepare, separate setup identity, insert-only runtime role, bounded sanitized command and #144/#161/Atlas/SSM readiness.
 
-**Planned exit after unblock:** Stable event IDs, append-only canonical `audit_records`, preserved embedded history, safe legacy import, explicit management-command actors and visible per-event failures. Independently verify replay/concurrency/crash recovery, differing existing records, invalid legacy input, immutability and privacy. Separately verify controlled collection/index setup, insert-only runtime access and operational scheduling with Emirhan.
+**Planned exit:** Stable event IDs, append-only canonical `audit_records`, preserved embedded history, safe legacy import, explicit management-command actors and visible per-event failures. Independently verify replay/concurrency/crash recovery, differing existing records, invalid legacy input, immutability and privacy. Separately verify controlled collection/index setup, insert-only runtime access and operational scheduling with Emirhan.
 
-**Forecast:** Original 16 November target missed; 18 November gate at risk. No implementation effort or replacement ETA is committed. After approval, obtain an estimate and PM capacity/reassignment decision before starting; this documentation task does not authorize the implementation.
+**Forecast:** First in Efe’s queue. Estimate 4–6 hours for implementation and local checks, with a conditional review-ready target of 24 November. Confirm 23–26 November capacity and reviewer availability on 20 November. The original 16 November target and 18 November feature gate were missed.
 
 ### EFE-04 — Safe status notification dispatch (#90)
 
-**Entry:** **Blocked by the same PM-confirmed Emirhan approval requirement.** Merged decision PR #151 does not establish implemented dispatch, live SES acceptance or permission to start this work. Efe, Emirhan and Barkin must reconcile runtime and public status/API boundaries.
+**Entry:** [Emirhan’s 18 November position](https://github.com/bufubro-1/HireTrack/issues/90#issuecomment-6977113401) permits development against the reviewed SES v1 client. Live sending requires scoped #172 policy approval and authorized execution, the #144 host disposition, #161 configuration and verified synthetic sandbox identities. Confirm the #174 source contract if dispatch needs a direct decision reference.
 
-**Planned exit after unblock:** Stable transition-event identity, purpose-specific sender and independent process; persist attempt start before SES, at most two retries after the first attempt only for known non-acceptance, and human reconciliation for unknown/unfinished outcomes. Test replay, rejection, timeout, crash boundaries, exhaustion and privacy; distinguish provider acceptance from mailbox receipt. Notification failure must not reverse a human transition.
+**Planned exit:** Stable transition-event identity, purpose-specific sender and independent process; persist attempt start before SES, at most two retries after the first attempt only for known non-acceptance, and human reconciliation for unknown/unfinished outcomes. Test replay, rejection, timeout, crash boundaries, exhaustion and privacy; distinguish provider acceptance from mailbox receipt. Notification failure must not reverse a human transition.
 
-**Forecast:** 18 November target at risk; no implementation hours allocated. Candidate-code composition #127/#154 is already merged and retains its separate no-automatic-resend rule; do not rebuild it or apply status-notification retries to codes.
+**Forecast:** Second in Efe’s queue. Estimate 5–7 hours for implementation and local checks, with a conditional review-ready target of 26 November. Reforecast after #89 if capacity or review slips. The 18 November target was missed. The merged #127/#154 candidate-code flow retains its separate no-automatic-resend rule.
 
 ### EFE-05 — Runtime and integration prerequisites (#75/#102/#126/#127)
 
 **Entry:** Inventory/non-secret handoff preparation only. #158/#159 and #154 are merged into the pinned baseline; the pointer-only assessment reader is already present. Reuse completed code.
 
-**Steps:** Identify controlled setup/index/bootstrap order, API/worker identity boundaries and non-secret reference/version inputs needed by Emirhan. List actual grant/denial evidence still missing. Reconcile Efe's recorded #85/#86 ownership with Emirhan's implementation contribution without changing assignments. Coordinate final #138 frontend review and dependent #63/#111 reconciliation.
+**Steps:** Identify controlled setup/index/bootstrap order, API/worker identity boundaries and non-secret reference/version inputs needed by Emirhan. List actual grant/denial evidence still missing. Reconcile Efe's recorded #85/#86 ownership with Emirhan's implementation contribution without changing assignments. Use merged #138/#63 as the baseline and coordinate #111/#178 reconciliation with Barkin and Oguzhan.
 
 **Exit:** Emirhan receives a source-pinned input/missing-evidence register; Umut's eventual #106 handoff requires the trusted origin, matching frontend/API/worker identities, safe synthetic access, readiness and permitted interruption scope. A one-hour inventory does not supply live AWS/Atlas provisioning, privileged tests, deployment or full acceptance.
 
@@ -97,37 +98,37 @@ Effort for Efe's document/handoff tasks is the proposed allocation, not measured
 
 ## Carryover and current evidence
 
-Read-only GitHub/working-tree inspection on 17 November supplied the following status, not new runtime results:
+GitHub status was refreshed on 18 November. Runtime and acceptance evidence retain their recorded revisions and environments.
 
 | Scope | Current evidence | Remaining work / owner |
 |---|---|---|
 | S3 runtime #85 | #137 merged; Kaan acknowledged exact-version reference | Emirhan storage/runtime configuration; Barkin/Umut independent live upload acceptance |
-| Pagination #86 | #138 OPEN, APPROVED overall; Barkin review request pending | Final frontend review, integration/reconciliation and independent acceptance; do not repeat corrected isolation/CI work merely because old comments describe it |
-| Workflow/scorecards #71 | Implementation children #87/#88 CLOSED | Barkin #93/#94 UI and Umut #105/#106 integration acceptance |
+| Pagination #86 | #138 MERGED, approved before merge | Use the merged pagination baseline for #111/#178 contract alignment and UMU-02 independent verification |
+| Workflow/scorecards #71 | #87/#88 closed. #63 merged. #111 and #178 open with changes requested | Resolve #173 contract alignment and verify pinned scope/scorecard behavior for #105/#106 |
 | Committed-result reader #126 | Pointer-only reads present in pinned main; #126 still OPEN | Reconcile independent acceptance evidence rather than reimplementing the reader |
 | Candidate codes #127 | #154 merged; no live acceptance claimed | Emirhan reviewed runtime inputs; Barkin/Umut mailbox/own-status journey |
 | Index readiness / locked image #75 | #158/#159 merged into pinned main | Actual Atlas privilege denials, cutover and same-release cloud acceptance |
-| AI/worker | #149 APPROVED overall, Kaan request pending; #147 CHANGES_REQUESTED | Kaan domain response, enforcement/provider/history work and corrected evidence; Emirhan entrypoint #142 |
-| Release composition #102 | #161 draft, CHANGES_REQUESTED on `edf59c6de60709718efd877713c962b802255c3c` | Emirhan publishes corrected reviewed source and resolves integration; live readiness remains unverified |
-| QA/freeze preparation | #123 and #160 CHANGES_REQUESTED; #160 corrected head `d8c573d064f3f5630cf9f4b6d91d70f4d2c551b7` awaits re-review | Umut corrected QA evidence; Emirhan/Umut #160 re-review; no final acceptance supplied |
+| AI/worker | #149 merged. #147/#165/#167/#168 have changes requested. #177 draft under #142 | Kaan enforcement/provider/history and corrected evidence. Emirhan entrypoint/release handoff |
+| Release composition #102 | #161 draft at `c7310854416b2827b7a6e457c7807c7f1e1a4a78`. Both CI checks passed on that head and the review decision remains CHANGES_REQUESTED | Re-review current head and reconcile #144/#171 evidence before an authorized handoff |
+| QA/freeze preparation | #123 open with changes requested. #160 merged as freeze/acceptance procedure | Umut records corrected coverage and independent results. #107 freeze run remains NOT RUN pending frozen candidate and operator evidence |
 | Design/bootstrap | #68/#84 CLOSED | Any missing external design submission receipt and actual runtime bootstrap acceptance remain separate |
 
 ## Blocker and ownership register
 
 | Existing tracking | Decision / missing input | Resolution owner(s) | Next checkpoint / impact |
 |---|---|---|---|
-| #78 | Availability, effort range, reviewer and realistic ETA for each critical delivery | Efe collects; each owner confirms their own data | 17 November checkpoint; no other-member capacity inferred |
-| #89/#90 | Scope of Emirhan approval required by the PM; documentary versus runtime approval | Emirhan clarifies; Efe retains hold | 17 November checkpoint; 18 November features and downstream QA at risk |
+| #78 | Availability, effort range, reviewer and realistic ETA for each critical delivery | Efe collects; each owner confirms their own data | 20 November capacity and reviewer checkpoint. Other owners’ capacity remains unconfirmed |
+| #89/#90 | Development may start. Implementation capacity and reviewer availability unconfirmed. Runtime and live verification gates remain open | Efe estimates and reforecasts, Emirhan owns the runtime handoff, Umut verifies independently | Check 20 November. Forecast #89 for 24 November, #90 for 26 November, with the 27 November freeze at risk |
 | #146/#98 | Orphan/late-write implementation and operating ownership, safe recovery and acceptance | Efe coordinates Kaan/Emirhan/Umut | Proposal checkpoint 17 November; worker stays disabled pending separate evidence/decision |
 | #85/#86 | Recorded Efe assignee versus Emirhan implementation takeover | Efe and Emirhan | Confirm remaining accountability; remote reassignment only with authorization |
-| #75/#102/#106 | Identifiable reviewed cloud environment and safe independent test handoff | Emirhan runtime; Efe inputs; Umut acceptance | D2 17 November; D4 19–20 November blocked until actual readiness |
+| #75/#102/#106 | Identifiable reviewed cloud environment and safe independent test handoff after #144 reconciliation | Emirhan runtime; Efe execution disposition and inputs; Umut acceptance | 19–20 November window blocked. Conditional handoff 23 November 17:00 and verification 24–25 November |
 | #103/#76 | Security/tool/performance evidence and course-tool substitution, if proposed | Emirhan supplies; Efe coordinates course decision; Umut reports | Inputs 20 November; report deadline 22 November 23:59 retained |
 | #78 / Project #2 | `read:project` scope missing; board read failed | Emirhan Project owner; account owner controls authorization | UNVERIFIED; no present-state inventory or synchronization claimed |
 
-The six-hour capacity table is maintained once in the [plan](../weekly_plan/WEEK_07_PLAN.md#confirmed-capacity-and-proposed-allocation). Its 4.5 hours of planned work plus 1.5 hours reserve do not include either blocked implementation. Apply one primary task at a time and same-day escalation after one working day of blockage. If a gate cannot be met, record missing behavior, owner, feasible forecast and downstream consequence; do not silently reduce scope or assume an extension.
+The six-hour capacity table is maintained once in the [plan](../weekly_plan/WEEK_07_PLAN.md#confirmed-capacity-and-proposed-allocation). Its 4.5 hours of planned work and 1.5 hours of reserve leave no Week 7 implementation allocation. Apply one primary task at a time and same-day escalation after one working day of blockage. If a gate cannot be met, record missing behavior, owner, feasible forecast and downstream consequence; do not silently reduce scope or assume an extension.
 
 ## Validation, publication and acceptance boundaries
 
 Document-only checks cover local links/anchors, shared IDs, capacity arithmetic, expected statuses, three-file scope, whitespace and append-only preservation of Efe's prior report. Fresh commands/results are in [the report addendum](../efe/WEEK_07_REPORT.md#17-november-2026--del-00-recovery-plan-and-capacity). Planned product/runtime tests above have **NOT RUN** in this task.
 
-The original local preparation task sent no external message/reviewer request and changed no Issue/Project field, acceptance checkbox, CI/security/dependency, resource/data, worker enablement, deployment or course submission. The PM separately authorized commit, normal push and PR creation on 17 November, including independent planning review requests; verify actual source/check/assignment results on that PR. Independent peer review, owner capacity/ETA responses and all task-specific implementation/acceptance approvals remain outstanding. Store future review/acceptance evidence under #78 and the existing component Issues/current-week reports when authorized; this planning approval/publication does not close #78 or authorize a merge.
+The original local preparation task sent no external message/reviewer request and changed no Issue/Project field, acceptance checkbox, CI/security/dependency, resource/data, worker enablement, deployment or course submission. The PM separately authorized commit, normal push and PR creation on 17 November, including independent planning review requests; verify actual source/check/assignment results on that PR. Independent re-review, capacity confirmations and runtime/acceptance evidence remain outstanding. Store future review/acceptance evidence under #78 and the existing component Issues/current-week reports when authorized; this planning approval/publication does not close #78 or authorize a merge.

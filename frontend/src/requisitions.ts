@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useAuth } from './auth';
+import { canViewRecruitment, useAuth } from './auth';
 import type { Job } from './jobs';
 import type { JobInput } from './JobManagement';
 
@@ -7,14 +7,17 @@ const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || 'http:/
 export class RequisitionError extends Error {
   constructor(public kind: 'denied' | 'invalid' | 'missing' | 'unavailable') { super(kind); }
 }
-function activeSession() {
+function activeSession(method: 'get' | 'post') {
   const session = useAuth.getState().session;
   if (!session || session.demo || !session.token || session.expiresAt <= Date.now() || !session.user.active) throw new RequisitionError('denied');
-  if (!session.user.roles.some(role => role === 'recruiter' || role === 'administrator')) throw new RequisitionError('denied');
+  const allowed = method === 'get'
+    ? canViewRecruitment(session.user)
+    : session.user.roles.some(role => role === 'recruiter' || role === 'administrator');
+  if (!allowed) throw new RequisitionError('denied');
   return session;
 }
 async function request<T>(method: 'get' | 'post', path: string, signal: AbortSignal, body?: JobInput, cursor?: string) {
-  const session = activeSession();
+  const session = activeSession(method);
   try {
     const config = { signal, headers: { Authorization: `Bearer ${session.token}` }, ...(cursor ? { params: { cursor } } : {}) };
     const response = method === 'get' ? await api.get<T>(path, config) : await api.post<T>(path, body || {}, config);

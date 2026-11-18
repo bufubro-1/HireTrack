@@ -67,3 +67,54 @@ Review evidence and owner handoffs belong in the PR. Actual release regression,
 deployed acceptance, rollback/archive identity and human decision links belong in
 #107/#77 and the execution-week report. External submission remains Efe's human
 responsibility; this handoff does not establish course acceptance.
+
+## PM review clarification — 16 November 2026
+
+Added at Efe's request after Emirhan's review; the report above remains the
+original checkpoint, including its commands, results and publication status.
+[#153](https://github.com/bufubro-1/HireTrack/pull/153) has since been merged as
+`e24caf05dcfb659d98984d3863ad858e4041bb91`. This is documentation integration,
+not final release acceptance.
+
+[Emirhan's subsequent approval](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5923590788)
+is `APPROVED`; his
+[earlier `COMMENTED` review](https://github.com/bufubro-1/HireTrack/pull/155#pullrequestreview-5922893713)
+is superseded. The approval covers only the mechanical correctness of #155's
+revert, the exact inverse of `e24caf0` against parent 1. It confirms no dates and
+does not decide whether #153's documentation is kept or reverted; that remains
+the PM's decision. His #75/#102 release-identity and #104 rehearsal
+responsibilities are confirmed and still **PENDING**.
+
+The 26 November recovery rehearsal, 27 November freeze
+and 28–29 November independent acceptance remain team planning targets,
+Europe/Istanbul; his feasible dates and dependency assessment await confirmation
+under [#102](https://github.com/bufubro-1/HireTrack/issues/102) and
+[#104](https://github.com/bufubro-1/HireTrack/issues/104). The 30 November 2026,
+23:59 course code-submission deadline is unchanged.
+
+The [acceptance-document clarification](DEL10_FREEZE_ACCEPTANCE.md#owner-review-and-schedule-clarification--16-november-2026)
+records the requested Emirhan/Umut reviews and the conditional replacement of
+#155. Its revert remains unmerged while the clarification is reviewed. No new
+test result, deployment, recovery rehearsal, date approval or acceptance is
+claimed; #107 remains OPEN and final acceptance **NOT RUN / BLOCKED**.
+
+## PM disposition correction — 17 November 2026
+
+The [16 November PM disposition of #155](https://github.com/bufubro-1/HireTrack/pull/155#pm-disposition--16-november-2026)
+records Efe's decision to retain #153's merged documentation and retire the
+rollback proposal. GitHub records #155 as **CLOSED without a merge** at
+`2026-11-16T19:14:39Z`. This supersedes the pending keep/revert and conditional
+closure workflow above; no further closure or revert action is needed.
+
+The [acceptance-document correction](DEL10_FREEZE_ACCEPTANCE.md#pm-disposition-correction--17-november-2026)
+preserves all earlier checkpoints, commands, counts and publication statements.
+Emirhan's mechanical-revert approval supplies no date confirmation: #75/#102
+release identities and the #104 rehearsal remain **PENDING**, with feasible
+delivery dates unconfirmed. The 26/27/28–29 November team planning targets,
+Europe/Istanbul, and 30 November 2026, 23:59 submission deadline are unchanged.
+
+#107 remains OPEN; final acceptance remains **NOT RUN / BLOCKED**. No new product
+test result, live deployment/recovery, archive parity or acceptance is claimed.
+Review evidence belongs in #160, while actual execution evidence remains under
+#107/#77 and the execution-week report. PR #123's separate Week 7 additions must
+also be preserved during any subsequently authorized integration.

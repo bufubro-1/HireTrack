@@ -245,6 +245,117 @@ controls, acceptance checkboxes, Issue status or cloud resources are changed by
 this correction. Sanitized synthetic fixtures only; no raw candidate content,
 secret values or provider payloads enter this report.
 
+
+## AI-DELIVERY-01 historical checkpoint - 16 November 2026
+
+The following independently prepared AI decision checkpoint is retained verbatim
+from PR #149. Its baseline, clean-checkout, review, CI and publication statements
+describe that checkpoint. The preceding runtime-index/image evidence describes
+its own task and remains unchanged. Neither block replaces the other.
+
+# Efe Emin Uzundemir — Week 7 Report
+
+**Owner:** Efe Emin Uzundemir (`@bufubro-1`)<br/>
+**Period:** 16–22 November 2026<br/>
+**Initial plan recorded:** 16 November 2026, approved task conversation<br/>
+**Last updated:** 16 November 2026
+
+**Baseline:** Decision-record preparation uses verified main
+`0b75b4b0b82faaeefbdc0d0b2d104e3de29099c7`. The original main checkout is
+clean. Efe authorized the task branch/worktree, commit, push and PR publication in
+the task conversation on 16 November. The task branch is
+`docs/99-100-ai-delivery-decisions`; the main checkout remains untouched.
+No personal-branch synchronization or history migration is required for this task.
+
+## Plan before implementation
+
+| Task / requirements | Intended work | Acceptance criteria | Dependencies / decisions | Planned verification |
+|---|---|---|---|---|
+| #99/#100; UC-03/06, FR-06–08/16/18, NFR-04–07 | Record the six PM-accepted AI transport/reanalysis directions, rationale, owner boundaries and verification gates. | English dated decision and index link; existing history preserved; Emirhan/Kaan requested as reviewers when the authorized PR is published; no implementation or owner approval inferred. | AI-DELIVERY-01; SDD-D01; DEL-03-02-D01; #142/#144; Barkin API/UI confirmation and separate runtime authorization. | Whitespace, new local links/anchor, exact scope and preservation of existing files; actual PR/head/reviewer verification after publication. |
+
+This plan does not establish implementation or independent acceptance.
+
+## Dated progress
+
+| Date | Task | Actual outcome | Evidence | Status |
+|---|---|---|---|---|
+| 16 November | #99/#100 decision coordination | Efe accepted HTTPX, staged offline/live verification, existing-collection references, combined result/run response, one active run and the quality-gated 768-dimensional candidate. | [AI-DELIVERY-01](../../decisions.md#ai-delivery-01--transport-and-reanalysis-decisions--16-november-2026); task conversation. | PM accepted; domain review pending. |
+| 16 November | Decision-record publication | Published the documentation-only decision package as PR #149 from `docs/99-100-ai-delivery-decisions` to `main`. Verified both requested reviewers. | [PR #149](https://github.com/bufubro-1/HireTrack/pull/149); initial published head `d61d102ff25707704acaa3166d96ae913f3a32c6`. | Published; domain review pending; no merge. |
+
+## Test and review evidence
+
+| Date | Command / check | Actual result | Limitation |
+|---|---|---|---|
+| 16 November | `git status --short --branch`; `gh api repos/bufubro-1/HireTrack/commits/main --jq '{sha}'` | Clean main at the verified baseline above. | Baseline read before task-branch creation; no fetch. |
+| 16 November | `gh api repos/bufubro-1/HireTrack/collaborators/Emoli22/permission`; corresponding `kaant7` request | Both intended reviewers verified with write access. | PR #149 subsequently confirms both review requests; approval remains pending. |
+| 16 November | `python3 /tmp/hiretrack-check-ai-decisions.py` | PASS: exact three-file scope; existing decision/index history preserved; six decision sections, two local links/anchors and three whitespace checks. | Documentation-only checks; no application or live-service acceptance. |
+
+The first checker invocation misclassified the normal no-index diff exit code 1;
+the checker was corrected and passed. This was a validation-harness issue, not
+a document-content defect.
+
+No application tests, provider requests, dependency installation, cloud operation
+or deployment were performed for this documentation change. Earlier #138/#123
+review tests are not counted as fresh tests for this decision record.
+
+## Carry-over, blockers and decisions
+
+| Item | Owner | Next action | Evidence |
+|---|---|---|---|
+| Transport/deadline/embedding review | Kaan | Review AI-DELIVERY-01 and link scoped implementation plus realistic ETA in #99/#100. | [#99](https://github.com/bufubro-1/HireTrack/issues/99), [#100](https://github.com/bufubro-1/HireTrack/issues/100). |
+| Runtime/secret/Atlas/cost review | Emirhan | Review the selected runtime direction and identify remaining execution prerequisites. | [#142](https://github.com/bufubro-1/HireTrack/issues/142), [#144](https://github.com/bufubro-1/HireTrack/issues/144). |
+| Exact API/UI contract | Efe, Kaan and Barkin | Confirm response/provenance behavior before integration. | [#92](https://github.com/bufubro-1/HireTrack/issues/92), AI-DELIVERY-01. |
+| Independent quality/recovery evidence | Umut with component owners | Plan and execute the accepted checks on identifiable revisions; keep mocked and real-service evidence separate. | [#105](https://github.com/bufubro-1/HireTrack/issues/105), [#106](https://github.com/bufubro-1/HireTrack/issues/106). |
+
+Existing 18 November feature and 22 November testing-report targets are preserved;
+this record makes no new delivery promise. Worker enablement remains held under
+#98 until its separate reviewed gates and PM decision are recorded.
+
+## PR and main integration
+
+**PR:** [#149](https://github.com/bufubro-1/HireTrack/pull/149), `docs/99-100-ai-delivery-decisions` to `main`.<br/>
+**Human review and checks:** `@Emoli22` and `@kaant7` review requests verified. Both CI jobs were IN_PROGRESS on initial head `d61d102`; this is a dated observation, not a passing result. The PR records the latest head and checks. Publication is not acceptance.<br/>
+**Merged commit:** Not merged.
+
+
+## Report conflict resolution - 18 November 2026
+
+**Tracking:** [#149](https://github.com/bufubro-1/HireTrack/pull/149),
+#99/#100, AI-DELIVERY-01; preservation of #75/#158/#159 evidence.
+
+Efe requested resolution of the add/add conflict in this report. The
+resolution retains main's complete existing report and PR #149's complete AI
+decision checkpoint. Historical commands, counts, decisions and publication
+statements remain unchanged and belong to their original sources/dates.
+
+Reviewed inputs: current GitHub main
+`f60af5c3faa2b173cdba450d7bf9956ddae34fc6` and PR #149 head
+`e7efba037008f7a7c5112df6faa3d09c5612802c`. No branch history is rewritten.
+
+[Emirhan's decision-record approval](https://github.com/bufubro-1/HireTrack/pull/149#pullrequestreview-5923592362)
+and [Kaan's decision-record approval](https://github.com/bufubro-1/HireTrack/pull/149#pullrequestreview-5935668032)
+are recorded. They cover the documented directions, not runtime/quality
+acceptance or a future integrated source. Exact API/UI and quality follow-ups
+remain under #92/#99/#100; live execution and worker enablement remain separate.
+
+Efe authorized fetch, history-preserving integration into the existing task
+branch, commit, normal push and a main merge conditional on applicable review
+and checks. Main integration produced only this report's add/add conflict;
+the documentation index and decision queue merged without conflicts.
+
+Verification at this checkpoint checks byte-preservation of both complete
+parent reports, unchanged AI-DELIVERY-01 content, added relative links/anchors,
+balanced Markdown fences, absent conflict markers, whitespace and the exact
+three-document diff against imported main. Application/API/frontend/CI files
+match imported main; no product suite is rerun merely for this documentation
+resolution. CI on the previous PR head remains historical; publication, fresh
+CI and the final main-merge outcome must be verified on the resulting commit
+and recorded in PR #149. No new human approval of an unpublished head is claimed.
+
+No dependency update, Issue closure, acceptance checkbox, live-provider call,
+worker enablement or deployment is performed by this report resolution. The
+original checkout's unrelated PR-template modification remains preserved.
+
 ## 17 November 2026 — DEL-00 recovery plan and capacity
 
 **Tracking:** [#78 / DEL-00](https://github.com/bufubro-1/HireTrack/issues/78), EFE-01; source: [remaining delivery checklist](../../../HireTrack_DELIVERY_TODO_2026-11-16.md). This is the latest #78 update; the original header and all prior report content remain historical evidence.
@@ -316,3 +427,13 @@ The PM subsequently requested a PR for these documents in the current task conve
 Before publication, GitHub main still matched `f60af5c3faa2b173cdba450d7bf9956ddae34fc6`, and the head-branch PR query returned no existing PR. The document checker and scoped whitespace checks were refreshed after the publication metadata changes. Only the three documentation files are staged/committed; the existing PR-template edit stays excluded and preserved. Exact published SHA, PR URL, reviewer assignments and any CI results are recorded in the PR rather than presumed by this pre-publication addendum.
 
 No merge, Issue closure/checkbox change, Project synchronization, deployment, worker enablement, #89/#90 implementation approval, cleanup or course submission is authorized by this request. Product/live-service tests were not rerun for the documentation publication; #78 and its outstanding owner confirmations remain open.
+
+## 18 November 2026 — Week 7 planning review and delivery forecast
+
+[#164](https://github.com/bufubro-1/HireTrack/pull/164) addresses Umut's three review findings for [#78](https://github.com/bufubro-1/HireTrack/issues/78). The common 17,092-byte report history and both original appendices are retained byte-for-byte. The report conflict was reconciled on the PR branch using main ancestor `66e97dd76f991cbb3724e313dcda1361d32c65a7`. The verified GitHub main snapshot `d125bacad6570cafbafc219710c8ddecf20312db` had no subsequent changes to the three PR documents.
+
+- [Week 7 plan](../weekly_plan/WEEK_07_PLAN.md) and [backlog](../backlog/WEEK_07_BACKLOG.md) now track #138, #63 and #160 as merged and #111/#178 as awaiting corrections. The #161 release is draft at `c731085` with changes requested. UMU-02 is a separate 20 November input to #76 for independent MongoDB/browser results and unresolved frontend failures.
+- Emirhan's [audit](https://github.com/bufubro-1/HireTrack/issues/89#issuecomment-6977112855) and [SES](https://github.com/bufubro-1/HireTrack/issues/90#issuecomment-6977113401) positions permit development subject to their scoped conditions. The confirmed six hours cover 4.5 hours of Week 7 planning/handoffs and 1.5 hours of review/rework reserve. Efe forecasts #89 first, review-ready 24 November, and #90 second, review-ready 26 November, conditional on capacity and reviewer availability checked on 20 November. These are planning estimates. Runtime permissions, execution approval, independent verification and live proof remain pending.
+- #106 is blocked at environment identification and the #144 execution decision. The working handoff is 23 November at 17:00 Istanbul, with independent execution 24–25 November subject to entry gates. The #76 deadline remains 22 November at 23:59 Istanbul with outstanding results identified in the report.
+
+This revision records documentary planning work. Product behavior and live acceptance remain subject to the separate implementation and test evidence under the linked Issues.
