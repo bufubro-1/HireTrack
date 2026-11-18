@@ -325,24 +325,40 @@ the live state.
 **Actual spend:** 0.681 USD month to date (AWS Budgets, 18 November). Cost Explorer returned no
 per-service rows for this month, so there is no breakdown.
 
-**Rates.** The `t4g.small` rate is 0.0172 USD/h from the Pricing API for `eu-north-1`. The public
-IPv4 rate (0.005 USD/h) and the gp3 rate (about 0.084 USD per GB-month) are published list
-estimates and were not queried.
+**Rates.** All three rates are On-Demand list prices from the AWS Pricing API for `eu-north-1`,
+queried on 18 November 2026:
+- `t4g.small`: 0.0172 USD/h (`EUN1-BoxUsage:t4g.small`);
+- public IPv4: 0.005 USD/h, the same idle or in use (`EUN1-PublicIPv4:IdleAddress`/`InUseAddress`);
+- gp3: 0.0836 USD per GB-month (`EUN1-EBS:VolumeUsage.gp3`).
 
 | State | Billed items | About per day |
 |---|---|---|
-| Running (now) | instance 0.413 + public IPv4 0.120 + 20 GB gp3 0.056 | **0.59 USD** |
+| Running | instance 0.413 + public IPv4 0.120 + 20 GB gp3 0.056 | **0.59 USD** |
 | Stopped | public IPv4 0.120 + gp3 0.056 | **0.18 USD** |
 | Smoke leftovers (#180, untracked by these stacks) | 2 × 20 GB gp3 | 0.11 USD |
+
+**Budget target.** The account has cost alerts at 1, 5 and 20 USD. The plan below keeps November
+**below the 5 USD alert**. The 20 USD alert stays the hard ceiling.
 
 **Requested operating window:** from now until 30 November 2026, 23:59 Istanbul. This is the window
 of the 16 November package. Use after 30 November, including the final demo date, needs a separate
 decision.
 
-- Running continuously for the whole window costs about **7.4 USD**.
-- Stopping the host until the corrective package and the #161 release are authorized (estimated
-  23 November) saves about **2 USD**. Nothing runs on the host now. The Elastic IP, and so the
-  future Atlas allowlist entry, is kept while the host is stopped.
+| Scenario for the rest of November (from 18 November, 15:30 Istanbul) | Host hours | Month total (estimate) | Below 5 USD |
+|---|---|---|---|
+| Host running continuously; smoke volumes kept | 296 | about 9.4 USD | no |
+| Host running continuously; smoke cleaned by 20 November (#180) | 296 | about 8.3 USD | no |
+| **Recommended:** host stopped now; from 23 November it runs only 09:00–21:00 Istanbul for QA (8 days × 12 h); smoke cleaned by 20 November | 96 | **about 4.8 USD** | **yes** |
+| Same, but smoke volumes kept | 96 | about 6.0 USD | no |
+
+The totals include the 0.681 USD already spent, about 5 host hours today, the public IPv4 address
+(about 1.48 USD) and the 20 GB gp3 volume (about 0.69 USD) for the whole window. The address and
+the volume are fixed while the stack is retained; only host hours and the smoke volumes can be
+reduced. A stopped host keeps the Elastic IP, and so the future Atlas allowlist entry.
+
+Daily start and stop are manual operator commands (`aws ec2 start-instances` /
+`stop-instances`), each recorded with its time. No scheduler is proposed: it would add a new IAM
+role and a new AWS change.
 
 **Stop impact.** Run `aws ec2 stop-instances --instance-ids i-0fe57c4321877900b`. No data is lost:
 the host holds none. Docker stays installed on the root volume. A start takes about a minute and
@@ -366,16 +382,20 @@ not affected (#180).
 30 November. Owner: Efe.
 
 **B. Budget alert.** Choose one:
-1. Rely on the existing 20 USD alert. The month forecast is below 10 USD.
+1. Keep the existing 1, 5 and 20 USD alerts and do not create the USD 30 budget. With decision C
+   option 2 the month stays below 5 USD, so the 5 USD alert signals any overrun.
 2. Create the proposed USD 30 monthly cost budget with actual-cost alerts at 80% and 100%.
 
-Owner: Efe. My recommendation is option 1.
+Owner: Efe. My recommendation is option 1: a USD 30 budget would sit above every existing alert.
 
-**C. Host state until authorization.** Choose one:
-1. Keep the host running.
-2. Stop it now and start it at the authorized #161 release.
+**C. Host state and hours.** Choose one:
+1. Keep the host running continuously: about 8.3–9.4 USD for November, above the 5 USD alert.
+2. Stop it now. From the authorized #161 release (estimated 23 November), run it only
+   09:00–21:00 Istanbul on QA days and stop it outside those hours: about 4.8 USD for November,
+   with #180 cleaned by 20 November.
 
-Owner: Efe. My recommendation is option 2: it saves about 2 USD and removes the idle host.
+Owner: Efe authorizes the stop and the daily window; Emirhan executes. My recommendation is
+option 2.
 
 **D. CORS-only origin update (#141).** Run only after #101 confirms the browser-trusted origin (Emirhan and Barkın):
 
