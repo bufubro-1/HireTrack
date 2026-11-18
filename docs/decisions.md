@@ -10,6 +10,67 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## AWS-SHARED-05 — Operator-controlled cleanup for the synthetic demo — 18 November 2026
+
+**Status** — PM direction selected by Efe Emin Uzundemir (`@bufubro-1`).
+Emirhan, Kaan and Umut's domain reviews are pending. Implementation and
+execution require separately scoped approval and verification.
+
+**Tracking** — [#146](https://github.com/bufubro-1/HireTrack/issues/146),
+with the worker enablement gate in [#98](https://github.com/bufubro-1/HireTrack/issues/98)
+and runtime coordination in [#75](https://github.com/bufubro-1/HireTrack/issues/75)
+and [#144](https://github.com/bufubro-1/HireTrack/issues/144).
+Requirements include UC-03, FR-18 and NFR-04–06. See the
+[requirements](REQUIREMENTS.md) and [fenced publication decision](#del-03-02-d01--fencing-the-assessment-publication-pointer-commit--12-november-2026).
+
+The worker inserts an assessment before the conditional application update
+that publishes its pointer. Failed publication, a crash after insertion or
+a stale worker can leave an unreferenced assessment. A single deletion pass
+can miss a later insert.
+
+| Approach | Tradeoff |
+| --- | --- |
+| A. Operator-controlled cleanup with the worker stopped | Selected for the synthetic demo. A maintenance window lets the operator verify that writes have settled before cleaning up. Worker processing pauses until verification passes. |
+| B. Concurrent deletion with a MongoDB transaction | Lets unrelated applications continue processing. It requires a shared deletion fence across assessment writes and deletion, worker changes and concurrency verification on the target Atlas setup. |
+
+### Proposed operating boundaries
+
+- Before an approved maintenance run, pause new worker claims, verify that
+  every worker instance is stopped and confirm outstanding database writes
+  have settled. Stop the run if quiescence cannot be verified.
+- Establish the exact cleanup scope by application, run, attempt, assessment
+  and S3 object version as applicable. Preserve all references outside that
+  scope, including current and historical assessments referenced by
+  retained applications. Require separate authorization for any destructive
+  run. Use a least-privileged operator identity limited to the approved
+  data and storage scope. Keep S3 list, delete and administrative privileges
+  outside the runtime identity. Require separate review for any automatic
+  expiration of current or noncurrent object versions.
+- Record sanitized scope, counts and outcomes. If cleanup is interrupted,
+  keep processing paused, retry the same recorded scope and verify
+  completion before resuming. Check MongoDB and the exact S3 versions
+  independently because either store can succeed while the other fails.
+- Apply the existing SDD-D01 retention decision to synthetic application
+  data 30 days after the final demo, once the demo date is recorded.
+  Orphan-specific cleanup timing and real-candidate retention policy remain
+  open. The maintenance procedure still needs a reviewed trigger and
+  approved operator access before any execution.
+
+### Owners and acceptance evidence
+
+| Owner | Review and delivery handoff |
+| --- | --- |
+| Efe | Coordinate the decision and own the scoped data/API portion of subsequent implementation. Record each domain response, blocker and ETA in #146. |
+| Emirhan | Define and own the operating procedure, worker-stop and write-settlement evidence, least-privileged operator access, exact S3 version checks and partial-failure recovery. |
+| Kaan | Define and own the AI assessment inventory and matching rules for application, run and attempt references, including failed publication, stale inserts and crash recovery. Contribute synthetic fixtures for these cases. |
+| Umut | Define independent synthetic verification for a late write racing deletion, cleanup interrupted between MongoDB and S3, repeated cleanup, preservation of live references and minimized audit evidence. |
+
+Record exact revisions, environment, commands, outcomes and reviewer
+dispositions in #146 and the current owner reports. Use synthetic data and
+sanitized evidence. Link separately approved implementation and verification
+work to #98. Worker enablement remains a separate PM decision after the
+required evidence and owner reviews.
+
 ## AI-DELIVERY-01 — Transport and reanalysis decisions — 16 November 2026
 
 **Status:** PM ACCEPTED; domain-owner review PENDING; implementation and live
