@@ -159,30 +159,142 @@ def test_a_refused_uri_never_reaches_a_client(monkeypatch):
             pass
 
 
+SEED = "mongodb://127.0.0.1:27017"
+
+
+def _fixture_with_fakes(monkeypatch, *, prepare=None, create=None):
+    """Run real_environment() against recording stand-ins, so nothing connects anywhere."""
+
+    from unittest.mock import MagicMock
+
+    client = MagicMock()
+    factory = MagicMock(return_value=client)
+    monkeypatch.setattr(sys.modules[__name__], "MongoClient", factory)
+    monkeypatch.setattr(sys.modules[__name__], "prepare_application_indexes", prepare or (lambda collection: None))
+    monkeypatch.setattr(sys.modules[__name__], "create_app", create or (lambda settings, **options: object()))
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", SEED)
+    return client, factory
+
+
+class _Stop(Exception):
+    pass
+
+
+def test_both_clients_are_pinned_to_the_validated_seed(monkeypatch):
+    """A replica-set member could advertise other hosts; direct connection keeps PyMongo on the seed."""
+
+    seen = {}
+
+    def stop_at_the_api(settings, **options):
+        seen["api"] = settings.mongodb_uri.get_secret_value()
+        raise _Stop
+
+    client, factory = _fixture_with_fakes(monkeypatch, create=stop_at_the_api)
+    with pytest.raises(_Stop):
+        with real_environment():
+            pass
+    (call,) = factory.call_args_list
+    fixture_uri = call.args[0]
+    assert seen["api"] == fixture_uri  # the API client is built from the same pinned URI
+    parsed = parse_uri(fixture_uri, warn=False)
+    assert parsed["nodelist"] == [("127.0.0.1", 27017)]
+    assert parsed["options"] == {"directConnection": True}
+    assert call.kwargs["tz_aware"] is True
+
+
+def test_the_pinned_uri_makes_the_driver_ignore_advertised_peers():
+    from pymongo import MongoClient as RealClient
+
+    pinned = _pinned(SEED)
+    plain = RealClient(SEED, connect=False)
+    direct = RealClient(pinned, connect=False)
+    try:
+        assert plain.options.direct_connection is None  # discovery would follow advertised members
+        assert direct.options.direct_connection is True
+    finally:
+        plain.close()
+        direct.close()
+
+
+@pytest.mark.parametrize("uri", [SEED, SEED + "/"])
+def test_pinning_adds_only_the_direct_connection_option(uri):
+    assert _pinned(uri) == SEED + "/?directConnection=true"
+
+
+def test_a_failure_in_the_setup_writes_still_drops_the_database_and_closes_the_client(monkeypatch):
+    def fail_after_the_index(collection):
+        raise RuntimeError("synthetic setup failure")
+
+    client, _ = _fixture_with_fakes(monkeypatch, prepare=fail_after_the_index)
+    with pytest.raises(RuntimeError, match="synthetic setup failure"):
+        with real_environment():
+            pass
+    (dropped,) = client.drop_database.call_args_list
+    assert dropped.args[0].startswith("hiretrack_synthetic_worker_")
+    client.__getitem__.assert_called_once_with(dropped.args[0])  # the database that was written to
+    client.close.assert_called_once_with()
+
+
+def test_the_client_closes_even_when_dropping_the_database_fails(monkeypatch):
+    def fail_after_the_index(collection):
+        raise RuntimeError("synthetic setup failure")
+
+    client, _ = _fixture_with_fakes(monkeypatch, prepare=fail_after_the_index)
+    client.drop_database.side_effect = OSError("synthetic drop failure")
+    with pytest.raises(OSError):
+        with real_environment():
+            pass
+    client.close.assert_called_once_with()
+
+
+def test_a_failure_while_building_the_api_also_cleans_up(monkeypatch):
+    def broken_app(settings, **options):
+        raise _Stop
+
+    client, _ = _fixture_with_fakes(monkeypatch, create=broken_app)
+    with pytest.raises(_Stop):
+        with real_environment():
+            pass
+    client.drop_database.assert_called_once()
+    client.close.assert_called_once_with()
+
+
+def _pinned(uri):
+    """The validated seed with direct connection, so PyMongo never follows advertised members.
+
+    The guard validates only the seed the user supplied; a replica-set member could advertise
+    non-loopback peers that default discovery would then register and contact.
+    """
+
+    return uri.rstrip("/") + "/?directConnection=true"
+
+
 @contextmanager
 def real_environment():
-    uri = _uri()
+    uri = _pinned(_uri())
     mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
     name = "hiretrack_synthetic_worker_" + secrets.token_hex(8)
-    db = mongo[name]
-    # Current intake verifies the approved application indexes and refuses (503) without them;
-    # prepare them in this randomly named synthetic database only.
-    prepare_application_indexes(db.applications)
-    store = MemoryResumeStore()
-    job_id = db.job_requisitions.insert_one(
-        {
-            "status": "published",
-            "title": "Synthetic opening",
-            "qualifications": {"required": REQUIRED, "preferred": PREFERRED},
-        }
-    ).inserted_id
-    app = create_app(synthetic_settings(mongodb_uri=SecretStr(uri), mongodb_database=name), resume_store=store)
-    try:
+    try:  # from here on, whatever fails, the synthetic database is dropped and the client closed
+        db = mongo[name]
+        # Current intake verifies the approved application indexes and refuses (503) without them;
+        # prepare them in this randomly named synthetic database only.
+        prepare_application_indexes(db.applications)
+        store = MemoryResumeStore()
+        job_id = db.job_requisitions.insert_one(
+            {
+                "status": "published",
+                "title": "Synthetic opening",
+                "qualifications": {"required": REQUIRED, "preferred": PREFERRED},
+            }
+        ).inserted_id
+        app = create_app(synthetic_settings(mongodb_uri=SecretStr(uri), mongodb_database=name), resume_store=store)
         with TestClient(app) as client:
             yield client, db, store, str(job_id)
     finally:
-        mongo.drop_database(name)
-        mongo.close()
+        try:
+            mongo.drop_database(name)
+        finally:
+            mongo.close()
 
 
 def accepted(client, store, job_id):
