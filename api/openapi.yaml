@@ -243,7 +243,16 @@ paths:
     get:
       tags: [Applications]
       summary: List applications
-      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer without a broader recruitment role is assigned-only; administrator reads are audited for the returned page only. With scope=assigned, an interviewer sees only their own assignments, including when they also hold a broader role. Scope applies before filters and pagination. Results are ordered by id; pass the previous page''s next_cursor as cursor to read the next page. Unknown, repeated or malformed query parameters return 422.'
+      description: >-
+        With no scope parameter, recruiters, hiring managers and administrators can read all applications.
+        Users whose only application-reading role is interviewer see their assignments.
+        Set scope=assigned to require the interviewer role and restrict the results to the caller's
+        current assignments, including for users with other roles.
+        Administrator reads are audited for the returned page only.
+        Scope is applied before filters and pagination. Results are ordered by id.
+        The response filters object echoes supplied job_id and state and is empty when both are omitted.
+        Use the previous next_cursor with the same scope and filters to read the next page.
+        Unknown, repeated or malformed query parameters return 422.
       operationId: listApplications
       security: [{ bearerAuth: [] }]
       parameters:
@@ -264,10 +273,23 @@ paths:
           schema: { $ref: '#/components/schemas/PipelineState' }
         - name: scope
           in: query
-          description: Restrict results to the signed-in interviewer's assignments. Requires the interviewer role.
+          description: Use assigned for the interviewer workspace. This requires the interviewer role and uses current assignment membership on each page. Use the state filter to restrict the queue to Technical Interview.
           schema: { type: string, enum: [assigned] }
+          example: assigned
       responses:
-        '200': { description: Scoped applications and active filters, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationList' } } } }
+        '200':
+          description: Scoped applications and active filters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationList' }
+              examples:
+                assignedTechnicalInterview:
+                  summary: Response to scope=assigned and state=Technical Interview when no assignments match
+                  value:
+                    items: []
+                    filters:
+                      state: Technical Interview
+                    next_cursor: null
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
@@ -840,7 +862,7 @@ components:
         state: { $ref: '#/components/schemas/PipelineState' }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    ApplicationList: { type: object, required: [items, filters, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/Application' } }, filters: { type: object, description: Active filters echoed by name (job_id, state or scope); empty when unfiltered., additionalProperties: { type: string } }, next_cursor: { type: [string, 'null'], minLength: 1, maxLength: 24, description: Opaque cursor for the next page; null on the last page. Always valid as the next request's cursor parameter. } } }
+    ApplicationList: { type: object, required: [items, filters, next_cursor], properties: { items: { type: array, items: { $ref: '#/components/schemas/Application' } }, filters: { type: object, description: Active filters echoed by name (job_id and/or state); empty when unfiltered., additionalProperties: { type: string } }, next_cursor: { type: [string, 'null'], minLength: 1, maxLength: 24, description: Opaque cursor for the next page; null on the last page. Always valid as the next request's cursor parameter. } } }
     ResumeUploadInitiation:
       type: object
       required: [filename, content_type, size_bytes, sha256]

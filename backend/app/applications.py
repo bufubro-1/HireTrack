@@ -238,7 +238,7 @@ def list_applications(
     cursor: str | None = Query(default=None, min_length=1, max_length=24),
     job_id: str | None = Query(default=None, pattern=r"^[a-fA-F0-9]{24}$"),
     state: PipelineState | None = Query(default=None),
-    scope: Literal["assigned"] | None = Query(default=None),
+    scope: Literal["assigned"] | None = None,
 ):
     # Unknown or repeated parameters must not be silently ignored.
     params = request.query_params
@@ -246,11 +246,14 @@ def list_applications(
         len(params.getlist(name)) > 1 for name in params
     ):
         raise HTTPException(422, "Unsupported application query")
-    filters = {}
-    role_scope = staff_scope(user, assigned=scope == "assigned")
     if scope == "assigned":
-        filters["scope"] = scope
-    clauses = [role_scope, parse_cursor(cursor)]
+        if "interviewer" not in user["roles"]:
+            raise HTTPException(403, "Forbidden")
+        read_scope = {"interviewer_ids": user["_id"]}
+    else:
+        read_scope = staff_scope(user)
+    filters = {}
+    clauses = [read_scope, parse_cursor(cursor)]
     if job_id is not None:
         filters["job_id"] = job_id.lower()
         clauses.append({"job_id": ObjectId(job_id)})

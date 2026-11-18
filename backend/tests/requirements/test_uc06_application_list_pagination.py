@@ -151,30 +151,6 @@ def test_interviewer_scope_is_applied_before_filters_and_pagination(monkeypatch)
         assert client.get("/v1/applications?state=Applied", headers=headers).json()["items"] == []
 
 
-def test_assigned_scope_narrows_dual_role_recruiter_before_pagination(monkeypatch):
-    with application_environment(monkeypatch) as (client, db, _, job_id, _):
-        headers, user_id = staff_headers(db, "recruiter")
-        db.internal_users.update_one(
-            {"_id": user_id}, {"$set": {"roles": ["recruiter", "interviewer"]}}
-        )
-        other_id = ObjectId()
-        assignments = lambda index: [user_id] if index % 3 == 2 else [other_id]  # noqa: E731
-        all_ids = seed(db, job_id, 27, state="Technical Interview", interviewer_ids=assignments)
-        seed(db, job_id, 1, state="Screened", interviewer_ids=lambda _: [user_id])
-        query = "limit=2&scope=assigned&state=Technical%20Interview"
-        pages = read_all(client, headers, query)
-        assert ids(pages) == sorted(all_ids[2::3])
-        assert [len(page["items"]) for page in pages] == [2, 2, 2, 2, 1]
-        assert all(page["filters"] == {"scope": "assigned", "state": "Technical Interview"} for page in pages)
-        assert len(ids(read_all(client, headers, "state=Technical%20Interview"))) == 27
-
-
-def test_assigned_scope_requires_the_interviewer_role(monkeypatch):
-    with application_environment(monkeypatch) as (client, db, _, _, _):
-        headers, _ = staff_headers(db, "recruiter")
-        assert client.get("/v1/applications?scope=assigned", headers=headers).status_code == 403
-
-
 def test_administrator_read_audits_only_the_returned_page(monkeypatch):
     with application_environment(monkeypatch) as (client, db, _, job_id, _):
         seeded = sorted(seed(db, job_id, 5))
@@ -228,8 +204,6 @@ def test_unauthenticated_and_unauthorized_reads_are_denied(monkeypatch):
         "state=",
         "state=applied",
         "state=Hired",
-        "scope=all",
-        "scope=assigned&scope=assigned",
     ],
 )
 def test_unknown_repeated_or_malformed_parameters_return_422(monkeypatch, query):
@@ -241,3 +215,91 @@ def test_unknown_repeated_or_malformed_parameters_return_422(monkeypatch, query)
         )
         assert response.status_code == 422
         assert db.applications.count_documents({"_audit": {"$exists": True}}) == 0
+
+
+@pytest.mark.parametrize("dual_role", [False, True])
+def test_assigned_queue_rechecks_membership_on_every_filtered_page(
+    monkeypatch, dual_role
+):
+    with application_environment(monkeypatch) as (client, db, _, job_id, _):
+        headers, interviewer = staff_headers(db, "interviewer")
+        if dual_role:
+            db.internal_users.update_one(
+                {"_id": interviewer}, {"$addToSet": {"roles": "recruiter"}}
+            )
+        other_interviewer = ObjectId()
+        selected = seed(
+            db,
+            job_id,
+            5,
+            state="Technical Interview",
+            interviewer_ids=lambda index: (
+                [interviewer, other_interviewer] if index in {1, 3, 4} else [other_interviewer]
+            ),
+        )
+        other_state = seed(
+            db, job_id, 1, state="Screened", interviewer_ids=lambda _: [interviewer]
+        )
+        other_job = seed(
+            db,
+            str(ObjectId()),
+            1,
+            state="Technical Interview",
+            interviewer_ids=lambda _: [interviewer],
+        )
+        params = {
+            "scope": "assigned",
+            "state": "Technical Interview",
+            "job_id": job_id,
+            "limit": 1,
+        }
+        path = "/v1/applications"
+        first = client.get(path, headers=headers, params=params)
+        assert first.status_code == 200, first.text
+        page = first.json()
+        validate_payload(page, "ApplicationList")
+        assert [item["id"] for item in page["items"]] == [selected[1]]
+        assert page["filters"] == {"job_id": job_id, "state": "Technical Interview"}
+        assert page["next_cursor"] == selected[1]
+
+        db.applications.update_one(
+            {"_id": ObjectId(selected[3])}, {"$pull": {"interviewer_ids": interviewer}}
+        )
+        next_page = client.get(
+            path, headers=headers, params={**params, "cursor": page["next_cursor"]}
+        )
+        assert next_page.status_code == 200, next_page.text
+        page = next_page.json()
+        assert ids([page]) == [selected[4]]
+        assert page["next_cursor"] is None
+
+        unfiltered_queue = client.get(path, headers=headers, params={"scope": "assigned"})
+        assert unfiltered_queue.status_code == 200
+        assigned = [selected[1], selected[4], *other_state, *other_job]
+        assert ids([unfiltered_queue.json()]) == assigned
+
+        general_list = client.get(path, headers=headers)
+        assert general_list.status_code == 200
+        expected = selected + other_state + other_job if dual_role else assigned
+        assert ids([general_list.json()]) == expected
+
+
+@pytest.mark.parametrize(
+    "role", ["recruiter", "hiring_manager", "administrator", "service"]
+)
+def test_assigned_queue_requires_interviewer_role(monkeypatch, role):
+    with application_environment(monkeypatch) as (client, db, _, job_id, _):
+        headers, user_id = staff_headers(db, role)
+        seed(db, job_id, 1, interviewer_ids=lambda _: [user_id])
+        path = "/v1/applications?scope=assigned"
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers=headers).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "query", ["scope=", "scope=all", "scope=assigned&scope=assigned"]
+)
+def test_assigned_queue_rejects_invalid_or_repeated_scope(monkeypatch, query):
+    with application_environment(monkeypatch) as (client, db, _, _, _):
+        headers, _ = staff_headers(db, "interviewer")
+        assert client.get("/v1/applications?" + query, headers=headers).status_code == 422
