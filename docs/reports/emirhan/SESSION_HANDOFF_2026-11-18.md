@@ -100,3 +100,24 @@ NFR-09 stays open until a verified GitHub Actions staging deploy.
 - Local `emirhan_feat` has an unpushed merge of `main` (`0b1ff93`). This handoff commit was
   made on top of the remote `emirhan_feat` instead, so that merge was not published.
 - The `.github/PULL_REQUEST_TEMPLATE.md` change is uncommitted in both checkouts; leave it.
+
+## Update — 18 November 2026, afternoon PR recheck
+
+Read-only recheck as `@Emoli22`. Requery on resume.
+
+- **#178:** no review request remains for me (my COMMENT at 13:27 cleared it). The author pushed
+  `27d741d` (13:14, OpenAPI only): `filters` echoes only supplied `job_id`/`state`, with no
+  `scope` key. That matches #178's tests; #111 still needs to adopt it. PM `CHANGES_REQUESTED`
+  stands. Re-review only if requested again.
+- **#172:** PM re-reviewed `d6a1478` at 13:33, `CHANGES_REQUESTED`, one new P2: before executing
+  the change set, compare its `SenderEmail` with the approved sender through the private operator
+  channel, confirm the identity is verified in `eu-north-1`, stop on mismatch, and record only a
+  sanitized result.
+- **#161:** PM re-reviewed `c731085` at 13:32, `CHANGES_REQUESTED`: P2 keep secrets out of
+  `env_file`/persistent container config (file mounts plus startup check of secret delivery and
+  indexes); P2 recreate containers after ACME issuer change or secret rotation; P2 authenticate
+  the host to private ECR; P2 remove `$uri` from the nginx CloudWatch log format; P2 reject
+  trailing line breaks without changing the secret; P3 supply release inputs (for example
+  `HIRETRACK_LOG_GROUP`) to the Compose `config --quiet` preflight.
+- **#171:** still `CHANGES_REQUESTED`, assigned to me; no new review since the morning.
+- Next, each after approval: address #172 (smallest), then #161 on their own branches.
