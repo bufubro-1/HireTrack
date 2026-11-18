@@ -11,16 +11,26 @@ What the options do (PyMongo 4.x, measured against a local-only fake server):
 - ``serverSelectionTimeoutMS``: how long an operation waits to find a usable server.
 - ``connectTimeoutMS``: opening a connection and its handshake.
 - ``socketTimeoutMS``: every later send or receive on a connection. Without it a command that
-  the server never answers waits forever. A retryable read is tried a second time, so one
-  logical read can take twice this value.
+  the server never answers waits forever.
+- ``timeoutMS`` (the driver's client-side operation timeout): a total deadline for one driver
+  operation that covers server selection, opening a connection and its handshake, every send and
+  receive, and the retry of a retryable read. The three options above only bound single phases,
+  so their sum is not a bound: a retry after a stalled command opens a new connection whose
+  handshake is not covered by the socket timeout. Measured against a local-only fake server
+  (selection 100 ms, connect 1000 ms, socket 300 ms, handshakes delayed by 250 ms), a read
+  stalled on both attempts took 0.86 s without ``timeoutMS`` and 0.70 s with ``timeoutMS=700``.
+  With ``timeoutMS`` set the driver also uses it, instead of ``serverSelectionTimeoutMS`` and
+  ``socketTimeoutMS``, for the operations themselves (measured: an unreachable server ends at
+  ``timeoutMS``, not at the selection timeout, and a stalled command is not cut at the socket
+  timeout). The other three options stay as the driver's own fallbacks, and the operation bound
+  is what the lease check relies on.
 
-The bounds are per driver call; one attempt makes several calls, and the attempt as a whole is
-bounded by the lease and, as the last resort, by the attempt watchdog. The initial values are
-proposals for the owners to confirm (they are not measured performance figures).
+The bounds are per driver operation; one attempt makes several operations, and the attempt as a
+whole is bounded by the lease and, as the last resort, by the attempt watchdog. The initial values
+are proposals for the owners to confirm (they are not measured performance figures).
 
-This module neither connects nor reads settings, and it uses no operation-level
-``timeoutMS``. The URI is passed to the driver as given; explicit options here take
-precedence over any timeout in the URI.
+This module neither connects nor reads settings. The URI is passed to the driver as given;
+explicit options here take precedence over any timeout in the URI.
 """
 
 from __future__ import annotations
@@ -43,32 +53,39 @@ class MongoTimeouts:
     server_selection_ms: int = 5_000
     connect_ms: int = 5_000
     socket_ms: int = 10_000
+    operation_ms: int = 15_000  # the total deadline for one driver operation (``timeoutMS``)
 
     def __post_init__(self) -> None:
-        for name in ("server_selection_ms", "connect_ms", "socket_ms"):
+        for name in ("server_selection_ms", "connect_ms", "socket_ms", "operation_ms"):
             value = getattr(self, name)
             if type(value) is not int or not MIN_TIMEOUT_MS <= value <= MAX_TIMEOUT_MS:
                 raise ValueError(f"{name} must be an integer from {MIN_TIMEOUT_MS} to {MAX_TIMEOUT_MS} ms")
 
     @property
     def worst_case_operation_seconds(self) -> float:
-        """One driver call: wait for a server, then two socket waits (a retryable read is retried)."""
+        """One driver operation, enforced by the driver as a single deadline (``timeoutMS``)."""
 
-        return (self.server_selection_ms + 2 * self.socket_ms) / 1000
+        return self.operation_ms / 1000
 
     def check_against(self, policy: WorkerPolicy) -> None:
-        """A single driver call must fit well inside the lease, or renewal could not protect it."""
+        """One driver operation must fit in the lease time that is left after a worst-case provider stage.
+
+        Renewal happens between stages; a database operation started right after a stage that used
+        its whole budget (``stage_call_budget_seconds``) must still be able to end inside the lease.
+        This checks one operation, not the several operations of a renewal.
+        """
 
         if not isinstance(policy, WorkerPolicy):
             raise TypeError("policy must be a WorkerPolicy")
-        if self.worst_case_operation_seconds >= policy.lease_seconds:
-            raise ValueError("the worst case of one database call must be shorter than the lease")
+        if self.worst_case_operation_seconds >= policy.lease_seconds - policy.stage_call_budget_seconds:
+            raise ValueError("one database operation must be shorter than the lease time left after a provider stage")
 
     def client_options(self) -> dict[str, int]:
         return {
             "serverSelectionTimeoutMS": self.server_selection_ms,
             "connectTimeoutMS": self.connect_ms,
             "socketTimeoutMS": self.socket_ms,
+            "timeoutMS": self.operation_ms,
         }
 
 
