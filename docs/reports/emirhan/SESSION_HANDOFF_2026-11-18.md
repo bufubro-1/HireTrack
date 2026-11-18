@@ -121,3 +121,31 @@ Read-only recheck as `@Emoli22`. Requery on resume.
   `HIRETRACK_LOG_GROUP`) to the Compose `config --quiet` preflight.
 - **#171:** still `CHANGES_REQUESTED`, assigned to me; no new review since the morning.
 - Next, each after approval: address #172 (smallest), then #161 on their own branches.
+
+## Update — 18 November 2026, review fixes prepared (local, not pushed)
+
+User authorized starting the review work. Commits exist only in local worktrees;
+push, PR replies and re-review requests still need the user's go-ahead.
+
+- **#172** `feature/90-ses-send-policy` → local `01572c5` (worktree `../HireTrack-90`).
+  `infra/aws/README.md` only: step 1 reads the sender from the private operator channel without
+  echo and checks `aws sesv2 get-email-identity` (`EMAIL_ADDRESS True`); step 2 passes `"$SENDER"`;
+  step 3 compares the change-set `SenderEmail` and prints only `MATCH`/`MISMATCH`.
+  Check: `git diff --check`. No AWS call.
+- **#161** `feature/102-ec2-release` → local `8994447` (worktree `../HireTrack-102`).
+  - Secrets: `index-check`/`api` run as `10001:10001` and mount the tmpfs file read-only at
+    `/app/.env` (pydantic-settings), no `env_file`; `create_host_path: false`.
+  - Restarts: `on-failure:5`; new `deploy/staging/start.sh` is the only start path (secret
+    delivery, `config --quiet` with `release.env`, ECR login/pull by digest/logout,
+    `up -d --force-recreate`, index-check exit and API start-time checks).
+  - nginx logs a fixed route label (`api`/`asset`/`page`) instead of `$uri`.
+  - Writer keeps trailing newlines until validation and refuses them. It also refuses `${`,
+    because python-dotenv 1.2.4 expands `${VAR}` inside single quotes (found by a synthetic probe).
+  - Runbook updated: secrets, start, ACME issuer check with `openssl`, rollback via `start.sh`.
+  - Checks run locally (Docker Desktop 29.9.3, synthetic values only):
+    `bash -n` on all four scripts; `test-write-runtime-env.sh` in `python:3.12-slim` with
+    python-dotenv 1.2.4, all checks passed; `nginx -t` on `nginx:stable-alpine`;
+    `docker compose ... config --quiet` with synthetic `release.env`; pydantic-settings 2.16.2
+    loads a 0600 `10001:10001` file as uid 10001 on a read-only root, and uid 10002 is denied.
+  - Not run: real EC2/ECR/TLS/CloudWatch, `start.sh` end to end, the backend image build.
+- **#171:** no new review; nothing to change.
