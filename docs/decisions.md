@@ -10,6 +10,209 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## AI-DELIVERY-01 — Transport and reanalysis decisions — 16 November 2026
+
+**Status:** PM ACCEPTED; domain-owner review PENDING; implementation and live
+acceptance NOT ESTABLISHED by this record.
+
+**Authority:** Efe Emin Uzundemir (`@bufubro-1`) explicitly accepted all six
+recommendations in the task conversation on 16 November 2026 and previously
+requested a PR for Emirhan and Kaan to review. This records Efe's acceptance
+only. Their independent approval must be established by their recorded PR
+reviews; it is not inferred from ownership or reviewer assignment. No
+conversation permalink is available.
+
+**Tracking:** [DEL-03-03 #99](https://github.com/bufubro-1/HireTrack/issues/99)
+and [DEL-03-04 #100](https://github.com/bufubro-1/HireTrack/issues/100), parent
+[#70](https://github.com/bufubro-1/HireTrack/issues/70); runtime coordination
+[#142](https://github.com/bufubro-1/HireTrack/issues/142),
+[#144](https://github.com/bufubro-1/HireTrack/issues/144) and
+[#75](https://github.com/bufubro-1/HireTrack/issues/75). Requirements:
+UC-03/06, FR-06–08/16/18 and NFR-04–07.
+
+**Relationship to prior decisions:** SDD-D01 already requires a new
+run/assessment version for each human-requested reanalysis, preserved previous
+results, and dated last-successful output alongside a newer pending/failed
+run. DEL-03-02-D01 already requires pointer-only publication, strict lease
+expiry and the initial 180/600/3/45 worker policy. The decisions below select
+implementation directions within those boundaries. Historical entries remain
+unchanged; no newest-document fallback is restored.
+
+### 1. Provider transport — select HTTPX
+
+Use a small HTTPX-backed transport behind the existing `Transport` interface,
+composed only by the separate worker. `httpx==0.28.1` is already hash-pinned in
+`backend/requirements.lock`; move its existing declaration from the development
+section of `requirements.txt` to runtime classification without upgrading the
+package or regenerating unrelated dependencies. Coordinate this scoped change
+with #144; a wider runtime/development dependency split remains separate.
+
+Alternatives considered: the Google SDK adds a dependency tree and requires
+adapter integration; standard-library HTTP avoids another package but requires
+more custom connection, deadline and bounded-response code. HTTPX preserves the
+current adapter boundary with the smallest scoped change.
+
+- Validate database, exact-version storage and explicitly selected provider
+  configuration before claiming work. Missing configuration starts no claim
+  loop; a real runtime must not fall back to `MockProvider`.
+- Preserve the accepted **45-second total bound per provider call**, including
+  response reading. HTTPX connect/read/write/pool timeouts alone do not establish
+  an overall deadline. Require a cancellation/termination mechanism and tests
+  for stalled and slow incremental responses; checking the clock only after a
+  blocking operation returns is insufficient evidence.
+- Keep retry ownership in the existing stage policy. Add no transport-level
+  retry multiplier. Preserve the separate 180-second lease, 600-second attempt
+  window and three total worker attempts; policy validation alone does not
+  establish runtime enforcement.
+- Use HTTPS, reject redirects, bound response size and map errors to sanitized
+  project exceptions. Deliver the key through the reviewed runtime-secret
+  arrangement, send it in a header, and exclude it from URLs, persistence and
+  logs. Store no raw prompts, resumes or provider responses in evidence.
+
+### 2. Provider verification — separate offline delivery from bounded live checks
+
+Review transport implementation and offline tests first, while runtime/secret
+preparation proceeds separately. Do not hold the code review until every live
+prerequisite exists, or call offline success provider acceptance.
+
+Efe accepts the following proposed initial smoke-test envelope: one entirely
+synthetic Turkish resume and one entirely synthetic English resume, with at most
+**12 API requests in total**, counting model discovery/verification, processing
+and every retry. Stop on the first `429`; do not switch automatically to paid
+usage or another model. Record only sanitized model/version, timing and status
+metadata. This small smoke test is not full language-quality or matching
+acceptance.
+
+Actual execution still requires Kaan and the runtime owner's recorded
+authorization, verified free-quota/account configuration, secure key delivery
+and the separately applicable runtime permissions. The stop-on-429 rule applies
+to this smoke test; it does not silently redefine the general stage-retry policy.
+This documentation change executes no hosted request and enables no worker.
+
+The official reference documents `generativelanguage.googleapis.com` and the
+`x-goog-api-key` header. Discovery through the Models API must still verify the
+target generation/embedding IDs and account access. Retain the existing target
+IDs as unverified targets until that evidence exists; no model substitution is
+approved here.
+
+### 3. Reanalysis persistence — retain the existing collections and explicit references
+
+Keep `applications` and `ai_assessments`, with distinct references for the active
+logical run and the last successfully published assessment. Preserve previous
+published assessments and their provenance. Defer a separate `ai_runs`
+collection: it offers a uniform run ledger but adds collection/index and
+cross-document consistency work beyond this selected implementation direction.
+
+The exact field names and API schema require the implementation review. Each
+published-result reference must independently identify its assessment, run,
+application and verified input version. Retain the applicable job-criteria,
+model, prompt, schema and embedding/index versions needed to interpret it.
+
+The current reader matches `resume.assessment_id` to the active `resume.run_id`.
+That reader must be deliberately extended for a prior successful run; merely
+changing the active run ID while keeping the old pointer cannot implement this
+decision. Preserve server-side authorization and application/run/input identity
+checks. Missing or inconsistent references return a safe unavailable/anomaly
+state, without borrowing another document's score.
+
+Only a fenced, successful owning-application publication may make a result
+visible or add it to published history. Insertion into `ai_assessments` alone is
+not publication: stale/crashed attempts can leave orphan documents that neither
+the current reader nor history may expose. New runs and failures must not
+overwrite previous published results. Existing uncertainty rules remain visible;
+this record introduces no new confidence threshold or automatic hiring action.
+
+### 4. API/UI handoff — one coherent result-and-run response
+
+Extend the assessment response to carry the dated last-successful published
+result and the latest run's status together. A separate detailed-history endpoint
+may be proposed later; it is not required or approved by this decision. Separate
+result/status endpoints were considered but increase frontend request and state
+coordination for the immediate handoff.
+
+Display result date/version and a distinct newer pending/processing/failed state.
+When the displayed result used an older PDF or job-criteria version, identify that
+provenance explicitly; never label it as an assessment of the new input. A newer
+failed attempt must not masquerade as a successful fresh result. Preserve scoped
+staff reads, uncertainty and the candidate's existing exclusion from AI results.
+
+Efe, Kaan and Barkin must settle the exact OpenAPI/frontend contract and review
+the integration under #92/#100. Barkin's confirmation remains pending; requesting
+Emirhan/Kaan review of this record does not establish frontend approval.
+
+### 5. Concurrency — one active logical analysis per application
+
+Permit one active logical run per application. An authorized replay of the same
+reanalysis operation returns that run without creating another; a different
+operation while a run is active returns `409`. Admission must be atomic and
+preserve existing authentication and server-side resource scope. The precise
+reanalysis role/endpoint contract still requires owner review; this record
+grants no new role capability.
+
+Transient worker/stage retries remain within the same logical run. A separately
+accepted human reanalysis creates a new run/version. Fence late workers from
+publishing into a newer run. Parallel model/prompt comparisons were considered
+but defer them because they require additional publication-priority, cancellation,
+cost and UI rules. AI work never changes human pipeline state or candidate
+transition notifications, including `Offer` and `Rejected`.
+
+### 6. Semantic matching — quality-gated 768-dimensional starting candidate
+
+Use the existing target `gemini-embedding-001` with **768 dimensions as the
+initial candidate**, conditional on actual account access and synthetic TR/EN
+quality evidence. Compare with 1536 or 3072 only through a reviewed follow-up if
+the initial quality is insufficient; higher dimensionality is not presumed to
+improve this project's results. Model migration is a separate decision.
+
+Request the dimension explicitly, apply and verify the model's required
+normalization for reduced-dimensional output, and pin model/dimension/text
+preparation/index versions together. Embed minimized structured profile/job
+information using a compatible model and embedding-space configuration. Query
+vectors and the Atlas index must agree on dimensionality; do not compare vectors
+from incompatible versions or silently truncate inputs without a reviewed policy.
+
+Apply server-side authorization scope to matching queries, not merely to frontend
+display. Keep semantic similarity distinct from deterministic `score_v1`; introduce
+no new hiring threshold. Missing model access/index or incompatible versions must
+produce a visible unavailable/anomaly state rather than fabricated matches.
+Atlas index setup and privileges require Emirhan's review and separately
+authorized execution; this decision creates no index and changes no grant.
+
+### Owner review and required implementation evidence
+
+| Owner | Required review / follow-up | Current evidence |
+|---|---|---|
+| Efe (`@bufubro-1`) | Product/API/data direction and coordination | Accepted the complete six-part package in the 16 November task conversation; this PR is its reviewable record. |
+| Kaan (`@kaant7`) | Transport, cancellation/error mapping, reanalysis publication/provenance, embeddings and quality | Independent PR approval pending; responsible for identifying implementation deliverables and actual checks. |
+| Emirhan (`@Emoli22`) | Runtime dependency classification, secret delivery, deadline enforcement, Atlas indexes/permissions and cost boundaries | Independent PR approval pending; live configuration and execution not established. |
+| Barkin (`@magicontroll`) | Exact result/status API and frontend handoff | Confirmation pending under #92/#100; no approval inferred. |
+| Umut (`@umuterginkaya`) | Independent negative, recovery, concurrency and language/matching acceptance | Future evidence, not a test result from this decision. |
+
+Required evidence before implementation acceptance includes offline transport
+timeouts/slow responses/body limits/error sanitization; no-claim startup on missing
+provider/storage; replay/concurrent admission and stale publication; reanalysis
+success/failure with preserved input/version provenance; missing/cross-application/
+cross-run pointers; failed-new-run UI states; scoped normalized matching and
+version mismatch; unchanged human state/notifications. Disclose exact source,
+commands, PASS/FAIL/SKIP counts, CI selection and mocked versus real-service scope.
+
+The 18 November feature gate is at risk in Kaan's existing checkpoint. These
+decisions do not invent a new ETA or reduce scope; owners must report realistic
+delivery and dependencies in #99/#100 and their current weekly reports. PR review,
+implementation approval, merge, live execution and worker enablement remain
+distinct decisions. No Issue/acceptance/remediation checkbox is closed here.
+
+**References:** [Kaan's transport proposal](https://github.com/bufubro-1/HireTrack/issues/99#issuecomment-6894710755),
+[reanalysis checkpoint](https://github.com/bufubro-1/HireTrack/issues/100#issuecomment-6894716083),
+[HTTPX timeouts](https://www.python-httpx.org/advanced/timeouts/),
+[Gemini API keys](https://aistudio.google.com/docs/api-key),
+[Models API](https://aistudio.google.com/api-reference/models),
+[Gemini embeddings](https://aistudio.google.com/docs/embeddings),
+[MongoDB vector search](https://www.mongodb.com/docs/search/query/operators-collectors/vectorsearch/).
+Public documentation establishes reference behavior, not access or measured
+quality in HireTrack's account.
+
+
 ## AWS-REGION-01 — Confirmed Stockholm staging Region
 
 **Region selection:** Confirmed on 13 November 2026 by PM Efe Emin
@@ -134,6 +337,38 @@ and SES/ECR/CloudWatch choices here supersede the corresponding open items in
 AWS-MVP-01 for this report. Existing requirements, OpenAPI, historical personal
 reports and remediation checkboxes are unchanged; contract alignment and all
 implementation/live acceptance remain separate work.
+
+## NOTIFY-DELIVERY-01 — SES dispatch decisions — 16 November 2026
+
+**Tracking:** #90 / DEL-06-02, parent #73; runtime #75/#102; UC-08,
+FR-15/18 and NFR-04–06. **Status:** PM ACCEPTED; Emirhan's independent
+runtime/security review PENDING; implementation and live acceptance unverified.
+
+Efe Emin Uzundemir explicitly accepted options 1A/2A/3B/4A in the 16 November
+task conversation and requested Emirhan's PR review. Reuse the reviewed SES
+client factory behind separate candidate-code/status senders; run an independent
+notification process on the same EC2 host; target explicit
+`pending/sending/accepted/unknown/failed` states; provide audited operator-command
+reconciliation before considering a new management UI.
+
+Preserve SDD-D01's atomic human transition/audit/intent, stable event identity,
+safe status/tracking content and at most three total attempts only for applicable
+known non-acceptance. Unknown acceptance is held, not automatically resent.
+SES acceptance is not mailbox delivery; no `delivered` state, new hiring authority
+or automatic transition is introduced. The AI-worker hold remains separate.
+
+The [SES delivery and runtime handoff](architecture/SES_NOTIFICATION_DELIVERY.md)
+records alternatives, rationale, target state meanings, compatibility limits,
+Emirhan's requested review and implementation evidence. Efe owns #90;
+Emirhan runtime/IAM/configuration, Umut independent QA and Barkin API/UI
+alignment remain separate owner responsibilities. No owner's approval is inferred.
+
+This record changes no code, tests, OpenAPI, dependencies, CI, cloud resources,
+data or historical reports. A configuration/legacy-data plan, runtime permissions,
+live test window, independent reviews and acceptance evidence remain pending.
+No deployment, email send, migration, process enablement, merge or Issue closure
+is authorized by this documentation change.
+
 
 ## AWS-MVP-01 — Accepted course-demo deployment design — 10 November 2026
 
@@ -741,6 +976,31 @@ Takip: [Hiring Manager kapsamı ve eşleştirme #46](https://github.com/bufubro-
 | [PR #22](https://github.com/bufubro-1/HireTrack/pull/22) için kapsam incelemesi | Kaan: AI/PDF; Oğuzhan: workflow; Emirhan: güvenlik/CI/Project; Umut: testler. | 21 Ekim'de kullanıcı talimatıyla `efe_feat` (`05910bf`) yerel `main`e `7f4773a` commit'iyle birleştirilip `origin/main`e gönderildi. Reviewer ataması, insan incelemesi ve PR'ın GitHub durumu bu ortamda doğrulanmadı; bunlar GitHub PR kaydıyla ayrıca takip edilir. [Efe'nin raporu](reports/efe/WEEK_03_REPORT.md). |
 | Altı üyenin GitHub hesapları ve reviewer erişimini doğrulama | Efe ve GitHub Project yöneticisi Emirhan. | [Charter](CMPE331/CHARTER.md) hesap eşleşmesini README'de istemektedir. Bu depoda doğrulanmış eşleşme yok; özel depo erişimiyle doğrulanıp [kök README](../README.md) güncellenecek. |
 | 3. hafta kişisel raporları | Altı üye kendi kayıtlarının sahibidir. | 25 Ekim'de Efe, Oğuzhan ve Barkın'ın `WEEK_03_REPORT.md` dosyaları `main`dedir; Kaan'ınki önce PR #23 dalındaydı, sonra `751b456` ile entegrasyona alındı ve main'i bekliyor. Umut'un [konu bazlı QA raporu](reports/umut/WeekThreeQAReport.md) vardır. Emirhan'ın 3. hafta kişisel raporu görünmedi. Eksik rapor ve Project kanıtı [kapanışta](reports/closure/WEEK_03_CLOSURE_2026-10-25.md) açık tutulur; başkası adına başarı yazılmaz. |
+
+
+## UC06-SCOPE-01 — Existing recruiter read direction — 16 November 2026
+
+**Tracking:** #105 / PR #123; #86 / PR #138; UC-06, FR-11/16, NFR-04.
+**Status:** Existing SDD-D01 product direction retained; QA alignment and
+independent human review pending. Efe requested this reviewable clarification
+on 16 November; publication is not Umut's approval or implemented coverage.
+
+Retain organization-wide recruiter/hiring-manager reads for the single-organization
+release, assignment-scoped interviewer reads and audited administrative reads.
+Hiring-manager transition authority remains limited to explicitly assigned jobs.
+This agrees with the current OpenAPI, `applications.staff_scope` and design report;
+it grants no new permission and adds no recruiter job-assignment mechanism.
+
+The older BDD job-limited-recruiter precondition must be explicitly aligned with
+that direction. The [UC-06 QA guidance](requirements/UC06_SCOPE_GUIDANCE.md)
+defines the requested positive recruiter checks, separate real-resource denial
+checks, retained filter/pagination assertions, owner responsibilities and fresh
+verification evidence. Umut must reconcile PR #123's unmerged 13 November OPEN
+proposal and retain historical counts and existing change requests. Do not
+silently substitute an interviewer, skip the old expectation or infer acceptance.
+
+No application/test/API/dependency/CI changes or runtime checks are part of this
+record. #105 and the separate #90/#89/#106 acceptance gates remain open.
 
 
 ## GitHub Flow — reported team agreement
