@@ -43,6 +43,6 @@ legend bottom
   Single-host failure interrupts API and worker; durable jobs must survive.
   No purchased domain required. IP allocation, trusted TLS renewal,
   cost, connected health and recovery still require live acceptance.
-  Existing deploy-staging.yml remains GCP-specific.
+  Former GCP deploy-staging.yml removed; AWS deploy workflow pending.
 endlegend
 @enduml

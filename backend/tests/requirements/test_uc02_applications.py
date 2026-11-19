@@ -128,7 +128,7 @@ def test_staff_role_and_assignment_scoping(monkeypatch, role):
         assert client.get(path, headers=headers).status_code == 403
 
 
-def test_list_limit_and_unsupported_filters(monkeypatch):
+def test_list_limit_supported_filters_and_unknown_parameters(monkeypatch):
     with application_environment(monkeypatch) as (client, db, _, job_id, _):
         submit(client, job_id)
         submit(client, job_id)
@@ -140,8 +140,12 @@ def test_list_limit_and_unsupported_filters(monkeypatch):
         assert (
             client.get("/v1/applications?limit=101", headers=headers).status_code == 422
         )
+        filtered = client.get("/v1/applications?state=Applied", headers=headers)
+        assert filtered.status_code == 200
+        assert filtered.json()["filters"] == {"state": "Applied"}
+        assert len(filtered.json()["items"]) == 2
         assert (
-            client.get("/v1/applications?state=Applied", headers=headers).status_code
+            client.get("/v1/applications?status=Applied", headers=headers).status_code
             == 422
         )
 
