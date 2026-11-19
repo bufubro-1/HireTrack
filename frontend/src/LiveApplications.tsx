@@ -2,13 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { canViewRecruitment, useAuth } from './auth';
 import {
+  allowedTargetStates,
+  assignApplicationInterviewers,
   getApplicationAssessment,
+  getApplicationInterviewers,
   getStaffApplication,
   getStaffApplicationPage,
+  listApplicationScorecards,
+  newOperationId,
+  parseMemberIds,
+  reopenScorecard,
+  SCORECARD_CRITERIA,
   StaffApplicationError,
+  transitionApplication,
   type CriterionResult,
   type PipelineState,
   type ProcessingStatus,
+  type ScorecardCriterionKey,
+  type ScorecardRecord,
   type StaffApplication,
   type StaffAssessment,
 } from './applications';
@@ -17,13 +28,30 @@ import type { Job } from './jobs';
 import { personaCopy } from './persona-copy';
 import { listRequisitions, RequisitionError } from './requisitions';
 import { staffCopy } from './staff-copy';
-import { Button, DataTable, Notice, PageHeading, Panel, StatePanel, StatusBadge } from './components/ui';
+import { Button, DataTable, Notice, PageHeading, Panel, StatePanel, StatusBadge, TextAreaField, TextField } from './components/ui';
+
+export const scorecardCriteriaLabels: Record<'en' | 'tr', Record<ScorecardCriterionKey, string>> = {
+  en: {
+    technical_knowledge: 'Technical knowledge',
+    problem_solving: 'Problem solving',
+    solution_reasoning: 'Solution reasoning',
+    technical_communication: 'Technical communication',
+  },
+  tr: {
+    technical_knowledge: 'Teknik bilgi',
+    problem_solving: 'Problem çözme',
+    solution_reasoning: 'Çözüm muhakemesi',
+    technical_communication: 'Teknik iletişim',
+  },
+};
 
 export const liveApplicationCopy = {
   en: {
     loading: 'Loading applications…',
     denied: 'You do not have permission to view candidate applications.',
     missing: 'Application not found.',
+    conflict: 'Application state or revision changed concurrently. Reload candidate details before trying again.',
+    invalid: 'The server rejected this workflow request. Check the fields and try again.',
     unavailable: 'Applications could not be loaded right now.',
     loadingMore: 'Loading more applications…',
     continuationUnavailable: 'Some applications could not be loaded.',
@@ -57,11 +85,52 @@ export const liveApplicationCopy = {
     promptVersion: 'Prompt',
     schemaVersion: 'Schema',
     anomalyCode: 'Diagnostic code',
+    workflowHeading: 'Human pipeline decision',
+    workflowRevision: 'Workflow revision',
+    targetStage: 'Next pipeline stage',
+    transitionReason: 'Decision rationale (optional)',
+    transitionReasonHint: 'Stored in the private human decision record; never sent to candidates or AI.',
+    recordTransition: 'Record stage transition',
+    terminalStage: 'This application is in a terminal stage; no further transitions are allowed.',
+    transitionSaved: 'Pipeline stage updated.',
+    transitionDenied: 'You are not authorized to transition this application (hiring managers must be assigned to this job).',
+    transitionConflict: 'Application state or revision changed concurrently. Reload candidate details before starting a new transition.',
+    transitionUnavailable: 'Transition could not be confirmed. Retry to replay the identical operation safely.',
+    reloadCandidate: 'Reload candidate details',
+    retryReopen: 'Retry unconfirmed reopening',
+    retryTransition: 'Retry unconfirmed transition',
+    interviewerHeading: 'Interviewer assignments',
+    manageInterviewers: 'Manage interviewers',
+    interviewerIdsLabel: 'Assigned interviewer user IDs (24-character hex, comma-separated)',
+    interviewerIdsHint: 'Leave empty and save to revoke all interviewer assignments for this application.',
+    interviewerIdsInvalid: 'Enter valid 24-character hex interviewer user IDs without duplicates.',
+    saveInterviewers: 'Save interviewers',
+    interviewersSaved: 'Interviewer assignments updated.',
+    interviewersConflict: 'Interviewer assignment or revision changed concurrently. Reload before saving again.',
+    interviewersUnavailable: 'Interviewer assignment could not be saved. Retry to replay the same operation.',
+    interviewersRefreshFailed: 'Assignment saved, but the current list could not be loaded. Retry before editing.',
+    scorecardsHeading: 'Interview scorecards',
+    loadScorecards: 'Load interview scorecards',
+    noScorecards: 'No submitted interview scorecards yet.',
+    versionLabel: 'Version',
+    submittedTime: 'Submitted',
+    legacyBadge: 'Legacy read-only',
+    readOnlyBadge: 'Submitted (immutable)',
+    draftBadge: 'Draft',
+    reopenScorecard: 'Reopen scorecard',
+    scorecardReopened: 'Scorecard reopened as a new editable draft version for the assigned interviewer.',
+    scorecardConflict: 'Scorecard state or revision changed concurrently. Reload scorecards before trying again.',
+    scorecardUnavailable: 'Scorecard action could not be completed. Retry to replay the same operation.',
+    technicalScore: 'Technical score',
+    communicationScore: 'Communication score',
+    writtenFeedback: 'Written feedback',
   },
   tr: {
     loading: 'Başvurular yükleniyor…',
     denied: 'Aday başvurularını görüntüleme yetkin yok.',
     missing: 'Başvuru bulunamadı.',
+    conflict: 'Başvuru durumu veya revizyonu eşzamanlı olarak değişti. Tekrar denemeden önce aday detaylarını yenile.',
+    invalid: 'Sunucu bu iş akışı isteğini reddetti. Alanları kontrol edip tekrar dene.',
     unavailable: 'Başvurular şu anda yüklenemedi.',
     loadingMore: 'Daha fazla başvuru yükleniyor…',
     continuationUnavailable: 'Bazı başvurular yüklenemedi.',
@@ -95,6 +164,45 @@ export const liveApplicationCopy = {
     promptVersion: 'Prompt',
     schemaVersion: 'Şema',
     anomalyCode: 'Tanı kodu',
+    workflowHeading: 'İnsan işe alım aşaması kararı',
+    workflowRevision: 'İş akışı revizyonu',
+    targetStage: 'Sonraki aşama',
+    transitionReason: 'Karar gerekçesi (isteğe bağlı)',
+    transitionReasonHint: 'Yalnızca özel insan karar kaydında saklanır; adaylara veya yapay zekaya gönderilmez.',
+    recordTransition: 'Aşama geçişini kaydet',
+    terminalStage: 'Bu başvuru son aşamadadır; başka aşama geçişine izin verilmez.',
+    transitionSaved: 'İşe alım aşaması güncellendi.',
+    transitionDenied: 'Bu başvurunun aşamasını değiştirme yetkin yok (işe alım yöneticileri ilgili ilana atanmış olmalıdır).',
+    transitionConflict: 'Başvuru durumu veya revizyonu eşzamanlı değişti. Yeni işlem başlatmadan önce aday detaylarını yenile.',
+    transitionUnavailable: 'Geçiş doğrulanamadı. Aynı işlemi güvenle tekrar göndermek için yeniden dene.',
+    reloadCandidate: 'Aday detaylarını yenile',
+    retryReopen: 'Doğrulanmamış yeniden açmayı dene',
+    retryTransition: 'Doğrulanmamış aşama geçişini dene',
+    interviewerHeading: 'Görüşmeci atamaları',
+    manageInterviewers: 'Görüşmecileri yönet',
+    interviewerIdsLabel: 'Atanmış görüşmeci kullanıcı ID’leri (24 karakter hex, virgülle ayrılmış)',
+    interviewerIdsHint: 'Bu başvurudaki tüm görüşmeci atamalarını kaldırmak için boş bırakıp kaydet.',
+    interviewerIdsInvalid: 'Tekrarsız ve geçerli 24 karakterlik hex görüşmeci kullanıcı ID’leri gir.',
+    saveInterviewers: 'Görüşmecileri kaydet',
+    interviewersSaved: 'Görüşmeci atamaları güncellendi.',
+    interviewersConflict: 'Görüşmeci ataması veya revizyon eşzamanlı değişti. Tekrar kaydetmeden önce yenile.',
+    interviewersUnavailable: 'Görüşmeci ataması kaydedilemedi. Aynı işlemi tekrar denemek için yeniden gönder.',
+    interviewersRefreshFailed: 'Atama kaydedildi ancak güncel liste yüklenemedi. Düzenlemeden önce tekrar dene.',
+    scorecardsHeading: 'Görüşme değerlendirmeleri (Scorecard)',
+    loadScorecards: 'Görüşme değerlendirmelerini yükle',
+    noScorecards: 'Henüz gönderilmiş görüşme değerlendirmesi yok.',
+    versionLabel: 'Sürüm',
+    submittedTime: 'Gönderim zamanı',
+    legacyBadge: 'Eski sürüm (salt okunur)',
+    readOnlyBadge: 'Gönderildi (değiştirilemez)',
+    draftBadge: 'Taslak',
+    reopenScorecard: 'Değerlendirmeyi yeniden aç',
+    scorecardReopened: 'Değerlendirme atanmış görüşmeci için yeni düzenlenebilir taslak sürümü olarak açıldı.',
+    scorecardConflict: 'Değerlendirme durumu veya revizyonu eşzamanlı değişti. Tekrar denemeden önce yenile.',
+    scorecardUnavailable: 'Değerlendirme işlemi tamamlanamadı. Aynı işlemi tekrar denemek için yeniden gönder.',
+    technicalScore: 'Teknik puan',
+    communicationScore: 'İletişim puanı',
+    writtenFeedback: 'Yazılı geri bildirim',
   },
 };
 
@@ -107,10 +215,12 @@ async function loadJobLookup(signal: AbortSignal): Promise<Record<string, Job> |
   }
 }
 
-function formatReceivedDate(iso: string, language: 'en' | 'tr') {
+function formatReceivedDate(iso: string, language: 'en' | 'tr', includeTime = false) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat(language, {
+    dateStyle: 'medium', timeStyle: includeTime ? 'short' : undefined, timeZone: 'UTC',
+  }).format(date);
 }
 
 function processingTone(status: ProcessingStatus): 'neutral' | 'success' | 'warning' {
@@ -350,18 +460,122 @@ export function LiveCandidateDetail() {
   );
 }
 
+type ReopenedCardEntry = { interviewerId: string; version: number };
+const sessionReopenedCards = new WeakMap<object, Map<string, Record<string, ReopenedCardEntry>>>();
+const fallbackReopenedCards = new Map<string, Record<string, ReopenedCardEntry>>();
+
+function getReopenedCardsForApplication(
+  session: object | null,
+  applicationId: string,
+): Record<string, ReopenedCardEntry> {
+  if (!session) {
+    return fallbackReopenedCards.get(applicationId) ?? {};
+  }
+  const byApp = sessionReopenedCards.get(session);
+  return byApp?.get(applicationId) ?? {};
+}
+
+function setReopenedCardsForApplication(
+  session: object | null,
+  applicationId: string,
+  entries: Record<string, ReopenedCardEntry>,
+): void {
+  if (!session) {
+    fallbackReopenedCards.set(applicationId, entries);
+    return;
+  }
+  let byApp = sessionReopenedCards.get(session);
+  if (!byApp) {
+    byApp = new Map<string, Record<string, ReopenedCardEntry>>();
+    sessionReopenedCards.set(session, byApp);
+  }
+  byApp.set(applicationId, entries);
+}
+
 type DetailResult =
   | { id: string; status: 'ready'; application: StaffApplication }
   | { id: string; status: 'error'; errorKind: StaffApplicationError['kind'] };
 
 function LiveCandidateDetailContent({ id }: { id: string }) {
+  const session = useAuth(state => state.session);
   const language = useLanguage(state => state.language);
   const copy = liveApplicationCopy[language];
   const persona = personaCopy[language];
   const staff = staffCopy[language];
+  const criteriaLabels = scorecardCriteriaLabels[language];
   const [result, setResult] = useState<DetailResult | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [jobsById, setJobsById] = useState<Record<string, Job>>({});
+
+  // Transition state (#93)
+  const [targetStage, setTargetStage] = useState<PipelineState | ''>('');
+  const [reason, setReason] = useState('');
+  const [transitionBusy, setTransitionBusy] = useState(false);
+  const [transitionNeedsRefresh, setTransitionNeedsRefresh] = useState(false);
+  const [transitionNotice, setTransitionNotice] = useState<string | null>(null);
+  const [transitionError, setTransitionError] = useState<string | null>(null);
+  const transitionOp = useRef<{
+    payload: {
+      operation_id: string;
+      expected_revision: number;
+      expected_state: PipelineState;
+      target_state: PipelineState;
+      reason?: string;
+    };
+    attempted: boolean;
+  } | null>(null);
+  const pendingTransitionReconcile = useRef<StaffApplication | null>(null);
+
+  // Interviewer assignment state (#93)
+  const [interviewersOpen, setInterviewersOpen] = useState(false);
+  const [interviewerInput, setInterviewerInput] = useState('');
+  const [interviewerBusy, setInterviewerBusy] = useState(false);
+  const [interviewerNotice, setInterviewerNotice] = useState<string | null>(null);
+  const [interviewerError, setInterviewerError] = useState<string | null>(null);
+  const interviewerRevision = useRef<number | null>(null);
+  const interviewerOp = useRef<Parameters<typeof assignApplicationInterviewers>[1] | 'refresh' | null>(null);
+
+  // Scorecards review & reopen state (#94)
+  const [scorecardsOpen, setScorecardsOpen] = useState(false);
+  const [scorecards, setScorecards] = useState<ScorecardRecord[]>([]);
+  const [scorecardBusy, setScorecardBusy] = useState(false);
+  const [scorecardNotice, setScorecardNotice] = useState<string | null>(null);
+  const [scorecardError, setScorecardError] = useState<string | null>(null);
+  const [reopenedCards, setReopenedCards] = useState<Record<string, ReopenedCardEntry>>(() =>
+    getReopenedCardsForApplication(session, id),
+  );
+  const reopenedCardsRef = useRef<Record<string, ReopenedCardEntry>>(
+    getReopenedCardsForApplication(session, id),
+  );
+  const reopenOp = useRef<{
+    cardId: string;
+    payload: {
+      operation_id: string;
+      expected_revision: number;
+    };
+  } | null>(null);
+  const pendingReopenCardId = useRef<string | null>(null);
+
+  const mountedRef = useRef(true);
+  const transitionController = useRef<AbortController | null>(null);
+  const interviewerController = useRef<AbortController | null>(null);
+  const scorecardController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const persisted = getReopenedCardsForApplication(session, id);
+    reopenedCardsRef.current = persisted;
+    setReopenedCards(persisted);
+  }, [id, session]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      transitionController.current?.abort();
+      interviewerController.current?.abort();
+      scorecardController.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -376,20 +590,41 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
     getStaffApplication(id, controller.signal)
       .then(application => {
         if (!controller.signal.aborted) {
+          setTargetStage(allowedTargetStates(application.state)[0] || '');
           setResult({ id, status: 'ready', application });
         }
       })
-      .catch(reason => {
+      .catch(err => {
         if (!controller.signal.aborted) {
           setResult({
             id,
             status: 'error',
-            errorKind: reason instanceof StaffApplicationError ? reason.kind : 'unavailable',
+            errorKind: err instanceof StaffApplicationError ? err.kind : 'unavailable',
           });
         }
       });
     return () => controller.abort();
   }, [id, attempt]);
+
+  function reloadAll() {
+    transitionController.current?.abort();
+    transitionController.current = null;
+    interviewerController.current?.abort();
+    interviewerController.current = null;
+    scorecardController.current?.abort();
+    scorecardController.current = null;
+    // Reads must not discard uncertain writes or confirmed receipts awaiting refresh.
+    setTransitionNeedsRefresh(false);
+    setTransitionBusy(false);
+    setInterviewerBusy(false);
+    setScorecardBusy(false);
+    setTransitionError(null);
+    setTransitionNotice(null);
+    setInterviewerError(null);
+    setScorecardError(null);
+    setResult(null);
+    setAttempt(value => value + 1);
+  }
 
   const back = (
     <Link className="back" to="/staff/applications">
@@ -413,7 +648,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
         {back}
         <StatePanel kind={kind} message={copy[result.errorKind]}>
           {result.errorKind === 'unavailable' && (
-            <Button onClick={() => { setResult(null); setAttempt(value => value + 1); }}>
+            <Button onClick={reloadAll}>
               {persona.retry}
             </Button>
           )}
@@ -425,6 +660,341 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   const { application } = result;
   const jobTitle = jobsById[application.job_id]?.title || application.job_id;
 
+  const workflowRevision = application.workflow_revision ?? 0;
+  const canTransition = application.can_transition === true;
+  const isRecruiter = session?.user.roles.includes('recruiter');
+  const nextStates = allowedTargetStates(application.state);
+  const transitionPending = Boolean(transitionOp.current || pendingTransitionReconcile.current);
+
+  function updateApplicationRevision(nextRevision: number, nextState?: PipelineState) {
+    setResult(prev => {
+      if (!prev || prev.status !== 'ready') return prev;
+      return {
+        ...prev,
+        application: {
+          ...prev.application,
+          workflow_revision: Math.max(prev.application.workflow_revision ?? 0, nextRevision),
+          ...(nextState ? { state: nextState } : {}),
+        },
+      };
+    });
+  }
+
+  function applyTransitionResult(reconciled: StaffApplication) {
+    pendingTransitionReconcile.current = null;
+    setReason('');
+    const updatedTargets = allowedTargetStates(reconciled.state);
+    setTargetStage(updatedTargets[0] || '');
+    setTransitionNotice(copy.transitionSaved);
+    setResult(prev => (prev && prev.status === 'ready' ? {
+      ...prev,
+      application: { ...reconciled, can_transition: reconciled.can_transition ?? prev.application.can_transition },
+    } : prev));
+  }
+
+  async function submitTransition() {
+    const frozenOp = transitionOp.current?.attempted ? transitionOp.current : null;
+    if ((!targetStage && !pendingTransitionReconcile.current && !frozenOp) || transitionBusy || transitionNeedsRefresh) return;
+    transitionController.current?.abort();
+    const controller = new AbortController();
+    transitionController.current = controller;
+    setTransitionBusy(true);
+    setTransitionError(null);
+    setTransitionNotice(null);
+
+    try {
+      const pendingSnapshot = pendingTransitionReconcile.current;
+      if (pendingSnapshot) {
+        const latest = await getStaffApplication(application.id, controller.signal);
+        if (!mountedRef.current || transitionController.current !== controller) return;
+        const reconciled =
+          latest.state !== application.state ||
+          (latest.workflow_revision ?? 0) >= (pendingSnapshot.workflow_revision ?? 0)
+            ? latest
+            : pendingSnapshot;
+        applyTransitionResult(reconciled);
+        return;
+      }
+
+      if (!frozenOp && !targetStage) return;
+      const isReplay = !!frozenOp;
+      let payload: {
+        operation_id: string;
+        expected_revision: number;
+        expected_state: PipelineState;
+        target_state: PipelineState;
+        reason?: string;
+      };
+      if (frozenOp) {
+        payload = frozenOp.payload;
+      } else {
+        const trimmedReason = reason.trim();
+        payload = {
+          operation_id: newOperationId(),
+          expected_revision: workflowRevision,
+          expected_state: application.state,
+          target_state: targetStage as PipelineState,
+          ...(trimmedReason ? { reason: trimmedReason } : {}),
+        };
+        transitionOp.current = { payload, attempted: true };
+      }
+
+      const updated = await transitionApplication(
+        application.id,
+        payload,
+        controller.signal,
+      );
+      if (!mountedRef.current || transitionController.current !== controller) return;
+
+      transitionOp.current = null;
+      if (isReplay) {
+        pendingTransitionReconcile.current = updated;
+        const latest = await getStaffApplication(application.id, controller.signal);
+        if (!mountedRef.current || transitionController.current !== controller) return;
+        const reconciled =
+          latest.state !== payload.expected_state ||
+          (latest.workflow_revision ?? 0) >= (updated.workflow_revision ?? 0)
+            ? latest
+            : updated;
+        applyTransitionResult(reconciled);
+      } else {
+        applyTransitionResult(updated);
+      }
+    } catch (err) {
+      if (!mountedRef.current || transitionController.current !== controller) return;
+      if (err instanceof StaffApplicationError && err.kind === 'conflict') {
+        transitionOp.current = null;
+        pendingTransitionReconcile.current = null;
+        setTransitionNeedsRefresh(true);
+        setTransitionError(copy.transitionConflict);
+      } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
+        transitionOp.current = null;
+        pendingTransitionReconcile.current = null;
+        setTransitionNeedsRefresh(true);
+        setTransitionError(copy.transitionDenied);
+      } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
+        transitionOp.current = null;
+        pendingTransitionReconcile.current = null;
+        setTransitionNeedsRefresh(true);
+        setTransitionError(copy.invalid);
+      } else {
+        setTransitionError(copy.transitionUnavailable);
+      }
+    } finally {
+      if (mountedRef.current && transitionController.current === controller) {
+        setTransitionBusy(false);
+      }
+    }
+  }
+
+  async function loadInterviewers() {
+    if (interviewerBusy || interviewerOp.current) return;
+    interviewerController.current?.abort();
+    const controller = new AbortController();
+    interviewerController.current = controller;
+    setInterviewerBusy(true);
+    setInterviewerError(null);
+    setInterviewerNotice(null);
+    try {
+      const data = await getApplicationInterviewers(application.id, controller.signal);
+      if (!mountedRef.current || interviewerController.current !== controller) return;
+      interviewerRevision.current = data.workflow_revision;
+      updateApplicationRevision(data.workflow_revision);
+      setInterviewerInput(data.interviewer_ids.join(', '));
+      interviewerOp.current = null;
+      setInterviewersOpen(true);
+    } catch {
+      if (!mountedRef.current || interviewerController.current !== controller) return;
+      setInterviewerError(copy.interviewersUnavailable);
+      setInterviewersOpen(true);
+    } finally {
+      if (mountedRef.current && interviewerController.current === controller) {
+        setInterviewerBusy(false);
+      }
+    }
+  }
+
+  async function saveInterviewers() {
+    if (interviewerBusy || interviewerRevision.current === null) return;
+    const parsed = parseMemberIds(interviewerInput);
+    if (!parsed) {
+      setInterviewerError(copy.interviewerIdsInvalid);
+      return;
+    }
+    interviewerController.current?.abort();
+    const controller = new AbortController();
+    interviewerController.current = controller;
+    setInterviewerBusy(true);
+    setInterviewerError(null);
+    setInterviewerNotice(null);
+    const pending = interviewerOp.current;
+    try {
+      let updated;
+      if (pending !== 'refresh') {
+        const payload = pending ?? {
+          operation_id: newOperationId(),
+          expected_revision: interviewerRevision.current,
+          interviewer_ids: parsed,
+        };
+        interviewerOp.current = payload;
+        updated = await assignApplicationInterviewers(application.id, payload, controller.signal);
+        if (!mountedRef.current || interviewerController.current !== controller) return;
+      }
+      if (pending !== null) {
+        interviewerOp.current = 'refresh';
+        updated = await getApplicationInterviewers(application.id, controller.signal);
+      }
+      if (!mountedRef.current || interviewerController.current !== controller) return;
+      if (!updated) return;
+      interviewerOp.current = null;
+      interviewerRevision.current = updated.workflow_revision;
+      updateApplicationRevision(updated.workflow_revision);
+      setInterviewerInput(updated.interviewer_ids.join(', '));
+      setInterviewerNotice(copy.interviewersSaved);
+    } catch (err) {
+      if (!mountedRef.current || interviewerController.current !== controller) return;
+      if (interviewerOp.current === 'refresh') {
+        setInterviewerError(copy.interviewersRefreshFailed);
+      } else if (err instanceof StaffApplicationError && err.kind === 'conflict') {
+        interviewerOp.current = null;
+        interviewerRevision.current = null;
+        setInterviewerError(copy.interviewersConflict);
+      } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
+        interviewerOp.current = null;
+        setInterviewerError(copy.interviewerIdsInvalid);
+      } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
+        interviewerOp.current = null;
+        interviewerRevision.current = null;
+        setInterviewerError(copy[err.kind]);
+      } else {
+        setInterviewerError(copy.interviewersUnavailable);
+      }
+    } finally {
+      if (mountedRef.current && interviewerController.current === controller) {
+        setInterviewerBusy(false);
+      }
+    }
+  }
+
+  async function loadScorecards() {
+    if (scorecardBusy) return;
+    scorecardController.current?.abort();
+    const controller = new AbortController();
+    scorecardController.current = controller;
+    setScorecardBusy(true);
+    setScorecardError(null);
+    try {
+      const [currentApplication, data] = await Promise.all([
+        getStaffApplication(application.id, controller.signal),
+        listApplicationScorecards(application.id, controller.signal),
+      ]);
+      if (!mountedRef.current || scorecardController.current !== controller) return;
+      setResult({ id, status: 'ready', application: currentApplication });
+      updateApplicationRevision(data.workflow_revision);
+      setScorecards(data.items);
+      setScorecardsOpen(true);
+      if (pendingReopenCardId.current !== null) {
+        pendingReopenCardId.current = null;
+        setScorecardNotice(copy.scorecardReopened);
+      }
+    } catch {
+      if (!mountedRef.current || scorecardController.current !== controller) return;
+      setScorecardError(copy.scorecardUnavailable);
+      setScorecardsOpen(true);
+    } finally {
+      if (mountedRef.current && scorecardController.current === controller) {
+        setScorecardBusy(false);
+      }
+    }
+  }
+
+  async function handleReopenScorecard(cardId: string) {
+    if (scorecardBusy || (reopenOp.current && reopenOp.current.cardId !== cardId) ||
+        (pendingReopenCardId.current && pendingReopenCardId.current !== cardId)) return;
+    scorecardController.current?.abort();
+    const controller = new AbortController();
+    scorecardController.current = controller;
+    setScorecardBusy(true);
+    setScorecardError(null);
+    setScorecardNotice(null);
+    const payload =
+      reopenOp.current?.cardId === cardId
+        ? reopenOp.current.payload
+        : { operation_id: newOperationId(), expected_revision: workflowRevision };
+    if (pendingReopenCardId.current !== cardId) {
+      reopenOp.current = { cardId, payload };
+    }
+    try {
+      if (pendingReopenCardId.current !== cardId) {
+        const receipt = await reopenScorecard(
+          application.id,
+          cardId,
+          payload,
+          controller.signal,
+        );
+        if (!mountedRef.current || scorecardController.current !== controller) return;
+        reopenOp.current = null;
+        pendingReopenCardId.current = cardId;
+        const persisted = getReopenedCardsForApplication(session, application.id);
+        const supersededId = receipt.previous_version_id || cardId;
+        const nextReopened = {
+          ...persisted,
+          ...reopenedCardsRef.current,
+          [cardId]: { interviewerId: receipt.interviewer_id, version: receipt.version },
+          [supersededId]: { interviewerId: receipt.interviewer_id, version: receipt.version },
+        };
+        reopenedCardsRef.current = nextReopened;
+        setReopenedCards(nextReopened);
+        setReopenedCardsForApplication(session, application.id, nextReopened);
+        updateApplicationRevision(receipt.workflow_revision);
+      }
+
+      const refreshed = await listApplicationScorecards(application.id, controller.signal);
+      if (!mountedRef.current || scorecardController.current !== controller) return;
+      pendingReopenCardId.current = null;
+      updateApplicationRevision(refreshed.workflow_revision);
+      setScorecards(refreshed.items);
+      setScorecardsOpen(true);
+      setScorecardNotice(copy.scorecardReopened);
+    } catch (err) {
+      if (!mountedRef.current || scorecardController.current !== controller) return;
+      if (err instanceof StaffApplicationError && ['conflict', 'denied', 'missing', 'invalid'].includes(err.kind)) {
+        setScorecards(cards => cards.map(card => ({ ...card, can_reopen: false })));
+        reopenOp.current = null;
+        pendingReopenCardId.current = null;
+        setScorecardError(copy.scorecardConflict);
+      } else {
+        setScorecardError(copy.scorecardUnavailable);
+      }
+    } finally {
+      if (mountedRef.current && scorecardController.current === controller) {
+        setScorecardBusy(false);
+      }
+    }
+  }
+
+  function isLatestCardForInterviewer(card: ScorecardRecord) {
+    if (card.can_reopen !== true || card.superseded === true) {
+      return false;
+    }
+    const persisted = getReopenedCardsForApplication(session, application.id);
+    const knownReopened = { ...persisted, ...reopenedCardsRef.current, ...reopenedCards };
+    if (knownReopened[card.id]) {
+      return false;
+    }
+    const cardVersion = card.format === 'versioned' ? card.version : 0;
+    const supersededInList = scorecards.some(
+      other =>
+        other.id !== card.id &&
+        other.interviewer_id === card.interviewer_id &&
+        (other.format === 'versioned' ? other.version : 0) > cardVersion,
+    );
+    if (supersededInList) return false;
+    return !Object.values(knownReopened).some(
+      entry => entry.interviewerId === card.interviewer_id && entry.version > cardVersion,
+    );
+  }
+
   return (
     <>
       {back}
@@ -432,7 +1002,95 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
         <StatusBadge>{staff.states[application.state]}</StatusBadge>
       </PageHeading>
       <div className="detail-grid">
-        <LiveCandidateAssessment id={application.id}/>
+        <div className="panel-stack">
+          <LiveCandidateAssessment id={application.id}/>
+          <Panel>
+            <div className="section-heading">
+              <h2>{copy.scorecardsHeading}</h2>
+              <Button secondary disabled={scorecardBusy} onClick={loadScorecards}>
+                {copy.loadScorecards}
+              </Button>
+            </div>
+            {scorecardNotice && <Notice role="status">{scorecardNotice}</Notice>}
+            {scorecardError && <p role="alert" className="field-error">{scorecardError}</p>}
+            {reopenOp.current && (
+              <Button secondary disabled={scorecardBusy} onClick={() => handleReopenScorecard(reopenOp.current!.cardId)}>
+                {copy.retryReopen}
+              </Button>
+            )}
+            {scorecardsOpen && (
+              scorecards.length > 0 ? (
+                <div className="panel-stack">
+                  {scorecards.map(card => (
+                    <div key={card.id} className="scorecard-item">
+                      <div className="badge-row">
+                        <StatusBadge>
+                          {persona.interviewer}: {card.interviewer_id}
+                        </StatusBadge>
+                        {card.format === 'legacy' ? (
+                          <StatusBadge tone="warning">{copy.legacyBadge}</StatusBadge>
+                        ) : (
+                          <>
+                            <StatusBadge>
+                              {copy.versionLabel} {card.version}
+                            </StatusBadge>
+                            <StatusBadge tone={card.status === 'submitted' ? 'success' : 'neutral'}>
+                              {card.status === 'submitted' ? copy.readOnlyBadge : copy.draftBadge}
+                            </StatusBadge>
+                          </>
+                        )}
+                      </div>
+                      {card.format === 'versioned' && card.status === 'submitted' && card.submitted_at && (
+                        <p><strong>{copy.submittedTime}:</strong>{' '}
+                          <time dateTime={card.submitted_at}>{formatReceivedDate(card.submitted_at, language, true)}</time>
+                        </p>
+                      )}
+                      {card.format === 'legacy' ? (
+                        <div>
+                          <p>
+                            <strong>{copy.technicalScore}:</strong> {card.technical_score}/5 ·{' '}
+                            <strong>{copy.communicationScore}:</strong> {card.communication_score}/5
+                          </p>
+                          <p>
+                            <strong>{copy.writtenFeedback}:</strong> {card.feedback}
+                          </p>
+                        </div>
+                      ) : (
+                        <ul>
+                          {SCORECARD_CRITERIA.map(key => {
+                            const entry = card.criteria[key];
+                            return (
+                              <li key={key}>
+                                <strong>{criteriaLabels[key]}:</strong>{' '}
+                                {entry?.rating ? `${entry.rating}/5` : persona.pendingRating}
+                                {entry?.justification ? ` — ${entry.justification}` : ''}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      {isRecruiter &&
+                        application.state === 'Technical Interview' &&
+                        (card.format === 'legacy' || card.status === 'submitted') &&
+                        isLatestCardForInterviewer(card) && (
+                          <Button
+                            secondary
+                            disabled={scorecardBusy || (!!reopenOp.current && reopenOp.current.cardId !== card.id) || (!!pendingReopenCardId.current && pendingReopenCardId.current !== card.id)}
+                            onClick={() => handleReopenScorecard(card.id)}
+                          >
+                            {copy.reopenScorecard}
+                          </Button>
+                        )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">{copy.noScorecards}</p>
+              )
+            )}
+          </Panel>
+        </div>
+        <div className="panel-stack">
         <Panel>
           <h2>{persona.details}</h2>
           <dl className="review-details">
@@ -458,9 +1116,103 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                 <dd>{persona.processingStates[application.processing_status]}</dd>
               </div>
             )}
+            <div>
+              <dt>{copy.workflowRevision}</dt>
+              <dd>{workflowRevision}</dd>
+            </div>
           </dl>
           <Notice>{persona.noDecisions}</Notice>
         </Panel>
+          {canTransition && (
+            <Panel>
+              <h2>{copy.workflowHeading}</h2>
+              {transitionPending && (
+                <Button secondary disabled={transitionBusy || transitionNeedsRefresh} onClick={submitTransition}>
+                  {copy.retryTransition}
+                </Button>
+              )}
+              {transitionNotice && <Notice role="status">{transitionNotice}</Notice>}
+              {transitionError && (
+                <div>
+                  <p role="alert" className="field-error">{transitionError}</p>
+                  <Button secondary onClick={reloadAll}>{copy.reloadCandidate}</Button>
+                </div>
+              )}
+              {nextStates.length > 0 ? (
+                <div className="application-form">
+                  <div className="form-field">
+                    <label htmlFor="target-stage-select">{copy.targetStage}</label>
+                    <select
+                      id="target-stage-select"
+                      value={targetStage}
+                      disabled={transitionBusy || transitionPending || transitionNeedsRefresh}
+                      onChange={event => {
+                        setTargetStage(event.target.value as PipelineState);
+                        transitionOp.current = null;
+                      }}
+                    >
+                      {nextStates.map(stateOption => (
+                        <option key={stateOption} value={stateOption}>
+                          {staff.states[stateOption]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <TextAreaField
+                    id="transition-reason"
+                    label={copy.transitionReason}
+                    hint={copy.transitionReasonHint}
+                    rows={3}
+                    maxLength={2000}
+                    disabled={transitionBusy || transitionPending || transitionNeedsRefresh}
+                    value={reason}
+                    onChange={event => {
+                      setReason(event.target.value);
+                      transitionOp.current = null;
+                    }}
+                  />
+                  <Button disabled={transitionBusy || transitionNeedsRefresh || !targetStage} onClick={submitTransition}>
+                    {copy.recordTransition}
+                  </Button>
+                </div>
+              ) : (
+                <p className="muted">{copy.terminalStage}</p>
+              )}
+            </Panel>
+          )}
+
+          {isRecruiter && application.state === 'Technical Interview' && (
+            <Panel>
+              <h2>{copy.interviewerHeading}</h2>
+              {!interviewersOpen ? (
+                <Button secondary disabled={interviewerBusy} onClick={loadInterviewers}>
+                  {copy.manageInterviewers}
+                </Button>
+              ) : (
+                <div className="application-form">
+                  <TextField
+                    id="interviewer-ids-input"
+                    label={copy.interviewerIdsLabel}
+                    hint={copy.interviewerIdsHint}
+                    disabled={interviewerBusy || interviewerRevision.current === null || interviewerOp.current !== null}
+                    value={interviewerInput}
+                    onChange={event => setInterviewerInput(event.target.value)}
+                  />
+                  {interviewerNotice && <Notice role="status">{interviewerNotice}</Notice>}
+                  {interviewerError && <p role="alert" className="field-error">{interviewerError}</p>}
+                  <div className="form-actions">
+                    <Button disabled={interviewerBusy || interviewerRevision.current === null} onClick={saveInterviewers}>
+                      {interviewerOp.current === 'refresh' ? persona.retry : copy.saveInterviewers}
+                    </Button>
+                    {interviewerOp.current !== 'refresh' && <Button secondary disabled={interviewerBusy || interviewerOp.current !== null} onClick={loadInterviewers}>
+                      {persona.retry}
+                    </Button>}
+                  </div>
+                </div>
+              )}
+            </Panel>
+          )}
+        </div>
       </div>
     </>
   );

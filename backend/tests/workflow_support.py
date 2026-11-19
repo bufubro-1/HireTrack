@@ -9,8 +9,8 @@ from tests.application_support import application_environment, staff_headers, su
 
 
 @contextmanager
-def workflow_environment(monkeypatch):
-    with application_environment(monkeypatch) as (client, db, _, job_id, _):
+def workflow_environment(monkeypatch, *, settings=None):
+    with application_environment(monkeypatch, settings=settings) as (client, db, _, job_id, _):
         response = submit(client, job_id)
         assert response.status_code == 201
         yield client, db, ObjectId(response.json()["application"]["id"])

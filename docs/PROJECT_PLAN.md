@@ -13,7 +13,7 @@ Bu dosyanın önceki v1.0 çizelgesi, [PERT ağı](CMPE331/pert_chart.plantuml),
 | AWS-01 kurulum ve çalışan sürümün staging doğrulaması | **6 Kasım, bugün tamamlanma hedefi**; tamamlanma kanıtı bekleniyor |
 | AWS-02 upload sözleşmesi ve canlı entegrasyon | 6–13 Kasım; sağlayıcıdan bağımsız geliştirme/test paralel devam eder |
 | Tasarım raporu | 15 Kasım 23:59 |
-| Test raporu | 22 Kasım 23:59 |
+| Test raporu | 29 Kasım 23:59 (updated 19 November 2026 from 22 Kasım 23:59) |
 | Kod tabanı | 30 Kasım 23:59 |
 | Baz kritik yol | `A → B → C → D → F → H → I`; AWS-01/02, G canlı entegrasyon kapısının ek önkoşullarıdır |
 

@@ -28,19 +28,17 @@ Use fictional data only. No resumes, personal candidate data, passwords, tokens,
 
 Workspace used: `C:\HireTrackV1\HireTrack`; remote `https://github.com/bufubro-1/HireTrack`.
 
-- Verified `origin/main`: `c5cb9ea` (includes merged Week 5 upload UI/recovery `#56`/`#82`/`#83`, DEL-04 workflow/scorecards backend `#109`, candidate own-status backend `#115`, admin bootstrap `#132`, and S3/SES runtime modules).
-- Active Week 6 branch (PR #63): `feature/w6-live-applications-assessment` (reconciled with `origin/main` `c5cb9ea`), adding the live recruiter application list (`/staff/applications`) and candidate detail/assessment screens (`LiveApplications.tsx`, `LiveApplications.test.tsx`) while aligning `GET /v1/applications` (`cursor`, `job_id`, `state`) with `#86` / PR #138 and dropping backend/OpenAPI edits from PR #63.
-- Parallel follow-up branches (separate PRs): `feature/del04-frontend-workflow-scorecards` (PR #111), `feature/95-candidate-own-status` (PR #117), and `feature/96-admin-user-role-management` (PR #118).
+- Verified origin/main: `5cde0a1` (includes merged PRs #63, #117, #118 and #138).
+- Active DEL-04 frontend PR: [PR #111](https://github.com/bufubro-1/HireTrack/pull/111), tracking human pipeline and assignments (#93) and versioned interviewer scorecards (#94).
 
 ## What exists
 
 | Area | Implementation / boundary |
 |---|---|
 | Candidate | Published jobs, filters, details, contact/PDF selection, review/edit/demo completion in demo mode; live mode (`VITE_USE_MOCKS=false`) fetches published role detail via `GET /v1/jobs/{id}` and submits applications + presigned PDF uploads via `POST /v1/applications`, `POST /v1/applications/{id}/resume-upload-initiation`, `PUT upload_url`, and `POST /v1/applications/{id}/resume-upload-completion` (preserving grants across `412`/`403`/`422` recovery and replacement of `422`-rejected PDFs once active mutations settle, with `disabled={busy}` during in-flight uploads). |
-| Demo recruiter | Overview, applications/filtering, candidate/advisory assessment details, demo draft edit/publish/close. Independent fictional records; not linked to candidate form. |
-| Demo interviewer | Assigned interviews, local written feedback, review/edit/completion. No real submission, ratings or stage transition. Criterion names/scale await shared agreement. |
-| Live-mode preparation (#51, #56, W6 / #63) | Login/profile verification, role/session gates, protected requisition list/create/publish (`LiveRequisitions.tsx`), live candidate application & PDF upload (`Application.tsx`, `applications.ts`), and live staff application list (`/staff/applications`, cursor pagination + server-side `job_id`/`state` filters aligned with `#86`/PR `#138`) + candidate profile and AI-assisted assessment detail (`/staff/applications/:id` in `LiveApplications.tsx`) with EN/TR loading/empty/error/denied/uncertain/failed states. |
-| Design | Separate static English 15-screen prototype and seven-section UI Spec Lite. Includes future proposed flows beyond implemented React. Updated login/job-management states and narrow-screen fix. |
+| Demo recruiter & interviewer | Demo overview, applications/filtering, candidate/advisory assessment details, demo draft edit/publish/close, and demo interviewer feedback. Independent fictional records; not linked to live backend. |
+| Live-mode staff & interviewer (#51, #56, W6 / #63, #93, #94) | Login/profile verification, role/session gates, protected requisition list/create/publish + recruiter responsible-manager assignment (`LiveRequisitions.tsx`), live candidate application & PDF upload (`Application.tsx`, `applications.ts`), live staff application list (`/staff/applications`, cursor pagination + server-side `job_id`/`state` filters aligned with `#86`/PR `#138`), candidate profile & AI-assisted assessment detail + human pipeline transitions + interviewer assignment + scorecard review/reopen (`/staff/applications/:id` in `LiveApplications.tsx`, with `superseded` list metadata and session-scoped reopen suppression across remounts/reloads), and live interviewer workspace & versioned 4-criterion scorecard draft/submit (`/interviews` and `/interviews/:id/scorecard` in `Interviews.tsx`). |
+| Design | Separate static English 15-screen prototype and seven-section UI Spec Lite. |
 
 ## Code map and local commands
 
@@ -51,24 +49,26 @@ Frontend stack: React 19, TypeScript, Vite, Tailwind/CSS, Zustand, Axios, React 
 | `src/App.tsx`, `i18n.ts` | Public routes/header/language |
 | `src/auth.ts`, `SessionGate.tsx`, `Staff.tsx` | Login, memory session, expiry, persona navigation and staff routes |
 | `src/jobs.ts`, `Application.tsx`, `application-copy.ts`, `JobManagement.tsx` | Public jobs/demo store, candidate form (demo + live API mode), shared validated job form/demo management |
-| `src/requisitions.ts`, `LiveRequisitions.tsx` | Protected API client/list/create/publish for job requisitions |
-| `src/applications.ts`, `LiveApplications.tsx` | Candidate application + signed PDF upload client (with `412`/`403`/`422` recovery), and protected staff application list, candidate detail, structured profile, and advisory AI assessment views |
+| `src/requisitions.ts`, `LiveRequisitions.tsx` | Protected API client/list/create/publish for job requisitions and recruiter responsible-manager assignments |
+| `src/applications.ts`, `LiveApplications.tsx` | Candidate application + signed PDF upload client (`412`/`403`/`422` recovery), staff application list (cursor + server-side `job_id`/`state` filters), candidate detail, structured profile, advisory AI assessment, human pipeline transitions, interviewer assignment, and scorecard review/reopen |
+| `src/Interviews.tsx` | Demo and live assigned-interviewer workspace and versioned 4-criterion scorecard editor |
 | `src/components/ui.tsx` | Shared buttons, fields, panels, notices, badges, steps and state messages |
-| `src/Interviews.tsx`, `CandidateDetail.tsx`, `demo-applications.ts` | Assigned-interviewer and advisory-detail demos |
+| `src/CandidateDetail.tsx`, `demo-applications.ts` | Demo advisory-detail views and synthetic demo fixtures |
 | `public/mockups/` | Separate static English prototype, served at `/mockups/index.html` |
-| `src/*.test.ts*` | Vitest/Testing Library tests (`applications.test.ts`, `LiveApplication.test.tsx`, `LiveApplications.test.tsx`, `LiveRequisitions.test.tsx`, `mockup.test.ts`, etc.) |
+| `src/*.test.ts*` | Vitest/Testing Library tests (`applications.test.ts`, `LiveApplication.test.tsx`, `LiveApplications.test.tsx`, `LiveInterviews.test.tsx`, `LiveRequisitions.test.tsx`, `mockup.test.ts`, etc.) |
 
 From `frontend/`: `pnpm install` if needed, `pnpm dev --host 127.0.0.1 --port 5173 --strictPort`, `pnpm test`, `pnpm lint`, `pnpm build`. Use Node 22/pnpm consistent with CI. Do not run pnpm scripts from repository root. Development server must remain running; a stale browser tab can display cached content after it exits.
 
 Default `VITE_USE_MOCKS=true`. For approved live testing set `VITE_USE_MOCKS=false` and `VITE_API_BASE_URL=http://localhost:8000/v1` (or `/v1` behind same-origin CloudFront routing) in untracked local configuration and restart Vite. Frontend never connects directly to MongoDB. No real credentials are provided by this document. Keep demo default unless explicitly testing live mode with synthetic accounts.
 
-Routes: `/`, `/jobs/:id`, `/jobs/:id/apply`, `/staff/login`, `/staff`, `/staff/jobs`, `/staff/jobs/new`, demo `/staff/jobs/:id/edit`, `/staff/applications`, `/staff/applications/:id`, `/interviews`, `/interviews/:id/scorecard`. Live unsupported routes retain pending messages. API client uses `/auth/login`, `/auth/me`, `/requisitions`, `/requisitions/{id}/publish`, `/jobs`, `/jobs/{id}`, `/applications`, `/applications/{id}`, `/applications/{id}/assessment`, `/applications/{id}/resume-upload-initiation`, and `/applications/{id}/resume-upload-completion`.
+Routes: `/`, `/jobs/:id`, `/jobs/:id/apply`, `/staff/login`, `/staff`, `/staff/jobs`, `/staff/jobs/new`, demo `/staff/jobs/:id/edit`, `/staff/applications`, `/staff/applications/:id`, `/interviews`, `/interviews/:id/scorecard`. API client uses `/auth/login`, `/auth/me`, `/requisitions`, `/requisitions/{id}/publish`, `/requisitions/{id}/responsible-managers`, `/jobs`, `/jobs/{id}`, `/applications`, `/applications/{id}`, `/applications/{id}/assessment`, `/applications/{id}/transitions`, `/applications/{id}/interviewers`, `/applications/{id}/scorecards`, `/applications/{id}/scorecards/{card_id}`, `/applications/{id}/scorecards/{card_id}/submit`, `/applications/{id}/scorecards/{card_id}/reopen`, `/applications/{id}/resume-upload-initiation`, and `/applications/{id}/resume-upload-completion`.
 
 ## Evidence and known limitations
 
-- Local frontend checks on 15 November 2026 (`feature/w6-live-applications-assessment` reconciled with `origin/main` `c5cb9ea`): **84 tests across 11 test files PASS** (`applications.test.ts`: 13/13, `LiveApplication.test.tsx`: 8/8, `LiveApplications.test.tsx`: 7/7), ESLint **PASS**, TypeScript (`tsc -b`) and Vite production build **PASS**, `git diff --check` **PASS**.
-- Contract tests cover login/rejected password clearing, pagination, 401 logout, local manager denial, server 403, 422 input retention, draft reset, publish/refetch, candidate application creation, WebCrypto SHA-256 + presigned PUT upload + completion, `412` lost-PUT recovery, `403` expired-PUT renewal, `422` rejected-PDF replacement and same-name replacement recovery, in-flight upload lock (`disabled={busy}`), live staff application multi-page `next_cursor` pagination and server-side `job_id`/`state` query filtering, `hiring_manager` public `/jobs` fallback, live candidate profile & completed advisory assessment rendering, `uncertain`/`failed` diagnostic rendering without `fit_rating`, cancellation, and zero browser storage writes.
-- Backend `GET /v1/applications` `cursor`, `job_id`, and `state` implementation remains tracked under `#86` / PR `#138`; mocked frontend checks do not claim live browser/backend/AWS acceptance.
+- Local final code checks on 15 November 2026 (`feature/del04-frontend-workflow-scorecards` reconciled with `origin/main` `ebbe695` and PR #63 `e25f22c`): Vitest (`12` test files), ESLint, TypeScript (`tsc -b`), Vite production build, Python `py_compile`, and `git diff --check` verified before pushing PR #111 updates. See [Week 6 report](../reports/barkin/WEEK_06_REPORT.md) for exact command results and pending integration items.
+- All workflow mutations (`POST /transitions`, `PUT /responsible-managers`, `PUT /interviewers`, `POST/PATCH/submit/reopen /scorecards`) send a UUID `operation_id` and `expected_revision`, freeze the full pending mutation payload across unrelated panel reads, retain the identical `operation_id` on `503`/network retry for safe actor-bound replay, reconcile current authorized state via `GET` after replay, and clear the operation while prompting state reload on `409` conflict.
+- Recruiter scorecard lists read optional server `superseded` metadata (computed from all `_scorecards` while hiding private interviewer draft criteria) plus session-scoped reopen receipts so superseded submitted versions cannot be reopened again even after navigating away/returning or reloading.
+- PR #138 supplies cursor pagination and server-side job/state filters. Live browser, MongoDB and cloud acceptance remains tracked separately.
 - HTTP cancellation cannot guarantee server rollback. UI warns to inspect list before retrying uncertain mutations. Late/stale-session responses are discarded.
 
 ## Maintain this handoff
