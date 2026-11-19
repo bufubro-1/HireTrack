@@ -66,7 +66,7 @@ export type StaffAssessment = {
   rating_basis?: string;
 };
 export class ApplicationError extends Error {
-  constructor(public kind: 'invalid' | 'missing' | 'uploadFailed' | 'unavailable') { super(kind); }
+  constructor(public kind: 'invalid' | 'missing' | 'uploadFailed' | 'uploadExpired' | 'uploadLimit' | 'unavailable') { super(kind); }
 }
 export class StaffApplicationError extends Error {
   constructor(public kind: 'denied' | 'missing' | 'unavailable') { super(kind); }
@@ -123,7 +123,13 @@ export async function uploadAndCompleteResume(grant: ApplicationGrant, file: Fil
       grant.target = undefined; grant.uploaded = false;
     }
     if (!grant.target) {
-      const { data } = await api.post<UploadTarget>(`/applications/${encodeURIComponent(grant.applicationId)}/resume-upload-initiation`, { filename: file.name, content_type: 'application/pdf', size_bytes: file.size, sha256 }, { signal, headers: { 'X-Application-Upload-Secret': grant.uploadSecret } });
+      const { data } = await api.post<UploadTarget>(`/applications/${encodeURIComponent(grant.applicationId)}/resume-upload-initiation`, { filename: file.name, content_type: 'application/pdf', size_bytes: file.size, sha256 }, { signal, headers: { 'X-Application-Upload-Secret': grant.uploadSecret } })
+        .catch(error => {
+          const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+          if (status === 401) throw new ApplicationError('uploadExpired');
+          if (status === 429) throw new ApplicationError('uploadLimit');
+          throw error;
+        });
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
       if (!data?.upload_url || !data?.completion_token || !data?.upload_headers) throw new ApplicationError('uploadFailed');
       grant.target = data;

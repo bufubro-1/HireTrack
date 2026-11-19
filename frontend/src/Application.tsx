@@ -29,7 +29,7 @@ function ApplicationForm({ job, onStatusReference }: { job: Job; onStatusReferen
   const [contact, setContact] = useState<Contact>(emptyContact);
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, ErrorReason>>>({});
-  const [step, setStep] = useState<'form' | 'review' | 'done'>('form');
+  const [step, setStep] = useState<'form' | 'review' | 'done' | 'stopped'>('form');
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<ApplicationError['kind'] | null>(null);
   const [hasGrant, setHasGrant] = useState(false);
@@ -75,6 +75,7 @@ function ApplicationForm({ job, onStatusReference }: { job: Job; onStatusReferen
   }
 
   async function finish() {
+    if (step === 'stopped') return;
     if (mockMode) {
       setContact(emptyContact); setFile(null); setErrors({}); setStep('done');
       requestAnimationFrame(() => heading.current?.focus());
@@ -97,7 +98,14 @@ function ApplicationForm({ job, onStatusReference }: { job: Job; onStatusReferen
       }
     } catch (reason) {
       if (!controller.signal.aborted && !(reason instanceof DOMException && reason.name === 'AbortError')) {
-        setSubmitError(reason instanceof ApplicationError ? reason.kind : grant.current ? 'uploadFailed' : 'unavailable');
+        const kind = reason instanceof ApplicationError ? reason.kind : grant.current ? 'uploadFailed' : 'unavailable';
+        setSubmitError(kind);
+        if ((kind === 'uploadExpired' || kind === 'uploadLimit') && grant.current) {
+          setApplicationReference(grant.current.applicationId);
+          grant.current = null; setHasGrant(false);
+          setContact(emptyContact); setFile(null); setErrors({}); setStep('stopped');
+          requestAnimationFrame(() => heading.current?.focus());
+        }
       }
     } finally {
       if (mutation.current === controller) { mutation.current = null; setBusy(false); }
@@ -105,10 +113,10 @@ function ApplicationForm({ job, onStatusReference }: { job: Job; onStatusReferen
   }
 
   const reviewTitle = mockMode ? t.reviewTitle : t.liveReviewTitle;
-  const doneTitle = mockMode ? t.finished : t.liveFinished;
+  const doneTitle = step === 'stopped' ? t.uploadStopped : mockMode ? t.finished : t.liveFinished;
   return <>
     <Link className="back" to={`/jobs/${job.id}`}><ArrowLeft size={17} />{t.back}</Link>
-    <section className="detail-heading"><span className="tag">{job.title}</span><h1 ref={heading} tabIndex={-1}>{step === 'form' ? t.title : step === 'review' ? reviewTitle : doneTitle}</h1><p>{step === 'form' ? (mockMode ? t.intro : t.liveIntro) : step === 'review' ? (mockMode ? t.reviewIntro : t.liveReviewIntro) : (mockMode ? t.finishedNote : t.liveFinishedNote)}</p></section>
+    <section className="detail-heading"><span className="tag">{job.title}</span><h1 ref={heading} tabIndex={-1}>{step === 'form' ? t.title : step === 'review' ? reviewTitle : doneTitle}</h1><p>{step === 'form' ? (mockMode ? t.intro : t.liveIntro) : step === 'review' ? (mockMode ? t.reviewIntro : t.liveReviewIntro) : step === 'stopped' ? t.uploadStoppedNote : (mockMode ? t.finishedNote : t.liveFinishedNote)}</p></section>
     <Steps label={t.title} labels={[t.contact, reviewTitle, doneTitle]} current={step === 'form' ? 0 : step === 'review' ? 1 : 2}/>
     {mockMode && step !== 'done' && <Notice>{t.demo}</Notice>}
     {submitError && <StatePanel kind="error" message={t[submitError]}/>}
@@ -138,9 +146,9 @@ function ApplicationForm({ job, onStatusReference }: { job: Job; onStatusReferen
       )}
       <p>{t.next}</p><div className="form-actions"><Button secondary disabled={busy} onClick={() => { setSubmitError(null); setStep('form'); }}>{t.edit}</Button><Button disabled={busy || !file} onClick={finish}>{busy ? t.submitting : mockMode ? t.finish : hasGrant ? t.retryUpload : t.submit}</Button></div>
     </section>}
-    {step === 'done' && <div className="application-form">
-      <CheckCircle2 size={36} color="#0f766e" aria-hidden="true" />
-      {!mockMode && <StatusBadge tone="success">{t.stageLabel}</StatusBadge>}
+    {(step === 'done' || step === 'stopped') && <div className="application-form">
+      {step === 'done' && <CheckCircle2 size={36} color="#0f766e" aria-hidden="true" />}
+      {step === 'done' && !mockMode && <StatusBadge tone="success">{t.stageLabel}</StatusBadge>}
       {mockMode && <p>{t.next}</p>}
       {applicationReference && <>
         <dl className="review-details"><div><dt>{statusCopy.applicationId}</dt><dd>{applicationReference}</dd></div></dl>

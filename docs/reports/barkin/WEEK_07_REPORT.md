@@ -57,3 +57,26 @@ Independent human re-review and merge remain pending on #63.
 | `git diff --cached --check` | PASS | Scoped source commit. |
 
 Independent human re-review, merge, and hosted acceptance remain pending.
+
+## 19 November — terminal upload-initiation states (#85/#91)
+
+Owner: Barkın. Authorized implementation on `fix/85-terminal-upload-initiation`, created from freshly fetched `origin/main` at `4b8b118`. This implements the [PM v1 disposition](https://github.com/bufubro-1/HireTrack/issues/85#issuecomment-7014471581) following the [independent browser/API finding](https://github.com/bufubro-1/HireTrack/issues/85#issuecomment-7012191491). Requirements: UC-02, FR-03/04 and NFR-02/04/07.
+
+The client now classifies `401` and `429` specifically at resume-upload initiation as expired upload session and exhausted upload attempts. The form enters a terminal stopped state, preserves/displays the existing application reference and permits the existing memory-only status-form handoff. It removes upload/retry/edit controls, clears the unusable grant and contact/file state, and gives distinct EN/TR guidance for status lookup or recruiting follow-up. It does not claim resume receipt or automatically create another application. A deliberately new application after leaving this page remains an explicit user action.
+
+The backend contract, 30-minute grant and three-intent limit are unchanged; no refresh endpoint, dependency or deployment setting was added. Completion `401` remains retryable through a renewed target. PUT `403` renewal, lost-response `412` verification, `422` PDF replacement and transient completion retries retain their existing behavior. Tokens/grants remain memory-only; no raw server diagnostics are rendered. AI and human hiring authority are unaffected.
+
+### Verification
+
+Windows, Node 24.22.3, existing dependencies. From `frontend/`:
+
+- Before implementation, the two initiation classification tests and the two terminal UI cases failed as expected (all still produced generic upload failures). The completion `429` negative control passed.
+- `node node_modules/vitest/vitest.mjs run src/applications.test.ts src/LiveApplication.test.tsx --maxWorkers=1 --no-file-parallelism --no-cache`: **26 passed**. Tests cover distinct `401`/`429` messages in EN/TR, retained reference, no retry or success claim, no additional application/PUT, no browser-storage writes, and status-link handoff. Existing completion-expiry, replacement and storage-recovery tests also passed.
+- `node node_modules/vitest/vitest.mjs run --maxWorkers=1 --no-file-parallelism --no-cache`: **130 passed across 13 files**.
+- Separate read-only agent review of the five implementation/test files reported no actionable findings; it did not execute tests and does not replace independent human review.
+
+These are Vitest/jsdom tests with mocked Axios, not a fresh actual-browser, real-S3 or hosted acceptance run. After separately authorized publication, link the corrected SHA in #85/#91 for Umut to verify distinct terminal messages, no dead-grant replay, visible reference and one stored application through the actual browser/API path. Hosted acceptance remains blocked separately under #106. The pre-existing PR template and individual contribution-report changes remain outside this task. No commit, push, PR update, acceptance checkbox or remote issue change was made during implementation.
+
+Final source checks also passed: `node node_modules/eslint/bin/eslint.js .`, `node node_modules/typescript/bin/tsc -b`, `node node_modules/vite/bin/vite.js build`, and `git diff --check` (existing line-ending warnings only).
+
+Publication was subsequently authorized for this task: scoped commit/push, a separate PR with the PM as reviewer, and evidence updates in #85/#91. Existing acceptance checkboxes and issue states remain unchanged; publication does not establish independent browser/API or hosted acceptance.

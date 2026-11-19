@@ -23,6 +23,10 @@ export const applicationCopy = {
     invalid: 'The server rejected the application or PDF details. Check your information and try again.',
     missing: 'This job opening is no longer accepting applications.',
     uploadFailed: 'Your application was recorded, but the PDF upload did not complete. Retry the resume upload without creating a duplicate application.',
+    uploadExpired: 'Your resume upload session has expired. It cannot be retried from this page.',
+    uploadLimit: 'The resume upload attempt limit has been reached. It cannot be retried from this page.',
+    uploadStopped: 'Resume upload stopped',
+    uploadStoppedNote: 'Your application record exists, but the resume upload could not be confirmed. Keep this reference for status lookup or recruiting follow-up.',
     unavailable: 'We could not submit your application right now. Check your details and try again.',
   },
   tr: {
@@ -49,6 +53,10 @@ export const applicationCopy = {
     invalid: 'Sunucu başvuru veya PDF bilgilerini reddetti. Bilgilerini kontrol edip tekrar dene.',
     missing: 'Bu ilan artık başvuru kabul etmiyor.',
     uploadFailed: 'Başvurun kaydedildi ancak PDF yüklemesi tamamlanamadı. İkinci bir başvuru oluşturmadan yalnızca özgeçmiş yüklemesini tekrar dene.',
+    uploadExpired: 'Özgeçmiş yükleme oturumunun süresi doldu. Bu sayfadan yeniden denenemez.',
+    uploadLimit: 'Özgeçmiş yükleme denemesi sınırına ulaşıldı. Bu sayfadan yeniden denenemez.',
+    uploadStopped: 'Özgeçmiş yüklemesi durduruldu',
+    uploadStoppedNote: 'Başvuru kaydın var ancak özgeçmiş yüklemesi doğrulanamadı. Durum sorgulama veya işe alım ekibiyle iletişim için bu referansı sakla.',
     unavailable: 'Başvurun şu anda gönderilemedi. Bilgilerini kontrol edip tekrar dene.',
   },
 };
