@@ -2,6 +2,8 @@
 
 **Prepared 18 November 2026 by Umut Ergin Kaya.** Efe Emin Uzundemir is the requested reviewer and PM decision owner. Dates and times are in Europe/Istanbul. The report review is tracked under [#76](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-6977491973).
 
+The [software testing report draft](DEL09_TESTING_REPORT_REVIEW.md) includes the 19 November verification and release readiness checkpoint.
+
 ## Confirm the testing report deadline and handoff
 
 The [PM review of PR #183](https://github.com/bufubro-1/HireTrack/pull/183#discussion_r4617792156) records a revised deadline of **29 November 2026 at 23:59**. The [repository syllabus](https://github.com/bufubro-1/HireTrack/blob/0c15a0f50edbb093fc1bf00c37719efc1bf93ab2/docs/CMPE331/syllabus.md#L146) and the [19 November PM handoff](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-7010702283) still show **22 November 2026 at 23:59**. Efe should reconcile these records against the course announcement or Learn deadline. Prepare the review package by the earlier date while confirmation is pending.
