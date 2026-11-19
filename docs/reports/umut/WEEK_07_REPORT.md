@@ -439,3 +439,29 @@ and the additional synthetic history probe are in the [DEL-09-04 QA record](http
 The current published-head CI and independent re-review disposition belong
 in #123. #105 remains partial; hosted and freeze acceptance remain under
 #106 and #107.
+
+### 19 November candidate-access Behave isolation
+
+The [PM review of `9e2bcfe`](https://github.com/bufubro-1/HireTrack/pull/123#discussion_r4615870892)
+identified two UC-02 candidate scenarios that still used environment-backed
+settings. A fresh-process run with only the synthetic S3 region configured
+reproduced two startup errors. Behave now uses the same explicit settings
+class for the candidate fixture as for requisitions and workflow. The
+regression runs all `@automated` scenarios under partial environment,
+complete environment and dotenv configurations, with external MongoDB,
+S3 and SES client construction blocked. The existing backend CI selection
+includes the regression.
+
+The following checks used the local working diff on `9e2bcfe`, Windows
+Python 3.14 and synthetic fixtures. Record the new source SHA and CI link
+in #123 after publication and request Efe's re-review.
+
+| Command from `backend/` | Actual result |
+| --- | --- |
+| `python -B -m pytest tests/test_bdd_aws_isolation.py tests/test_del0902_candidate_mongodb.py tests/test_del0902_candidate_mongodb_isolation.py tests/requirements/test_uc02_applications.py -q -rs -p no:cacheprovider --tb=short` | 170 passed, seven skipped, exit 0. Six skips require an isolated MongoDB instance. One requires boto3. |
+| `python -B -m behave tests/bdd/features --tags '@automated' --format progress --no-snippets` | 53 passed, two skipped, exit 0. |
+| `python -B -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` | 53 passed, two errors, eight undefined steps, exit 1. Both errors track outbound confidentiality and retry in #90. |
+| `python -B -m ruff check --no-cache --select E9,F63,F7,F82 app tests` and `git diff --check` | Passed. |
+
+#105 remains partial. Hosted evidence in #106 and final freeze acceptance
+in #107 require their respective release handoffs.

@@ -9,7 +9,7 @@ import pytest
 
 
 @pytest.mark.parametrize("configuration", ["partial-env", "complete-env", "dotenv"])
-def test_bdd_requisitions_and_workflow_ignore_ambient_aws(tmp_path, configuration):
+def test_automated_bdd_ignores_ambient_aws(tmp_path, configuration):
     backend = Path(__file__).resolve().parents[1]
     values = {
         "S3_REGION": "eu-north-1",
@@ -57,7 +57,7 @@ with (
     patch("app.ses_client.build_ses_client", blocked),
 ):
     status = main([
-        sys.argv[1], "--tags", "@automated and (@uc01 or @uc04)",
+        sys.argv[1], "--tags", "@automated",
         "--format", "progress", "--no-snippets", "--logging-level", "ERROR",
     ])
 blocked.assert_not_called()
