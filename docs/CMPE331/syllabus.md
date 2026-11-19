@@ -143,9 +143,11 @@ Project deliverable deadlines and their grade contribution is summarized in the 
 |Requirements Definition Report|11.10.2026 23:59|6|
 |Requirement Analysis Report|18.10.2026 23:59|6|
 |Software Design Report|15.11.2026 23:59|9|
-|Software Testing Report|22.11.2026 23:59|9|
+|Software Testing Report|29.11.2026 23:59|9|
 |Codebase|30.11.2026 23:59|Fail if not delivered|
 |Presentation|TBA (see sched.)|10|
+
+**Schedule update (19 November 2026):** The Software Testing Report deadline was postponed from `22.11.2026 23:59` to `29.11.2026 23:59` per PM confirmation.
 
 
 

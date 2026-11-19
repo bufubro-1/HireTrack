@@ -84,7 +84,7 @@ choices are unchanged; the model remains a design, not live-resource evidence.
 | Frontend | [frontend README](../../frontend/README.md), [auth.ts](../../frontend/src/auth.ts), [requisitions.ts](../../frontend/src/requisitions.ts) | React/Vite contains live authentication/requisition paths and separate demo journeys. Application, interview and assessment UI concepts do not establish working backend integration. |
 | AI/PDF | [AI modules](../../backend/app/ai/) | Extraction, masking, schemas, scoring, provider protocol/mock, retry, attempt and audit builders exist. A hosted provider, durable processing persistence and HTTP integration are not thereby implemented. |
 | Persistence | [recruitment.py](../../backend/app/recruitment.py), [target data model](../analysis/data/ER_MODEL.md) | Current users/requisitions are MongoDB documents and retain embedded `_audit` entries. Dedicated application/audit/processing collections and their integration remain target design. |
-| Delivery | [CI](../../.github/workflows/ci.yml), [staging workflow](../../.github/workflows/deploy-staging.yml) | Backend/frontend CI is configured. The staging workflow remains GCP-specific; AWS deployment is not verified. |
+| Delivery | [CI](../../.github/workflows/ci.yml) | Backend/frontend CI is configured. The former GCP staging workflow was removed on 18 November 2026; AWS deployment is not verified. |
 
 “Implemented” means statically present at the baseline, not tested afresh or
 accepted in staging. “Target” identifies intended behavior; “OPEN” identifies

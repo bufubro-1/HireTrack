@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 const client = vi.hoisted(() => {
@@ -58,6 +58,7 @@ it('submits an application, uploads the PDF with signed headers, completes verif
 
   expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
   expect(screen.getByText('Applied')).toBeTruthy();
+  expect(screen.getByText('507f1f77bcf86cd799439012')).toBeTruthy();
   expect(document.body.textContent).not.toContain('secret-upload-grant-123');
   expect(document.body.textContent).not.toContain('secret-completion-token-xyz');
   expect(storage).not.toHaveBeenCalled();
@@ -84,6 +85,24 @@ it('submits an application, uploads the PDF with signed headers, completes verif
   expect(client.post).toHaveBeenNthCalledWith(3, '/applications/507f1f77bcf86cd799439012/resume-upload-completion', {}, expect.objectContaining({
     headers: { 'X-Upload-Completion-Token': 'secret-completion-token-xyz' },
   }));
+
+  expect(screen.getByText('Save this reference to check your application status later.')).toBeTruthy();
+  const statusLink = within(screen.getByRole('main')).getByRole('link', { name: 'Check application status' });
+  expect(statusLink.getAttribute('href')).toBe('/status');
+  await user.click(statusLink);
+  const referenceInput = await screen.findByLabelText('Application reference');
+  expect((referenceInput as HTMLInputElement).value).toBe('507f1f77bcf86cd799439012');
+  client.post.mockResolvedValueOnce({ status: 202 });
+  await user.type(screen.getByLabelText('Email address'), 'candidate@example.test');
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
+  expect(client.post).toHaveBeenNthCalledWith(4, '/candidate-access-requests', {
+    application_id: '507f1f77bcf86cd799439012', email: 'candidate@example.test',
+  }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(await screen.findByLabelText('One-time code')).toBeTruthy();
+  await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Back to all roles' }));
+  await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Check application status' }));
+  expect((await screen.findByLabelText('Application reference') as HTMLInputElement).value).toBe('');
+  expect(storage).not.toHaveBeenCalled();
 });
 
 it('retries only the resume upload without creating a duplicate application when upload or completion fails', async () => {
@@ -99,6 +118,7 @@ it('retries only the resume upload without creating a duplicate application when
 
   expect(await screen.findByText(/Your application was recorded, but the PDF upload did not complete/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Edit details' })).toBeTruthy();
+  expect(screen.queryByText('507f1f77bcf86cd799439012')).toBeNull();
 
   await user.click(screen.getByRole('button', { name: 'Retry resume upload' }));
   expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();

@@ -8,8 +8,8 @@ from bson import ObjectId
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.config import Settings
 from app.main import create_app
+from tests.bdd_support import bdd_settings
 
 
 PASSWORD = "synthetic-password-123"
@@ -37,7 +37,7 @@ def setup_user(context, role):
     )
     context.mongo_patcher.start()
 
-    settings = Settings(
+    settings = bdd_settings(
         mongodb_uri=SecretStr("mongodb://localhost"),
         mongodb_database="hiretrack_test",
         jwt_secret=SecretStr(JWT_SECRET),
