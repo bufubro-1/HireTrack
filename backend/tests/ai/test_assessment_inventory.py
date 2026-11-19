@@ -1,0 +1,347 @@
+"""KAA-05 / #146: the read-only inventory of stored AI assessments, on scenarios the worker really leaves.
+
+Mongomock and the mock provider; synthetic data only. The scenarios are built through the real worker
+(tests/ai/orphan_fixtures.py), so the classes are checked against what a crash, a stale worker, a slow
+insert or a lost reply actually leaves behind, not against hand-written documents.
+"""
+
+from datetime import timedelta
+
+import pytest
+from bson import ObjectId
+
+from app.ai.assessment_inventory import (
+    DEFAULT_SETTLE_SECONDS,
+    KNOWN_RESUME_FIELDS,
+    ORPHANS,
+    Classification as C,
+    UnreadableReferences,
+    classify_assessment,
+    inventory_assessments,
+)
+from tests.ai import orphan_fixtures as fixtures
+from tests.application_support import application_environment
+from tests.requirements.test_del0302_assessment_worker import NOW
+
+
+def classes(report, application_id):
+    return {item.attempt: item.classification for item in report.items if item.application_id == str(application_id)}
+
+
+# --- every scenario the worker can leave behind ---------------------------------------------------
+
+
+@pytest.mark.parametrize("build", fixtures.ALL, ids=lambda build: build.__name__)
+def test_each_scenario_is_classified_as_expected(monkeypatch, build):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = build(client, db, store, job_id)
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        assert classes(report, scenario.application_id) == scenario.expected, scenario.name
+
+
+def test_several_applications_do_not_bleed_into_each_other(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        built = [
+            build(client, db, store, job_id)
+            for build in (
+                fixtures.published,
+                fixtures.crashed_then_retried,
+                fixtures.stale_worker_overtaken,
+                fixtures.application_deleted,
+                fixtures.replaced_run_without_history,
+            )
+        ]
+        report = inventory_assessments(db, now=NOW + timedelta(seconds=500), settle_seconds=0)
+        for scenario in built:
+            assert classes(report, scenario.application_id) == scenario.expected, scenario.name
+        assert sum(report.counts().values()) == len(report.items) == 1 + 2 + 2 + 1 + 1
+        assert report.counts() == {
+            "referenced": 3, "orphan_superseded": 2, "orphan_application_missing": 1, "orphan_replaced_run": 1,
+        }
+
+
+def test_only_unreferenced_documents_that_are_not_in_flight_are_candidates(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        for build in (fixtures.published, fixtures.crashed_while_the_lease_is_live, fixtures.crashed_then_retried,
+                      fixtures.legacy_document_without_an_attempt):
+            build(client, db, store, job_id)
+        report = inventory_assessments(db, now=NOW, settle_seconds=0)
+        assert {item.classification for item in report.candidates()} <= ORPHANS
+        held = {item.classification for item in report.items} - ORPHANS
+        assert {C.REFERENCED, C.IN_FLIGHT, C.UNKNOWN} <= held
+        assert all(item.classification in ORPHANS for item in report.candidates())
+
+
+def test_the_report_is_deterministic(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        fixtures.crashed_then_retried(client, db, store, job_id)
+        fixtures.stale_worker_overtaken(client, db, store, job_id)
+        first = inventory_assessments(db, now=NOW + timedelta(seconds=500), settle_seconds=0)
+        second = inventory_assessments(db, now=NOW + timedelta(seconds=500), settle_seconds=0)
+        assert first == second
+        assert [item.assessment_id for item in first.items] == sorted(item.assessment_id for item in first.items)
+
+
+# --- it only reads --------------------------------------------------------------------------------
+
+
+class ReadOnly:
+    """Raises on anything that could change a collection."""
+
+    WRITES = {
+        "insert_one", "insert_many", "update_one", "update_many", "replace_one", "delete_one", "delete_many",
+        "find_one_and_update", "find_one_and_delete", "find_one_and_replace", "bulk_write", "drop",
+        "create_index", "create_indexes", "drop_index", "rename", "aggregate",
+    }
+
+    def __init__(self, collection):
+        self._collection = collection
+
+    def __getattr__(self, name):
+        assert name not in self.WRITES, f"the inventory called {name}"
+        return getattr(self._collection, name)
+
+
+def read_only(db):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(applications=ReadOnly(db.applications), ai_assessments=ReadOnly(db.ai_assessments))
+
+
+def test_the_inventory_and_the_recheck_never_write(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_then_retried(client, db, store, job_id)
+        before = (list(db.applications.find()), list(db.ai_assessments.find()))
+        guarded = read_only(db)
+        report = inventory_assessments(guarded, now=scenario.now, settle_seconds=0)
+        for item in report.items:
+            classify_assessment(guarded, ObjectId(item.assessment_id), now=scenario.now, settle_seconds=0)
+        assert (list(db.applications.find()), list(db.ai_assessments.find())) == before
+
+
+def test_the_report_carries_identifiers_attempts_and_fixed_phrases_only(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.stale_worker_overtaken(client, db, store, job_id)
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        text = repr(report)
+        for forbidden in ("synthetic-unpublished", "python", "fastapi", "criteria", "profile", "model_version",
+                          "prompt_version", "Synthetic Candidate", "object_key", "sha256"):
+            assert forbidden not in text, forbidden
+        phrases = {item.reason for item in report.items}
+        assert phrases <= {
+            "an application pointer names it", "another attempt of this run is published",
+        }
+        assert {type(getattr(item, name)).__name__ for item in report.items for name in ("attempt",)} == {"int"}
+
+
+# --- the settle window and the in-flight hold -----------------------------------------------------
+
+
+def test_a_just_created_document_is_held_until_the_settle_window_has_passed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)  # created at NOW, now = NOW + 61 s
+        assert classes(inventory_assessments(db, now=scenario.now, settle_seconds=DEFAULT_SETTLE_SECONDS),
+                       scenario.application_id) == {1: C.ORPHAN_UNPUBLISHED}  # 61 s old: settled
+        assert classes(inventory_assessments(db, now=scenario.now, settle_seconds=120),
+                       scenario.application_id) == {1: C.RECENT}
+        assert classes(inventory_assessments(db, now=scenario.now, settle_seconds=61),
+                       scenario.application_id) == {1: C.ORPHAN_UNPUBLISHED}  # exactly 61 s: not newer than the window
+
+
+def test_a_recent_document_of_a_deleted_application_is_also_held(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.application_deleted(client, db, store, job_id)
+        assert classes(inventory_assessments(db, now=scenario.now, settle_seconds=120),
+                       scenario.application_id) == {1: C.RECENT}
+
+
+def test_a_referenced_document_is_never_held_back_as_recent(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        assert classes(inventory_assessments(db, now=scenario.now, settle_seconds=10_000),
+                       scenario.application_id) == {1: C.REFERENCED}
+
+
+def test_a_live_lease_holds_only_the_attempt_that_owns_it(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_while_the_lease_is_live(client, db, store, job_id)
+        expired = scenario.now + timedelta(seconds=61)
+        assert classes(inventory_assessments(db, now=scenario.now, settle_seconds=0), scenario.application_id) == {1: C.IN_FLIGHT}
+        assert classes(inventory_assessments(db, now=expired, settle_seconds=0), scenario.application_id) == {1: C.ORPHAN_UNPUBLISHED}
+        exactly_at_expiry = scenario.now + timedelta(seconds=60)
+        assert classes(inventory_assessments(db, now=exactly_at_expiry, settle_seconds=0),
+                       scenario.application_id) == {1: C.ORPHAN_UNPUBLISHED}  # the lease is over at the instant
+
+
+# --- shapes it will not judge ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"$unset": {"attempt": ""}},
+        {"$set": {"attempt": 0}},
+        {"$set": {"attempt": "2"}},
+        {"$set": {"attempt": True}},
+        {"$set": {"attempt": 1.0}},
+        {"$unset": {"run_id": ""}},
+        {"$set": {"run_id": ""}},
+        {"$set": {"run_id": "x" * 129}},
+        {"$set": {"run_id": 12}},
+        {"$set": {"application_id": "not-an-object-id"}},
+        {"$unset": {"application_id": ""}},
+    ],
+    ids=lambda change: str(change).replace(" ", ""),
+)
+def test_a_document_that_does_not_have_the_expected_shape_is_unknown_never_a_candidate(monkeypatch, change):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        db.ai_assessments.update_one({}, change)
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        (item,) = report.items
+        assert item.classification is C.UNKNOWN and report.candidates() == ()
+
+
+def test_an_application_without_a_run_record_leaves_its_documents_unknown(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        db.applications.update_one({"_id": scenario.application_id}, {"$unset": {"resume": ""}})
+        (item,) = inventory_assessments(db, now=scenario.now, settle_seconds=0).items
+        assert item.classification is C.UNKNOWN
+
+
+def test_an_attempt_ahead_of_the_applications_claim_counter_is_unknown(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        db.ai_assessments.update_one({}, {"$set": {"attempt": 5}})
+        (item,) = inventory_assessments(db, now=scenario.now, settle_seconds=0).items
+        assert item.classification is C.UNKNOWN
+
+
+# --- it fails closed on references it cannot read ----------------------------------------------------
+
+
+def test_an_unknown_resume_field_stops_the_scan_and_names_only_the_field(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        db.applications.update_one({"_id": scenario.application_id}, {"$set": {"resume.previous_assessment_id": ObjectId()}})
+        with pytest.raises(UnreadableReferences) as caught:
+            inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        assert str(caught.value) == "unknown resume fields: previous_assessment_id"
+
+
+def test_every_known_resume_field_is_one_the_application_code_writes():
+    assert {"assessment_id", "run_id", "attempt", "lease_id", "lease_expires_at"} <= KNOWN_RESUME_FIELDS
+
+
+@pytest.mark.parametrize(
+    "history",
+    ["not-a-list", [None], [{"assessment_id": ObjectId()}], [{"run_id": "r", "assessment_id": "text"}], [{"run_id": 5}]],
+    ids=["not a list", "null entry", "no run id", "text pointer", "numeric run id"],
+)
+def test_a_malformed_history_stops_the_scan(monkeypatch, history):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        db.applications.update_one({"_id": scenario.application_id}, {"$set": {"ai_history": history}})
+        with pytest.raises(UnreadableReferences, match="malformed ai_history"):
+            inventory_assessments(db, now=scenario.now, settle_seconds=0)
+
+
+def test_a_malformed_pointer_stops_the_scan(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        db.applications.update_one({"_id": scenario.application_id}, {"$set": {"resume.assessment_id": "text"}})
+        with pytest.raises(UnreadableReferences, match="malformed resume.assessment_id"):
+            inventory_assessments(db, now=scenario.now, settle_seconds=0)
+
+
+def test_a_pointer_to_a_missing_document_is_reported_and_nothing_else_is_judged_by_it(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        missing = ObjectId()
+        db.applications.update_one({"_id": scenario.application_id}, {"$set": {"resume.assessment_id": missing}})
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        assert report.dangling == ((str(scenario.application_id), str(missing)),)
+        assert classes(report, scenario.application_id) == {1: C.ORPHAN_SUPERSEDED}  # the real document is unreferenced
+
+
+# --- the re-check immediately before an action ----------------------------------------------------------
+
+
+def test_the_recheck_agrees_with_the_inventory(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_then_retried(client, db, store, job_id)
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        for item in report.items:
+            again = classify_assessment(db, ObjectId(item.assessment_id), now=scenario.now, settle_seconds=0)
+            assert again == item
+
+
+def test_the_recheck_notices_that_a_candidate_became_referenced(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (candidate,) = inventory_assessments(db, now=scenario.now, settle_seconds=0).candidates()
+        db.applications.update_one(
+            {"_id": scenario.application_id}, {"$set": {"resume.assessment_id": ObjectId(candidate.assessment_id)}}
+        )
+        again = classify_assessment(db, ObjectId(candidate.assessment_id), now=scenario.now, settle_seconds=0)
+        assert again.classification is C.REFERENCED  # a stale candidate list must not delete it
+
+
+def test_the_recheck_notices_a_new_claim_and_a_gone_document(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (candidate,) = inventory_assessments(db, now=scenario.now, settle_seconds=0).candidates()
+        ident = ObjectId(candidate.assessment_id)
+        db.applications.update_one(  # a worker reclaimed the job meanwhile: attempt 1 is again in flight
+            {"_id": scenario.application_id},
+            {"$set": {"resume.processing_status": "processing", "resume.lease_expires_at": scenario.now + timedelta(seconds=30)}},
+        )
+        assert classify_assessment(db, ident, now=scenario.now, settle_seconds=0).classification is C.IN_FLIGHT
+        db.ai_assessments.delete_one({"_id": ident})
+        assert classify_assessment(db, ident, now=scenario.now, settle_seconds=0) is None
+
+
+def test_the_recheck_fails_closed_like_the_scan(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (candidate,) = inventory_assessments(db, now=scenario.now, settle_seconds=0).candidates()
+        db.applications.update_one({"_id": scenario.application_id}, {"$set": {"resume.surprise": 1}})
+        with pytest.raises(UnreadableReferences):
+            classify_assessment(db, ObjectId(candidate.assessment_id), now=scenario.now, settle_seconds=0)
+
+
+def test_an_unknown_field_on_any_one_application_stops_the_scan_even_if_later_ones_are_clean(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        first = fixtures.published(client, db, store, job_id)
+        fixtures.published(client, db, store, job_id)
+        fixtures.published(client, db, store, job_id)
+        db.applications.update_one({"_id": first.application_id}, {"$set": {"resume.surprise": 1}})
+        with pytest.raises(UnreadableReferences, match="surprise"):
+            inventory_assessments(db, now=NOW, settle_seconds=0)
+
+
+def test_unknown_fields_on_several_applications_are_all_named(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        one = fixtures.published(client, db, store, job_id)
+        two = fixtures.published(client, db, store, job_id)
+        db.applications.update_one({"_id": one.application_id}, {"$set": {"resume.zeta": 1}})
+        db.applications.update_one({"_id": two.application_id}, {"$set": {"resume.alpha": 1}})
+        with pytest.raises(UnreadableReferences) as caught:
+            inventory_assessments(db, now=NOW, settle_seconds=0)
+        assert str(caught.value) == "unknown resume fields: alpha, zeta"
+
+
+def test_a_dead_attempt_is_an_orphan_even_while_a_newer_claim_holds_a_live_lease(monkeypatch):
+    """Attempt 1 crashed; a worker has since claimed attempt 2 and is still running. Only attempt 2 is in flight."""
+
+    from app.resume_processing import claim_resume_job
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)  # attempt 1, lease over
+        claimed = claim_resume_job(
+            db, lease_seconds=60, max_attempts=3, application_id=scenario.application_id, clock=lambda: scenario.now
+        )
+        assert claimed is not None and claimed[0]["resume"]["attempt"] == 2  # attempt 2 holds a live lease
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        assert classes(report, scenario.application_id) == {1: C.ORPHAN_UNPUBLISHED}

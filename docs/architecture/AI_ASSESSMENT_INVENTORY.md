@@ -1,0 +1,85 @@
+# AI assessment inventory and matching rules
+
+KAA-05 input to [#146](https://github.com/bufubro-1/HireTrack/issues/146) and to the operator-controlled
+cleanup decision [AWS-SHARED-05](../decisions.md#aws-shared-05--operator-controlled-cleanup-for-the-synthetic-demo--18-november-2026)
+(PR #170). The inventory is **read-only**: it classifies stored AI assessments and deletes nothing. The
+worker stays disabled, and a cleanup run keeps its own authorization, quiescence evidence and recorded
+scope. Code: `backend/app/ai/assessment_inventory.py`. Synthetic scenarios for acceptance:
+`backend/tests/ai/orphan_fixtures.py`.
+
+## How an unreferenced assessment appears
+
+The worker stores an `ai_assessments` document first and publishes it only through the fenced application
+update that sets `resume.assessment_id`. The reader shows a result only through such a pointer, so a
+document that nothing points to is invisible but still stored. Each way it happens has a fixture that
+is built through the real worker, not written by hand:
+
+| Fixture | What the worker left behind |
+|---|---|
+| `crashed_while_the_lease_is_live` | a document stored, the process died before the pointer commit, the lease still live |
+| `crashed_and_never_retried` | the same, the lease over and nobody reclaimed the job |
+| `crashed_then_retried` | attempt 1's document unpublished, attempt 2 published |
+| `stale_worker_overtaken` | a worker lost its lease mid-run and a second worker published |
+| `slow_insert_past_the_expiry_then_retried` | the insert finished after the lease ended, so publication was refused |
+| `insert_applied_but_reported_failed` | the database applied the insert but the worker saw a client timeout |
+| `application_deleted` | a published document whose application is gone |
+| `replaced_run_without_history` / `replaced_run_kept_in_history` | the application moved on to a new run (the reanalysis contract), with and without a history reference |
+| `legacy_document_without_an_attempt` | a document without the attempt number |
+
+## What keeps an assessment
+
+`resume.assessment_id` and, once reanalysis keeps history (proposed in PR #186, not decided), every
+`ai_history[].assessment_id`. The inventory already honors `ai_history` when it exists, so the rule does not
+have to change when the history lands.
+
+## Classes
+
+| Class | Rule | Action |
+|---|---|---|
+| `unknown` | `application_id`, `run_id` (1 to 128 characters) or `attempt` (an integer of at least 1) missing or malformed; the application has no run record; the attempt is ahead of the application's claim counter | report only, never delete |
+| `referenced` | an application pointer or a history entry names the document | keep |
+| `recent` | created within the settle window (60 s by default), whether or not its application exists | hold |
+| `orphan_replaced_run` | the document's run is not the application's current run | candidate |
+| `in_flight` | same run, the application's claim counter equals the attempt, status `processing`, the lease still live | hold |
+| `orphan_superseded` | same run, and another attempt of the run is published | candidate |
+| `orphan_unpublished` | same run, the attempt is over and nothing is published yet | candidate |
+| `orphan_application_missing` | the application no longer exists | candidate |
+
+The rules are applied in this order: the document's shape; whether the application exists; whether a pointer
+names the document; whether the application has a run record; the settle window; whether the run is the
+current one; the attempt against the claim counter; the lease; whether the run already has a published
+document. A dead attempt stays an orphan while a *newer* claim of the same run holds a live lease: only the
+attempt that owns the lease is in flight. Pointers to a document that does not exist are listed
+separately as dangling (an integrity finding, not a deletion candidate).
+
+## Before any action
+
+1. **Quiescence.** The worker is stopped and no application is `processing` with a live lease. The inventory
+   alone cannot prove it: it only holds back `in_flight` and `recent` documents. A client timeout does
+   not cancel a write the server already applied, so wait at least the driver's operation deadline
+   (15 s in the worker's MongoDB builder) plus a margin before scanning; the default settle window is 60 s.
+2. **Fail closed.** The scan stops with `UnreadableReferences` on a `resume` field it does not know or a
+   malformed `ai_history` or pointer, because an unknown field could be a reference. The message names
+   fields only. Add a field to `KNOWN_RESUME_FIELDS` in the same change that introduces it.
+3. **Record the scope** (application, run, attempt and assessment identifiers) from the report, which holds
+   identifiers, attempt numbers and class names only: no profile, criterion, version text, resume content
+   or exception message.
+4. **Re-verify each candidate** with `classify_assessment` immediately before acting on it, with fresh
+   reads. It must still be a candidate; a document that became referenced, in flight or recent, or that
+   disappeared, is left alone. The re-check fails closed like the scan.
+5. **Candidates only.** Only the `orphan_*` classes are candidates. A deletion tool, its operator
+   privileges and its authorization are not part of this change.
+
+## Not covered
+
+- **S3.** An assessment document stores no object key or version. Matching an assessment to the exact
+  object versions of the record comes from the application's `resume` fields and is part of the
+  operating procedure (Emirhan). The audit input reference currently holds the key without the version.
+- **Real MongoDB and Atlas.** The evidence is mongomock with the mock provider and an injected clock.
+  The inventory uses plain finds with a projection; `classify_assessment` reloads every application, which
+  is fine at demo scale and would need an index on the pointer fields beyond it. A lost reply is modeled
+  as an exception after an applied insert.
+- **Clock skew** between the worker, the database and the operator: the live-lease test and the settle
+  window use the clock the caller passes in, so run the inventory from a host whose clock is checked
+  against the database (#75).
+- **Reanalysis.** The `replaced_run_*` fixtures simulate the run fields a future admission would write.

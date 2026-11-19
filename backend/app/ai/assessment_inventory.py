@@ -1,0 +1,232 @@
+"""Read-only inventory of stored AI assessments (KAA-05, #146, AWS-SHARED-05).
+
+The worker inserts an assessment document *before* the fenced application update that publishes
+its pointer, so a failed publication, a crash after the insert, a stale worker or an insert that
+was applied but reported as failed can leave a document that nothing points to. This module only
+*classifies*; it never writes or deletes. The operator-controlled cleanup of PR #170 (stopped
+worker, settled writes, recorded scope, separate authorization) decides what to do with a class.
+
+What keeps an assessment alive: ``resume.assessment_id`` and, once reanalysis keeps history
+(``docs/architecture/AI_REANALYSIS_CONTRACT.md``), every ``ai_history[].assessment_id``. The reader
+shows a result only through such a pointer, so an unreferenced document is invisible but is
+never to be deleted on that ground alone:
+
+- ``REFERENCED``: kept.
+- ``IN_FLIGHT``: the application's claim for this very attempt is ``processing`` with a live lease,
+  so the document is about to be published or refused. Hold.
+- ``RECENT``: created within the settle window; writes may still be arriving. Hold.
+- ``UNKNOWN``: the document or its application does not have the expected shape. Report, never delete.
+- ``ORPHAN_*``: unreferenced and not in flight; deletion candidates, each to be re-verified with
+  ``classify_assessment`` immediately before it is acted on.
+
+The scan fails closed (``UnreadableReferences``) when an application holds a ``resume`` field this
+module does not know or a malformed ``ai_history``, because an unknown field could be a reference.
+Only identifiers, attempt numbers and class names are reported: no profile, criterion, version
+text, resume content or exception message.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+
+from bson import ObjectId
+
+# Every key the application code writes under `resume` (intake, worker, lease renewal and recovery).
+KNOWN_RESUME_FIELDS = frozenset(
+    {
+        "object_key", "object_version", "content_type", "size_bytes", "sha256", "verified_at",
+        "run_id", "processing_status", "attempt", "attempts", "started_at", "finished_at",
+        "lease_id", "lease_expires_at", "anomaly_code", "assessment_id",
+    }
+)
+DEFAULT_SETTLE_SECONDS = 60.0
+
+
+class Classification(StrEnum):
+    REFERENCED = "referenced"
+    IN_FLIGHT = "in_flight"
+    RECENT = "recent"
+    UNKNOWN = "unknown"
+    ORPHAN_SUPERSEDED = "orphan_superseded"  # another attempt of the same run is published
+    ORPHAN_UNPUBLISHED = "orphan_unpublished"  # the run has no published result and this attempt is over
+    ORPHAN_REPLACED_RUN = "orphan_replaced_run"  # the application moved on to another run
+    ORPHAN_APPLICATION_MISSING = "orphan_application_missing"
+
+
+ORPHANS = frozenset(c for c in Classification if c.name.startswith("ORPHAN_"))
+
+
+class UnreadableReferences(Exception):
+    """The application records cannot be read safely; the message names fields only."""
+
+
+@dataclass(frozen=True)
+class InventoryItem:
+    assessment_id: str
+    application_id: str | None
+    run_id: str | None
+    attempt: int | None
+    classification: Classification
+    reason: str  # a fixed phrase, never data
+
+
+@dataclass(frozen=True)
+class InventoryReport:
+    items: tuple[InventoryItem, ...]
+    dangling: tuple[tuple[str, str], ...]  # (application_id, assessment_id) pointers to a missing document
+
+    def counts(self) -> dict[str, int]:
+        return dict(Counter(item.classification.value for item in self.items))
+
+    def candidates(self) -> tuple[InventoryItem, ...]:
+        return tuple(item for item in self.items if item.classification in ORPHANS)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def _is_id(value) -> bool:
+    return isinstance(value, ObjectId)
+
+
+def _references(application: dict) -> tuple[set[ObjectId], set[str]]:
+    """The assessment ids an application keeps, and the run ids its history has closed."""
+
+    refs: set[ObjectId] = set()
+    runs: set[str] = set()
+    pointer = (application.get("resume") or {}).get("assessment_id")
+    if pointer is not None:
+        if not _is_id(pointer):
+            raise UnreadableReferences("malformed resume.assessment_id")
+        refs.add(pointer)
+    history = application.get("ai_history")
+    if history is None:
+        return refs, runs
+    if not isinstance(history, list):
+        raise UnreadableReferences("malformed ai_history")
+    for entry in history:
+        if not isinstance(entry, dict) or not isinstance(entry.get("run_id"), str):
+            raise UnreadableReferences("malformed ai_history")
+        runs.add(entry["run_id"])
+        referenced = entry.get("assessment_id")
+        if referenced is not None:
+            if not _is_id(referenced):
+                raise UnreadableReferences("malformed ai_history")
+            refs.add(referenced)
+    return refs, runs
+
+
+def _load_applications(db) -> dict[ObjectId, dict]:
+    loaded: dict[ObjectId, dict] = {}
+    unknown: set[str] = set()
+    for application in db.applications.find({}, {"resume": 1, "ai_history": 1}):
+        resume = application.get("resume")
+        if resume is not None:
+            if not isinstance(resume, dict):
+                raise UnreadableReferences("malformed resume")
+            unknown |= set(resume) - KNOWN_RESUME_FIELDS
+        refs, closed_runs = _references(application)
+        loaded[application["_id"]] = {"resume": resume, "refs": refs, "closed_runs": closed_runs}
+    if unknown:
+        raise UnreadableReferences("unknown resume fields: " + ", ".join(sorted(unknown)))
+    return loaded
+
+
+def _shape_problem(document: dict) -> str | None:
+    attempt = document.get("attempt")
+    run_id = document.get("run_id")
+    if not _is_id(document.get("application_id")):
+        return "application_id is not an identifier"
+    if not isinstance(run_id, str) or not 0 < len(run_id) <= 128:
+        return "run_id is missing or malformed"
+    if type(attempt) is not int or attempt < 1:
+        return "attempt is missing or malformed"
+    return None
+
+
+def _classify(document: dict, applications: dict[ObjectId, dict], now: datetime, settle: float):
+    problem = _shape_problem(document)
+    if problem is not None:
+        return Classification.UNKNOWN, "document shape: " + problem
+    created = document.get("created_at")
+    recent = settle > 0 and isinstance(created, datetime) and _aware(created) > now - timedelta(seconds=settle)
+    application = applications.get(document["application_id"])
+    if application is None:
+        if recent:
+            return Classification.RECENT, "created within the settle window"
+        return Classification.ORPHAN_APPLICATION_MISSING, "the application no longer exists"
+    if document["_id"] in application["refs"]:
+        return Classification.REFERENCED, "an application pointer names it"
+    resume = application["resume"]
+    if not resume or not isinstance(resume.get("run_id"), str):
+        return Classification.UNKNOWN, "the application has no run record"
+    if recent:
+        return Classification.RECENT, "created within the settle window"
+    run_id, attempt = document["run_id"], document["attempt"]
+    if run_id != resume["run_id"]:
+        return Classification.ORPHAN_REPLACED_RUN, "the application moved on to another run"
+    current = resume.get("attempt")
+    if type(current) is not int or attempt > current:
+        return Classification.UNKNOWN, "the attempt is ahead of the application's claim counter"
+    expires = resume.get("lease_expires_at")
+    if (
+        attempt == current
+        and resume.get("processing_status") == "processing"
+        and isinstance(expires, datetime)
+        and _aware(expires) > now
+    ):
+        return Classification.IN_FLIGHT, "the claim for this attempt holds a live lease"
+    if resume.get("assessment_id") is not None:
+        return Classification.ORPHAN_SUPERSEDED, "another attempt of this run is published"
+    return Classification.ORPHAN_UNPUBLISHED, "this attempt ended without a published result"
+
+
+def _item(document: dict, classification: Classification, reason: str) -> InventoryItem:
+    application_id = document.get("application_id")
+    run_id, attempt = document.get("run_id"), document.get("attempt")
+    return InventoryItem(
+        assessment_id=str(document["_id"]),
+        application_id=str(application_id) if _is_id(application_id) else None,
+        run_id=run_id if isinstance(run_id, str) and 0 < len(run_id) <= 128 else None,
+        attempt=attempt if type(attempt) is int and attempt >= 1 else None,
+        classification=classification,
+        reason=reason,
+    )
+
+
+def inventory_assessments(db, *, now: datetime | None = None, settle_seconds: float = DEFAULT_SETTLE_SECONDS):
+    """Classify every stored assessment. Read-only; fails closed on references it cannot read."""
+
+    now = _aware(now or datetime.now(UTC))
+    applications = _load_applications(db)
+    items = []
+    existing: set[ObjectId] = set()
+    for document in db.ai_assessments.find({}, {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}):
+        existing.add(document["_id"])
+        items.append(_item(document, *_classify(document, applications, now, settle_seconds)))
+    dangling = sorted(
+        (str(app_id), str(ref))
+        for app_id, application in applications.items()
+        for ref in application["refs"]
+        if ref not in existing
+    )
+    return InventoryReport(tuple(sorted(items, key=lambda item: item.assessment_id)), tuple(dangling))
+
+
+def classify_assessment(db, assessment_id, *, now: datetime | None = None, settle_seconds: float = DEFAULT_SETTLE_SECONDS):
+    """Re-verify one document with fresh reads, immediately before any action on it.
+
+    Returns None when the document is gone. The same fail-closed rules apply.
+    """
+
+    now = _aware(now or datetime.now(UTC))
+    document = db.ai_assessments.find_one(
+        {"_id": assessment_id}, {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}
+    )
+    if document is None:
+        return None
+    return _item(document, *_classify(document, _load_applications(db), now, settle_seconds))
