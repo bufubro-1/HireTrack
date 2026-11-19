@@ -6,7 +6,9 @@ was applied but reported as failed can leave a document that nothing points to. 
 *classifies*; it never writes or deletes. The operator-controlled cleanup of PR #170 (stopped
 worker, settled writes, recorded scope, separate authorization) decides what to do with a class.
 
-What keeps an assessment alive: ``resume.assessment_id`` and, once reanalysis keeps history
+What keeps an assessment alive: ``resume.assessment_id`` of *any* application (the keep set is the union
+over all applications; a pointer held only by a different application than the document's owner is
+reported in ``cross_references`` and the document is held) and, once reanalysis keeps history
 (``docs/architecture/AI_REANALYSIS_CONTRACT.md``), every ``ai_history[].assessment_id``. The reader
 shows a result only through such a pointer, so an unreferenced document is invisible but is
 never to be deleted on that ground alone:
@@ -15,12 +17,15 @@ never to be deleted on that ground alone:
 - ``IN_FLIGHT``: the application's claim for this very attempt is ``processing`` with a live lease,
   so the document is about to be published or refused. Hold.
 - ``RECENT``: created within the settle window; writes may still be arriving. Hold.
-- ``UNKNOWN``: the document or its application does not have the expected shape. Report, never delete.
+- ``UNKNOWN``: the document or its application does not have the expected shape, only another
+  application points at it, or its creation time is missing or not a date (so the settle window cannot be
+  judged). Report, never delete.
 - ``ORPHAN_*``: unreferenced and not in flight; deletion candidates, each to be re-verified with
   ``classify_assessment`` immediately before it is acted on.
 
 The scan fails closed (``UnreadableReferences``) when an application holds a ``resume`` field this
-module does not know or a malformed ``ai_history``, because an unknown field could be a reference.
+module does not know, a malformed ``ai_history`` or an ``ai_history`` entry with a field outside
+``KNOWN_HISTORY_FIELDS``, because an unknown field could be a reference.
 Only identifiers, attempt numbers and class names are reported: no profile, criterion, version
 text, resume content or exception message.
 """
@@ -41,6 +46,11 @@ KNOWN_RESUME_FIELDS = frozenset(
         "run_id", "processing_status", "attempt", "attempts", "started_at", "finished_at",
         "lease_id", "lease_expires_at", "anomaly_code", "assessment_id",
     }
+)
+# Every key an `ai_history` entry may hold (docs/architecture/AI_REANALYSIS_CONTRACT.md, section 2). An entry
+# with another key could carry a reference this module cannot see, so the scan stops instead.
+KNOWN_HISTORY_FIELDS = frozenset(
+    {"run_id", "run_kind", "processing_status", "anomaly_code", "assessment_id", "requested_at", "finished_at"}
 )
 DEFAULT_SETTLE_SECONDS = 60.0
 
@@ -77,6 +87,8 @@ class InventoryItem:
 class InventoryReport:
     items: tuple[InventoryItem, ...]
     dangling: tuple[tuple[str, str], ...]  # (application_id, assessment_id) pointers to a missing document
+    # (holder application_id, assessment_id): a pointer to a document of another application (an integrity finding)
+    cross_references: tuple[tuple[str, str], ...] = ()
 
     def counts(self) -> dict[str, int]:
         return dict(Counter(item.classification.value for item in self.items))
@@ -111,6 +123,9 @@ def _references(application: dict) -> tuple[set[ObjectId], set[str]]:
     for entry in history:
         if not isinstance(entry, dict) or not isinstance(entry.get("run_id"), str):
             raise UnreadableReferences("malformed ai_history")
+        extra = set(entry) - KNOWN_HISTORY_FIELDS
+        if extra:
+            raise UnreadableReferences("unknown ai_history fields: " + ", ".join(sorted(extra)))
         runs.add(entry["run_id"])
         referenced = entry.get("assessment_id")
         if referenced is not None:
@@ -120,8 +135,11 @@ def _references(application: dict) -> tuple[set[ObjectId], set[str]]:
     return refs, runs
 
 
-def _load_applications(db) -> dict[ObjectId, dict]:
+def _load_applications(db) -> tuple[dict[ObjectId, dict], dict[ObjectId, set[ObjectId]]]:
+    """Every application's record, and for each referenced assessment id the applications that name it."""
+
     loaded: dict[ObjectId, dict] = {}
+    holders: dict[ObjectId, set[ObjectId]] = {}
     unknown: set[str] = set()
     for application in db.applications.find({}, {"resume": 1, "ai_history": 1}):
         resume = application.get("resume")
@@ -131,9 +149,11 @@ def _load_applications(db) -> dict[ObjectId, dict]:
             unknown |= set(resume) - KNOWN_RESUME_FIELDS
         refs, closed_runs = _references(application)
         loaded[application["_id"]] = {"resume": resume, "refs": refs, "closed_runs": closed_runs}
+        for ref in refs:
+            holders.setdefault(ref, set()).add(application["_id"])
     if unknown:
         raise UnreadableReferences("unknown resume fields: " + ", ".join(sorted(unknown)))
-    return loaded
+    return loaded, holders
 
 
 def _shape_problem(document: dict) -> str | None:
@@ -148,19 +168,26 @@ def _shape_problem(document: dict) -> str | None:
     return None
 
 
-def _classify(document: dict, applications: dict[ObjectId, dict], now: datetime, settle: float):
+def _classify(document: dict, applications: dict[ObjectId, dict], holders, now: datetime, settle: float):
     problem = _shape_problem(document)
     if problem is not None:
         return Classification.UNKNOWN, "document shape: " + problem
+    # The keep set is the union over all applications: a retained application's pointer protects a document
+    # whichever application owns it. A pointer held only by another application is an integrity finding.
+    named_by = holders.get(document["_id"], set())
+    if document["application_id"] in named_by:
+        return Classification.REFERENCED, "an application pointer names it"
+    if named_by:
+        return Classification.UNKNOWN, "only another application points at it"
     created = document.get("created_at")
-    recent = settle > 0 and isinstance(created, datetime) and _aware(created) > now - timedelta(seconds=settle)
+    if not isinstance(created, datetime):
+        return Classification.UNKNOWN, "the document's age cannot be determined"
+    recent = settle > 0 and _aware(created) > now - timedelta(seconds=settle)
     application = applications.get(document["application_id"])
     if application is None:
         if recent:
             return Classification.RECENT, "created within the settle window"
         return Classification.ORPHAN_APPLICATION_MISSING, "the application no longer exists"
-    if document["_id"] in application["refs"]:
-        return Classification.REFERENCED, "an application pointer names it"
     resume = application["resume"]
     if not resume or not isinstance(resume.get("run_id"), str):
         return Classification.UNKNOWN, "the application has no run record"
@@ -202,19 +229,28 @@ def inventory_assessments(db, *, now: datetime | None = None, settle_seconds: fl
     """Classify every stored assessment. Read-only; fails closed on references it cannot read."""
 
     now = _aware(now or datetime.now(UTC))
-    applications = _load_applications(db)
+    applications, holders = _load_applications(db)
     items = []
     existing: set[ObjectId] = set()
+    owners_by_document: dict[ObjectId, object] = {}
     for document in db.ai_assessments.find({}, {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}):
         existing.add(document["_id"])
-        items.append(_item(document, *_classify(document, applications, now, settle_seconds)))
+        owners_by_document[document["_id"]] = document.get("application_id")
+        items.append(_item(document, *_classify(document, applications, holders, now, settle_seconds)))
     dangling = sorted(
         (str(app_id), str(ref))
         for app_id, application in applications.items()
         for ref in application["refs"]
         if ref not in existing
     )
-    return InventoryReport(tuple(sorted(items, key=lambda item: item.assessment_id)), tuple(dangling))
+    cross = sorted(
+        (str(holder), str(document_id))
+        for document_id, named_by in holders.items()
+        if document_id in owners_by_document
+        for holder in named_by
+        if holder != owners_by_document[document_id]
+    )
+    return InventoryReport(tuple(sorted(items, key=lambda item: item.assessment_id)), tuple(dangling), tuple(cross))
 
 
 def classify_assessment(db, assessment_id, *, now: datetime | None = None, settle_seconds: float = DEFAULT_SETTLE_SECONDS):
@@ -229,4 +265,5 @@ def classify_assessment(db, assessment_id, *, now: datetime | None = None, settl
     )
     if document is None:
         return None
-    return _item(document, *_classify(document, _load_applications(db), now, settle_seconds))
+    applications, holders = _load_applications(db)
+    return _item(document, *_classify(document, applications, holders, now, settle_seconds))

@@ -12,6 +12,7 @@ from bson import ObjectId
 
 from app.ai.assessment_inventory import (
     DEFAULT_SETTLE_SECONDS,
+    KNOWN_HISTORY_FIELDS,
     KNOWN_RESUME_FIELDS,
     ORPHANS,
     Classification as C,
@@ -345,3 +346,117 @@ def test_a_dead_attempt_is_an_orphan_even_while_a_newer_claim_holds_a_live_lease
         assert claimed is not None and claimed[0]["resume"]["attempt"] == 2  # attempt 2 holds a live lease
         report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
         assert classes(report, scenario.application_id) == {1: C.ORPHAN_UNPUBLISHED}
+
+
+# --- review of #187: references held by other applications, unknown history fields, unknown age ----------
+
+
+def both_entry_points(db, scenario, now=None, settle_seconds=0):
+    """The inventory's item and the re-check's item for the single document of a scenario."""
+
+    now = now or scenario.now
+    (item,) = [i for i in inventory_assessments(db, now=now, settle_seconds=settle_seconds).items
+               if i.application_id == str(scenario.application_id)]
+    again = classify_assessment(db, ObjectId(item.assessment_id), now=now, settle_seconds=settle_seconds)
+    return item, again
+
+
+def test_a_pointer_held_by_another_application_protects_the_document_and_is_reported(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        owner = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        holder = fixtures.published(client, db, store, job_id)
+        (candidate,) = [i for i in inventory_assessments(db, now=owner.now, settle_seconds=0).candidates()
+                        if i.application_id == str(owner.application_id)]
+        db.applications.update_one(
+            {"_id": holder.application_id}, {"$set": {"resume.assessment_id": ObjectId(candidate.assessment_id)}}
+        )
+        report = inventory_assessments(db, now=owner.now, settle_seconds=0)
+        item, again = both_entry_points(db, owner)
+        assert item.classification is C.UNKNOWN and again == item
+        assert item.classification not in ORPHANS
+        assert candidate.assessment_id not in {c.assessment_id for c in report.candidates()}
+        assert report.cross_references == ((str(holder.application_id), candidate.assessment_id),)
+        assert "points" in item.reason
+
+
+def test_a_history_entry_of_another_application_protects_the_document_too(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        owner = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        holder = fixtures.published(client, db, store, job_id)
+        (candidate,) = [i for i in inventory_assessments(db, now=owner.now, settle_seconds=0).candidates()
+                        if i.application_id == str(owner.application_id)]
+        db.applications.update_one(
+            {"_id": holder.application_id},
+            {"$set": {"ai_history": [{"run_id": "r-old", "assessment_id": ObjectId(candidate.assessment_id)}]}},
+        )
+        item, again = both_entry_points(db, owner)
+        assert item.classification is C.UNKNOWN and again == item
+
+
+def test_a_pointer_from_another_application_protects_a_document_whose_own_application_is_gone(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        gone = fixtures.application_deleted(client, db, store, job_id)
+        holder = fixtures.published(client, db, store, job_id)
+        (candidate,) = [i for i in inventory_assessments(db, now=gone.now, settle_seconds=0).candidates()
+                        if i.application_id == str(gone.application_id)]
+        db.applications.update_one(
+            {"_id": holder.application_id}, {"$set": {"resume.assessment_id": ObjectId(candidate.assessment_id)}}
+        )
+        item, again = both_entry_points(db, gone)
+        assert item.classification is C.UNKNOWN and again == item
+
+
+def test_the_owners_own_pointer_still_wins_and_nothing_is_reported_for_it(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        assert report.cross_references == ()
+        assert {i.classification for i in report.items} == {C.REFERENCED}
+
+
+def test_a_history_entry_with_an_unknown_field_stops_the_scan_and_names_only_the_field(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (candidate,) = inventory_assessments(db, now=scenario.now, settle_seconds=0).candidates()
+        db.applications.update_one(
+            {"_id": scenario.application_id},
+            {"$set": {"ai_history": [{"run_id": "r-old", "previous_assessment": ObjectId(candidate.assessment_id)}]}},
+        )
+        with pytest.raises(UnreadableReferences) as caught:
+            inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        assert str(caught.value) == "unknown ai_history fields: previous_assessment"
+        with pytest.raises(UnreadableReferences, match="unknown ai_history fields"):
+            classify_assessment(db, ObjectId(candidate.assessment_id), now=scenario.now, settle_seconds=0)
+
+
+def test_every_documented_history_field_is_accepted_and_its_pointer_is_honoured(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (candidate,) = inventory_assessments(db, now=scenario.now, settle_seconds=0).candidates()
+        entry = {field: None for field in KNOWN_HISTORY_FIELDS}
+        entry.update(run_id="r-old", assessment_id=ObjectId(candidate.assessment_id))
+        db.applications.update_one({"_id": scenario.application_id}, {"$set": {"ai_history": [entry]}})
+        item, again = both_entry_points(db, scenario)
+        assert item.classification is C.REFERENCED and again == item
+    assert {"run_id", "assessment_id", "run_kind", "processing_status"} <= KNOWN_HISTORY_FIELDS
+
+
+@pytest.mark.parametrize("age", ["missing", None, "yesterday", 5, 1.5], ids=repr)
+@pytest.mark.parametrize("settle_seconds", [0, 60])
+def test_a_document_whose_age_cannot_be_determined_is_held_in_both_entry_points(monkeypatch, age, settle_seconds):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        change = {"$unset": {"created_at": ""}} if age == "missing" else {"$set": {"created_at": age}}
+        db.ai_assessments.update_one({"application_id": scenario.application_id}, change)
+        item, again = both_entry_points(db, scenario, settle_seconds=settle_seconds)
+        assert item.classification is C.UNKNOWN and again == item
+        assert item.classification not in ORPHANS
+        assert item.reason == "the document's age cannot be determined"
+
+
+def test_a_referenced_document_stays_referenced_even_if_its_age_is_unknown(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        db.ai_assessments.update_one({"application_id": scenario.application_id}, {"$unset": {"created_at": ""}})
+        item, again = both_entry_points(db, scenario)
+        assert item.classification is C.REFERENCED and again == item
