@@ -13,7 +13,7 @@ from datetime import UTC, timedelta
 from pymongo import ReturnDocument
 
 from app.ai.anomalies import AnomalyCode, StageStatus
-from app.ai.audit import build_ai_audit_event
+from app.ai.audit import ai_source_fields, build_ai_audit_event, resume_audit_reference
 from app.ai.pdf_extraction import PdfRejected, extract_text, validate_pdf_bytes
 from app.applications import utcnow
 from app.resume_storage import StorageUnavailable
@@ -92,10 +92,14 @@ def claim_resume_job(db, *, lease_seconds: int, max_attempts: int, application_i
         event = build_ai_audit_event(
             action="ai.text_extraction.failed",
             entity_id=str(expired["_id"]),
-            input_reference=expired["resume"]["object_key"],
+            input_reference=resume_audit_reference(expired["resume"]),
             anomaly_code=AnomalyCode.PROCESSING_INTERRUPTED,
             occurred_at=now,
         )
+        event.update(ai_source_fields(
+            str(expired["_id"]), expired["resume"].get("run_id"), expired["resume"]["attempt"],
+            "text_extraction", 1, "interrupted",
+        ))
         db.applications.update_one(
             {
                 "_id": expired["_id"],
@@ -218,10 +222,13 @@ def process_one_resume(
         if status == StageStatus.FAILED
         else "ai.text_extraction.completed",
         entity_id=str(doc["_id"]),
-        input_reference=resume["object_key"],
+        input_reference=resume_audit_reference(resume),
         anomaly_code=anomaly,
         occurred_at=finished,
     )
+    event.update(ai_source_fields(
+        str(doc["_id"]), resume.get("run_id"), resume["attempt"], "text_extraction", 1, status,
+    ))
     fields = {
         "resume.processing_status": str(status),
         "resume.finished_at": finished,

@@ -1,0 +1,224 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from json import loads
+
+import mongomock
+from bson import ObjectId
+from pymongo.errors import AutoReconnect
+
+
+NOW = datetime(2026, 11, 19, tzinfo=UTC)
+
+
+def human_event(**changes):
+    return {
+        "actor_type": "human_user",
+        "actor_id": str(ObjectId()),
+        "action": "application.transitioned",
+        "occurred_at": NOW,
+        **changes,
+    }
+
+
+def test_legacy_identical_events_remain_distinct_and_replay_preserves_source():
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    event = human_event(reason="Private synthetic rationale")
+    application_id = db.applications.insert_one({"_audit": [event, event]}).inserted_id
+    before = db.applications.find_one({"_id": application_id})
+
+    first = materialize_batch(db, max_batch=10)
+    second = materialize_batch(db, max_batch=10)
+
+    assert (first.inserted, second.replayed, first.next_cursor) == (2, 2, None)
+    records = list(db.audit_records.find().sort("source.position", 1))
+    assert len({record["_id"] for record in records}) == 2
+    assert records[0]["entity_id"] == application_id
+    assert records[0]["actor_id"] == event["actor_id"]
+    assert [record["source"]["position"] for record in records] == [0, 1]
+    assert all("Private synthetic rationale" not in str(record) for record in records)
+    assert db.applications.find_one({"_id": application_id}) == before
+
+
+def test_continues_valid_events_in_bounded_pages_and_reports_invalid_source():
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    application_id = db.applications.insert_one({
+        "_audit": [human_event(actor_id="private@example.invalid"), human_event()],
+    }).inserted_id
+    user_id = db.internal_users.insert_one({
+        "_audit": [{
+            "actor_type": "management_command",
+            "actor_id": "bootstrap_admin",
+            "action": "user.bootstrapped",
+            "occurred_at": NOW,
+        }],
+    }).inserted_id
+
+    page = materialize_batch(db, max_batch=2)
+    last = materialize_batch(db, max_batch=2, after=page.next_cursor)
+
+    assert page.inserted == 1 and len(page.failures) == 1
+    assert page.failures[0].document_id == application_id
+    assert "private@example.invalid" not in repr(page)
+    assert last.inserted == 1 and last.next_cursor is None
+    bootstrap = db.audit_records.find_one({"entity_id": user_id})
+    assert bootstrap["actor_type"] == "management_command"
+    assert bootstrap["actor_id"] == "bootstrap_admin"
+
+
+def test_concurrent_consumers_keep_one_record_and_detect_different_payload():
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    event_id = ObjectId()
+    application_id = db.applications.insert_one({"_audit": [human_event(id=event_id)]}).inserted_id
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: materialize_batch(db, max_batch=10), range(4)))
+
+    original = db.audit_records.find_one({"_id": event_id})
+    assert db.audit_records.count_documents({}) == 1
+    assert sum(result.inserted for result in results) == 1
+    assert sum(result.replayed for result in results) == 3
+
+    db.applications.update_one({"_id": application_id}, {"$set": {"_audit.0.actor_id": str(ObjectId())}})
+    collision = materialize_batch(db, max_batch=10)
+    assert [failure.code for failure in collision.failures] == ["inconsistent"]
+    assert db.audit_records.find_one({"_id": event_id}) == original
+
+
+def test_insert_acknowledgment_loss_is_recoverable(monkeypatch):
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    db.applications.insert_one({"_audit": [human_event()]})
+    insert = db.audit_records.insert_one
+
+    def committed_without_reply(record):
+        insert(record)
+        raise AutoReconnect("private synthetic server detail")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(db.audit_records), "insert_one", lambda self, record: committed_without_reply(record))
+        interrupted = materialize_batch(db, max_batch=10)
+    replay = materialize_batch(db, max_batch=10)
+    assert [failure.code for failure in interrupted.failures] == ["database_error"]
+    assert "private synthetic server detail" not in repr(interrupted)
+    assert replay.replayed == 1
+    assert db.audit_records.count_documents({}) == 1
+
+
+def test_malformed_owner_id_does_not_block_other_sources_or_leak_raw_id():
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    db.applications.insert_one({"_id": "private@example.invalid", "_audit": [human_event()]})
+    db.applications.insert_one({"_audit": [human_event()]})
+    batch = materialize_batch(db, max_batch=10)
+    assert batch.inserted == 1
+    assert [failure.code for failure in batch.failures] == ["invalid_owner_id"]
+    assert "private@example.invalid" not in repr(batch)
+
+
+def test_replay_detects_noncanonical_bson_timestamp_and_position():
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    db.applications.insert_one({"_audit": [human_event()]})
+    materialize_batch(db, max_batch=10)
+    db.audit_records.update_one({}, {"$set": {"occurred_at": NOW.isoformat(), "source.position": False}})
+    batch = materialize_batch(db, max_batch=10)
+    assert batch.replayed == 0
+    assert [failure.code for failure in batch.failures] == ["inconsistent"]
+
+
+def test_replacement_with_a_new_id_cannot_reuse_a_canonical_source_position():
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    application_id = db.applications.insert_one({"_audit": [human_event()]}).inserted_id
+    materialize_batch(db, max_batch=10)
+    db.applications.update_one(
+        {"_id": application_id}, {"$set": {"_audit.0": human_event(id=ObjectId())}},
+    )
+    batch = materialize_batch(db, max_batch=10)
+    assert [failure.code for failure in batch.failures] == ["inconsistent"]
+    assert db.audit_records.count_documents({}) == 1
+
+
+def test_one_admin_list_read_gets_distinct_canonical_ids_per_application():
+    from app.applications import audit_admin_read
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    ids = db.applications.insert_many([{}, {}]).inserted_ids
+    audit_admin_read(db, {"_id": ObjectId(), "roles": ["administrator"]}, [{"_id": ident} for ident in ids])
+    first = materialize_batch(db, max_batch=10)
+    assert first.inserted == 2 and not first.failures
+    assert len(db.audit_records.distinct("_id")) == 2
+    assert len(db.audit_records.distinct("source.operation_id")) == 1
+
+
+def test_audit_index_uses_reviewed_direction_and_refuses_conflicts():
+    import pytest
+
+    from app.runtime_indexes import RuntimeIndexError, prepare_audit_indexes, verify_audit_indexes
+
+    db = mongomock.MongoClient().hiretrack
+    with pytest.raises(RuntimeIndexError):
+        verify_audit_indexes(db)
+    prepare_audit_indexes(db)
+    verify_audit_indexes(db)
+    assert db.audit_records.index_information()["ix_audit_entity_time"]["key"] == [
+        ("entity_id", 1), ("occurred_at", -1),
+    ]
+
+    conflict = mongomock.MongoClient().hiretrack
+    conflict.audit_records.create_index(
+        [("entity_id", 1), ("occurred_at", 1)], name="ix_audit_entity_time",
+    )
+    with pytest.raises(RuntimeIndexError):
+        prepare_audit_indexes(conflict)
+    assert conflict.audit_records.index_information()["ix_audit_entity_time"]["key"][-1] == (
+        "occurred_at", 1,
+    )
+
+
+def test_audit_setup_is_explicit_and_does_not_require_other_collection_grants(monkeypatch):
+    from app import prepare_runtime_indexes as cli
+    from tests.application_support import synthetic_settings
+
+    mongo = mongomock.MongoClient()
+    monkeypatch.setattr(cli, "Settings", synthetic_settings)
+    monkeypatch.setattr(cli, "MongoClient", lambda *args, **kwargs: mongo)
+    db = mongo.hiretrack_applications_test
+    assert cli.main(["--audit", "--check"]) == 4
+    assert cli.main(["--audit", "--prepare"]) == 0
+    assert cli.main(["--audit", "--check"]) == 0
+    assert db.list_collection_names() == ["audit_records"]
+
+
+def test_cli_reports_safe_partial_failure_and_exposes_continuation(monkeypatch, capsys):
+    from app import audit_materializer as cli
+    from tests.application_support import synthetic_settings
+
+    mongo = mongomock.MongoClient()
+    monkeypatch.setattr(cli, "Settings", synthetic_settings)
+    monkeypatch.setattr(cli, "MongoClient", lambda *args, **kwargs: mongo)
+    db = mongo.hiretrack_applications_test
+    identifier = db.applications.insert_one({
+        "_audit": [human_event(actor_id="private@example.invalid"), human_event(), human_event()],
+    }).inserted_id
+    assert cli.main(["--max-batch", "2"]) == 1
+    first = capsys.readouterr().out
+    assert "private@example.invalid" not in first
+    batch = loads(first)
+    assert batch["inserted"] == 1
+    assert batch["failures"] == [{"source": f"applications:{identifier}:0", "code": "invalid_intent"}]
+    assert cli.main(["--max-batch", "2", "--after", batch["next_cursor"]]) == 0
+    assert loads(capsys.readouterr().out)["inserted"] == 1
+    assert cli.main(["--max-batch", "2", "--after", "synthetic-private-cursor"]) == 2
+    assert "synthetic-private-cursor" not in capsys.readouterr().err
