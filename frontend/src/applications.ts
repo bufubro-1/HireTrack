@@ -7,6 +7,94 @@ const PIPELINE_STATES = ['Applied', 'Screened', 'Technical Interview', 'Offer', 
 export type ProcessingStatus = (typeof PROCESSING_STATUSES)[number];
 export type PipelineState = (typeof PIPELINE_STATES)[number];
 
+export const ALLOWED_PIPELINE_TRANSITIONS: Record<PipelineState, PipelineState[]> = {
+  Applied: ['Screened', 'Rejected'],
+  Screened: ['Technical Interview', 'Rejected'],
+  'Technical Interview': ['Offer', 'Rejected'],
+  Offer: [],
+  Rejected: [],
+};
+
+export function allowedTargetStates(state: PipelineState): PipelineState[] {
+  return ALLOWED_PIPELINE_TRANSITIONS[state] || [];
+}
+
+export const SCORECARD_CRITERIA = [
+  'technical_knowledge',
+  'problem_solving',
+  'solution_reasoning',
+  'technical_communication',
+] as const;
+
+export type ScorecardCriterionKey = (typeof SCORECARD_CRITERIA)[number];
+
+export type ScorecardCriterionDraft = {
+  rating?: number | null;
+  justification?: string | null;
+};
+
+export type ScorecardCriteriaMap = Partial<Record<ScorecardCriterionKey, ScorecardCriterionDraft>>;
+
+export type VersionedScorecard = {
+  id: string;
+  application_id: string;
+  interviewer_id: string;
+  format: 'versioned';
+  read_only: boolean;
+  superseded?: boolean;
+  can_reopen?: boolean;
+  version: number;
+  status: 'draft' | 'submitted';
+  previous_version_id: string | null;
+  criteria: ScorecardCriteriaMap;
+  created_at: string;
+  updated_at: string;
+  submitted_at?: string;
+};
+
+export type LegacyScorecard = {
+  id: string;
+  application_id: string;
+  interviewer_id: string;
+  format: 'legacy';
+  read_only: true;
+  superseded?: boolean;
+  can_reopen?: boolean;
+  technical_score: number;
+  communication_score: number;
+  feedback: string;
+  created_at: string;
+};
+
+export type ScorecardRecord = VersionedScorecard | LegacyScorecard;
+
+export type ScorecardListResponse = {
+  items: ScorecardRecord[];
+  workflow_revision: number;
+};
+
+export type ScorecardMutationReceipt = {
+  id: string;
+  application_id: string;
+  interviewer_id: string;
+  version: number;
+  status: 'draft' | 'submitted';
+  previous_version_id: string | null;
+  workflow_revision: number;
+};
+
+export type InterviewerAssignment = {
+  application_id: string;
+  interviewer_ids: string[];
+  workflow_revision: number;
+};
+
+export type ManagerAssignment = {
+  job_id: string;
+  manager_ids: string[];
+  workflow_revision: number;
+};
+
 export const MAX_RESUME_BYTES = 5_000_000;
 export type CandidateInput = { name: string; email: string; phone: string };
 export type UploadTarget = {
@@ -27,6 +115,8 @@ export type ApplicationGrant = {
 };
 export type StaffApplication = {
   id: string;
+  workflow_revision?: number;
+  can_transition?: boolean;
   job_id: string;
   candidate: { full_name: string; email: string; phone?: string };
   state: PipelineState;
@@ -69,7 +159,7 @@ export class ApplicationError extends Error {
   constructor(public kind: 'invalid' | 'missing' | 'uploadFailed' | 'uploadExpired' | 'uploadLimit' | 'unavailable') { super(kind); }
 }
 export class StaffApplicationError extends Error {
-  constructor(public kind: 'denied' | 'missing' | 'unavailable') { super(kind); }
+  constructor(public kind: 'denied' | 'missing' | 'conflict' | 'invalid' | 'unavailable') { super(kind); }
 }
 
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1', timeout: 10000 });
@@ -77,6 +167,23 @@ const HostUint8Array = new TextEncoder().encode('').constructor as Uint8ArrayCon
 
 export function isValidResumeFile(file: File | null): file is File {
   return !!file && /^.+\.pdf$/i.test(file.name) && file.name.length >= 5 && file.name.length <= 255 && file.size > 0 && file.size <= MAX_RESUME_BYTES && (!file.type || file.type === 'application/pdf');
+}
+
+export function parseMemberIds(raw: string): string[] | null {
+  const tokens = raw.split(/[\s,]+/).map(item => item.trim()).filter(Boolean);
+  if (tokens.length > 100) return null;
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (!/^[a-fA-F0-9]{24}$/.test(token)) return null;
+    const lower = token.toLowerCase();
+    if (seen.has(lower)) return null;
+    seen.add(lower);
+  }
+  return tokens;
+}
+
+export function newOperationId(): string {
+  return crypto.randomUUID();
 }
 
 async function readBytes(file: File): Promise<ArrayBuffer> {
@@ -164,40 +271,71 @@ export async function uploadAndCompleteResume(grant: ApplicationGrant, file: Fil
   }
 }
 
-function activeRecruitmentSession() {
+function activeStaffSession(allowInterviewer = false) {
   const session = useAuth.getState().session;
-  if (!session || session.demo || !session.token || session.expiresAt <= Date.now() || !canViewRecruitment(session.user)) {
+  const permitted = session && (canViewRecruitment(session.user) || (allowInterviewer && session.user.active && session.user.roles.includes('interviewer')));
+  if (!session || session.demo || !session.token || session.expiresAt <= Date.now() || !permitted) {
     throw new StaffApplicationError('denied');
   }
   return session;
 }
 
-async function staffGet<T>(path: string, signal: AbortSignal, params?: Record<string, string | number>): Promise<T> {
-  const session = activeRecruitmentSession();
+function mapStaffError(error: unknown, session: ReturnType<typeof activeStaffSession>, signal: AbortSignal): never {
+  if (signal.aborted || useAuth.getState().session !== session || (error instanceof DOMException && error.name === 'AbortError')) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  if (error instanceof StaffApplicationError) throw error;
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  if (status === 401) useAuth.getState().logout();
+  throw new StaffApplicationError(
+    status === 401 || status === 403
+      ? 'denied'
+      : status === 404
+        ? 'missing'
+        : status === 409
+          ? 'conflict'
+          : status === 422
+            ? 'invalid'
+            : 'unavailable',
+  );
+}
+
+async function staffGet<T>(path: string, signal: AbortSignal, allowInterviewer = false, params?: Record<string, string | number>): Promise<T> {
+  const session = activeStaffSession(allowInterviewer);
   try {
-    const response = await api.get<T>(path, {
-      signal,
-      headers: { Authorization: `Bearer ${session.token}` },
-      ...(params ? { params } : {}),
-    });
+    const response = await api.get<T>(path, { signal, headers: { Authorization: `Bearer ${session.token}` }, ...(params ? { params } : {}) });
     if (signal.aborted || useAuth.getState().session !== session || session.expiresAt <= Date.now()) {
       throw new DOMException('Aborted', 'AbortError');
     }
     return response.data;
   } catch (error) {
-    if (signal.aborted || useAuth.getState().session !== session || (error instanceof DOMException && error.name === 'AbortError')) {
+    mapStaffError(error, session, signal);
+  }
+}
+
+async function staffWrite<T>(
+  method: 'post' | 'put' | 'patch',
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+  allowInterviewer = false,
+): Promise<T> {
+  const session = activeStaffSession(allowInterviewer);
+  try {
+    const response = await api[method]<T>(path, body, { signal, headers: { Authorization: `Bearer ${session.token}` } });
+    if (signal.aborted || useAuth.getState().session !== session || session.expiresAt <= Date.now()) {
       throw new DOMException('Aborted', 'AbortError');
     }
-    if (error instanceof StaffApplicationError) throw error;
-    const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-    if (status === 401) useAuth.getState().logout();
-    throw new StaffApplicationError(status === 401 || status === 403 ? 'denied' : status === 404 ? 'missing' : 'unavailable');
+    return response.data;
+  } catch (error) {
+    mapStaffError(error, session, signal);
   }
 }
 
 export type StaffApplicationFilters = {
   job_id?: string;
   state?: PipelineState;
+  scope?: 'assigned';
 };
 
 function hasStaffApplicationDisplayFields(item: StaffApplication): boolean {
@@ -209,6 +347,7 @@ function hasStaffApplicationDisplayFields(item: StaffApplication): boolean {
     && PIPELINE_STATES.includes(item.state)
     && typeof item.created_at === 'string'
     && Number.isFinite(Date.parse(item.created_at))
+    && (item.can_transition === undefined || typeof item.can_transition === 'boolean')
     && (item.processing_status === undefined || PROCESSING_STATUSES.includes(item.processing_status))
     && (item.processing_anomaly_code === undefined || typeof item.processing_anomaly_code === 'string');
 }
@@ -221,11 +360,13 @@ export async function getStaffApplicationPage(
   const params = {
     ...(filters.job_id ? { job_id: filters.job_id } : {}),
     ...(filters.state ? { state: filters.state } : {}),
+    ...(filters.scope ? { scope: filters.scope } : {}),
     ...(cursor === null ? {} : { cursor }),
   };
   const page = await staffGet<{ items: StaffApplication[]; next_cursor: unknown }>(
     '/applications',
     signal,
+    true,
     Object.keys(params).length > 0 ? params : undefined,
   );
   if (!Array.isArray(page?.items) || !page.items.every(hasStaffApplicationDisplayFields)) {
@@ -238,8 +379,24 @@ export async function getStaffApplicationPage(
   return { items: page.items, nextCursor };
 }
 
-export async function getStaffApplication(id: string, signal: AbortSignal): Promise<StaffApplication> {
-  const application = await staffGet<StaffApplication>(`/applications/${encodeURIComponent(id)}`, signal);
+export async function listAssignedInterviews(signal: AbortSignal): Promise<StaffApplication[]> {
+  const items: StaffApplication[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const page = await getStaffApplicationPage(signal, { scope: 'assigned', state: 'Technical Interview' }, cursor);
+    items.push(...page.items);
+    cursor = page.nextCursor;
+    if (cursor !== null) {
+      if (seenCursors.has(cursor)) throw new StaffApplicationError('unavailable');
+      seenCursors.add(cursor);
+    }
+  } while (cursor !== null);
+  return items;
+}
+
+export async function getStaffApplication(id: string, signal: AbortSignal, scope?: 'assigned'): Promise<StaffApplication> {
+  const application = await staffGet<StaffApplication>(`/applications/${encodeURIComponent(id)}`, signal, true, scope ? { scope } : undefined);
   if (!hasStaffApplicationDisplayFields(application)) throw new StaffApplicationError('unavailable');
 
   const matchesId = application.id === id
@@ -291,4 +448,131 @@ export async function getApplicationAssessment(id: string, signal: AbortSignal):
     throw new StaffApplicationError('unavailable');
   }
   return { ...assessment, qualification_gaps: gaps ?? [], uncertainty: uncertainty ?? '' };
+}
+
+export async function transitionApplication(
+  id: string,
+  input: {
+    operation_id: string;
+    expected_revision: number;
+    expected_state: PipelineState;
+    target_state: PipelineState;
+    reason?: string;
+  },
+  signal: AbortSignal,
+): Promise<StaffApplication> {
+  const session = activeStaffSession(false);
+  if (!session.user.roles.some(role => role === 'recruiter' || role === 'hiring_manager')) {
+    throw new StaffApplicationError('denied');
+  }
+  const trimmedReason = input.reason?.trim();
+  const payload = {
+    operation_id: input.operation_id,
+    expected_revision: input.expected_revision,
+    expected_state: input.expected_state,
+    target_state: input.target_state,
+    ...(trimmedReason ? { reason: trimmedReason } : {}),
+  };
+  return staffWrite<StaffApplication>('post', `/applications/${encodeURIComponent(id)}/transitions`, payload, signal, false);
+}
+
+export async function getResponsibleManagers(requisitionId: string, signal: AbortSignal): Promise<ManagerAssignment> {
+  const session = activeStaffSession(false);
+  if (!session.user.roles.includes('recruiter')) throw new StaffApplicationError('denied');
+  return staffGet<ManagerAssignment>(`/requisitions/${encodeURIComponent(requisitionId)}/responsible-managers`, signal, false);
+}
+
+export async function assignResponsibleManagers(
+  requisitionId: string,
+  input: { operation_id: string; expected_revision: number; manager_ids: string[] },
+  signal: AbortSignal,
+): Promise<ManagerAssignment> {
+  const session = activeStaffSession(false);
+  if (!session.user.roles.includes('recruiter')) throw new StaffApplicationError('denied');
+  return staffWrite<ManagerAssignment>('put', `/requisitions/${encodeURIComponent(requisitionId)}/responsible-managers`, input, signal, false);
+}
+
+export async function getApplicationInterviewers(applicationId: string, signal: AbortSignal): Promise<InterviewerAssignment> {
+  const session = activeStaffSession(false);
+  if (!session.user.roles.includes('recruiter')) throw new StaffApplicationError('denied');
+  return staffGet<InterviewerAssignment>(`/applications/${encodeURIComponent(applicationId)}/interviewers`, signal, false);
+}
+
+export async function assignApplicationInterviewers(
+  applicationId: string,
+  input: { operation_id: string; expected_revision: number; interviewer_ids: string[] },
+  signal: AbortSignal,
+): Promise<InterviewerAssignment> {
+  const session = activeStaffSession(false);
+  if (!session.user.roles.includes('recruiter')) throw new StaffApplicationError('denied');
+  return staffWrite<InterviewerAssignment>('put', `/applications/${encodeURIComponent(applicationId)}/interviewers`, input, signal, false);
+}
+
+export async function listApplicationScorecards(applicationId: string, signal: AbortSignal, scope?: 'assigned'): Promise<ScorecardListResponse> {
+  const data = await staffGet<ScorecardListResponse>(`/applications/${encodeURIComponent(applicationId)}/scorecards`, signal, true, scope ? { scope } : undefined);
+  if (!Array.isArray(data?.items) || typeof data.workflow_revision !== 'number') {
+    throw new StaffApplicationError('unavailable');
+  }
+  return data;
+}
+
+export async function createScorecardDraft(
+  applicationId: string,
+  input: { operation_id: string; expected_revision: number; criteria?: ScorecardCriteriaMap },
+  signal: AbortSignal,
+): Promise<ScorecardMutationReceipt> {
+  const session = activeStaffSession(true);
+  if (!session.user.roles.includes('interviewer')) throw new StaffApplicationError('denied');
+  return staffWrite<ScorecardMutationReceipt>('post', `/applications/${encodeURIComponent(applicationId)}/scorecards`, input, signal, true);
+}
+
+export async function updateScorecardDraft(
+  applicationId: string,
+  cardId: string,
+  input: { operation_id: string; expected_revision: number; criteria: ScorecardCriteriaMap },
+  signal: AbortSignal,
+): Promise<ScorecardMutationReceipt> {
+  const session = activeStaffSession(true);
+  if (!session.user.roles.includes('interviewer')) throw new StaffApplicationError('denied');
+  return staffWrite<ScorecardMutationReceipt>(
+    'patch',
+    `/applications/${encodeURIComponent(applicationId)}/scorecards/${encodeURIComponent(cardId)}`,
+    input,
+    signal,
+    true,
+  );
+}
+
+export async function submitScorecardDraft(
+  applicationId: string,
+  cardId: string,
+  input: { operation_id: string; expected_revision: number },
+  signal: AbortSignal,
+): Promise<ScorecardMutationReceipt> {
+  const session = activeStaffSession(true);
+  if (!session.user.roles.includes('interviewer')) throw new StaffApplicationError('denied');
+  return staffWrite<ScorecardMutationReceipt>(
+    'post',
+    `/applications/${encodeURIComponent(applicationId)}/scorecards/${encodeURIComponent(cardId)}/submit`,
+    input,
+    signal,
+    true,
+  );
+}
+
+export async function reopenScorecard(
+  applicationId: string,
+  cardId: string,
+  input: { operation_id: string; expected_revision: number },
+  signal: AbortSignal,
+): Promise<ScorecardMutationReceipt> {
+  const session = activeStaffSession(false);
+  if (!session.user.roles.includes('recruiter')) throw new StaffApplicationError('denied');
+  return staffWrite<ScorecardMutationReceipt>(
+    'post',
+    `/applications/${encodeURIComponent(applicationId)}/scorecards/${encodeURIComponent(cardId)}/reopen`,
+    input,
+    signal,
+    false,
+  );
 }
