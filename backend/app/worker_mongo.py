@@ -29,6 +29,14 @@ The bounds are per driver operation; one attempt makes several operations, and t
 whole is bounded by the lease and, as the last resort, by the attempt watchdog. The initial values
 are proposals for the owners to confirm (they are not measured performance figures).
 
+Two lookups are not covered by ``timeoutMS``, and the attempt watchdog is the hard stop for the
+first: on a new application connection PyMongo 4.19.0 resolves the host name with a synchronous
+``getaddrinfo`` before it checks the remaining operation budget (measured: a lookup of 1.5 s ended
+an operation with ``timeoutMS=400`` after 1.5 s); and a ``mongodb+srv://`` URI makes the
+constructor itself resolve its SRV and TXT records synchronously. The constructor runs at start-up,
+before any attempt is claimed, so no watchdog is armed there: a stalled resolver at start-up is for
+the supervisor (restart policy) to handle.
+
 This module reads no settings. The URI must start with a MongoDB scheme and is otherwise passed
 to the driver as given; explicit options here take precedence over any timeout in the URI.
 Construction never raises a connection error and does not wait for the server, but PyMongo
@@ -72,7 +80,11 @@ class MongoTimeouts:
 
     @property
     def worst_case_operation_seconds(self) -> float:
-        """One driver operation, enforced by the driver as a single deadline (``timeoutMS``)."""
+        """One driver operation, enforced by the driver as a single deadline (``timeoutMS``).
+
+        Except for a stalled host-name lookup on a new connection, which can outlast it (see the
+        module docstring); the attempt watchdog is the hard stop for that case.
+        """
 
         return self.operation_ms / 1000
 
@@ -109,7 +121,8 @@ def build_worker_mongo_client(
 ):
     """Create the worker's client with the explicit bounds.
 
-    Construction does not wait for the server; the driver starts background monitoring at once.
+    Construction does not wait for the server; the driver starts background monitoring at once
+    (a ``mongodb+srv://`` URI is the exception: its DNS records are resolved inside the constructor).
     Anything wrong with the configuration (no MongoDB scheme, a malformed URI, an invalid option,
     a driver warning or error) raises ``ValueError`` with a fixed message and no cause, so no part
     of the URI can reach logs or diagnostics.

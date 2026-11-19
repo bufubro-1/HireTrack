@@ -6,6 +6,7 @@ handshake and then deliberately never answers a chosen command.
 
 import socket
 import struct
+import sys
 import threading
 import time
 
@@ -175,9 +176,23 @@ def test_a_malformed_configuration_is_one_sanitized_failure_with_the_real_driver
     error = caught.value
     assert str(error) == "invalid MongoDB configuration" and error.args == ("invalid MongoDB configuration",)
     assert error.__cause__ is None and error.__suppress_context__
-    for place in (repr(error), str(error), caplog.text, capfd.readouterr().out, capfd.readouterr().err):
+    captured = capfd.readouterr()  # once: a second call would return nothing for the stream read first
+    for place in (repr(error), str(error), caplog.text, captured.out, captured.err):
         assert SECRET not in place
     assert not [w for w in recwarn.list if SECRET in str(w.message)]  # nothing escaped as a warning
+
+
+def test_the_diagnostics_check_would_notice_a_value_written_to_stderr(capfd):
+    """The capture used above reads both streams from one call, so a leak on stderr is visible."""
+
+    def noisy(uri, **options):
+        sys.stderr.write(SECRET + "\n")
+        raise RuntimeError
+
+    with pytest.raises(ValueError):
+        build_worker_mongo_client(URI, client_factory=noisy)
+    captured = capfd.readouterr()
+    assert SECRET in captured.err and SECRET not in captured.out
 
 
 def test_any_failure_inside_the_factory_is_sanitized():
@@ -255,11 +270,15 @@ HELLO = {
 class FakeServer:
     """Answers the driver's handshake and heartbeats; never answers the commands in `stall`."""
 
-    def __init__(self, stall, *, delay_later_connections=0.0):
+    def __init__(self, stall, *, delay_later_connections=0.0, drop_first=(), delay_after_drop=0.0):
         self.stall = set(stall)
         self.stalled = 0
         self.connections = 0
         self.delay_later_connections = delay_later_connections
+        self.drop_first = set(drop_first)  # close the connection, unanswered, on the first such command
+        self.delay_after_drop = delay_after_drop  # every connection opened after a drop handshakes slowly
+        self.dropped = 0
+        self.commands = []  # (name, monotonic time) of every command received
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(8)
@@ -293,11 +312,18 @@ class FakeServer:
         index, self.connections = self.connections, self.connections + 1
         if index >= 2 and self.delay_later_connections:  # the two monitor connections come first
             time.sleep(self.delay_later_connections)  # a slow handshake for every application connection
+        if self.dropped and self.delay_after_drop:
+            time.sleep(self.delay_after_drop)  # the monitor reconnects and the replacement connection, both slow
         try:
             while True:
                 length, request_id, _, opcode = struct.unpack("<iiii", self._read(conn, 16))
                 payload = self._read(conn, length - 16)
                 command = next(iter(bson.decode(payload[5:])), None) if opcode == 2013 else None
+                self.commands.append((command, time.monotonic()))
+                if command in self.drop_first:
+                    self.drop_first.discard(command)
+                    self.dropped += 1
+                    return  # closed without a reply: a retryable connection error for the driver
                 if command in self.stall:
                     self.stalled += 1
                     self.release.wait(30)
@@ -347,36 +373,74 @@ def test_a_read_that_is_retried_stays_inside_the_operation_deadline():
         server.close()
 
 
-def delayed_retry(timeouts, *, bound_by_the_driver):
-    """A read stalled on both attempts, each new connection handshaking slowly (the #168 review case)."""
+def test_a_retry_after_a_dropped_connection_shares_the_operation_deadline():
+    """The first `find` fails at once, so a retry does start; the replacement connections are slow.
 
-    server = FakeServer(stall={"find"}, delay_later_connections=0.4)
-    if bound_by_the_driver:
-        client = build_worker_mongo_client(server.uri, timeouts)
-    else:  # the same single-phase bounds, without the operation deadline
-        options = {k: v for k, v in timeouts.client_options().items() if k != "timeoutMS"}
-        client = MongoClient(server.uri, **options)
+    The retry reaches the server late and then stalls, and the operation still ends at the one
+    deadline, not at a second deadline measured from the retry (PR #168 review).
+    """
+
+    timeouts = MongoTimeouts(100, 1_000, 1_200, 2_500)  # 2.5 s for the whole operation
+    server = FakeServer(stall={"find"}, drop_first={"find"}, delay_after_drop=0.4)
+    client = build_worker_mongo_client(server.uri, timeouts)
     try:
         elapsed, error = timed(client, lambda c: c.db.coll.find_one({}))
-        return elapsed, error, server.stalled
+        finds = [at for name, at in server.commands if name == "find"]
+        assert error == "NetworkTimeout"
+        assert server.dropped == 1 and len(finds) == 2, server.commands  # the second find reached the server
+        assert server.stalled == 1  # ... and it was the retry that stalled
+        assert 0.5 < finds[1] - finds[0] < 2.3  # it arrived late (slow connections) but before the deadline
+        assert 2.4 <= elapsed < 2.9, elapsed  # one deadline; two independent budgets would take about 3.8 s
     finally:
         client.close()
         server.close()
 
 
-def test_slow_connections_and_a_retry_do_not_break_the_operation_deadline():
-    timeouts = MongoTimeouts(100, 1_000, 300, 700)  # the review's values, plus the deadline
-    for _ in range(3):
-        elapsed, error, _ = delayed_retry(timeouts, bound_by_the_driver=True)
-        assert error == "NetworkTimeout"
-        assert elapsed < timeouts.worst_case_operation_seconds + 0.3, elapsed
+def test_a_stalled_host_name_lookup_on_a_new_connection_can_outlast_the_operation_deadline(monkeypatch):
+    """Documents the limit stated next to worst_case_operation_seconds (PR #168 review).
+
+    PyMongo resolves the host name on the operation's own thread before it checks the remaining
+    budget, so the attempt watchdog, not timeoutMS, is the hard stop for a stalled resolver. If a
+    later PyMongo bounds the lookup, this test fails and the documentation should be revised.
+    """
+
+    real = socket.getaddrinfo
+
+    def slow_on_the_operation_thread(*args, **kwargs):
+        if threading.current_thread() is threading.main_thread():  # not the monitor threads
+            time.sleep(1.0)
+        return real(*args, **kwargs)
+
+    server = FakeServer(stall={"find"})
+    port = server.uri.rsplit(":", 1)[1]
+    monkeypatch.setattr(socket, "getaddrinfo", slow_on_the_operation_thread)
+    client = build_worker_mongo_client(f"mongodb://localhost:{port}", MongoTimeouts(100, 5_000, 5_000, 300))
+    try:
+        time.sleep(0.5)  # the monitors find the server first, so only the operation's lookup is slow
+        elapsed, error = timed(client, lambda c: c.db.coll.find_one({}))
+        assert error in {"NetworkTimeout", "ExecutionTimeout"}
+        assert elapsed >= 0.9  # the 0.3 s deadline did not cut the 1.0 s lookup short
+    finally:
+        client.close()
+        server.close()
 
 
 def test_without_the_operation_deadline_the_sum_of_phases_is_not_a_bound():
-    """The contrast that justifies the deadline: the same phases overrun what they seem to allow."""
+    """The contrast that justifies the deadline: the same phases overrun what they seem to allow.
+
+    Every `find` stalls and each new connection handshakes slowly, with the same single-phase bounds
+    but no timeoutMS.
+    """
 
     timeouts = MongoTimeouts(100, 1_000, 300, 700)
-    elapsed, error, stalled = delayed_retry(timeouts, bound_by_the_driver=False)
+    server = FakeServer(stall={"find"}, delay_later_connections=0.4)
+    options = {k: v for k, v in timeouts.client_options().items() if k != "timeoutMS"}
+    client = MongoClient(server.uri, **options)
+    try:
+        elapsed, error = timed(client, lambda c: c.db.coll.find_one({}))
+    finally:
+        client.close()
+        server.close()
     assert error == "NetworkTimeout"
     assert elapsed > timeouts.worst_case_operation_seconds + 0.15  # about 1.0 s against 0.7 s
 
