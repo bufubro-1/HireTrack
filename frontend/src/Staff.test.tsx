@@ -10,6 +10,26 @@ import * as jobs from './jobs';
 afterEach(() => { cleanup(); useAuth.getState().logout(); useLanguage.setState({ language: 'en' }); vi.restoreAllMocks(); });
 function open(path = '/staff') { render(<MemoryRouter initialEntries={[path]}><App/></MemoryRouter>); }
 
+it.each(['en', 'tr'] as const)('opens assigned interviews from the dual-role staff menu in %s', async language => {
+  useLanguage.setState({ language });
+  useAuth.setState({ session: { user: { id: 'demo-interviewer', email: 'dual@example.test', active: true, roles: ['recruiter', 'interviewer'] }, token: null, demo: true, expiresAt: Date.now() + 60000 } });
+  const session = useAuth.getState().session;
+  open();
+  const label = language === 'en' ? 'Assigned interviews' : 'Atanmış görüşmeler';
+  const link = await screen.findByRole('link', { name: label });
+  expect(link.getAttribute('href')).toBe('/interviews');
+  await userEvent.setup().click(link);
+  expect(await screen.findByRole('heading', { name: label })).toBeTruthy();
+  expect(useAuth.getState().session).toBe(session);
+});
+
+it.each(['recruiter', 'hiring_manager', 'administrator'] as const)('hides assigned interviews for a %s without the interviewer role', async role => {
+  useAuth.setState({ session: { user: { id: 'staff-only', email: 'staff@example.test', active: true, roles: [role] }, token: null, demo: true, expiresAt: Date.now() + 60000 } });
+  open();
+  await screen.findByRole('navigation', { name: 'Recruitment workspace' });
+  expect(screen.queryByRole('link', { name: 'Assigned interviews' })).toBeNull();
+});
+
 it('redirects an unauthenticated visitor to staff sign in', async () => {
   open();
   expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();

@@ -1,7 +1,7 @@
 # HireTrack — Week 7 recovery plan
 
 **Period:** 16–22 November 2026; remaining-capacity window: 17–22 November<br/>
-**Prepared / updated:** 17 / 18 November 2026, Europe/Istanbul<br/>
+**Prepared / updated:** 17 / 18 / 19 November 2026, Europe/Istanbul<br/>
 **PM / accountable owner:** Efe Emin Uzundemir (`@bufubro-1`)<br/>
 **Tracking:** [DEL-00 #78](https://github.com/bufubro-1/HireTrack/issues/78), EFE-01<br/>
 **Status:** PM-approved 17 November baseline; 18 November handoffs refreshed for independent re-review<br/>
@@ -61,7 +61,7 @@ The original gates remain visible below. The revised dates are planning estimate
 | Umut — UMU-01 | #105 executable UC01–UC08 coverage and #123 review follow-up | #123 has changes requested. Record full BDD gaps, CI selection and measured coverage separately | 18 November coverage checkpoint |
 | Umut — UMU-02 | Independent isolated MongoDB and browser verification on pinned revisions. Investigate default frontend failures with Barkin | Recheck #138/#147 and integrated #123/#154. Record revisions, commands, PASS/FAIL/SKIP counts, isolation and SDK/environment limitations | 20 November. Supply results and unresolved cases separately to #76 |
 | Umut — UMU-03 | #106 independent same-release cloud acceptance | BLOCKED at environment identification and #144 execution decision. Zero cloud cases reported run | Conditional handoff 23 November 17:00 and independent run 24–25 November |
-| Umut — UMU-04 | #76 English testing report and PDF | Consolidate verified inputs and explicitly record unresolved or NOT RUN cases | Review 21–22 November. Submission 22 November 23:59 |
+| Umut — UMU-04 | #76 English testing report and PDF | Consolidate verified inputs and explicitly record unresolved or NOT RUN cases | Submission postponed to 29 November 23:59 (updated 19 November from 22 November 23:59) |
 | Oguzhan — OGU-01 | Bounded workflow/scorecard findings in #169 and #173/#178 contract coordination | #169 has changes requested. No additional capacity confirmed | Align #111/#178 and link eventual integrated evidence in #105 |
 
 Do not restart completed S3 runtime composition, pointer-only reads, candidate SES composition or workflow/scorecard backend work. Their remaining integration/acceptance scope stays visible. Recorded assignee Efe versus implementer Emirhan under #85/#86 requires confirmation before any separately authorized tracking change.
@@ -87,7 +87,7 @@ Production-like audit verification requires the reviewed compound index, separat
 | D2 runtime readiness, 17 November | NOT ACCEPTED; review packages exist but live readiness unverified | Identify missing inputs, owner and realistic ETA; obtain separately scoped execution decisions |
 | D3 feature/integration, 18 November | Missed for #89/#90. AI, #111 and runtime gates remain open | Carry the revised audit/SES forecast into #78 and report the 27 November freeze risk |
 | D4 independent cloud/quality acceptance, original 19–20 November | BLOCKED. Working handoff 23 November 17:00 and run 24–25 November depend on #144 and #106 gates | Emirhan supplies pinned source/images, trusted origin, configuration/readiness and permitted synthetic test scope to Umut |
-| D5 testing report, 22 November 23:59 | Deadline retained; complete input/review feasibility unconfirmed | Inputs by 20 November; protect 21–22 November consolidation/review; disclose NOT RUN and unresolved behavior |
+| D5 testing report, 29 November 23:59 *(postponed 19 November from 22 November 23:59)* | Deadline extended; complete input/review feasibility still depends on #103/#106 | Consolidate verified inputs and protect independent review before 29 November 23:59; disclose NOT RUN and unresolved behavior |
 
 Review the primary-task queue in the existing daily 15-minute check. Those checks consume allocated coordination/reserve time, not extra capacity. A blocker lasting one working day requires same-day PM disposition with owner, missing behavior, revised forecast and downstream effect. Check the audit/SES estimates against confirmed implementation and review hours at the 20 November checkpoint. Scope or external-deadline exceptions require the accountable human decision.
 

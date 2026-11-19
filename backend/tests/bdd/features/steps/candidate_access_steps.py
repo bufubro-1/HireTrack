@@ -3,8 +3,10 @@
 import pytest
 from behave import given, then, when
 
+from tests.bdd_support import BddSettings
 from tests.candidate_access_support import (
     candidate_environment,
+    candidate_settings,
     candidate_view,
     exchange_code,
     request_code,
@@ -15,7 +17,8 @@ from tests.candidate_access_support import (
 def requested_status_access(context):
     patcher = pytest.MonkeyPatch()
     context.add_cleanup(patcher.undo)
-    manager = candidate_environment(patcher)
+    settings = candidate_settings(settings_class=BddSettings)
+    manager = candidate_environment(patcher, settings=settings)
     client, _, sender, application_id, _ = manager.__enter__()
     context.add_cleanup(manager.__exit__, None, None, None)
     context.candidate_client = client

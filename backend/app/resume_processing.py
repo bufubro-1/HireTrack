@@ -168,12 +168,17 @@ def read_verified_object(store, resume) -> bytes:
     """Read exactly the verified object version and check it against the accepted upload.
 
     Raises StorageUnavailable when the store cannot serve it and PdfRejected when the
-    bytes are not the verified PDF (type, version, size or digest differ).
+    bytes are not the verified PDF (type, version, size or digest differ), or when the record
+    carries no usable version: the store is then never asked, because a missing version would
+    mean "the current one" to the storage adapter.
     """
-    stored = store.read(resume["object_key"], resume["object_version"])
+    version = resume.get("object_version")
+    if not isinstance(version, str) or not version:
+        raise PdfRejected()
+    stored = store.read(resume["object_key"], version)
     validate_pdf_bytes(stored.data)
     if (
-        stored.version != resume["object_version"]
+        stored.version != version
         or stored.content_type != "application/pdf"
         or len(stored.data) != resume["size_bytes"]
         or not hmac.compare_digest(hashlib.sha256(stored.data).hexdigest(), resume["sha256"])

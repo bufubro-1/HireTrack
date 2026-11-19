@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, FileText } from 'lucide-react';
 import { applicationCopy } from './application-copy';
+import { candidateStatusCopy } from './candidate-status-copy';
 import { ApplicationError, createCandidateApplication, isValidResumeFile, uploadAndCompleteResume, type ApplicationGrant } from './applications';
 import { messages, useLanguage } from './i18n';
 import { mockMode, type Job } from './jobs';
@@ -12,17 +13,19 @@ type ErrorKey = keyof Contact | 'file';
 type ErrorReason = 'required' | 'invalidEmail' | 'invalidPhone' | 'invalidFile' | 'missingFile';
 const emptyContact: Contact = { name: '', email: '', phone: '' };
 
-export default function Application({ jobs }: { jobs: Job[] }) {
+export default function Application({ jobs, onStatusReference }: { jobs: Job[]; onStatusReference: (reference: string) => void }) {
   const { id } = useParams();
   const language = useLanguage(state => state.language);
   const job = jobs.find(item => item.id === id && item.status === 'published');
   if (!job) return <h1>{messages[language].missing}</h1>;
   // Key the form to its role so navigation cannot reuse another role's draft.
-  return <ApplicationForm key={job.id} job={job} />;
+  return <ApplicationForm key={job.id} job={job} onStatusReference={onStatusReference} />;
 }
 
-function ApplicationForm({ job }: { job: Job }) {
-  const t = applicationCopy[useLanguage(state => state.language)];
+function ApplicationForm({ job, onStatusReference }: { job: Job; onStatusReference: (reference: string) => void }) {
+  const language = useLanguage(state => state.language);
+  const t = applicationCopy[language];
+  const statusCopy = candidateStatusCopy[language];
   const [contact, setContact] = useState<Contact>(emptyContact);
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, ErrorReason>>>({});
@@ -30,6 +33,7 @@ function ApplicationForm({ job }: { job: Job }) {
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<ApplicationError['kind'] | null>(null);
   const [hasGrant, setHasGrant] = useState(false);
+  const [applicationReference, setApplicationReference] = useState<string | null>(null);
   const grant = useRef<ApplicationGrant | null>(null);
   const mutation = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -84,8 +88,9 @@ function ApplicationForm({ job }: { job: Job }) {
         grant.current = await createCandidateApplication(job.id, contact, controller.signal);
         if (!controller.signal.aborted) setHasGrant(true);
       }
-      await uploadAndCompleteResume(grant.current, file, controller.signal);
+      const receipt = await uploadAndCompleteResume(grant.current, file, controller.signal);
       if (!controller.signal.aborted) {
+        setApplicationReference(receipt.applicationId);
         grant.current = null; setHasGrant(false);
         setContact(emptyContact); setFile(null); setErrors({}); setStep('done');
         requestAnimationFrame(() => heading.current?.focus());
@@ -133,6 +138,20 @@ function ApplicationForm({ job }: { job: Job }) {
       )}
       <p>{t.next}</p><div className="form-actions"><Button secondary disabled={busy} onClick={() => { setSubmitError(null); setStep('form'); }}>{t.edit}</Button><Button disabled={busy || !file} onClick={finish}>{busy ? t.submitting : mockMode ? t.finish : hasGrant ? t.retryUpload : t.submit}</Button></div>
     </section>}
-    {step === 'done' && <div className="application-form"><CheckCircle2 size={36} color="#0f766e" aria-hidden="true" />{!mockMode && <StatusBadge tone="success">{t.stageLabel}</StatusBadge>}<p>{t.next}</p><Link className="role-link" to="/">{messages[useLanguage.getState().language].back}</Link></div>}
+    {step === 'done' && <div className="application-form">
+      <CheckCircle2 size={36} color="#0f766e" aria-hidden="true" />
+      {!mockMode && <StatusBadge tone="success">{t.stageLabel}</StatusBadge>}
+      {mockMode && <p>{t.next}</p>}
+      {applicationReference && <>
+        <dl className="review-details"><div><dt>{statusCopy.applicationId}</dt><dd>{applicationReference}</dd></div></dl>
+        <p>{t.saveReference}</p>
+        <Link className="role-link" to="/status" onClick={event => {
+          if (event.button === 0 && !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey) {
+            onStatusReference(applicationReference);
+          }
+        }}>{statusCopy.entry}</Link>
+      </>}
+      <Link className="role-link" to="/">{messages[language].back}</Link>
+    </div>}
   </>;
 }
