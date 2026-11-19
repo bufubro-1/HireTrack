@@ -387,8 +387,12 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
   }
 
   async function refreshCards(signal: AbortSignal) {
-    const refreshed = await listApplicationScorecards(currentApp.id, signal, 'assigned');
+    const [currentApplication, refreshed] = await Promise.all([
+      getStaffApplication(currentApp.id, signal, 'assigned'),
+      listApplicationScorecards(currentApp.id, signal, 'assigned'),
+    ]);
     if (!signal.aborted) {
+      setApplication(currentApplication);
       pendingRefresh.current = null;
       setSubmittedPendingRefresh(false);
       setScorecards(refreshed.items);
@@ -419,7 +423,7 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
         return;
       }
 
-      if (pendingRefresh.current === 'draft' && !dirty && activeDraft) {
+      if (pendingRefresh.current === 'draft') {
         await refreshCards(controller.signal);
         if (!controller.signal.aborted) setNotice(live.draftSaved);
         return;
@@ -457,11 +461,15 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
           draftOp.current = null;
           pendingRefresh.current = null;
           setActionError(live.conflictError);
+          setLoadState('loading');
+          setReloadCount(value => value + 1);
         } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
           clearDeniedEditor();
         } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
           draftOp.current = null;
           setActionError(live.incompleteCriteria);
+          setLoadState('loading');
+          setReloadCount(value => value + 1);
         } else {
           if (draftOp.current) setRetryAction('save');
           setActionError(live.unavailableError);
@@ -490,6 +498,12 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
       if (pendingRefresh.current === 'submit') {
         await refreshCards(controller.signal);
         if (!controller.signal.aborted) setNotice(live.submittedNotice);
+        return;
+      }
+
+      if (pendingRefresh.current === 'draft') {
+        await refreshCards(controller.signal);
+        if (!controller.signal.aborted) setNotice(live.draftSaved);
         return;
       }
 
@@ -524,6 +538,7 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
         pendingRefresh.current = 'draft';
       }
 
+      pendingRefresh.current = null;
       const submitKey = `${currentRevision}:submit:${currentCardId}`;
       const submitOperationId = submitOp.current?.key === submitKey ? submitOp.current.operationId : newOperationId();
       submitOp.current = { key: submitKey, operationId: submitOperationId };
@@ -554,10 +569,14 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
           submitOp.current = null;
           pendingRefresh.current = null;
           setActionError(live.conflictError);
+          setLoadState('loading');
+          setReloadCount(value => value + 1);
         } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
           draftOp.current = null;
           submitOp.current = null;
           setActionError(live.incompleteCriteria);
+          setLoadState('loading');
+          setReloadCount(value => value + 1);
         } else {
           if (draftOp.current || submitOp.current) setRetryAction('submit');
           setActionError(live.unavailableError);
@@ -581,7 +600,7 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
           {submittedPendingRefresh ? (
             <Button secondary disabled={busy} onClick={handleSubmitScorecard}>{live.refreshHistory}</Button>
           ) : (
-            <Button secondary disabled={busy || retryAction !== null} onClick={reloadScorecard}>{live.reloadScorecard}</Button>
+            <Button secondary disabled={busy || retryAction !== null || pendingRefresh.current !== null} onClick={reloadScorecard}>{live.reloadScorecard}</Button>
           )}
         </div>
       )}
@@ -601,7 +620,7 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
                   <select
                     id={`rating-${key}`}
                     value={form[key].rating}
-                    disabled={busy || retryAction !== null}
+                    disabled={busy || retryAction !== null || pendingRefresh.current !== null}
                     onChange={event => {
                       const value = event.target.value;
                       setForm(prev => ({ ...prev, [key]: { ...prev[key], rating: value } }));
@@ -621,7 +640,7 @@ function LiveAssignedScorecardEditor({ id }: { id: string }) {
                   label={`${criteriaLabels[key]} — ${live.justificationLabel}`}
                   rows={3}
                   maxLength={2000}
-                  disabled={busy || retryAction !== null}
+                  disabled={busy || retryAction !== null || pendingRefresh.current !== null}
                   value={form[key].justification}
                   onChange={event => {
                     const value = event.target.value;

@@ -42,6 +42,7 @@ export type VersionedScorecard = {
   format: 'versioned';
   read_only: boolean;
   superseded?: boolean;
+  can_reopen?: boolean;
   version: number;
   status: 'draft' | 'submitted';
   previous_version_id: string | null;
@@ -58,6 +59,7 @@ export type LegacyScorecard = {
   format: 'legacy';
   read_only: true;
   superseded?: boolean;
+  can_reopen?: boolean;
   technical_score: number;
   communication_score: number;
   feedback: string;

@@ -174,7 +174,7 @@ it.each(['create', 'update'] as const)('preserves an uncertain draft %s until id
   expect(rating.value).toBe('4');
   expect(submit).toHaveProperty('disabled', true);
   expect(screen.getByRole('button', { name: 'Reload scorecard' })).toHaveProperty('disabled', true);
-  client.get.mockResolvedValueOnce({
+  client.get.mockResolvedValueOnce({ data: interviewApplication }).mockResolvedValueOnce({
     data: { items: [{ ...draft, criteria: { technical_knowledge: { rating: 4, justification: justification.value } } }], workflow_revision: 4 },
   });
   await user.click(save);
@@ -479,4 +479,24 @@ it('preserves confirmed draft and submit receipts when the follow-up GET scoreca
   expect(await screen.findByText(/Submitted \(read-only\)/)).toBeTruthy();
   expect(client.post).toHaveBeenCalledTimes(2);
   expect(client.patch).not.toHaveBeenCalled();
+});
+
+
+it('reconciles a stage change instead of reporting incomplete criteria (#94)', async () => {
+  let moved = false;
+  const criteria = Object.fromEntries(['technical_knowledge', 'problem_solving', 'solution_reasoning', 'technical_communication'].map(key => [key, { rating: 4, justification: 'Synthetic evidence.' }]));
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-701') return Promise.resolve({ data: { ...interviewApplication, state: moved ? 'Offer' : 'Technical Interview' } });
+    if (url.endsWith('/scorecards')) return Promise.resolve({ data: { workflow_revision: 3, items: [{
+      id: 'card-stage', application_id: 'app-701', interviewer_id: interviewerUserId,
+      format: 'versioned', read_only: false, version: 1, status: 'draft', previous_version_id: null,
+      criteria, created_at: interviewApplication.created_at, updated_at: interviewApplication.updated_at,
+    }] } });
+    return Promise.resolve({ data: { items: [sampleJob] } });
+  });
+  client.post.mockImplementation(() => { moved = true; return Promise.reject(httpError(422)); });
+  open('/interviews/app-701/scorecard');
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Submit scorecard' }));
+  expect(await screen.findByText(/no longer in Technical Interview/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Submit scorecard' })).toBeNull();
 });

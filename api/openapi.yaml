@@ -1099,6 +1099,7 @@ components:
         format: { const: versioned }
         read_only: { type: boolean }
         superseded: { type: boolean }
+        can_reopen: { type: boolean, description: Current server-derived recruiter reopen eligibility; false for revoked assignments or an ineligible stage/version. }
         version: { type: integer, minimum: 1 }
         status: { type: string, enum: [draft, submitted] }
         previous_version_id: { anyOf: [{ $ref: '#/components/schemas/EntityId' }, { type: 'null' }] }
@@ -1126,6 +1127,7 @@ components:
         format: { const: legacy }
         read_only: { const: true }
         superseded: { type: boolean }
+        can_reopen: { type: boolean, description: Current server-derived recruiter reopen eligibility; false for revoked assignments or an ineligible stage/version. }
         technical_score: { type: integer, minimum: 1, maximum: 5 }
         communication_score: { type: integer, minimum: 1, maximum: 5 }
         feedback: { type: string, minLength: 1, maxLength: 2000 }

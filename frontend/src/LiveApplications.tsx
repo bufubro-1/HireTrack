@@ -97,6 +97,8 @@ export const liveApplicationCopy = {
     transitionConflict: 'Application state or revision changed concurrently. Reload candidate details before starting a new transition.',
     transitionUnavailable: 'Transition could not be confirmed. Retry to replay the identical operation safely.',
     reloadCandidate: 'Reload candidate details',
+    retryReopen: 'Retry unconfirmed reopening',
+    retryTransition: 'Retry unconfirmed transition',
     interviewerHeading: 'Interviewer assignments',
     manageInterviewers: 'Manage interviewers',
     interviewerIdsLabel: 'Assigned interviewer user IDs (24-character hex, comma-separated)',
@@ -174,6 +176,8 @@ export const liveApplicationCopy = {
     transitionConflict: 'Başvuru durumu veya revizyonu eşzamanlı değişti. Yeni işlem başlatmadan önce aday detaylarını yenile.',
     transitionUnavailable: 'Geçiş doğrulanamadı. Aynı işlemi güvenle tekrar göndermek için yeniden dene.',
     reloadCandidate: 'Aday detaylarını yenile',
+    retryReopen: 'Doğrulanmamış yeniden açmayı dene',
+    retryTransition: 'Doğrulanmamış aşama geçişini dene',
     interviewerHeading: 'Görüşmeci atamaları',
     manageInterviewers: 'Görüşmecileri yönet',
     interviewerIdsLabel: 'Atanmış görüşmeci kullanıcı ID’leri (24 karakter hex, virgülle ayrılmış)',
@@ -507,6 +511,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   const [targetStage, setTargetStage] = useState<PipelineState | ''>('');
   const [reason, setReason] = useState('');
   const [transitionBusy, setTransitionBusy] = useState(false);
+  const [transitionNeedsRefresh, setTransitionNeedsRefresh] = useState(false);
   const [transitionNotice, setTransitionNotice] = useState<string | null>(null);
   const [transitionError, setTransitionError] = useState<string | null>(null);
   const transitionOp = useRef<{
@@ -608,12 +613,8 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
     interviewerController.current = null;
     scorecardController.current?.abort();
     scorecardController.current = null;
-    transitionOp.current = null;
-    pendingTransitionReconcile.current = null;
-    interviewerOp.current = null;
-    interviewerRevision.current = null;
-    reopenOp.current = null;
-    pendingReopenCardId.current = null;
+    // Reads must not discard uncertain writes or confirmed receipts awaiting refresh.
+    setTransitionNeedsRefresh(false);
     setTransitionBusy(false);
     setInterviewerBusy(false);
     setScorecardBusy(false);
@@ -693,7 +694,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
 
   async function submitTransition() {
     const frozenOp = transitionOp.current?.attempted ? transitionOp.current : null;
-    if ((!targetStage && !pendingTransitionReconcile.current && !frozenOp) || transitionBusy) return;
+    if ((!targetStage && !pendingTransitionReconcile.current && !frozenOp) || transitionBusy || transitionNeedsRefresh) return;
     transitionController.current?.abort();
     const controller = new AbortController();
     transitionController.current = controller;
@@ -764,14 +765,17 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
       if (err instanceof StaffApplicationError && err.kind === 'conflict') {
         transitionOp.current = null;
         pendingTransitionReconcile.current = null;
+        setTransitionNeedsRefresh(true);
         setTransitionError(copy.transitionConflict);
       } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
         transitionOp.current = null;
         pendingTransitionReconcile.current = null;
+        setTransitionNeedsRefresh(true);
         setTransitionError(copy.transitionDenied);
       } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
         transitionOp.current = null;
         pendingTransitionReconcile.current = null;
+        setTransitionNeedsRefresh(true);
         setTransitionError(copy.invalid);
       } else {
         setTransitionError(copy.transitionUnavailable);
@@ -853,12 +857,14 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
         setInterviewerError(copy.interviewersRefreshFailed);
       } else if (err instanceof StaffApplicationError && err.kind === 'conflict') {
         interviewerOp.current = null;
+        interviewerRevision.current = null;
         setInterviewerError(copy.interviewersConflict);
       } else if (err instanceof StaffApplicationError && err.kind === 'invalid') {
         interviewerOp.current = null;
         setInterviewerError(copy.interviewerIdsInvalid);
       } else if (err instanceof StaffApplicationError && (err.kind === 'denied' || err.kind === 'missing')) {
         interviewerOp.current = null;
+        interviewerRevision.current = null;
         setInterviewerError(copy[err.kind]);
       } else {
         setInterviewerError(copy.interviewersUnavailable);
@@ -878,8 +884,12 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
     setScorecardBusy(true);
     setScorecardError(null);
     try {
-      const data = await listApplicationScorecards(application.id, controller.signal);
+      const [currentApplication, data] = await Promise.all([
+        getStaffApplication(application.id, controller.signal),
+        listApplicationScorecards(application.id, controller.signal),
+      ]);
       if (!mountedRef.current || scorecardController.current !== controller) return;
+      setResult({ id, status: 'ready', application: currentApplication });
       updateApplicationRevision(data.workflow_revision);
       setScorecards(data.items);
       setScorecardsOpen(true);
@@ -899,7 +909,8 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   }
 
   async function handleReopenScorecard(cardId: string) {
-    if (scorecardBusy) return;
+    if (scorecardBusy || (reopenOp.current && reopenOp.current.cardId !== cardId) ||
+        (pendingReopenCardId.current && pendingReopenCardId.current !== cardId)) return;
     scorecardController.current?.abort();
     const controller = new AbortController();
     scorecardController.current = controller;
@@ -947,7 +958,8 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
       setScorecardNotice(copy.scorecardReopened);
     } catch (err) {
       if (!mountedRef.current || scorecardController.current !== controller) return;
-      if (err instanceof StaffApplicationError && err.kind === 'conflict') {
+      if (err instanceof StaffApplicationError && ['conflict', 'denied', 'missing', 'invalid'].includes(err.kind)) {
+        setScorecards(cards => cards.map(card => ({ ...card, can_reopen: false })));
         reopenOp.current = null;
         pendingReopenCardId.current = null;
         setScorecardError(copy.scorecardConflict);
@@ -962,7 +974,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
   }
 
   function isLatestCardForInterviewer(card: ScorecardRecord) {
-    if (card.superseded === true) {
+    if (card.can_reopen !== true || card.superseded === true) {
       return false;
     }
     const persisted = getReopenedCardsForApplication(session, application.id);
@@ -1001,6 +1013,11 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
             </div>
             {scorecardNotice && <Notice role="status">{scorecardNotice}</Notice>}
             {scorecardError && <p role="alert" className="field-error">{scorecardError}</p>}
+            {reopenOp.current && (
+              <Button secondary disabled={scorecardBusy} onClick={() => handleReopenScorecard(reopenOp.current!.cardId)}>
+                {copy.retryReopen}
+              </Button>
+            )}
             {scorecardsOpen && (
               scorecards.length > 0 ? (
                 <div className="panel-stack">
@@ -1058,7 +1075,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                         isLatestCardForInterviewer(card) && (
                           <Button
                             secondary
-                            disabled={scorecardBusy}
+                            disabled={scorecardBusy || (!!reopenOp.current && reopenOp.current.cardId !== card.id) || (!!pendingReopenCardId.current && pendingReopenCardId.current !== card.id)}
                             onClick={() => handleReopenScorecard(card.id)}
                           >
                             {copy.reopenScorecard}
@@ -1109,6 +1126,11 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
           {canTransition && (
             <Panel>
               <h2>{copy.workflowHeading}</h2>
+              {transitionPending && (
+                <Button secondary disabled={transitionBusy || transitionNeedsRefresh} onClick={submitTransition}>
+                  {copy.retryTransition}
+                </Button>
+              )}
               {transitionNotice && <Notice role="status">{transitionNotice}</Notice>}
               {transitionError && (
                 <div>
@@ -1123,7 +1145,7 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                     <select
                       id="target-stage-select"
                       value={targetStage}
-                      disabled={transitionBusy || transitionPending}
+                      disabled={transitionBusy || transitionPending || transitionNeedsRefresh}
                       onChange={event => {
                         setTargetStage(event.target.value as PipelineState);
                         transitionOp.current = null;
@@ -1142,14 +1164,14 @@ function LiveCandidateDetailContent({ id }: { id: string }) {
                     hint={copy.transitionReasonHint}
                     rows={3}
                     maxLength={2000}
-                    disabled={transitionBusy || transitionPending}
+                    disabled={transitionBusy || transitionPending || transitionNeedsRefresh}
                     value={reason}
                     onChange={event => {
                       setReason(event.target.value);
                       transitionOp.current = null;
                     }}
                   />
-                  <Button disabled={transitionBusy || !targetStage} onClick={submitTransition}>
+                  <Button disabled={transitionBusy || transitionNeedsRefresh || !targetStage} onClick={submitTransition}>
                     {copy.recordTransition}
                   </Button>
                 </div>

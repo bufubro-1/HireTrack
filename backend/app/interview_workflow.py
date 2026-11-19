@@ -215,7 +215,7 @@ def card_result(card, application_id):
     }
 
 
-def public_scorecard(card, application_id, *, superseded=False):
+def public_scorecard(card, application_id, *, superseded=False, can_reopen=False):
     if "version" not in card:
         return {
             "id": str(card["id"]),
@@ -224,6 +224,7 @@ def public_scorecard(card, application_id, *, superseded=False):
             "format": "legacy",
             "read_only": True,
             "superseded": superseded,
+            "can_reopen": can_reopen,
             "technical_score": card["technical_score"],
             "communication_score": card["communication_score"],
             "feedback": card["feedback"],
@@ -234,6 +235,7 @@ def public_scorecard(card, application_id, *, superseded=False):
         "format": "versioned",
         "read_only": card["status"] == "submitted",
         "superseded": superseded,
+        "can_reopen": can_reopen,
         "criteria": card["criteria"],
         "created_at": aware(card["created_at"]),
         "updated_at": aware(card["updated_at"]),
@@ -463,6 +465,18 @@ def list_scorecards(
             public_scorecard(
                 card,
                 doc["_id"],
+                can_reopen=(
+                    scope is None
+                    and "recruiter" in user["roles"]
+                    and doc["state"] == "Technical Interview"
+                    and card["interviewer_id"] in doc.get("interviewer_ids", [])
+                    and card.get("status", "submitted") == "submitted"
+                    and not any(
+                        other["interviewer_id"] == card["interviewer_id"]
+                        and other.get("version", 0) > card.get("version", 0)
+                        for other in all_cards
+                    )
+                ),
                 superseded=any(
                     other["interviewer_id"] == card["interviewer_id"]
                     and other.get("version", 0) > card.get("version", 0)

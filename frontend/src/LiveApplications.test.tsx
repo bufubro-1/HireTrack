@@ -504,7 +504,7 @@ it('preserves the exact pending transition payload when a scorecard panel read a
       operation_id: expect.any(String),
     }),
   );
-  expect(appGetCount).toBe(2);
+  expect(appGetCount).toBe(3);
   expect((screen.getByLabelText('Next pipeline stage') as HTMLSelectElement).value).toBe('Offer');
 });
 
@@ -516,7 +516,7 @@ it('retains reopen confirmation when the follow-up GET scorecards fails (#94)', 
     application_id: 'app-501',
     interviewer_id: interviewerId,
     format: 'versioned' as const,
-    read_only: true,
+    read_only: true, can_reopen: true,
     version: 1,
     status: 'submitted' as const,
     previous_version_id: null,
@@ -588,7 +588,7 @@ it('manages interviewer assignments, loads scorecards, and reopens a submitted s
     application_id: 'app-501',
     interviewer_id: interviewerId,
     format: 'versioned' as const,
-    read_only: true,
+    read_only: true, can_reopen: true,
     version: 1,
     status: 'submitted' as const,
     previous_version_id: null,
@@ -703,7 +703,7 @@ it('suppresses Reopen scorecard on a fresh mount when GET scorecards reports an 
     application_id: 'app-501',
     interviewer_id: '65f1a2b3c4d5e6f7a8b9c0d1',
     format: 'versioned' as const,
-    read_only: true,
+    read_only: true, can_reopen: true,
     superseded: true,
     version: 1,
     status: 'submitted' as const,
@@ -1121,4 +1121,135 @@ it('clears private requisition titles after a refresh is denied access to requis
 
   await waitFor(() => expect(screen.queryByRole('option', { name: draftJob.title })).toBeNull());
   expect(await screen.findByText('Synthetic Candidate One')).toBeTruthy();
+});
+
+
+it('preserves an uncertain transition through candidate refresh (#93)', async () => {
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url.endsWith('/assessment')) return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob] } });
+  });
+  client.post.mockRejectedValue(httpError(503));
+  open('/staff/applications/app-501');
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Record stage transition' }));
+  await screen.findByText(/Transition could not be confirmed/);
+  const original = client.post.mock.calls[0][1];
+  await user.click(screen.getByRole('button', { name: 'Reload candidate details' }));
+  await user.click(await screen.findByRole('button', { name: 'Record stage transition' }));
+  expect(client.post.mock.calls[1][1]).toEqual(original);
+});
+
+it('keeps an uncertain reopen when another card is clicked or details refresh (#94)', async () => {
+  const cards = ['card-a', 'card-b'].map((id, index) => ({
+    id, application_id: 'app-501', interviewer_id: 'interviewer-' + index,
+    format: 'versioned', read_only: true, can_reopen: true, version: 1,
+    status: 'submitted', previous_version_id: null, criteria: {},
+    created_at: sampleApplication.created_at, updated_at: sampleApplication.updated_at,
+  }));
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: { ...sampleApplication, state: 'Technical Interview' } });
+    if (url.endsWith('/scorecards')) return Promise.resolve({ data: { items: cards, workflow_revision: 2 } });
+    if (url.endsWith('/assessment')) return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob] } });
+  });
+  client.post.mockRejectedValue(httpError(503));
+  open('/staff/applications/app-501');
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Load interview scorecards' }));
+  await user.click((await screen.findAllByRole('button', { name: 'Reopen scorecard' }))[0]);
+  await screen.findByText(/Scorecard action could not be completed/);
+  const original = client.post.mock.calls[0];
+  await user.click(screen.getAllByRole('button', { name: 'Reopen scorecard' })[1]);
+  expect(client.post).toHaveBeenCalledTimes(1);
+  await user.click(screen.getAllByRole('button', { name: 'Reopen scorecard' })[0]);
+  expect(client.post.mock.calls[1][1]).toEqual(original[1]);
+  cards.forEach(card => { card.can_reopen = false; });
+  await user.click(screen.getByRole('button', { name: 'Load interview scorecards' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Reopen scorecard' })).toBeNull());
+  await user.click(screen.getByRole('button', { name: 'Retry unconfirmed reopening' }));
+  expect(client.post.mock.calls[2][1]).toEqual(original[1]);
+});
+
+it('keeps submitted history without offering reopen after assignment revocation (#94)', async () => {
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: { ...sampleApplication, state: 'Technical Interview' } });
+    if (url.endsWith('/scorecards')) return Promise.resolve({ data: { workflow_revision: 2, items: [{
+      id: 'card-revoked', application_id: 'app-501', interviewer_id: 'former-interviewer',
+      format: 'versioned', read_only: true, can_reopen: false, version: 1, status: 'submitted',
+      previous_version_id: null, criteria: {}, created_at: sampleApplication.created_at, updated_at: sampleApplication.updated_at,
+    }] } });
+    if (url.endsWith('/assessment')) return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob] } });
+  });
+  open('/staff/applications/app-501');
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Load interview scorecards' }));
+  await screen.findByText(/Interviewer: former-interviewer/);
+  expect(screen.queryByRole('button', { name: 'Reopen scorecard' })).toBeNull();
+});
+
+
+it('requires current state before a new transition after a conflict (#93)', async () => {
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url.endsWith('/assessment')) return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob] } });
+  });
+  client.post.mockRejectedValue(httpError(409));
+  open('/staff/applications/app-501');
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Record stage transition' }));
+  await screen.findByText(/Application state or revision changed concurrently/);
+  expect(screen.getByRole('button', { name: 'Record stage transition' })).toHaveProperty('disabled', true);
+});
+
+
+it.each(['managers', 'interviewers'] as const)('requires a current assignment read after a %s conflict (#93/#94)', async kind => {
+  const isManager = kind === 'managers';
+  client.get.mockImplementation((url: string) => {
+    if (url.endsWith('/responsible-managers')) return Promise.resolve({ data: { manager_ids: [], workflow_revision: 2 } });
+    if (url.endsWith('/interviewers')) return Promise.resolve({ data: { interviewer_ids: [], workflow_revision: 2 } });
+    if (url === '/applications/app-501') return Promise.resolve({ data: { ...sampleApplication, state: 'Technical Interview' } });
+    if (url.endsWith('/assessment')) return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+  client.put.mockRejectedValue(httpError(409));
+  open(isManager ? '/staff/jobs' : '/staff/applications/app-501');
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: isManager ? 'Responsible hiring managers: Backend Platform Engineer' : 'Manage interviewers' }));
+  const input = await screen.findByLabelText<HTMLInputElement>(isManager ? /Hiring manager user IDs/ : /Assigned interviewer user IDs/);
+  await user.type(input, '65f1a2b3c4d5e6f7a8b9c0e2');
+  const save = screen.getByRole('button', { name: isManager ? 'Save responsible managers' : 'Save interviewers' });
+  await user.click(save);
+  await screen.findByRole('alert');
+  expect(input.disabled).toBe(true);
+  expect(save).toHaveProperty('disabled', true);
+  await user.click(screen.getByRole('button', { name: isManager ? 'Reload managers' : 'Try again' }));
+  await waitFor(() => expect(input.disabled).toBe(false));
+  expect(input.value).toBe('');
+  expect(client.put).toHaveBeenCalledTimes(1);
+});
+
+
+it.each(['Offer', 'Rejected'] as const)('keeps uncertain %s confirmation reachable after a terminal-state refresh (#93)', async target => {
+  let moved = false;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: { ...sampleApplication, state: moved ? target : 'Technical Interview', workflow_revision: moved ? 3 : 2 } });
+    if (url.endsWith('/assessment')) return Promise.resolve({ data: completedAssessment });
+    return Promise.resolve({ data: { items: [sampleJob] } });
+  });
+  client.post.mockImplementationOnce(() => { moved = true; return Promise.reject(httpError(503)); })
+    .mockResolvedValueOnce({ data: { ...sampleApplication, state: target, workflow_revision: 3 } });
+  open('/staff/applications/app-501');
+  const user = userEvent.setup();
+  await user.selectOptions(await screen.findByLabelText('Next pipeline stage'), target);
+  await user.click(screen.getByRole('button', { name: 'Record stage transition' }));
+  await screen.findByText(/Transition could not be confirmed/);
+  const original = client.post.mock.calls[0][1];
+  await user.click(screen.getByRole('button', { name: 'Reload candidate details' }));
+  await user.click(await screen.findByRole('button', { name: 'Retry unconfirmed transition' }));
+  await screen.findByText('Pipeline stage updated.');
+  expect(client.post.mock.calls[1][1]).toEqual(original);
+  expect(screen.queryByRole('button', { name: 'Retry unconfirmed transition' })).toBeNull();
 });

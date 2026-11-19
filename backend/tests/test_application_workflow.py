@@ -1037,3 +1037,26 @@ def test_journal_and_audit_exclude_scorecard_content_and_reason(monkeypatch):
         assert doc["_audit"][-1]["action"] == "scorecard.submitted"
         assert "Synthetic technical evidence" not in str(doc["_audit"])
         assert "Synthetic technical evidence" not in str(doc["_workflow_operations"])
+
+
+@pytest.mark.parametrize("change", ["revoked", "stage", "superseded"])
+def test_reopen_capability_tracks_current_authorized_state(monkeypatch, change):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        recruiter, interviewer, _, created = draft(client, db, app_id)
+        path = f"/v1/applications/{app_id}/scorecards"
+        assert client.post(path + f"/{created['id']}/submit", headers=interviewer, json=operation(2)).status_code == 200
+        before = client.get(path, headers=recruiter).json()
+        assert before["items"][0]["can_reopen"] is True
+        if change == "revoked":
+            db.applications.update_one({"_id": app_id}, {"$set": {"interviewer_ids": []}})
+        elif change == "stage":
+            db.applications.update_one({"_id": app_id}, {"$set": {"state": "Offer"}})
+        else:
+            assert client.post(path + f"/{created['id']}/reopen", headers=recruiter, json=operation(3)).status_code == 201
+        after = client.get(path, headers=recruiter).json()
+        assert len(after["items"]) == 1
+        assert after["items"][0]["can_reopen"] is False
+        assert after["items"][0]["criteria"] == ratings()
+        own = client.get(path, headers=interviewer, params={"scope": "assigned"})
+        if own.status_code == 200:
+            assert all(card["can_reopen"] is False for card in own.json()["items"])

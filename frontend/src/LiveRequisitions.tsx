@@ -150,6 +150,7 @@ function ResponsibleManagersPanel({ jobId, jobTitle }: { jobId: string; jobTitle
           setError(t.managersRefreshFailed);
         } else if (reason instanceof StaffApplicationError && reason.kind === 'conflict') {
           pendingOp.current = null;
+          setRevision(null);
           setError(t.managersConflict);
         } else if (reason instanceof StaffApplicationError && reason.kind === 'invalid') {
           pendingOp.current = null;
