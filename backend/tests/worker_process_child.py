@@ -23,6 +23,17 @@ from app.attempt_watchdog import AttemptWatchdog
 from tests.worker_process_support import GRACE_SECONDS, POLICY, FileStore
 
 
+def entered():
+    """Leave a marker so the test can tell the worker reached the code path it was meant to hang in."""
+    with open(os.environ["WATCHDOG_TEST_MARKER"], "w") as marker:
+        marker.write("entered")
+
+
+def gave_up():
+    """The hang returned by itself: end with a code the watchdog never produces."""
+    os._exit(70)
+
+
 class Hanging(MockProvider):
     """A provider whose profile stage never returns."""
 
@@ -31,9 +42,12 @@ class Hanging(MockProvider):
         self.how = how
 
     def extract_profile(self, masked_text):
+        entered()
         if self.how == "gil":
-            re.fullmatch(r"(a+)+$", "a" * 32 + "!")  # catastrophic backtracking: holds the interpreter lock
-        time.sleep(600)
+            re.fullmatch(r"(a+)+$", "a" * 64 + "!")  # catastrophic backtracking: holds the interpreter lock
+        else:
+            time.sleep(600)
+        gave_up()  # only reached if the hang ended on its own, which the test treats as a failure
 
 
 class HangAfterInsert:
@@ -44,7 +58,9 @@ class HangAfterInsert:
 
     def insert_one(self, document, *args, **kwargs):
         self.collection.insert_one(document, *args, **kwargs)
+        entered()
         time.sleep(600)
+        gave_up()
 
     def __getattr__(self, name):
         return getattr(self.collection, name)

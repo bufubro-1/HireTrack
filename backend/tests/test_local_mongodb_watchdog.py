@@ -10,6 +10,12 @@ What it shows, for three ways an attempt can hang (a sleeping call, interpreter-
 worker stuck after its assessment insert): the watchdog ends the process by SIGALRM after the lease and
 before the attempt ceiling, nothing is committed, a second process closes the expired claim and reclaims
 the job under the same logical run, exactly one result is published, and nothing a human decides changes.
+In CI the two file-store tests run in the offline backend job and every test runs in the real-MongoDB job
+(.github/workflows/ci.yml, ``backend-mongodb``); the hang scenarios skip without HIRETRACK_TEST_MONGO_URI.
+Each hang records that the worker entered the hanging code path, and a hang that returns on its own ends
+the process with exit code 70 instead of by signal, so a scenario that does not hang cannot pass. Timing is
+measured against the persisted claim (``started_at``, latest ``lease_expires_at``), not against when the
+test first noticed it.
 It does not show the container, the restart policy, Atlas, or timing on the target host.
 """
 
@@ -21,7 +27,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -38,6 +44,7 @@ from tests.mongo_isolation import require_isolated_local_mongo_uri
 from tests.worker_process_support import GRACE_SECONDS, POLICY, FileStore
 
 BACKEND = Path(__file__).resolve().parents[1]
+POLL_SECONDS = 0.02
 HUMAN_FIELDS = ("state", "_transitions", "_notification_events")
 
 
@@ -133,7 +140,7 @@ def human_state(env, app_id):
     return {name: doc.get(name) for name in HUMAN_FIELDS}
 
 
-def start_child(env, app_id, mode):
+def start_child(env, app_id, mode, marker=None):
     child_env = {
         "PATH": os.environ.get("PATH", ""),
         "WATCHDOG_TEST_MODE": mode,
@@ -143,6 +150,8 @@ def start_child(env, app_id, mode):
         "WATCHDOG_TEST_APPLICATION_ID": str(app_id),
         "PYTHONDONTWRITEBYTECODE": "1",
     }
+    if marker is not None:
+        child_env["WATCHDOG_TEST_MARKER"] = str(marker)
     return subprocess.Popen(
         [sys.executable, "-m", "tests.worker_process_child"],
         cwd=BACKEND, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -175,27 +184,45 @@ def test_a_hanging_worker_is_ended_by_the_watchdog_and_a_second_process_reclaims
     with real_database(tmp_path) as env:
         app_id = accepted(env)
         before = human_state(env, app_id)
-        first = start_child(env, app_id, mode)
+        marker = tmp_path / "fault-entered"
+        first = start_child(env, app_id, mode, marker)
         try:
             claim = wait_for(
                 lambda: (resume_of(env, app_id) if resume_of(env, app_id).get("attempt") == 1
                          and resume_of(env, app_id)["processing_status"] == "processing" else None),
                 20, "the first claim",
             )
-            seen = time.monotonic()
-            run_id, lease_ends = claim["run_id"], claim["lease_expires_at"]
-            stdout, stderr = first.communicate(timeout=POLICY.lease_seconds + GRACE_SECONDS + 15)
+            run_id, started_at = claim["run_id"], claim["started_at"].replace(tzinfo=UTC)
+            # Alive samples: a process that answers poll() with None was alive at the instant just before.
+            last_alive = None
+            deadline = time.monotonic() + POLICY.max_lease_seconds + GRACE_SECONDS + 15
+            while time.monotonic() < deadline:
+                sample = datetime.now(UTC)
+                if first.poll() is not None:
+                    break
+                last_alive = sample
+                time.sleep(POLL_SECONDS)
+            stdout, stderr = first.communicate(timeout=5)
         finally:
             if first.poll() is None:
                 first.kill()
                 first.wait()
-        elapsed = time.monotonic() - seen
 
-        # The kernel ended it: by SIGALRM, after the lease and before the attempt ceiling, with no output.
+        # The child reached the fault path it was meant to hang in (a provider that returned, or a
+        # process that exited on its own, would not leave this marker or this return code).
+        assert marker.exists(), "the worker never entered the hanging code path"
+
+        # The kernel ended it: by SIGALRM, with no output, not by the worker's own exit.
         assert first.returncode == -signal.SIGALRM
-        assert POLICY.lease_seconds - 1.0 <= elapsed < POLICY.max_lease_seconds, elapsed
         assert stdout == "" and stderr == ""
-        assert datetime.now(UTC) >= lease_ends.replace(tzinfo=UTC)
+
+        # Timing is anchored to what the claim persisted, not to when the test noticed it: the process
+        # stayed alive until the latest persisted lease expiry (within one poll step) and was ended
+        # before the attempt ceiling counted from the persisted start of the claim.
+        latest_expiry = resume_of(env, app_id)["lease_expires_at"].replace(tzinfo=UTC)
+        assert last_alive is not None
+        assert last_alive >= latest_expiry - timedelta(seconds=2 * POLL_SECONDS), (last_alive, latest_expiry)
+        assert datetime.now(UTC) < started_at + timedelta(seconds=POLICY.max_lease_seconds)
 
         # Nothing was committed: still processing, the lease over, no result, no events, no human change.
         killed = resume_of(env, app_id)
