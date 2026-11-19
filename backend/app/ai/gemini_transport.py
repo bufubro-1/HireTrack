@@ -160,13 +160,16 @@ class HttpxTransport:
             raise RuntimeError("HttpxTransport is synchronous; do not call it from a running event loop")
         try:
             status, raw = self._run(self._exchange(method, path, payload, float(timeout)), float(timeout))
+            # Parsed inside the guard: a body below the size cap can still be nested deeper than the
+            # parser's recursion limit, and that RecursionError must not reach the caller.
+            body = _parse_body(raw)
         except (_ResponseTooLarge, _UnsupportedEncoding):
             raise ProviderError() from None
         except (TimeoutError, httpx.TimeoutException):
             raise ProviderTimeout() from None
         except Exception:  # noqa: BLE001 - never carry a transport or library message onward
             raise ProviderError() from None
-        return TransportResponse(status, _parse_body(raw))
+        return TransportResponse(status, body)
 
     @staticmethod
     def _run(exchange, timeout: float):

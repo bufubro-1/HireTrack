@@ -361,6 +361,23 @@ def test_invalid_json_is_a_schema_mismatch_with_one_retry():
     assert len(transport.requests) == 2 and sleeps == []
 
 
+@pytest.mark.parametrize("depth", [5_000, 200_000])
+def test_an_answer_nested_deeper_than_the_parser_allows_is_a_schema_mismatch_like_any_non_json(depth):
+    """The transport parses the envelope; the adapter parses the answer text, which can also be too deep."""
+
+    gemini, transport = provider(generated("[" * depth + "]" * depth))
+    result, sleeps = pipeline(gemini)
+    assert result.processing_status == "failed" and result.anomaly_code is AnomalyCode.SCHEMA_MISMATCH
+    assert len(transport.requests) == 2 and sleeps == []  # one retry, as for any other non-JSON answer
+
+
+def test_the_adapter_raises_a_bare_schema_mismatch_for_a_too_deep_answer():
+    gemini, _ = provider(generated("[" * 5_000 + "]" * 5_000))
+    with pytest.raises(SchemaMismatch) as caught:
+        gemini.extract_profile("masked text")
+    assert type(caught.value) is SchemaMismatch and caught.value.__cause__ is None
+
+
 def test_persistent_rate_limiting_retries_twice_then_fails_without_a_rating():
     gemini, transport = provider(TransportResponse(429, {"error": {"message": "quota"}}))
     result, sleeps = pipeline(gemini)

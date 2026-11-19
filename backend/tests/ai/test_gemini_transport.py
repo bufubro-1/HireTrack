@@ -291,6 +291,63 @@ def test_a_stalled_resolver_cannot_hold_the_call_past_its_deadline(monkeypatch, 
     assert elapsed < 0.4 + 1.5, elapsed  # unbounded behavior is the resolver's 6 s
 
 
+# --- a hostile body must not leak a parser exception ----------------------------------------------
+
+DEEP_BODIES = {
+    "deep array": b"[" * 5_000 + b"]" * 5_000,
+    "deep object": b'{"a":' * 5_000 + b"1" + b"}" * 5_000,
+    "deep and unbalanced": b"[" * 300_000,
+    "far too deep": b"[" * 200_000 + b"]" * 200_000,
+}
+
+
+@pytest.mark.parametrize("name", sorted(DEEP_BODIES))
+@pytest.mark.parametrize("call", ["get", "post"])
+def test_a_body_nested_deeper_than_the_parser_allows_is_a_sanitized_provider_error(name, call):
+    """A small body can still be deeper than the recursion limit (PR #165 review, model discovery)."""
+
+    handler = respond(DEEP_BODIES[name])
+    transport = transport_for(handler)
+    with pytest.raises(ProviderError) as caught:
+        if call == "get":
+            transport.get_json("/v1beta/models/synthetic", timeout=5)
+        else:
+            transport.post_json(PATH, {}, timeout=5)
+    error = caught.value
+    assert type(error) is ProviderError and str(error) == "" and error.args == ()
+    assert error.__cause__ is None and error.__suppress_context__
+    assert not isinstance(error, RecursionError)
+
+
+def test_a_deep_body_does_not_spoil_the_next_call():
+    transport = transport_for(lambda request: httpx.Response(200, content=DEEP_BODIES["deep array"]))
+    with pytest.raises(ProviderError):
+        transport.get_json("/v1beta/models/synthetic", timeout=5)
+    ok = transport_for(respond(b'{"name": "models/synthetic"}'))
+    assert ok.get_json("/v1beta/models/synthetic", timeout=5) == TransportResponse(200, {"name": "models/synthetic"})
+
+
+def test_a_deep_body_under_a_429_is_still_a_429_because_it_is_never_read():
+    handler = lambda request: httpx.Response(429, content=DEEP_BODIES["far too deep"])
+    assert transport_for(handler).get_json("/v1beta/models/synthetic", timeout=5) == TransportResponse(429, None)
+
+
+def test_a_moderately_nested_body_is_still_parsed():
+    body = b"[" * 400 + b"]" * 400
+    result = transport_for(respond(body)).get_json("/v1beta/models/synthetic", timeout=5)
+    assert result.status == 200 and isinstance(result.body, list)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [b"\xff\xfe[]", b"NaN", b"-Infinity", b"1" * 5_000, b"1e999", b"{\x00}", b"\xef\xbb\xbf{}"],
+)
+def test_every_other_unusable_body_is_just_no_body(raw):
+    """The other hostile inputs found by the sweep already map to None; this pins them."""
+
+    assert transport_for(respond(raw)).get_json("/v1beta/models/synthetic", timeout=5) == TransportResponse(200, None)
+
+
 # --- errors are sanitized ------------------------------------------------------------
 
 
