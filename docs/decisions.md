@@ -10,6 +10,17 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## COURSE-DEADLINE-01 — Software Testing Report postponed to 29 November 2026 — 19 November 2026
+
+**Status** — Schedule update recorded at PM Efe Emin Uzundemir's (`@bufubro-1`) direction.
+
+**Tracking** — [#76](https://github.com/bufubro-1/HireTrack/issues/76), [#78](https://github.com/bufubro-1/HireTrack/issues/78).
+
+- The course Software Testing Report deadline is updated from **22 November 2026 23:59** to **29 November 2026 23:59** (Europe/Istanbul).
+- Active schedule and planning references ([syllabus](CMPE331/syllabus.md), [charter](CMPE331/CHARTER.md), [Gantt chart](CMPE331/gantt_chart.plantuml), [project plan](PROJECT_PLAN.md), [personnel plan](PERSONEL_PLAN.md), [Week 7 plan](reports/weekly_plan/WEEK_07_PLAN.md), [Week 7 backlog](reports/backlog/WEEK_07_BACKLOG.md), and the [16 November delivery checklist](../HireTrack_DELIVERY_TODO_2026-11-16.md)) reflect the revised 29 November deadline.
+- Historical dated snapshots (including prior TA contribution reports, 6 November AWS transition/WBS entries, and the remediation audit baseline) remain preserved unchanged. Other course deadlines (24 November Peer Scoring 2, 30 November Codebase submission) are unchanged.
+- **Process alignment and direct-to-`main` exception (19 November 2026):** `AGENTS.md` was updated alongside this deadline change to codify single-independent-approval, security/integrity-first review triage (blocking regardless of P2 label while deferring cosmetic/edge-case P2/P3 as follow-ups), decoupled base-staging vs worker/audit/SES rollouts, concise Issue decisions for low-risk reversible choices, and daily 15-minute PR clearing. Because the revised deadline and workflow rules immediately affect all active PRs, PM Efe Emin Uzundemir (`@bufubro-1`) explicitly authorized a Section 5 / F03 exception to commit and push these 11 documentation files directly to `main` without waiting for pre-merge independent review, while preserving the unrelated working-tree edit in `.github/pull_request_template.md`. Independent team visibility and follow-up review remain open.
+
 ## AWS-SHARED-05 — Operator-controlled cleanup for the synthetic demo — 18 November 2026
 
 **Status** — PM direction selected by Efe Emin Uzundemir (`@bufubro-1`).
@@ -401,6 +412,34 @@ remaining current architecture/reference wording through reviewed follow-up
 work; preserve historical Frankfurt/GCP records. Public trusted HTTPS/renewal,
 scoped Atlas `ok/connected`, real S3 upload, same-revision worker and recovery
 remain separate acceptance gates. No Issue acceptance checkbox is closed here.
+
+## AUDIT-DELIVERY-01 — Canonical audit decisions — 16 November 2026
+
+**Tracking:** #89 / DEL-06-01, parent #73; FR-18, UC-04/05/07/08 and NFR-05/06.
+**Status:** PM ACCEPTED; Emirhan/Kaan/Umut independent review PENDING;
+implementation and runtime acceptance unverified.
+
+Efe Emin Uzundemir explicitly accepted choices 1A/2A/3A/4A in the 16 November
+task conversation and requested review by the relevant owners. Use an independent
+bounded audit materialization command; assign stable IDs to new source events and
+derive reproducible legacy identities without rewriting embedded history; model
+`management_command` explicitly; record safe per-event failures while continuing
+valid events without silently acknowledging incomplete work.
+
+Retain SDD-D01's canonical append-only `audit_records`, atomic owning-document
+intents and metadata-only privacy boundary. Replays leave existing canonical rows
+unchanged; mismatched identities/payloads are visible inconsistencies, never an
+overwrite. Preserve known actor/source meaning and do not invent historical
+human operator identities or copy uncontrolled source/exception content.
+
+The [canonical audit handoff](architecture/CANONICAL_AUDIT_DELIVERY.md) records
+alternatives, source/schema gaps, owner review requests and required crash/replay/
+privacy/immutability evidence. Efe owns #89; Emirhan reviews runtime/permissions,
+Kaan AI producer identity/provenance and Umut independent QA. Reviewer assignment
+does not establish approval. Schema/ID compatibility and operational setup remain
+implementation-review requirements; no code, data migration, retention deletion,
+new reader role, cloud change, process enablement or merge is authorized here.
+
 
 ## SDD-REVIEW-01 — Decision attribution — 14 November 2026
 
@@ -1135,6 +1174,38 @@ record. #105 and the separate #90/#89/#106 acceptance gates remain open.
 ## GitHub Flow — reported team agreement
 
 The user reports that the team has approved GitHub Flow as its development strategy. Record the decision date, participating owners, agreement evidence, and any remaining naming or release details when available. This agreement does not authorize migration or deletion of existing branches, or establish that repository rules are active.
+
+## DEL-09-02 — UC06 recruiter read scope (13 November 2026)
+
+**16 November 2026 QA disposition:** The OPEN proposal below is historical.
+Existing SDD-D01 selects organization-wide recruiter reads;
+[PR #150](https://github.com/bufubro-1/HireTrack/pull/150) records UC06-SCOPE-01
+and requests explicit QA alignment. At Umut's instruction, the local #123
+correction replaces the obsolete recruiter allowlist scenario with cross-job
+recruiter reads and separately named interviewer resource denials.
+See [fresh checks and review limits](reports/umut/UC06_QA_ALIGNMENT_2026-11-16.md).
+QA correction is committed as `e40875b`; independent human review of #150 and
+#123 remains pending. No new permission model or human approval is inferred.
+
+**Status:** OPEN proposal; no new permission model or human approval recorded.<br/>
+**Decision owners:** Efe (product/API, #86), Umut (acceptance evidence).
+
+The committed `application_filters.feature` scenario requires a recruiter limited
+to selected jobs. `docs/REQUIREMENTS.md` section 7 permits recruiter application
+reads without defining a job allowlist, and `applications.staff_scope` currently
+returns organization-wide reads for recruiters. The single-organization decision
+does not define a recruiter job-ownership mechanism. These sources must be aligned
+before the BDD precondition can be implemented meaningfully.
+
+Options: (1) confirm organization-wide recruiter reads and explicitly revise this
+scenario to test an approved resource-limited role; or (2) approve a recruiter
+job-assignment contract, persistence representation and enforcement, then test that
+scope before filtering/pagination. Neither option is selected by the QA change.
+Do not substitute an interviewer or an empty result fixture silently.
+
+Evidence: [#105 coverage report](reports/umut/DEL0902_ACCEPTANCE_COVERAGE.md),
+baseline `a6dc0c6365a09fb2736b0ecafc69196f4d704331`; three undefined scope steps
+remain visible in full Behave. Related implementation: [#86](https://github.com/bufubro-1/HireTrack/issues/86).
 
 ## DEPLOY-GAP-01 — Temporary staging deployment gap after GCP workflow removal — 18 November 2026
 

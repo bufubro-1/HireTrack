@@ -1,7 +1,7 @@
 # HireTrack — Week 7 recovery backlog
 
 **PM / preparer:** Efe Emin Uzundemir (`@bufubro-1`)<br/>
-**Period:** 16–22 November 2026; recovery prepared 17 November, refreshed 18 November, Europe/Istanbul<br/>
+**Period:** 16–22 November 2026; recovery prepared 17 November, refreshed 18 November, testing-report deadline updated 19 November, Europe/Istanbul<br/>
 **Status:** PM-approved 17 November baseline. 18 November revision pending independent re-review<br/>
 **Baseline:** verified GitHub main `d125bacad6570cafbafc219710c8ddecf20312db` on 18 November<br/>
 **Branch:** `docs/78-week7-recovery-plan`; commit/push/PR publication authorized 17 November; no main integration authorized<br/>
@@ -26,7 +26,7 @@ Efe’s hours in this register are the proposed Week 7 allocation. The audit and
 | EFE-03 / #89 | FR-18; UC-04/05/07/08; NFR-05/06 | Efe | P0 | Not allocated | First, 24 Nov review-ready estimate | Development may start under scoped conditions. Confirm hours/reviewer on 20 Nov. Deployment gates open |
 | EFE-04 / #90 | UC-08; FR-15/18; NFR-04–06 | Efe; Emirhan runtime, Barkin UI, Umut QA | P0 | Not allocated | Second, 26 Nov review-ready estimate | Development may start against reviewed SES v1 client. Live sending waits for #172, #144 and #161 |
 | EFE-05 / #75/#102/#126/#127 | UC-02/03; FR-16/18; runtime/acceptance handoff | Efe supplies API/data inputs; Emirhan owns runtime | P0 | 1.0 | #144 package 19 Nov 17:00, decision 20 Nov 17:00 | Runtime inputs and live readiness UNVERIFIED |
-| EFE-06 / #76 | Course testing report and human submission coordination | Efe coordinates; Umut owns report | P0 | 1.0 | Inputs 20 Nov; submission 22 Nov 23:59 | Ready for checklist; report/acceptance evidence pending |
+| EFE-06 / #76 | Course testing report and human submission coordination | Efe coordinates; Umut owns report | P0 | 1.0 | Submission 29 Nov 23:59 *(updated 19 Nov from 22 Nov)* | Ready for checklist; report/acceptance evidence pending |
 | EMI-01/02/03 / #75/#81/#101/#102/#142/#144 | AWS-02/03; runtime, exact-version storage and safe worker setup | Emirhan; Kaan worker review and Efe inputs | P0 | — | #144 reconciliation 19–20 Nov | #161 draft `c731085` has changes requested. #177 draft under #142. Staging QA held |
 | #85/#86 / EFE-05, EMI-02/04 | UC-02/06; FR-03–05/11/16 | Efe remains recorded assignee; Emirhan implemented #137/#138 | P0 | Included in EFE-05 | Merged pagination baseline 18 Nov | #137 and #138 merged. Ownership confirmation and live acceptance remain open |
 | KAA-01–05 / #98/#99/#100/#146 | UC-03/06; FR-06–08/18; NFR-04–07 | Kaan; Emirhan runtime, Efe decisions, Umut QA | P0 | — | 17 Nov handoff; 18 Nov target at risk | In Progress with enablement blocked by runtime/cleanup evidence |
@@ -35,7 +35,7 @@ Efe’s hours in this register are the proposed Week 7 allocation. The audit and
 | UMU-02 / #105 → #76 | Independent isolated MongoDB and browser verification | Umut; Barkin investigates default frontend failures, Emirhan supplies locked setup | P0 | — | 20 Nov independent evidence checkpoint | Recheck pinned #138/#147 and integrated #123/#154. Record commands, revisions, PASS/FAIL/SKIP counts, isolation and SDK/environment limits. Carry unresolved results separately into #76 |
 | EMI-05 / #103 | NFR quality; security, SonarQube, metadata performance | Emirhan; Umut independent evidence consumption | P0 | — | Inputs 20 Nov | Backlog in this recovery view; live environment/tool prerequisites unverified |
 | UMU-03 / #106 | Independent same-release cloud/privacy/failure acceptance | Umut; all component owners support | P0 | — | Conditional handoff 23 Nov 17:00, independent run 24–25 Nov | Blocked at environment identification and #144 scoped execution decision. Zero cloud cases reported run |
-| UMU-04 / #76 | Reviewed English testing report/PDF and evidence | Umut; Efe submission coordination | P0 | — | Review 21–22 Nov; submission 22 Nov 23:59 | In Progress preparation; complete inputs and review pending |
+| UMU-04 / #76 | Reviewed English testing report/PDF and evidence | Umut; Efe submission coordination | P0 | — | Submission 29 Nov 23:59 *(updated 19 Nov from 22 Nov)* | In Progress preparation; complete inputs and review pending |
 | OGU-01 / #71/#105 | Bounded human workflow/scorecard review | Oguzhan, with Barkin on the assigned-list contract | P2 | — | Align #111/#178 and hand off integrated evidence to #105 | #169 changes requested. Additional capacity unconfirmed |
 
 ## Efe task cards
@@ -92,7 +92,7 @@ Efe’s hours in this register are the proposed Week 7 allocation. The audit and
 
 **Steps:** Give Umut an input/review/submission checklist: UC/FR/NFR mapping, exact source/environment/results, full versus selected BDD, coverage limitations, Emirhan's security/penetration/SonarQube/performance evidence and unresolved behavior. Identify a human report reviewer and submission owner; their acceptance/availability remains pending until recorded.
 
-**Exit:** Inputs requested for 20 November; independent review/PDF consolidation reserved for 21–22 November; actual human submission receipt required by 22 November 23:59. SonarCloud substitution requires recorded course acceptance. Performance target remains metadata API p95 <= 1 second, 10 concurrent users, five minutes, with AI timing separate. One allocated hour covers coordination only, not writing/testing/submitting the entire report.
+**Exit:** Testing-report deadline postponed on 19 November from 22 November 23:59 to **29 November 23:59**; actual human submission receipt required by 29 November 23:59 after independent review/PDF consolidation. SonarCloud substitution requires recorded course acceptance. Performance target remains metadata API p95 <= 1 second, 10 concurrent users, five minutes, with AI timing separate. One allocated hour covers coordination only, not writing/testing/submitting the entire report.
 
 **Later gates:** #104 recovery target 26 November, #77 freeze 27 November, #107 independent acceptance 28–29 November and source-only code submission 30 November 23:59. Collect archive SHA-256/inventory/exclusions and matching source/image identities; later capacity is unconfirmed. Keep the final-demo date and retention execution authorization separate.
 
@@ -122,7 +122,7 @@ GitHub status was refreshed on 18 November. Runtime and acceptance evidence reta
 | #146/#98 | Orphan/late-write implementation and operating ownership, safe recovery and acceptance | Efe coordinates Kaan/Emirhan/Umut | Proposal checkpoint 17 November; worker stays disabled pending separate evidence/decision |
 | #85/#86 | Recorded Efe assignee versus Emirhan implementation takeover | Efe and Emirhan | Confirm remaining accountability; remote reassignment only with authorization |
 | #75/#102/#106 | Identifiable reviewed cloud environment and safe independent test handoff after #144 reconciliation | Emirhan runtime; Efe execution disposition and inputs; Umut acceptance | 19–20 November window blocked. Conditional handoff 23 November 17:00 and verification 24–25 November |
-| #103/#76 | Security/tool/performance evidence and course-tool substitution, if proposed | Emirhan supplies; Efe coordinates course decision; Umut reports | Inputs 20 November; report deadline 22 November 23:59 retained |
+| #103/#76 | Security/tool/performance evidence and course-tool substitution, if proposed | Emirhan supplies; Efe coordinates course decision; Umut reports | Report deadline postponed 19 November to 29 November 23:59 (from 22 November 23:59) |
 | #78 / Project #2 | `read:project` scope missing; board read failed | Emirhan Project owner; account owner controls authorization | UNVERIFIED; no present-state inventory or synchronization claimed |
 
 The six-hour capacity table is maintained once in the [plan](../weekly_plan/WEEK_07_PLAN.md#confirmed-capacity-and-proposed-allocation). Its 4.5 hours of planned work and 1.5 hours of reserve leave no Week 7 implementation allocation. Apply one primary task at a time and same-day escalation after one working day of blockage. If a gate cannot be met, record missing behavior, owner, feasible forecast and downstream consequence; do not silently reduce scope or assume an extension.

@@ -470,3 +470,7 @@ Independent acceptance against the approved hosted release remains pending in
 [#106](https://github.com/bufubro-1/HireTrack/issues/106), with real database
 concurrency and worker enablement tracked separately in
 [#98](https://github.com/bufubro-1/HireTrack/issues/98).
+
+## 19 November 2026 — Software Testing Report deadline and workflow rules update (#76, #78)
+
+At PM Efe Emin Uzundemir's direction, active course schedule and planning files were updated to record the postponement of the Software Testing Report deadline from **22 November 2026 23:59** to **29 November 2026 23:59** (Europe/Istanbul), and [AGENTS.md](../../../AGENTS.md) was updated with the single-independent-approval, security/integrity-first review triage, decoupled rollout, and daily PR-clearing rules. Under PM's explicit Section 5 / F03 exception authorization, these 11 documentation files are committed and pushed directly to `main` because they immediately govern active delivery; historical dated snapshots, other members' personal reports, remediation checkboxes, and the unrelated working-tree edit in `.github/pull_request_template.md` are preserved unchanged. See [COURSE-DEADLINE-01](../../decisions.md#course-deadline-01--software-testing-report-postponed-to-29-november-2026--19-november-2026).

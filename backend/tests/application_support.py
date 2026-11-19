@@ -62,7 +62,7 @@ class MemoryResumeStore:
         self.objects.pop((key, version), None)
 
 
-def synthetic_settings(**overrides):
+def synthetic_settings(*, settings_class=Settings, **overrides):
     values = {
         "_env_file": None,
         "mongodb_uri": SecretStr("mongodb://localhost"),
@@ -74,7 +74,7 @@ def synthetic_settings(**overrides):
         "resume_upload_max_attempts": 3,
     }
     values.update(overrides)
-    return Settings(**values)
+    return settings_class(**values)
 
 
 @contextmanager
