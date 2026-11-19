@@ -117,3 +117,17 @@ After separately authorized commit/publication, pin the corrected source and att
 ### 19 November — commit and re-review preparation
 
 The user subsequently authorized continuing with commit/push and the review handoff. Before committing, the complete frontend command above passed **153 tests in 14 files on final source**, including both terminal-transition recovery cases. ESLint, TypeScript and Vite production build passed again. The selected backend command passed **139 tests** again with the same single deprecation warning; Ruff and `git diff --check` passed. These fresh results supersede the narrower final-source test boundary in the earlier snapshot. Browser evidence remains the separately described synthetic run; no additional hosted acceptance is implied. The scoped correction will be published for #111 re-review, with source and check links attached to #105. Human review and merge authorization remain separate.
+
+## 19 November — assigned-interview navigation follow-up (#92/#105)
+
+The [independent QA navigation finding](https://github.com/bufubro-1/HireTrack/issues/92#issuecomment-7012236493) identifies a dual-role user landing in the recruitment workspace without a menu link to assigned interviews. With task-specific authorization, created `fix/92-assigned-interview-navigation` from freshly fetched `origin/main` at `4b8b118`. The approved #111 branch remains separate.
+
+`frontend/src/Staff.tsx` now displays `/interviews` in the recruitment navigation only when the current user has the interviewer role. It reuses the existing EN/TR assigned-interview label. Navigation preserves the existing session; route gates and server authorization remain authoritative. No backend, API, dependency or deployment change is part of this task. AI and hiring decisions are unchanged.
+
+Test-first evidence: both EN/TR dual-role navigation cases and the live-mode navigation case failed on the absent link before implementation. After the fix, from `frontend/`, `node node_modules/vitest/vitest.mjs run src/Staff.test.tsx src/LiveRequisitions.test.tsx --maxWorkers=1 --no-file-parallelism --no-cache` passed **24 tests across two files**. This includes link absence for recruiter, hiring-manager and administrator users without the interviewer role, and ordinary link-click navigation with the same authenticated session. Tests use jsdom and mocked Axios; this is not a fresh real-browser/API acceptance run.
+
+This main baseline still has the live interview placeholder; the live assigned queue and scorecard implementation remains in #111. Verify the normal sign-in/menu/assigned-queue journey on the combined reviewed release under #105 before claiming integrated or hosted acceptance. The pre-existing PR template and individual contribution report changes are preserved outside this task's scope. Commit, push, new PR and merge require their applicable task-specific authorization; no remote changes were made for this follow-up.
+
+Additional final checks from `frontend/`: `node node_modules/eslint/bin/eslint.js .`, `node node_modules/typescript/bin/tsc -b` and `node node_modules/vite/bin/vite.js build` all passed. `git diff --check` passed (existing line-ending warnings only).
+
+Publication authorization was subsequently provided for this follow-up. The scoped commit/PR will contain only Staff navigation, its two test files and this evidence; the pre-existing template and contribution-report changes remain excluded. Independent PM review and integrated #105 verification remain required before acceptance.
