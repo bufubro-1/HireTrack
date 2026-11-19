@@ -188,3 +188,49 @@ References: [#90 acceptance criteria](https://github.com/bufubro-1/HireTrack/iss
 [regional sending limits](https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas.html),
 [SES event notifications](https://docs.aws.amazon.com/ses/latest/dg/monitor-sending-activity-using-notifications.html).
 Public service documentation does not establish the current account's readiness.
+
+## Local dispatcher and operator commands
+
+Run the independent dispatcher with `python -m app.notification_dispatch
+dispatch --max-batch 100`. It reads a bounded page of application intents and
+processes at most the same number of eligible or expired attempts. Provide
+`--after NEXT_CURSOR` for the next page. Begin later sweeps at the start to
+discover new intents on earlier applications. Retain any reported failed
+positions for investigation and replay. The command expects a supervisor
+or an operator to manage invocation and the scan cursor.
+
+Set `NOTIFICATION_DISPATCH_ENABLED=true` only in the approved environment,
+with verified `SES_REGION`, `SES_SENDER_EMAIL`, and MongoDB configuration.
+Provide the approved synthetic addresses in the worker-only
+`NOTIFICATION_SYNTHETIC_RECIPIENTS` setting as a comma-separated list.
+The default is disabled. After enabling canonical reads, keep the setting on
+for the API while stopping the independent dispatch process as needed. The
+staff feed reads canonical status for materialized events and uses the
+existing source status for legacy or unmaterialized events. The API identity
+needs find access on `notification_events` for the canonical projection.
+
+Source reads use majority read concern. The canonical ledger acknowledges
+majority-journaled writes before any SES attempt. The first implementation
+uses a 60-second attempt lease. Known transient
+non-acceptance is eligible for another attempt after 60 seconds, then 300
+seconds. An expired claim or ambiguous response becomes `unknown` and
+requires reconciliation. These timings require runtime-owner review.
+
+Use a separate MongoDB account with the reviewed database-scoped
+`hiretrack_notification_operator` role for the commands below. Atlas
+defines the role in `admin` and scopes its grants to the application database.
+The
+dispatcher and API use their own runtime identities. The command verifies
+connection identity and records the operator in each disposition.
+
+```sh
+python -m app.notification_dispatch inspect --event-id EVENT_ID
+python -m app.notification_dispatch reconcile --event-id EVENT_ID --attempt-id ATTEMPT_ID \
+  --disposition accepted --evidence-reference TICKET_ID --message-id SES_MESSAGE_ID
+```
+
+An operator uses `failed` for confirmed terminal non-acceptance.
+`retryable` requires evidence of transient non-acceptance, proof that the
+previous sender has settled, and remaining budget. Keep inconclusive
+outcomes held. Use an approved reference identifier for evidence. An SES
+message ID establishes provider acceptance only.

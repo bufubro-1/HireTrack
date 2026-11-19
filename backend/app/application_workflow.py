@@ -1,8 +1,8 @@
 """Scoped assessment reads and human workflow operations.
 
 Human transitions, their audit references and notification events are committed
-in one application update. Notifications are durable pending events only; no
-provider delivery or AI-triggered transition is performed by these routes.
+in one application update. The status feed can read canonical provider
+outcomes from the separate dispatcher.
 """
 
 from datetime import datetime
@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pymongo.errors import PyMongoError
 
 from app.ai.anomalies import AnomalyCode, StageStatus
 from app.ai.schemas import CandidateProfile, CriterionResult
@@ -25,6 +26,7 @@ from app.applications import (
     utcnow,
 )
 from app.recruitment import current_user, database
+from app.status_notifications import current_statuses
 from app.workflow_operations import OperationInput, commit, replay, require_revision
 
 router = APIRouter()
@@ -296,14 +298,21 @@ def list_notification_events(
     db = database(request)
     doc = scoped_application(db, application_id, user)
     audit_admin_read(db, user, [doc])
+    intents = doc.get("_notification_events", [])
+    statuses = {}
+    if request.app.state.settings.notification_dispatch_enabled:
+        try:
+            statuses = current_statuses(db, doc["_id"], intents)
+        except (PyMongoError, ValueError):
+            raise HTTPException(503, "Notification status unavailable") from None
     # Recipient details, human rationale and AI-only material are never exposed.
     return [
         {
             "id": str(event["id"]),
             "application_id": str(doc["_id"]),
             "transition": event["transition"],
-            "delivery_status": event["delivery_status"],
+            "delivery_status": statuses.get(event["id"], event["delivery_status"]),
             "created_at": aware(event["created_at"]),
         }
-        for event in doc.get("_notification_events", [])
+        for event in intents
     ]
