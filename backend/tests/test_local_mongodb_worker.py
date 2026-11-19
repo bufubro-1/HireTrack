@@ -162,16 +162,27 @@ def test_a_refused_uri_never_reaches_a_client(monkeypatch):
 SEED = "mongodb://127.0.0.1:27017"
 
 
-def _fixture_with_fakes(monkeypatch, *, prepare=None, create=None):
-    """Run real_environment() against recording stand-ins, so nothing connects anywhere."""
+STANDALONE = {"isWritablePrimary": True, "maxWireVersion": 21, "ok": 1.0}  # what mongod answers to hello
+
+
+def _fixture_with_fakes(monkeypatch, *, prepare=None, create=None, hello=None, real_app=False):
+    """Run real_environment() against recording stand-ins, so nothing connects anywhere.
+
+    With real_app=True the real create_app() and its startup run on top of a fake driver client, to
+    show what the application would build from the fixture's settings.
+    """
 
     from unittest.mock import MagicMock
 
     client = MagicMock()
+    client.admin.command.return_value = STANDALONE if hello is None else hello
     factory = MagicMock(return_value=client)
     monkeypatch.setattr(sys.modules[__name__], "MongoClient", factory)
     monkeypatch.setattr(sys.modules[__name__], "prepare_application_indexes", prepare or (lambda collection: None))
-    monkeypatch.setattr(sys.modules[__name__], "create_app", create or (lambda settings, **options: object()))
+    if real_app:
+        monkeypatch.setattr("app.main.MongoClient", MagicMock())
+    else:
+        monkeypatch.setattr(sys.modules[__name__], "create_app", create or (lambda settings, **options: object()))
     monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", SEED)
     return client, factory
 
@@ -269,32 +280,188 @@ def _pinned(uri):
     return uri.rstrip("/") + "/?directConnection=true"
 
 
+# --- the server must be a writable standalone, checked before anything is written ----------------------
+
+REJECTED_TOPOLOGIES = {
+    "replica set primary": {"isWritablePrimary": True, "setName": "rs0", "hosts": ["a:27017"]},
+    "replica set flag": {"isWritablePrimary": True, "isreplicaset": True},
+    "sharded router": {"isWritablePrimary": True, "msg": "isdbgrid"},
+    "load balanced": {"isWritablePrimary": True, "serviceId": "000000000000000000000000"},
+    "secondary": {"isWritablePrimary": False, "secondary": True},
+    "not writable": {"isWritablePrimary": False},
+    "no writable flag": {"ok": 1.0},
+    "writable flag not true": {"isWritablePrimary": "yes"},
+}
+
+
+@pytest.mark.parametrize("topology", sorted(REJECTED_TOPOLOGIES))
+def test_a_topology_that_is_not_a_writable_standalone_is_refused_before_any_write(monkeypatch, topology):
+    """A replica-set primary replicates the fixture's writes and a mongos routes them to shards."""
+
+    def never(*args, **kwargs):
+        raise AssertionError("a setup write happened on a rejected topology")
+
+    client, factory = _fixture_with_fakes(monkeypatch, hello=REJECTED_TOPOLOGIES[topology], prepare=never, create=never)
+    with pytest.raises(pytest.fail.Exception, match="standalone"):
+        with real_environment():
+            pass
+    client.admin.command.assert_called_once_with("hello")  # the only thing asked of the server
+    client.__getitem__.assert_not_called()  # no database or collection was touched
+    client.drop_database.assert_not_called()  # not even the cleanup, which is itself a write
+    client.close.assert_called_once_with()
+
+
+def test_the_refusal_names_no_server_detail(monkeypatch):
+    client, _ = _fixture_with_fakes(monkeypatch, hello={"isWritablePrimary": True, "setName": "synthetic-set-name"})
+    with pytest.raises(pytest.fail.Exception) as caught:
+        with real_environment():
+            pass
+    assert "synthetic-set-name" not in str(caught.value) and "27017" not in str(caught.value)
+
+
+def test_a_standalone_proceeds_and_is_cleaned_up_after_setup_begins(monkeypatch):
+    def fail_after_the_index(collection):
+        raise RuntimeError("synthetic setup failure")
+
+    client, _ = _fixture_with_fakes(monkeypatch, prepare=fail_after_the_index)
+    with pytest.raises(RuntimeError, match="synthetic setup failure"):
+        with real_environment():
+            pass
+    client.admin.command.assert_called_once_with("hello")
+    client.drop_database.assert_called_once()
+    client.close.assert_called_once_with()
+
+
+def test_an_unreachable_server_is_not_dropped_from_and_the_client_still_closes(monkeypatch):
+    client, _ = _fixture_with_fakes(monkeypatch)
+    client.admin.command.side_effect = OSError("synthetic unreachable")
+    with pytest.raises(OSError):
+        with real_environment():
+            pass
+    client.drop_database.assert_not_called()
+    client.close.assert_called_once_with()
+
+
+# --- the fixture ignores the process environment's AWS settings ------------------------------------
+
+def _partial_s3_environment(monkeypatch):
+    monkeypatch.setenv("S3_REGION", "eu-north-1")  # without the bucket: create_app() would abort
+
+
+def _complete_aws_environment(monkeypatch):
+    from app import candidate_access as policy
+
+    for name, value in {
+        "S3_REGION": "eu-north-1",
+        "S3_RESUME_BUCKET": "synthetic-resume-bucket",
+        "SES_REGION": "eu-north-1",
+        "SES_SENDER_EMAIL": "synthetic-sender@example.com",
+        "CANDIDATE_ACCESS_ENABLED": "true",
+        "CANDIDATE_ACCESS_HMAC_SECRET": "synthetic-candidate-access-secret-0123456789",
+        "CANDIDATE_ACCESS_CODE_TTL_SECONDS": policy.CODE_TTL,
+        "CANDIDATE_ACCESS_MAX_ATTEMPTS": policy.MAX_ATTEMPTS,
+        "CANDIDATE_ACCESS_SESSION_TTL_SECONDS": policy.SESSION_TTL,
+        "CANDIDATE_ACCESS_REQUEST_WINDOW_SECONDS": policy.WINDOW,
+        "CANDIDATE_ACCESS_REQUEST_LIMIT": policy.REQUEST_LIMIT,
+        "CANDIDATE_ACCESS_REQUEST_COOLDOWN_SECONDS": policy.COOLDOWN,
+        "CANDIDATE_ACCESS_IP_REQUEST_LIMIT": policy.IP_LIMIT,
+    }.items():
+        monkeypatch.setenv(name, str(value))
+
+
+def test_a_region_only_s3_setting_in_the_environment_does_not_abort_the_fixture(monkeypatch):
+    _partial_s3_environment(monkeypatch)
+    _fixture_with_fakes(monkeypatch, real_app=True)
+    with real_environment() as (client, db, store, job_id):
+        assert store is not None  # the in-memory store, not an S3 adapter
+
+
+def test_complete_aws_settings_in_the_environment_never_reach_an_aws_factory(monkeypatch):
+    _complete_aws_environment(monkeypatch)
+    _fixture_with_fakes(monkeypatch, real_app=True)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("an AWS factory was reached from the fixture")
+
+    for name in ("configured_resume_store", "configured_candidate_code_sender", "close_candidate_ses_client"):
+        monkeypatch.setattr(f"app.main.{name}", forbidden)
+    with real_environment():
+        pass
+
+
+def test_the_fixture_settings_carry_no_aws_configuration_whatever_the_environment_holds(monkeypatch):
+    _complete_aws_environment(monkeypatch)
+    settings = _fixture_settings(SEED, "hiretrack_synthetic_worker_0123456789abcdef")
+    assert (settings.s3_region, settings.s3_resume_bucket) == (None, None)
+    assert (settings.ses_region, settings.ses_sender_email) == (None, None)
+    assert settings.candidate_access_enabled is False
+    assert settings.mongodb_uri.get_secret_value() == SEED and settings.mongodb_database.endswith("0123456789abcdef")
+
+
+def _require_writable_standalone(mongo):
+    """Refuse anything but a writable standalone server, asking it only `hello` (no write).
+
+    Direct connection keeps the client on the seed, but a replica-set primary would still replicate
+    the fixture's writes and a local mongos would route them to shards. The message names no server
+    detail.
+    """
+
+    hello = mongo.admin.command("hello")
+    if (
+        hello.get("isWritablePrimary") is not True
+        or "setName" in hello
+        or hello.get("isreplicaset")
+        or hello.get("msg") == "isdbgrid"
+        or "serviceId" in hello
+    ):
+        pytest.fail("Worker integration requires a writable standalone MongoDB server")
+
+
+def _fixture_settings(uri, name):
+    """Application settings for the fixture that ignore any AWS configuration in the environment.
+
+    Explicit values win over environment variables, so a region-only S3 setting cannot abort startup
+    and a complete S3, candidate-access or SES setting cannot make the application build an AWS client.
+    """
+
+    return synthetic_settings(
+        mongodb_uri=SecretStr(uri),
+        mongodb_database=name,
+        s3_region=None,
+        s3_resume_bucket=None,
+        ses_region=None,
+        ses_sender_email=None,
+        candidate_access_enabled=False,
+    )
+
+
 @contextmanager
 def real_environment():
     uri = _pinned(_uri())
     mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
-    name = "hiretrack_synthetic_worker_" + secrets.token_hex(8)
-    try:  # from here on, whatever fails, the synthetic database is dropped and the client closed
-        db = mongo[name]
-        # Current intake verifies the approved application indexes and refuses (503) without them;
-        # prepare them in this randomly named synthetic database only.
-        prepare_application_indexes(db.applications)
-        store = MemoryResumeStore()
-        job_id = db.job_requisitions.insert_one(
-            {
-                "status": "published",
-                "title": "Synthetic opening",
-                "qualifications": {"required": REQUIRED, "preferred": PREFERRED},
-            }
-        ).inserted_id
-        app = create_app(synthetic_settings(mongodb_uri=SecretStr(uri), mongodb_database=name), resume_store=store)
-        with TestClient(app) as client:
-            yield client, db, store, str(job_id)
-    finally:
-        try:
-            mongo.drop_database(name)
+    try:  # the client always closes
+        _require_writable_standalone(mongo)  # before anything is written, or dropped
+        name = "hiretrack_synthetic_worker_" + secrets.token_hex(8)
+        try:  # from here on, whatever fails, the synthetic database is dropped
+            db = mongo[name]
+            # Current intake verifies the approved application indexes and refuses (503) without them;
+            # prepare them in this randomly named synthetic database only.
+            prepare_application_indexes(db.applications)
+            store = MemoryResumeStore()
+            job_id = db.job_requisitions.insert_one(
+                {
+                    "status": "published",
+                    "title": "Synthetic opening",
+                    "qualifications": {"required": REQUIRED, "preferred": PREFERRED},
+                }
+            ).inserted_id
+            app = create_app(_fixture_settings(uri, name), resume_store=store)
+            with TestClient(app) as client:
+                yield client, db, store, str(job_id)
         finally:
-            mongo.close()
+            mongo.drop_database(name)
+    finally:
+        mongo.close()
 
 
 def accepted(client, store, job_id):
