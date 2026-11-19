@@ -227,6 +227,75 @@ def test_it_is_not_ready_when_sigalrm_would_not_end_the_process(disposition):
     dog.ensure_ready()  # the default action is back
 
 
+needs_masks = pytest.mark.skipif(
+    not (hasattr(signal, "pthread_sigmask") and hasattr(signal, "SIGALRM")), reason="needs signal masks"
+)
+
+
+def blocked_sigalrm():
+    """Block SIGALRM in this thread; returns the previous mask so the caller can restore it."""
+
+    return signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
+
+
+@needs_masks
+def test_it_is_not_ready_when_sigalrm_is_blocked_in_the_signal_mask():
+    """The default action is set, yet a blocked signal stays pending and the timer cannot end the process."""
+
+    fake = Fake()
+    dog = watchdog(fake)
+    assert signal.getsignal(signal.SIGALRM) is signal.SIG_DFL  # the disposition alone looks fine
+    previous = blocked_sigalrm()
+    try:
+        with pytest.raises(RuntimeError, match="blocked"):
+            dog.ensure_ready()
+        with pytest.raises(RuntimeError, match="blocked"):
+            dog.arm(lease_expires_at=at(180), now=at(0))
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+    assert fake.timer == [] and dog.armed is False
+    dog.ensure_ready()  # unblocked again
+
+
+@needs_masks
+def test_other_blocked_signals_do_not_matter():
+    fake = Fake()
+    dog = watchdog(fake)
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGUSR1})
+    try:
+        dog.ensure_ready()
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
+@needs_masks
+def test_the_check_reads_the_mask_without_changing_it():
+    dog = watchdog(Fake())
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, [])
+    dog.ensure_ready()
+    assert signal.pthread_sigmask(signal.SIG_BLOCK, []) == before
+
+
+@needs_masks
+@posix_only
+def test_a_blocked_sigalrm_really_keeps_a_process_alive_and_is_refused():
+    """The control for the check: with SIGALRM blocked the timer fires and nothing happens."""
+
+    body = (
+        "import signal, time\n"
+        "signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})\n"
+        "signal.setitimer(signal.ITIMER_REAL, 0.2)\n"  # what an armed watchdog would do
+        "time.sleep(0.8)\n"
+        "assert signal.SIGALRM in signal.sigpending()\n"  # delivered nowhere: pending forever
+        "try:\n"
+        "    AttemptWatchdog().ensure_ready()\n"
+        "except RuntimeError:\n"
+        "    raise SystemExit(7)\n"
+    )
+    child, _, survived = run_child(body)
+    assert not survived and child.returncode == 7
+
+
 def test_it_is_not_ready_as_process_id_one(monkeypatch):
     """The kernel never delivers a signal without a handler to PID 1 of a namespace."""
 

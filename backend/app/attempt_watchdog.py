@@ -26,11 +26,13 @@ the next claim closing the expired lease as PROCESSING_INTERRUPTED.
   job that hangs every time.
 
 Prerequisites, checked by ``ensure_ready`` before any work is claimed (a rejected one must not
-consume a claim): POSIX only, the main thread only (the worker runs its attempts there),
-``SIGALRM`` at its default action (a handler or an ignore would defeat it), and not process id 1
-of a PID namespace (the kernel never delivers a signal without a handler to it, so run the worker
-under an init, for example Compose ``init: true``). Arm it only in the worker process, never in
-the API process. Nothing else may use ``ITIMER_REAL``.
+consume a claim): POSIX only; the main thread only (the worker runs its attempts there);
+``SIGALRM`` at its default action (a handler or an ignore would defeat it); ``SIGALRM`` not blocked
+in the main thread's signal mask (a blocked signal only stays pending; the check is conservative,
+since the process would still die if another thread left it unblocked); and not process id 1 of a
+PID namespace (the kernel never delivers a signal without a handler to it, so run the worker under
+an init, for example Compose ``init: true``). Arm it only in the worker process, never in the API
+process. Nothing else may use ``ITIMER_REAL``.
 
 This module does not start a worker, does not enable anything and has no effect unless a caller
 passes a watchdog to ``process_one_assessment``.
@@ -97,6 +99,12 @@ class AttemptWatchdog:
             raise RuntimeError("the attempt watchdog must be used on the main thread")
         if hasattr(signal, "SIGALRM") and signal.getsignal(signal.SIGALRM) is not signal.SIG_DFL:
             raise RuntimeError("SIGALRM must keep its default action for the attempt watchdog")
+        if (
+            hasattr(signal, "pthread_sigmask")
+            and hasattr(signal, "SIGALRM")
+            and signal.SIGALRM in signal.pthread_sigmask(signal.SIG_BLOCK, [])  # reads the mask, changes nothing
+        ):
+            raise RuntimeError("SIGALRM is blocked in the signal mask; the attempt watchdog could not end the process")
         if os.getpid() == 1:
             raise RuntimeError("the attempt watchdog cannot work as process id 1; run the worker under an init")
 

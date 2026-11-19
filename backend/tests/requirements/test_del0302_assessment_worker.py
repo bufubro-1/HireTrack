@@ -829,6 +829,24 @@ def test_an_ignored_sigalrm_is_refused_before_a_claim_is_consumed(monkeypatch):
         assert dog.kinds() == ["ready"]
 
 
+@pytest.mark.skipif(
+    not (hasattr(signal, "pthread_sigmask") and hasattr(signal, "SIGALRM")), reason="needs signal masks"
+)
+def test_a_blocked_sigalrm_is_refused_before_a_claim_is_consumed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
+        try:
+            with pytest.raises(RuntimeError, match="blocked"):
+                work(db, store, watchdog=dog)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+        resume = resume_of(db)
+        assert resume["processing_status"] == "pending" and resume["attempt"] == 0  # no claim was spent
+        assert dog.kinds() == ["ready"] and dog.armed is False
+
+
 def test_running_as_process_id_one_is_refused_before_a_claim_is_consumed(monkeypatch):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         prepared(client, store, db, job_id)
