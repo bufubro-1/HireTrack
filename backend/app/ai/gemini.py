@@ -170,7 +170,7 @@ class GeminiProvider:
         )
         try:
             return json.loads(_answer_text(response.body), parse_constant=_reject_constant)
-        except ValueError:
+        except (ValueError, RecursionError):  # not JSON, or nested deeper than the parser allows
             raise SchemaMismatch("answer is not JSON") from None
 
 
