@@ -293,12 +293,18 @@ def test_a_stalled_resolver_cannot_hold_the_call_past_its_deadline(monkeypatch, 
 
 # --- a hostile body must not leak a parser exception ----------------------------------------------
 
+# Depths far beyond any interpreter's limit: the C recursion limit differs between CPython builds
+# (1,500 levels raise on 3.12.1, but 5,000 levels parse on the 3.12.16 used by CI). Every body stays
+# below the default 1 MiB size cap, so the failure is the parser's and not the size limit's.
 DEEP_BODIES = {
-    "deep array": b"[" * 5_000 + b"]" * 5_000,
-    "deep object": b'{"a":' * 5_000 + b"1" + b"}" * 5_000,
+    "deep array": b"[" * 200_000 + b"]" * 200_000,
+    "deep object": b'{"a":' * 150_000 + b"1" + b"}" * 150_000,
     "deep and unbalanced": b"[" * 300_000,
-    "far too deep": b"[" * 200_000 + b"]" * 200_000,
 }
+
+
+def test_the_deep_bodies_are_under_the_size_cap_so_the_parser_is_what_fails():
+    assert all(len(raw) < 1_048_576 for raw in DEEP_BODIES.values())
 
 
 @pytest.mark.parametrize("name", sorted(DEEP_BODIES))
@@ -306,8 +312,7 @@ DEEP_BODIES = {
 def test_a_body_nested_deeper_than_the_parser_allows_is_a_sanitized_provider_error(name, call):
     """A small body can still be deeper than the recursion limit (PR #165 review, model discovery)."""
 
-    handler = respond(DEEP_BODIES[name])
-    transport = transport_for(handler)
+    transport = transport_for(respond(DEEP_BODIES[name]))
     with pytest.raises(ProviderError) as caught:
         if call == "get":
             transport.get_json("/v1beta/models/synthetic", timeout=5)
@@ -319,8 +324,29 @@ def test_a_body_nested_deeper_than_the_parser_allows_is_a_sanitized_provider_err
     assert not isinstance(error, RecursionError)
 
 
+@pytest.mark.parametrize("call", ["get", "post"])
+def test_a_recursion_error_from_the_parser_is_a_sanitized_provider_error_on_any_interpreter(monkeypatch, call):
+    """The same mapping, independent of this interpreter's recursion limit."""
+
+    import app.ai.gemini_transport as module
+
+    def too_deep(*args, **kwargs):
+        raise RecursionError("maximum recursion depth exceeded while decoding a JSON array")
+
+    monkeypatch.setattr(module.json, "loads", too_deep)
+    transport = transport_for(respond(b"[1]"))
+    with pytest.raises(ProviderError) as caught:
+        if call == "get":
+            transport.get_json("/v1beta/models/synthetic", timeout=5)
+        else:
+            transport.post_json(PATH, {}, timeout=5)
+    error = caught.value
+    assert type(error) is ProviderError and str(error) == "" and error.__cause__ is None
+    assert "recursion" not in repr(error)
+
+
 def test_a_deep_body_does_not_spoil_the_next_call():
-    transport = transport_for(lambda request: httpx.Response(200, content=DEEP_BODIES["deep array"]))
+    transport = transport_for(respond(DEEP_BODIES["deep array"]))
     with pytest.raises(ProviderError):
         transport.get_json("/v1beta/models/synthetic", timeout=5)
     ok = transport_for(respond(b'{"name": "models/synthetic"}'))
@@ -328,7 +354,7 @@ def test_a_deep_body_does_not_spoil_the_next_call():
 
 
 def test_a_deep_body_under_a_429_is_still_a_429_because_it_is_never_read():
-    handler = lambda request: httpx.Response(429, content=DEEP_BODIES["far too deep"])
+    handler = lambda request: httpx.Response(429, content=DEEP_BODIES["deep array"])
     assert transport_for(handler).get_json("/v1beta/models/synthetic", timeout=5) == TransportResponse(429, None)
 
 

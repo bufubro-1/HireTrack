@@ -361,21 +361,31 @@ def test_invalid_json_is_a_schema_mismatch_with_one_retry():
     assert len(transport.requests) == 2 and sleeps == []
 
 
-@pytest.mark.parametrize("depth", [5_000, 200_000])
-def test_an_answer_nested_deeper_than_the_parser_allows_is_a_schema_mismatch_like_any_non_json(depth):
-    """The transport parses the envelope; the adapter parses the answer text, which can also be too deep."""
+def test_an_answer_nested_deeper_than_the_parser_allows_is_a_schema_mismatch_like_any_non_json():
+    """The transport parses the envelope; the adapter parses the answer text, which can also be too deep.
 
-    gemini, transport = provider(generated("[" * depth + "]" * depth))
+    The depth is far beyond any interpreter's limit (CPython builds differ: 5,000 levels parse on
+    3.12.16 and raise on 3.12.1).
+    """
+
+    gemini, transport = provider(generated("[" * 200_000 + "]" * 200_000))
     result, sleeps = pipeline(gemini)
     assert result.processing_status == "failed" and result.anomaly_code is AnomalyCode.SCHEMA_MISMATCH
     assert len(transport.requests) == 2 and sleeps == []  # one retry, as for any other non-JSON answer
 
 
-def test_the_adapter_raises_a_bare_schema_mismatch_for_a_too_deep_answer():
-    gemini, _ = provider(generated("[" * 5_000 + "]" * 5_000))
+def test_a_recursion_error_from_the_answer_parser_is_a_bare_schema_mismatch_on_any_interpreter(monkeypatch):
+    import app.ai.gemini as module
+
+    def too_deep(*args, **kwargs):
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(module.json, "loads", too_deep)
+    gemini, transport = provider(generated(PROFILE))
     with pytest.raises(SchemaMismatch) as caught:
         gemini.extract_profile("masked text")
     assert type(caught.value) is SchemaMismatch and caught.value.__cause__ is None
+    assert len(transport.requests) == 1
 
 
 def test_persistent_rate_limiting_retries_twice_then_fails_without_a_rating():
