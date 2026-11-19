@@ -10,6 +10,17 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## COURSE-DEADLINE-01 — Software Testing Report postponed to 29 November 2026 — 19 November 2026
+
+**Status** — Schedule update recorded at PM Efe Emin Uzundemir's (`@bufubro-1`) direction.
+
+**Tracking** — [#76](https://github.com/bufubro-1/HireTrack/issues/76), [#78](https://github.com/bufubro-1/HireTrack/issues/78).
+
+- The course Software Testing Report deadline is updated from **22 November 2026 23:59** to **29 November 2026 23:59** (Europe/Istanbul).
+- Active schedule and planning references ([syllabus](CMPE331/syllabus.md), [charter](CMPE331/CHARTER.md), [Gantt chart](CMPE331/gantt_chart.plantuml), [project plan](PROJECT_PLAN.md), [personnel plan](PERSONEL_PLAN.md), [Week 7 plan](reports/weekly_plan/WEEK_07_PLAN.md), [Week 7 backlog](reports/backlog/WEEK_07_BACKLOG.md), and the [16 November delivery checklist](../HireTrack_DELIVERY_TODO_2026-11-16.md)) reflect the revised 29 November deadline.
+- Historical dated snapshots (including prior TA contribution reports, 6 November AWS transition/WBS entries, and the remediation audit baseline) remain preserved unchanged. Other course deadlines (24 November Peer Scoring 2, 30 November Codebase submission) are unchanged.
+- **Process alignment and direct-to-`main` exception (19 November 2026):** `AGENTS.md` was updated alongside this deadline change to codify single-independent-approval, security/integrity-first review triage (blocking regardless of P2 label while deferring cosmetic/edge-case P2/P3 as follow-ups), decoupled base-staging vs worker/audit/SES rollouts, concise Issue decisions for low-risk reversible choices, and daily 15-minute PR clearing. Because the revised deadline and workflow rules immediately affect all active PRs, PM Efe Emin Uzundemir (`@bufubro-1`) explicitly authorized a Section 5 / F03 exception to commit and push these 11 documentation files directly to `main` without waiting for pre-merge independent review, while preserving the unrelated working-tree edit in `.github/pull_request_template.md`. Independent team visibility and follow-up review remain open.
+
 ## AWS-SHARED-05 — Operator-controlled cleanup for the synthetic demo — 18 November 2026
 
 **Status** — PM direction selected by Efe Emin Uzundemir (`@bufubro-1`).
