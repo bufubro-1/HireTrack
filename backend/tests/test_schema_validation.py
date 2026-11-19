@@ -61,29 +61,32 @@ AUDIT_KEY_EXAMPLE = schemas["AiAuditSourceEventKey"]["examples"][0]
 
 def test_ai_audit_key_example_has_stable_canonical_id():
     validate_payload(AUDIT_KEY_EXAMPLE, "AiAuditSourceEventKey")
-    digest = sha256(b"hiretrack.audit.ai.v1\0" + AUDIT_KEY_EXAMPLE.encode("ascii"))
-    assert digest.hexdigest()[:24] == "c4beddc9ba0a60ee8f88d202"
+    digest = sha256(b"hiretrack:audit:ai:v1:" + AUDIT_KEY_EXAMPLE.encode("ascii"))
+    assert digest.hexdigest()[:24] == "4e04f04fb2b75f94015dcc57"
 
 
 @pytest.mark.parametrize(("stage", "attempt", "outcome"), [
-    ("worker", 0, "failed"),
+    ("text_extraction", 1, "interrupted"),
+    ("text_extraction", 1, "failed"),
     ("assessment", 2, "uncertain"),
     ("text_extraction", 1, "completed"),
 ])
-def test_ai_audit_key_allows_stage_results_and_worker_failure(stage, attempt, outcome):
+def test_ai_audit_key_allows_stage_and_interrupted_outcomes(stage, attempt, outcome):
     fields = json.loads(AUDIT_KEY_EXAMPLE)
     key = json.dumps(fields[:4] + [stage, attempt, outcome], separators=(",", ":"))
     validate_payload(key, "AiAuditSourceEventKey")
 
 
 @pytest.mark.parametrize(("old", "new"), [
-    ('"v1"', '"v2"'),
+    ('[1,', '["v1",'),
+    ('[1,', '[2,'),
+    ('"0123456789abcdef0123456789abcdef"', '"0123456789ABCDEF0123456789ABCDEF"'),
+    ('"0123456789abcdef0123456789abcdef"', '"short-run-id"'),
     (',2,', ',0,'),
     (',1,', ',0,'),
-    ('"assessment",1,"completed"', '"worker",1,"failed"'),
-    ('"assessment",1,"completed"', '"worker",0,"completed"'),
+    ('"assessment",1,"completed"', '"worker",0,"failed"'),
     ('"completed"', '"processing"'),
-    ('["v1"', '[ "v1"'),
+    ('[1,', '[ 1,'),
     (']', ']\n'),
 ])
 def test_ai_audit_key_rejects_noncanonical_forms(old, new):
@@ -93,7 +96,7 @@ def test_ai_audit_key_rejects_noncanonical_forms(old, new):
 
 def test_audit_records_scope_source_keys_to_ai_service_outcomes():
     record = {
-        "id": "c4beddc9ba0a60ee8f88d202",
+        "id": "4e04f04fb2b75f94015dcc57",
         "actor_type": "service",
         "service_name": "ai-pipeline",
         "action": "ai.assessment.generated",
