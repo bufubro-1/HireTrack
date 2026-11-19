@@ -14,6 +14,7 @@ from pydantic import SecretStr
 from app.config import Settings
 from app.main import create_app
 from app.resume_storage import StorageUnavailable, StoredResume, UploadTarget
+from app.runtime_indexes import prepare_application_indexes, prepare_candidate_indexes
 
 SIGNING_KEY = "synthetic-application-tests-signing-key-000000"
 SYNTHETIC_PDF = b"%PDF-1.7\nsynthetic corrupt PDF for failure-path tests"
@@ -61,7 +62,7 @@ class MemoryResumeStore:
         self.objects.pop((key, version), None)
 
 
-def synthetic_settings(**overrides):
+def synthetic_settings(*, settings_class=Settings, **overrides):
     values = {
         "_env_file": None,
         "mongodb_uri": SecretStr("mongodb://localhost"),
@@ -73,7 +74,7 @@ def synthetic_settings(**overrides):
         "resume_upload_max_attempts": 3,
     }
     values.update(overrides)
-    return Settings(**values)
+    return settings_class(**values)
 
 
 @contextmanager
@@ -81,6 +82,8 @@ def application_environment(monkeypatch, *, settings=None, store=None, candidate
     mongo = mongomock.MongoClient(tz_aware=True)
     settings = settings or synthetic_settings()
     db = mongo[settings.mongodb_database]
+    prepare_application_indexes(db.applications)
+    prepare_candidate_indexes(db)
     store = store or MemoryResumeStore()
     monkeypatch.setattr("app.main.MongoClient", lambda *args, **kwargs: mongo)
     job_id = db.job_requisitions.insert_one(

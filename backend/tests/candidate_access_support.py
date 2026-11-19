@@ -2,9 +2,12 @@
 
 from contextlib import contextmanager
 from datetime import UTC, datetime
+import os
+import re
 
 from bson import ObjectId
 from pydantic import SecretStr
+import pytest
 
 from tests.application_support import application_environment, synthetic_settings
 
@@ -40,7 +43,7 @@ def candidate_settings(**overrides):
 
 
 @contextmanager
-def candidate_environment(monkeypatch):
+def candidate_environment(monkeypatch, *, settings=None):
     from app import candidate_access
     import mongomock
 
@@ -49,7 +52,8 @@ def candidate_environment(monkeypatch):
         mongomock, "utcnow", lambda: candidate_access.utcnow().replace(tzinfo=None)
     )
     sender = CaptureCodeSender()
-    settings = candidate_settings()
+    if settings is None:
+        settings = candidate_settings()
     with application_environment(
         monkeypatch, settings=settings, candidate_code_sender=sender
     ) as (client, db, _, job_id, app):
@@ -118,6 +122,10 @@ class SyntheticSesClient:
         self.meta = SimpleNamespace(config=SimpleNamespace(**config))
         self.outcome = outcome
         self.payloads = []
+        self.closed = False
+
+    def close(self):
+        self.closed = True
 
     def send_email(self, **payload):
         self.payloads.append(payload)
@@ -130,3 +138,51 @@ class SyntheticSesClient:
         return (
             {"MessageId": "synthetic-message-id"} if self.outcome == "accepted" else {}
         )
+
+
+@contextmanager
+def candidate_runtime_environment(
+    monkeypatch, *, settings=None, sdk=None, construction_error=None, sender=None
+):
+    """Exercise actual app composition with only external SES/MongoDB replaced."""
+    from app import candidate_access, ses_client
+    import mongomock
+
+    monkeypatch.setattr(
+        mongomock, "utcnow", lambda: candidate_access.utcnow().replace(tzinfo=None)
+    )
+
+    sdk = sdk or SyntheticSesClient()
+    constructed = []
+
+    def build(region):
+        constructed.append(region)
+        if construction_error is not None:
+            raise construction_error
+        return sdk
+
+    monkeypatch.setattr(ses_client, "build_ses_client", build)
+    settings = settings or candidate_settings(
+        ses_region="eu-north-1", ses_sender_email="sender@example.com"
+    )
+    with application_environment(
+        monkeypatch, settings=settings, candidate_code_sender=sender
+    ) as (client, db, _, job_id, app):
+        now = datetime.now(UTC)
+        application_id = str(db.applications.insert_one({
+            "job_id": ObjectId(job_id),
+            "candidate": {"full_name": "Synthetic Candidate", "email": "synthetic@example.com"},
+            "state": "Applied", "created_at": now, "updated_at": now,
+            "_audit": [{"reason": "Synthetic internal-only reason"}],
+        }).inserted_id)
+        yield client, db, sdk, application_id, app, constructed
+
+
+def local_candidate_mongo_uri():
+    """Permit exactly one credential-free loopback seed before any client exists."""
+    uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
+    if not uri:
+        pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
+    if not re.fullmatch(r"mongodb://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?/?", uri):
+        pytest.fail("Candidate runtime integration requires one unauthenticated loopback MongoDB seed")
+    return uri

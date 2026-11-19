@@ -128,7 +128,7 @@ def test_staff_role_and_assignment_scoping(monkeypatch, role):
         assert client.get(path, headers=headers).status_code == 403
 
 
-def test_list_limit_and_unsupported_filters(monkeypatch):
+def test_list_limit_supported_filters_and_unknown_parameters(monkeypatch):
     with application_environment(monkeypatch) as (client, db, _, job_id, _):
         submit(client, job_id)
         submit(client, job_id)
@@ -140,8 +140,12 @@ def test_list_limit_and_unsupported_filters(monkeypatch):
         assert (
             client.get("/v1/applications?limit=101", headers=headers).status_code == 422
         )
+        filtered = client.get("/v1/applications?state=Applied", headers=headers)
+        assert filtered.status_code == 200
+        assert filtered.json()["filters"] == {"state": "Applied"}
+        assert len(filtered.json()["items"]) == 2
         assert (
-            client.get("/v1/applications?state=Applied", headers=headers).status_code
+            client.get("/v1/applications?status=Applied", headers=headers).status_code
             == 422
         )
 
@@ -1011,3 +1015,616 @@ def test_candidate_rate_counter_ttl_recreation_cannot_erase_new_reservations(mon
     permitted = reserve_limit(collection, "synthetic-counter", now, 20)
     assert not permitted
     assert not reserve_limit(collection, "synthetic-counter", now, 20)
+
+
+def test_del0902_candidate_session_scope_fixed_expiry_and_persisted_privacy(
+    monkeypatch, caplog
+):
+    """Independent acceptance probe: existing resource denial and fixed expiry."""
+    from app import candidate_access
+    from tests.candidate_access_support import (
+        candidate_environment, candidate_view, exchange_code, request_code,
+    )
+
+    now = datetime(2026, 11, 13, tzinfo=UTC)
+    monkeypatch.setattr(candidate_access, "utcnow", lambda: now)
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        before = db.applications.find_one({"_id": ObjectId(application_id)})
+        other = {**before, "_id": ObjectId()}
+        db.applications.insert_one(other)
+        assert request_code(client, application_id).status_code == 202
+        code = sender.messages[-1][1]
+        exchanged = exchange_code(client, application_id, code)
+        assert exchanged.status_code == 200
+        assert exchanged.json()["expires_in"] == 900
+        token = exchanged.json()["access_token"]
+        assert candidate_view(client, str(other["_id"]), token).status_code == 404
+        assert exchange_code(client, application_id, code).status_code == 401
+
+        now += timedelta(seconds=899)
+        view = candidate_view(client, application_id, token)
+        assert view.status_code == 200
+        assert set(view.json()) == {"id", "job_id", "state", "created_at", "updated_at"}
+        assert view.headers["cache-control"] == "no-store"
+        now += timedelta(seconds=1)
+        # Reading at 899 seconds must not refresh the fixed session lifetime.
+        assert candidate_view(client, application_id, token).status_code == 401
+        assert db.applications.find_one({"_id": ObjectId(application_id)}) == before
+        assert db.applications.find_one({"_id": other["_id"]}) == other
+
+        persisted = repr(
+            {name: list(db[name].find()) for name in db.list_collection_names()}
+        )
+        assert bool(code not in persisted and token not in persisted)
+        assert bool(code not in caplog.text and token not in caplog.text)
+
+
+def test_prepared_submission_needs_no_runtime_index_creation(monkeypatch):
+    from pymongo.errors import OperationFailure
+
+    with application_environment(monkeypatch) as (client, db, _, job_id, _):
+        db.applications.create_index("_upload_secret_hash", name="uq_application_upload_secret", unique=True, sparse=True)
+        db.applications.create_index("_upload.completion_hash", name="uq_application_completion", unique=True, sparse=True)
+
+        def denied(*args, **kwargs):
+            raise OperationFailure("synthetic forbidden index creation", code=13)
+
+        monkeypatch.setattr(db.applications, "create_index", denied)
+        response = submit(client, job_id)
+        assert response.status_code == 201
+        assert db.applications.count_documents({}) == 1
+        assert db.applications.find_one()["state"] == "Applied"
+
+
+def test_submission_missing_indexes_refuses_without_schema_or_data_writes(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, _, job_id, _):
+        db.applications.drop_indexes()  # Only this synthetic fixture.
+        before = db.applications.index_information()
+        response = submit(client, job_id)
+        assert response.status_code == 503
+        assert db.applications.count_documents({}) == 0
+        assert db.applications.index_information() == before
+
+
+def test_prepared_candidate_journey_needs_no_runtime_index_creation(monkeypatch):
+    from pymongo.errors import OperationFailure
+    from tests.candidate_access_support import candidate_environment, candidate_view, exchange_code, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        db.candidate_access.create_index("sessions.token_hash", sparse=True, name="ix_candidate_read_hash")
+        db.candidate_access_limits.create_index("expires_at", expireAfterSeconds=0, name="ttl_candidate_limits")
+
+        def denied(*args, **kwargs):
+            raise OperationFailure("synthetic forbidden index creation", code=13)
+
+        monkeypatch.setattr(db.candidate_access, "create_index", denied)
+        monkeypatch.setattr(db.candidate_access_limits, "create_index", denied)
+        response = request_code(client, application_id)
+        assert response.status_code == 202
+        code = sender.messages[0][1]
+        exchanged = exchange_code(client, application_id, code)
+        assert exchanged.status_code == 200
+        view = candidate_view(client, application_id, exchanged.json()["access_token"])
+        assert view.status_code == 200
+        assert db.applications.find_one()["state"] == "Applied"
+
+
+def test_candidate_missing_indexes_refuses_before_rate_write_or_email(monkeypatch):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        db.candidate_access_limits.drop_indexes()  # Only this synthetic fixture.
+        before = db.applications.find_one()
+        response = request_code(client, application_id)
+        assert response.status_code == 503
+        assert response.headers["cache-control"] == "no-store"
+        assert sender.messages == []
+        assert db.candidate_access.count_documents({}) == 0
+        assert db.candidate_access_limits.count_documents({}) == 0
+        assert db.applications.find_one() == before
+
+
+@pytest.mark.parametrize("hidden, expected_status", [(False, 202), (True, 503)])
+def test_candidate_readiness_rejects_hidden_token_index(
+    monkeypatch, hidden, expected_status
+):
+    from tests.candidate_access_support import candidate_environment, request_code
+
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, app):
+        metadata = db.candidate_access.index_information()
+        metadata["ix_candidate_read_hash"]["hidden"] = hidden
+        monkeypatch.setattr(db.candidate_access, "index_information", lambda: metadata)
+        before = db.applications.find_one()
+
+        response = request_code(client, application_id)
+
+        assert response.status_code == expected_status
+        assert response.headers["cache-control"] == "no-store"
+        assert db.applications.find_one() == before
+        if hidden:
+            assert app.state.candidate_access_indexes_ready is False
+            assert sender.messages == []
+            assert db.candidate_access.count_documents({}) == 0
+            assert db.candidate_access_limits.count_documents({}) == 0
+        else:
+            assert app.state.candidate_access_indexes_ready is True
+            assert len(sender.messages) == 1
+
+
+def test_operator_prepares_exact_runtime_indexes_without_creating_accounts():
+    import mongomock
+    from app.runtime_indexes import prepare_runtime_indexes, verify_runtime_indexes
+
+    db = mongomock.MongoClient().synthetic_setup
+    prepare_runtime_indexes(db)
+    before = {name: db[name].index_information() for name in db.list_collection_names()}
+    prepare_runtime_indexes(db)
+    verify_runtime_indexes(db)
+    assert {name: db[name].index_information() for name in db.list_collection_names()} == before
+    assert db.internal_users.count_documents({}) == 0
+    assert db.applications.count_documents({}) == 0
+    assert db.applications.index_information()["uq_application_upload_secret"]["unique"] is True
+    assert db.applications.index_information()["uq_application_completion"]["sparse"] is True
+    assert db.candidate_access.index_information()["ix_candidate_read_hash"]["sparse"] is True
+    assert db.candidate_access_limits.index_information()["ttl_candidate_limits"]["expireAfterSeconds"] == 0
+    assert all("expireAfterSeconds" not in info for info in db.applications.index_information().values())
+
+
+@pytest.mark.parametrize("change", [
+    {"unique": False}, {"sparse": False}, {"expireAfterSeconds": 0},
+    {"partialFilterExpression": {"synthetic": True}}, {"collation": {"locale": "en"}},
+])
+def test_submission_refuses_incompatible_index_metadata(monkeypatch, change):
+    with application_environment(monkeypatch) as (client, db, _, job_id, _):
+        db.applications.create_index("_upload_secret_hash", name="uq_application_upload_secret", unique=True, sparse=True)
+        db.applications.create_index("_upload.completion_hash", name="uq_application_completion", unique=True, sparse=True)
+        metadata = db.applications.index_information()
+        metadata["uq_application_upload_secret"].update(change)
+        monkeypatch.setattr(db.applications, "index_information", lambda: metadata)
+        response = submit(client, job_id)
+        assert response.status_code == 503
+        assert db.applications.count_documents({}) == 0
+
+
+def test_operator_conflicting_index_preserves_all_existing_data_and_indexes():
+    import mongomock
+    from app.runtime_indexes import RuntimeIndexError, prepare_runtime_indexes
+
+    db = mongomock.MongoClient().synthetic_setup
+    db.applications.insert_one({"_id": "synthetic", "state": "Applied"})
+    db.applications.create_index("_upload_secret_hash", name="uq_application_upload_secret", unique=False, sparse=True)
+    before = db.applications.index_information()
+    with pytest.raises(RuntimeIndexError):
+        prepare_runtime_indexes(db)
+    assert db.applications.index_information() == before
+    assert db.applications.find_one() == {"_id": "synthetic", "state": "Applied"}
+    assert "uq_internal_users_email" not in db.internal_users.index_information()
+
+
+def test_operator_refuses_legacy_wrong_name_without_removing_it():
+    import mongomock
+    from app.runtime_indexes import RuntimeIndexError, prepare_runtime_indexes
+
+    db = mongomock.MongoClient().synthetic_setup
+    db.internal_users.create_index("email", unique=True, name=" uq_internal_users_email")
+    before = db.internal_users.index_information()
+    with pytest.raises(RuntimeIndexError):
+        prepare_runtime_indexes(db)
+    assert db.internal_users.index_information() == before
+
+
+def test_runtime_index_cli_requires_explicit_mode_before_connecting(monkeypatch, capsys):
+    from app import prepare_runtime_indexes as cli
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Unexpected database client")
+
+    monkeypatch.setattr(cli, "MongoClient", forbidden)
+    assert cli.main([]) == 2
+    assert cli.main(["--check", "--prepare"]) == 2
+    assert cli.main(["--synthetic-private-input"]) == 2
+    assert "synthetic-private-input" not in capsys.readouterr().err
+
+
+def test_runtime_index_cli_check_is_read_only_and_prepare_is_explicit(monkeypatch, capsys):
+    import mongomock
+    from app import prepare_runtime_indexes as cli
+    from tests.application_support import synthetic_settings
+
+    mongo = mongomock.MongoClient()
+    monkeypatch.setattr(cli, "Settings", synthetic_settings)
+    monkeypatch.setattr(cli, "MongoClient", lambda *args, **kwargs: mongo)
+    db = mongo["hiretrack_applications_test"]
+    assert cli.main(["--check"]) == 4
+    assert "uq_internal_users_email" not in db.internal_users.index_information()
+    assert cli.main(["--prepare"]) == 0
+    before = {name: db[name].index_information() for name in db.list_collection_names()}
+    assert cli.main(["--check"]) == 0
+    assert {name: db[name].index_information() for name in db.list_collection_names()} == before
+    assert db.internal_users.count_documents({}) == 0
+    assert "mongodb://" not in capsys.readouterr().out
+
+
+def test_runtime_index_cli_sanitizes_connection_failure(monkeypatch, capsys):
+    from pymongo.errors import ConnectionFailure
+    from app import prepare_runtime_indexes as cli
+    from tests.application_support import synthetic_settings
+
+    monkeypatch.setattr(cli, "Settings", synthetic_settings)
+
+    def unavailable(*args, **kwargs):
+        raise ConnectionFailure("synthetic-private-connection-value")
+
+    monkeypatch.setattr(cli, "MongoClient", unavailable)
+    assert cli.main(["--prepare"]) == 4
+    assert "synthetic-private-connection-value" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("mode", ["--check", "--prepare"])
+def test_runtime_index_cli_refuses_user_ttl_without_repair(monkeypatch, mode):
+    import mongomock
+    from app import prepare_runtime_indexes as cli
+    from app.runtime_indexes import prepare_runtime_indexes
+    from tests.application_support import synthetic_settings
+
+    mongo = mongomock.MongoClient()
+    db = mongo.hiretrack_applications_test
+    prepare_runtime_indexes(db)
+    db.internal_users.drop_index("uq_internal_users_email")
+    db.internal_users.create_index("email", name="uq_internal_users_email", unique=True, expireAfterSeconds=0)
+    before = {name: db[name].index_information() for name in db.list_collection_names()}
+    monkeypatch.setattr(cli, "Settings", synthetic_settings)
+    monkeypatch.setattr(cli, "MongoClient", lambda *args, **kwargs: mongo)
+    assert cli.main([mode]) == 4
+    assert {name: db[name].index_information() for name in db.list_collection_names()} == before
+
+
+def _isolated_index_mongo_uri():
+    import os
+    import re
+
+    uri = os.environ.get("HIRETRACK_TEST_MONGO_URI")
+    if not uri:
+        pytest.skip("Set HIRETRACK_TEST_MONGO_URI to an isolated local MongoDB")
+    if not re.fullmatch(r"mongodb://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?/?", uri):
+        pytest.fail("Index integration requires one credential-free loopback MongoDB seed")
+    return uri
+
+
+@pytest.mark.parametrize("uri", [
+    "mongodb://remote.example.test", "mongodb://127.0.0.1:27017,remote.example.test:27017",
+    "mongodb://synthetic:synthetic@localhost", "mongodb://localhost/existing",
+    "mongodb://localhost/?replicaSet=synthetic", "mongodb://localhost/#synthetic",
+])
+def test_index_integration_rejects_unsafe_database_before_connection(monkeypatch, uri):
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", uri)
+    with pytest.raises(pytest.fail.Exception, match="one credential-free loopback"):
+        _isolated_index_mongo_uri()
+
+
+def test_local_mongo_runtime_setup_and_journey_without_index_creation(monkeypatch):
+    import secrets
+    from pymongo import MongoClient
+    from pymongo.collection import Collection
+    from pymongo.errors import OperationFailure
+    from pydantic import SecretStr
+    from app.runtime_indexes import prepare_runtime_indexes, verify_runtime_indexes
+    from tests.application_support import MemoryResumeStore
+    from tests.candidate_access_support import CaptureCodeSender, candidate_settings, candidate_view, exchange_code, request_code
+
+    uri = _isolated_index_mongo_uri()
+    mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
+    db = mongo["hiretrack_synthetic_runtime_indexes_" + secrets.token_hex(8)]
+    settings = candidate_settings(mongodb_uri=SecretStr(uri), mongodb_database=db.name,
+                                  s3_region=None, s3_resume_bucket=None)
+    sender = CaptureCodeSender()
+    try:
+        mongo.admin.command("ping")
+        # Explicit simple comparison must survive an existing non-simple default.
+        db.create_collection("internal_users", collation={"locale": "en", "strength": 2})
+        db.create_collection("applications", collation={"locale": "en", "strength": 2})
+        prepare_runtime_indexes(db)
+        prepare_runtime_indexes(db)
+        verify_runtime_indexes(db)
+        assert db.internal_users.count_documents({}) == 0
+        job_id = str(db.job_requisitions.insert_one({"title": "Synthetic", "status": "published"}).inserted_id)
+
+        def denied(*args, **kwargs):
+            raise OperationFailure("synthetic runtime index privilege denied", code=13)
+
+        with monkeypatch.context() as runtime:
+            runtime.setattr(Collection, "create_index", denied)
+            with TestClient(create_app(settings, resume_store=MemoryResumeStore(), candidate_code_sender=sender)) as client:
+                response = submit(client, job_id)
+                assert response.status_code == 201
+                application_id = response.json()["application"]["id"]
+                assert request_code(client, application_id).status_code == 202
+                exchanged = exchange_code(client, application_id, sender.messages[0][1])
+                assert exchanged.status_code == 200
+                assert candidate_view(client, application_id, exchanged.json()["access_token"]).status_code == 200
+        assert db.applications.count_documents({}) == 1
+        assert db.applications.find_one()["state"] == "Applied"
+    finally:
+        mongo.close()  # Own disposable synthetic database; no data cleanup here.
+
+
+def test_candidate_runtime_composes_ses_and_exchanges_a_private_single_use_code(monkeypatch, caplog):
+    import re
+    from tests.candidate_access_support import (
+        candidate_runtime_environment, candidate_view, exchange_code, request_code,
+    )
+
+    with candidate_runtime_environment(monkeypatch) as (client, db, sdk, application_id, _, constructed):
+        response = request_code(client, application_id)
+        assert response.status_code == 202 and response.content == b""
+        assert response.headers["cache-control"] == "no-store"
+        assert constructed == ["eu-north-1"]
+        assert len(sdk.payloads) == 1
+        payload = sdk.payloads[0]
+        assert payload["Source"] == "sender@example.com"
+        assert payload["Destination"] == {"ToAddresses": ["synthetic@example.com"]}
+        code = re.search(r"code is (\d+)", payload["Message"]["Body"]["Text"]["Data"])[1]
+        exchanged = exchange_code(client, application_id, code)
+        assert exchanged.status_code == 200
+        token = exchanged.json()["access_token"]
+        view = candidate_view(client, application_id, token)
+        assert view.status_code == 200
+        assert set(view.json()) == {"id", "job_id", "state", "created_at", "updated_at"}
+        assert exchange_code(client, application_id, code).status_code == 401
+        persisted = repr({name: list(db[name].find()) for name in db.list_collection_names()})
+        assert code not in persisted and token not in persisted
+        assert code not in caplog.text and token not in caplog.text
+        assert not sdk.closed
+    assert sdk.closed
+
+
+@pytest.mark.parametrize("outcome,expected", [("accepted", "accepted"), ("MessageRejected", "rejected"), ("timeout", "unknown"), ("empty", "unknown")])
+def test_candidate_runtime_delivery_is_bounded_and_does_not_retry(monkeypatch, caplog, outcome, expected):
+    from tests.candidate_access_support import SyntheticSesClient, candidate_runtime_environment, request_code
+
+    sdk = SyntheticSesClient(outcome=outcome)
+    with candidate_runtime_environment(monkeypatch, sdk=sdk) as (client, db, _, application_id, _, _):
+        before = db.applications.find_one({"_id": ObjectId(application_id)})
+        assert request_code(client, application_id).status_code == 202
+        # An immediate repeated request retains the shared cooldown and never
+        # retries a known rejection or an uncertain provider outcome.
+        assert request_code(client, application_id).status_code == 202
+        assert len(sdk.payloads) == 1
+        assert db.candidate_access.find_one()["challenge"]["delivery_state"] == expected
+        assert db.applications.find_one({"_id": ObjectId(application_id)}) == before
+        assert "sensitive-provider-text" not in caplog.text
+
+
+def test_candidate_runtime_closes_only_its_owned_ses_client(monkeypatch):
+    from tests.candidate_access_support import CaptureCodeSender, candidate_runtime_environment, request_code
+
+    injected = CaptureCodeSender()
+    with candidate_runtime_environment(monkeypatch, sender=injected) as (client, _, sdk, application_id, app, constructed):
+        assert request_code(client, application_id).status_code == 202
+        assert app.state.candidate_code_sender is injected
+        assert len(injected.messages) == 1
+        assert constructed == [] and sdk.payloads == []
+    assert not sdk.closed
+
+
+@pytest.mark.parametrize("sdk_overrides", [{"read_timeout": 0}, {"retries": {"total_max_attempts": 2}}])
+def test_candidate_runtime_rejects_and_closes_an_unsafe_ses_client(monkeypatch, caplog, sdk_overrides):
+    from tests.candidate_access_support import SyntheticSesClient, candidate_runtime_environment, request_code
+
+    sdk = SyntheticSesClient(**sdk_overrides)
+    with candidate_runtime_environment(monkeypatch, sdk=sdk) as (client, db, _, application_id, _, constructed):
+        assert request_code(client, application_id).status_code == 503
+        assert constructed == ["eu-north-1"]
+        assert sdk.closed and not sdk.payloads
+        headers, _ = staff_headers(db)
+        assert client.get("/v1/applications", headers=headers).status_code == 200
+    assert "sender@example.com" not in caplog.text
+
+
+@pytest.mark.parametrize("overrides", [
+    {"candidate_access_enabled": False},
+    {"candidate_access_hmac_secret": None},
+    {"candidate_access_hmac_secret": "too-short"},
+    {"candidate_access_code_ttl_seconds": 601},
+    {"candidate_access_max_attempts": 6},
+    {"candidate_access_session_ttl_seconds": 901},
+    {"candidate_access_request_window_seconds": 901},
+    {"candidate_access_request_limit": 4},
+    {"candidate_access_request_cooldown_seconds": 61},
+    {"candidate_access_ip_request_limit": 21},
+    {"ses_region": None},
+    {"ses_sender_email": None},
+    {"ses_region": None, "ses_sender_email": None},
+])
+def test_candidate_runtime_invalid_configuration_never_constructs_ses(monkeypatch, overrides):
+    from tests.candidate_access_support import candidate_runtime_environment, candidate_settings, request_code
+
+    values = {"ses_region": "eu-north-1", "ses_sender_email": "sender@example.com", **overrides}
+    with candidate_runtime_environment(monkeypatch, settings=candidate_settings(**values)) as (client, db, sdk, application_id, _, constructed):
+        assert request_code(client, application_id).status_code == 503
+        assert request_code(client, "0" * 24).status_code == 503
+        assert constructed == [] and sdk.payloads == []
+        headers, _ = staff_headers(db)
+        assert client.get("/v1/applications", headers=headers).status_code == 200
+    assert not sdk.closed
+
+
+def test_candidate_runtime_missing_database_never_constructs_ses(monkeypatch):
+    from tests.candidate_access_support import candidate_runtime_environment, candidate_settings, request_code
+
+    settings = candidate_settings(mongodb_uri=None, ses_region="eu-north-1", ses_sender_email="sender@example.com")
+    with candidate_runtime_environment(monkeypatch, settings=settings) as (client, _, sdk, application_id, _, constructed):
+        assert request_code(client, application_id).status_code == 503
+        assert client.get("/v1/health").json()["database"]["status"] == "not_configured"
+        assert constructed == [] and sdk.payloads == []
+
+
+def test_candidate_runtime_client_failure_is_private_and_preserves_staff(monkeypatch, caplog):
+    from tests.candidate_access_support import candidate_runtime_environment, request_code
+
+    failure = RuntimeError("sensitive-runtime-provider-text sender@example.com")
+    with candidate_runtime_environment(monkeypatch, construction_error=failure) as (client, db, sdk, application_id, _, constructed):
+        response = request_code(client, application_id)
+        assert response.status_code == 503
+        assert constructed == ["eu-north-1"] and sdk.payloads == []
+        headers, _ = staff_headers(db)
+        assert client.get("/v1/applications", headers=headers).status_code == 200
+        assert "sensitive-runtime-provider-text" not in response.text + caplog.text
+        assert "sender@example.com" not in response.text + caplog.text
+
+
+def test_candidate_runtime_index_failure_sends_nothing(monkeypatch, caplog):
+    from tests.candidate_access_support import candidate_runtime_environment, request_code
+
+    with candidate_runtime_environment(monkeypatch) as (client, db, sdk, application_id, app, _):
+        def denied(*args, **kwargs):
+            raise OperationFailure("sensitive-index-provider-text")
+        # Cover readiness failures before and after #158 replaces runtime setup.
+        monkeypatch.setattr(db.candidate_access, "create_index", denied)
+        monkeypatch.setattr(db.candidate_access, "index_information", denied)
+        response = request_code(client, application_id)
+        assert response.status_code == 503 and not sdk.payloads
+        assert not app.state.candidate_access_indexes_ready
+        assert "sensitive-index-provider-text" not in response.text + caplog.text
+
+
+def test_candidate_runtime_restart_does_not_resend_an_unknown_code(monkeypatch):
+    from app import ses_client
+    from tests.candidate_access_support import SyntheticSesClient, candidate_runtime_environment, request_code
+
+    with candidate_runtime_environment(monkeypatch, sdk=SyntheticSesClient(outcome="timeout")) as (client, db, first_sdk, application_id, app, _):
+        assert request_code(client, application_id).status_code == 202
+        before = db.candidate_access.find_one()
+        assert before["challenge"]["delivery_state"] == "unknown"
+        second_sdk = SyntheticSesClient()
+        monkeypatch.setattr(ses_client, "build_ses_client", lambda region: second_sdk)
+        with TestClient(create_app(app.state.settings)) as restarted:
+            assert db.candidate_access.find_one() == before
+            assert request_code(restarted, application_id).status_code == 202
+            assert second_sdk.payloads == []
+            assert db.candidate_access.find_one() == before
+        assert second_sdk.closed
+        assert len(first_sdk.payloads) == 1
+
+
+def test_candidate_runtime_shutdown_failure_is_private_and_closes_database(monkeypatch, caplog):
+    from tests.candidate_access_support import SyntheticSesClient, candidate_runtime_environment
+
+    sdk = SyntheticSesClient()
+    def broken_close():
+        raise RuntimeError("sensitive-shutdown-provider-text")
+    monkeypatch.setattr(sdk, "close", broken_close)
+    closed = []
+    with candidate_runtime_environment(monkeypatch, sdk=sdk) as (_, _, _, _, app, _):
+        monkeypatch.setattr(app.state.mongo_client, "close", lambda: closed.append(True))
+    assert closed == [True]
+    assert "sensitive-shutdown-provider-text" not in caplog.text
+
+
+def test_candidate_runtime_with_real_sdk_is_offline(monkeypatch, isolated_aws_environment):
+    boto3 = pytest.importorskip("boto3")
+    from botocore.stub import ANY, Stubber
+    from app.ses_client import build_ses_client
+    from tests.candidate_access_support import candidate_runtime_environment, request_code
+
+    session = boto3.session.Session(
+        aws_access_key_id="SYNTHETIC_NOT_A_REAL_ACCESS_KEY",
+        aws_secret_access_key="synthetic-not-a-real-secret-key",
+    )
+    sdk = build_ses_client("eu-north-1", session=session)
+    with Stubber(sdk) as stub:
+        stub.add_response("send_email", {"MessageId": "synthetic-sdk-message"}, {
+            "Source": "sender@example.com",
+            "Destination": {"ToAddresses": ["synthetic@example.com"]},
+            "Message": ANY,
+        })
+        with candidate_runtime_environment(monkeypatch, sdk=sdk) as (client, db, _, application_id, _, _):
+            assert request_code(client, application_id).status_code == 202
+            assert db.candidate_access.find_one()["challenge"]["delivery_state"] == "accepted"
+            stub.assert_no_pending_responses()
+
+
+@pytest.mark.parametrize("uri", [
+    "mongodb://remote.example.test:27017",
+    "mongodb://127.0.0.1:27017,remote.example.test:27017",
+    "mongodb://synthetic:password@127.0.0.1:27017",
+    "mongodb://127.0.0.1:27017/existing-database",
+    "mongodb://127.0.0.1:27017/?replicaSet=synthetic",
+])
+def test_candidate_runtime_mongo_fixture_rejects_unsafe_uri(monkeypatch, uri):
+    from tests.candidate_access_support import local_candidate_mongo_uri
+
+    monkeypatch.setenv("HIRETRACK_TEST_MONGO_URI", uri)
+    with pytest.raises(pytest.fail.Exception, match="one unauthenticated loopback"):
+        local_candidate_mongo_uri()
+
+
+@pytest.mark.parametrize("ambient_bucket", [None, "synthetic-unrelated-bucket"])
+def test_candidate_runtime_real_mongo_exchange_and_restart(monkeypatch, caplog, ambient_bucket):
+    import re
+    import secrets
+    from pymongo import MongoClient
+    from pydantic import SecretStr
+    from unittest.mock import Mock
+    from app import main, ses_client
+    from tests.candidate_access_support import (
+        SyntheticSesClient, candidate_settings, candidate_view, exchange_code,
+        local_candidate_mongo_uri, request_code,
+    )
+
+    uri = local_candidate_mongo_uri()
+    monkeypatch.setenv("S3_REGION", "us-east-1")
+    if ambient_bucket is None:
+        monkeypatch.delenv("S3_RESUME_BUCKET", raising=False)
+    else:
+        monkeypatch.setenv("S3_RESUME_BUCKET", ambient_bucket)
+    unrelated_s3 = Mock(side_effect=AssertionError("S3 must remain disabled in this local test"))
+    monkeypatch.setattr(main, "build_s3_client", unrelated_s3)
+    settings = candidate_settings(
+        mongodb_uri=SecretStr(uri),
+        mongodb_database="hiretrack_synthetic_127_" + secrets.token_hex(8),
+        ses_region="eu-north-1", ses_sender_email="sender@example.com",
+        s3_region=None, s3_resume_bucket=None,
+    )
+    first_sdk = SyntheticSesClient()
+    monkeypatch.setattr(ses_client, "build_ses_client", lambda region: first_sdk)
+    mongo = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
+    try:
+        mongo.admin.command("ping")
+        db = mongo[settings.mongodb_database]
+        # Fixture/operator setup precedes the verify-only runtime from #158.
+        db.candidate_access.create_index("sessions.token_hash", sparse=True, name="ix_candidate_read_hash")
+        db.candidate_access_limits.create_index("expires_at", expireAfterSeconds=0, name="ttl_candidate_limits")
+        now = datetime.now(UTC)
+        original = {"_id": ObjectId(), "job_id": ObjectId(), "state": "Applied",
+                    "candidate": {"email": "synthetic@example.com", "full_name": "Synthetic Candidate"},
+                    "created_at": now, "_audit": [{"reason": "Synthetic private rationale"}]}
+        db.applications.insert_one(original)
+        application_id = str(original["_id"])
+        with TestClient(create_app(settings)) as client:
+            response = request_code(client, application_id)
+            assert response.status_code == 202 and response.content == b""
+            assert len(first_sdk.payloads) == 1
+            code = re.search(r"code is (\d+)", first_sdk.payloads[0]["Message"]["Body"]["Text"]["Data"])[1]
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                replies = list(pool.map(lambda _: exchange_code(client, application_id, code), range(6)))
+            assert [item.status_code for item in replies].count(200) == 1
+            assert [item.status_code for item in replies].count(401) == 5
+            token = next(item.json()["access_token"] for item in replies if item.status_code == 200)
+        assert first_sdk.closed
+        second_sdk = SyntheticSesClient()
+        monkeypatch.setattr(ses_client, "build_ses_client", lambda region: second_sdk)
+        with TestClient(create_app(settings)) as restarted:
+            view = candidate_view(restarted, application_id, token)
+            assert view.status_code == 200
+            assert set(view.json()) == {"id", "job_id", "state", "created_at"}
+            assert exchange_code(restarted, application_id, code).status_code == 401
+            assert request_code(restarted, application_id).status_code == 202
+            assert second_sdk.payloads == []
+        assert second_sdk.closed
+        unrelated_s3.assert_not_called()
+        assert db.applications.find_one({"_id": original["_id"]})["state"] == "Applied"
+        metadata = repr(list(db.candidate_access.find()) + list(db.candidate_access_limits.find()))
+        assert code not in metadata + caplog.text and token not in metadata + caplog.text
+    finally:
+        mongo.close()  # Leave only this generated synthetic database for inspection.

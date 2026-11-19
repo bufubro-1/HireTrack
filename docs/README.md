@@ -1,5 +1,7 @@
 # HireTrack belgeleri
 
+**16 November 2026 — AI-DELIVERY-01:** Efe accepted the [transport and reanalysis implementation directions](decisions.md#ai-delivery-01--transport-and-reanalysis-decisions--16-november-2026) for #99/#100: HTTPX, bounded synthetic verification, separate active/published references, combined result/run status, one active run and a quality-gated 768-dimensional embedding candidate. Emirhan/Kaan review and Barkin's API/UI confirmation remain pending; this record does not establish implementation, authorize live execution or enable the worker.
+
 **14 November 2026 — SDD-01 TA revision:** The [design report](CMPE331/SOFTWARE_DESIGN_REPORT.md) now has a contents list, figure index and 17 embedded PNG diagrams with SVG/source links, including workflow, interview/scorecard, storage and worker module views. [Named decision attribution](decisions.md#sdd-review-01--decision-attribution--14-november-2026) separates responsibility from recorded approval; [verification evidence](design/VERIFICATION.md) is separate from the report narrative. The deployment model follows the already confirmed Stockholm AWS-REGION-01 decision. TA approval and external submission remain pending.
 
 Local integration QA: [INT-01 Docker runbook and setup checkpoint](reports/umut/INT01_DOCKER_RUNBOOK.md) (#79; prerequisite for #80).
@@ -36,6 +38,7 @@ Kabul ve dış teslim kanıtı için ilgili tarihli rapora bakın.
 
 - **Software design — SDD-01:** [Software Design Report](CMPE331/SOFTWARE_DESIGN_REPORT.md) and [editable UML models and rendering guide](design/README.md) cover component/deployment architecture, implementation and target class models, all eight use-case sequences, and NFR design decisions. Human review is pending; design coverage does not imply implemented features or verified AWS deployment.
 - **Gereksinim tanımı:** [Gereksinimler](REQUIREMENTS.md), [use case tanımları](requirements/USE_CASES.md), [use case diyagramı](requirements/USE_CASE_DIAGRAM.puml), [gereksinim belirtimi](planning/REQUIREMENTS_SPECIFICATION.md) ve [gereksinim mühendisliği planı](planning/REQUIREMENTS_ENGINEERING_PLAN.md).
+- **UC-06 QA scope — #105:** [Recruiter read-scope guidance](requirements/UC06_SCOPE_GUIDANCE.md) retains the existing single-organization role policy and specifies the explicit BDD correction, preserved denial/filter checks and required corrected-SHA evidence. Umut's QA review and implementation remain pending.
 - **Analiz girdileri:** [Veri, rol ve API analizi](ANALYSIS.md), [workflow kapsamı](reports/oguzhan/WEEK_01_SCOPE.md), [2. hafta workflow analizi](reports/oguzhan/WEEK_02_WORKFLOW.md), [frontend kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [mockup açıklaması](frontend/MOCKUP_BRIEF.md) ve [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **Analiz raporu:** [Gereksinim analiz raporu](CMPE331/REQUIREMENTS_ANALYSIS_REPORT.md) ve [model kaynakları](analysis/) bu çalışma ağacındadır. 18 Ekim [kapanış raporu](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) o tarihteki dal durumunu kaydeder; güncel dal ve kabul durumu ayrıca doğrulanır.
 - **Ders planı diyagramları:** [PERT](CMPE331/pert_chart.plantuml) ve [Gantt](CMPE331/gantt_chart.plantuml) takvim bazı olarak korunur. Güncel hedef [AWS yetenek diyagramıdır](design/arch/TARGET_DEPLOYMENT.puml); [GCP bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.puml) tarihsel tasarımdır. Önceden üretilmiş analiz SVG/PDF çıktıları AWS geçişini yansıtmaz; güncel model kaynakları için [analiz indeksi](analysis/README.md) okunur.
@@ -75,10 +78,14 @@ haftaların konu bazlı raporları tarihsel kanıt olarak kalır.
 
 ## Uygulama başvuruları
 
+- **Canonical audit — AUDIT-DELIVERY-01 / #89:** [PM decisions and delivery handoff](architecture/CANONICAL_AUDIT_DELIVERY.md) records bounded independent materialization, stable and legacy identities, explicit management-command actors and visible per-event failures. Emirhan/Kaan/Umut review, implementation and runtime acceptance remain pending.
 - **Initial administrator — DEL-08-01 / #84:** [Operator procedure and index/privilege handoff](operations/ADMIN_BOOTSTRAP.md). Local command and synthetic verification are separate from authorized runtime provisioning and independent acceptance.
+- **Runtime index readiness — DEL-08 / #75:** [Controlled setup and read-only HTTP checks](operations/RUNTIME_INDEX_SETUP.md). Prepare the fixed manifest before opening application/candidate routes; setup and live permission acceptance remain separate.
+- **Candidate own-status runtime — DEL-09-05 / #127:** [SES composition and operator handoff](operations/CANDIDATE_ACCESS_RUNTIME.md). Explicit opt-in, reviewed secrets/SES/index/proxy inputs and independent live acceptance remain separate from offline runtime tests.
 - **Frontend:** [API entegrasyon rehberi](frontend/FRONTEND_API_INTEGRATION.md), [kullanıcı akışları](frontend/FRONTEND_USER_FLOWS.md), [tasarım özeti](frontend/MOCKUP_BRIEF.md), [UI Spec Lite](frontend/UI_SPEC_LITE.md).
 - **AI/PDF:** [Güvenlik ve veri sınırları](ai/AI_PDF_BOUNDARIES.md), [profil ve assessment şeması](ai/PROFILE_ASSESSMENT_SCHEMA.md), [2. hafta kararları](reports/kaan/WEEK_02_DECISIONS.md).
 - **DevOps:** [Bulut mimarisi](reports/emirhan/EMIRHAN_CLOUD_ARCHITECTURE.md), [CI ve kalite planı](reports/emirhan/EMIRHAN_CI_QUALITY_PLAN.md), [OIDC staging yönergesi](reports/emirhan/EMIRHAN_OIDC_RUNBOOK.md), [Project backlog aktarım verisi](planning/PROJECT_BACKLOG_IMPORT.json).
+- **SES notifications — NOTIFY-DELIVERY-01 / #90:** [PM decisions and runtime handoff](architecture/SES_NOTIFICATION_DELIVERY.md) records separate code/status senders, an independent same-host notification process, explicit acceptance/unknown states and audited operator reconciliation. Emirhan's review, API/UI alignment, implementation and live acceptance remain pending.
 - **AWS-02 teknik inceleme:** [Emirhan upload/worker karar paketi](architecture/AWS_UPLOAD_WORKER_REVIEW.md); W5 kod PR #57 ve ortak karar PR #55 ile ilişkili, canlı kabul bekliyor.
 - **Test:** [1. hafta QA](reports/umut/WeekOneReport.md) ve [2. hafta gereksinim/test izlenebilirliği](reports/umut/WeekTwoTraceability.md).
 

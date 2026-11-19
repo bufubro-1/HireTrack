@@ -11,8 +11,11 @@ uvicorn[standard]>=0.54.0,<1.0
 # AWS SDK for the reviewed SES/S3 runtime clients (#102, #81)
 boto3>=1.44,<2.0
 
-# Development and test dependencies
+# HTTP client for the AI provider transport (AI-DELIVERY-01, #99); the hash-pinned
+# requirements.lock already contains this version
 httpx>=0.27,<1.0
+
+# Development and test dependencies
 pytest>=9.0.3,<10.0
 behave>=1.3.3,<2.0
 ruff>=0.14,<1.0

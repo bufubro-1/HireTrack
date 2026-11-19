@@ -10,9 +10,13 @@ oluşturuldu; GitHub Actions deploy workflow'u inceleme için PR'dadır.
 > kısa ömürlü OIDC, repo/environment güven sınırı ve ayrı deploy/runtime
 > rollerinin inceleme gereksinimlerini tanımlar; AWS izinleri **UNVERIFIED**.
 > Aşağıdaki workflow tetikleme açıklaması tarihsel kalır: mevcut
-> [deploy-staging.yml](../../../.github/workflows/deploy-staging.yml) yalnız
+> [deploy-staging.yml](https://github.com/bufubro-1/HireTrack/blob/61b1a27689e12109374e1534d6d1969d09278d00/.github/workflows/deploy-staging.yml) yalnız
 > `workflow_dispatch` ile manuel çalışır ve hâlâ GCP'ye yöneliktir. Bu görev
 > workflow'u/kimlikleri değiştirmez veya dağıtım başlatmaz.
+>
+> **18 November 2026 correction:** `deploy-staging.yml` was removed from `main`
+> by PR #175; the link above is pinned to `61b1a27`, the last `main` commit
+> containing it.
 
 ## Amaç ve sınır
 
