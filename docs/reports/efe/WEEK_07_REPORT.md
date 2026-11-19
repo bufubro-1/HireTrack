@@ -3,7 +3,7 @@
 **Owner:** Efe Emin Uzundemir (`@bufubro-1`)<br/>
 **Period:** 16–22 November 2026<br/>
 **Initial task plan:** 16 November 2026<br/>
-**Last updated:** 16 November 2026
+**Last updated:** 19 November 2026
 
 **Branch baseline:** Two focused branches start from verified GitHub/local main
 `c6446ab286621f869360a0d8ad5ae706a3b617b4`: `fix/75-runtime-index-readiness`
@@ -437,3 +437,36 @@ No merge, Issue closure/checkbox change, Project synchronization, deployment, wo
 - #106 is blocked at environment identification and the #144 execution decision. The working handoff is 23 November at 17:00 Istanbul, with independent execution 24–25 November subject to entry gates. The #76 deadline remains 22 November at 23:59 Istanbul with outstanding results identified in the report.
 
 This revision records documentary planning work. Product behavior and live acceptance remain subject to the separate implementation and test evidence under the linked Issues.
+
+## 19 November 2026 — Committed assessment reads
+
+**Tracking:** [#126 / DEL-09-04](https://github.com/bufubro-1/HireTrack/issues/126), UC-03 and FR-08/16/18.
+**Integration:** The [fenced writer PR #124](https://github.com/bufubro-1/HireTrack/pull/124) and
+[committed-pointer reader PR #131](https://github.com/bufubro-1/HireTrack/pull/131)
+are both ancestors of verified [main `0c15a0f`](https://github.com/bufubro-1/HireTrack/commit/0c15a0f50edbb093fc1bf00c37719efc1bf93ab2).
+The implementation and three targeted test files inspected here match the
+[independent QA revision `eebb2b6`](https://github.com/bufubro-1/HireTrack/commit/eebb2b6f6a5977b61623d8f619eed405118c5def).
+
+[Umut's independent QA handoff](https://github.com/bufubro-1/HireTrack/issues/126#issuecomment-6980028005)
+recorded 142 passing tests and a separate synthetic HTTP probe showing that crash recovery
+preserves a previously recorded human transition and notification. On 19 November, a
+clean GitHub source archive of `0c15a0f` also returned **142 passed, zero failures or
+skips**, exit 0, with one Starlette/httpx deprecation warning. The Linux run used the
+existing repository virtualenv (Python 3.14.9, pytest 8.4.2), synthetic
+TestClient/mongomock fixtures, an in-memory resume store and a mock provider.
+From the archive's `backend/` directory:
+
+```sh
+env -u HIRETRACK_TEST_MONGO_URI -u HIRETRACK_RUN_BROWSER_TEST -u S3_REGION -u S3_RESUME_BUCKET AWS_EC2_METADATA_DISABLED=true \
+  "$HIRETRACK_VENV_PYTHON" -B -m pytest tests/test_application_workflow.py \
+  tests/requirements/test_uc03_assessments.py tests/requirements/test_del0302_assessment_worker.py \
+  -q -rs --tb=short -p no:cacheprovider
+```
+
+`HIRETRACK_VENV_PYTHON` denotes the existing checkout's `backend/.venv/bin/python`.
+The result supports the local UC-03 evidence in [#105](https://github.com/bufubro-1/HireTrack/issues/105)
+and the [#76 testing report](https://github.com/bufubro-1/HireTrack/issues/76).
+Independent acceptance against the approved hosted release remains pending in
+[#106](https://github.com/bufubro-1/HireTrack/issues/106), with real database
+concurrency and worker enablement tracked separately in
+[#98](https://github.com/bufubro-1/HireTrack/issues/98).
