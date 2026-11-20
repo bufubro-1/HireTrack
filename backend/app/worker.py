@@ -125,7 +125,8 @@ def run_loop(
 ) -> int:
     """Claim and process jobs until stopped; returns the process exit status."""
 
-    options = {"policy": policy, "real_data": False}
+    # A stop during the expired-claim scan must not lead to a new lease write.
+    options = {"policy": policy, "real_data": False, "should_stop": stop.is_set}
     if watchdog is not None:
         options["watchdog"] = watchdog
     failures = 0

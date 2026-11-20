@@ -71,11 +71,15 @@ def renew_lease(
     return db.applications.find_one(held) is not None
 
 
-def claim_resume_job(db, *, lease_seconds: int, max_attempts: int, application_id=None, clock=utcnow):
+def claim_resume_job(
+    db, *, lease_seconds: int, max_attempts: int, application_id=None, clock=utcnow, should_stop=None
+):
     """Close expired claims, then claim one pending or interrupted job.
 
     Returns ``(document, lease_id)`` for the claimed job (attempt already incremented)
     or None when nothing is claimable. Shared by the extraction and assessment workers.
+    ``should_stop()`` is checked after the expired-claim scan, just before the new claim, so a
+    stop requested during the scan writes no lease and spends no attempt.
     """
     if lease_seconds < 1 or max_attempts < 1:
         raise ValueError("Explicit positive worker policy is required")
@@ -126,6 +130,8 @@ def claim_resume_job(db, *, lease_seconds: int, max_attempts: int, application_i
                 "$unset": {"resume.lease_id": "", "resume.lease_expires_at": ""},
             },
         )
+    if should_stop is not None and should_stop():
+        return None
     query = {
         "resume.attempt": {"$lt": max_attempts},
         "$or": [

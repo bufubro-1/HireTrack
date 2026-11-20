@@ -318,6 +318,66 @@ def test_attempt_log_has_identifiers_and_status_only(caplog):
     assert "candidate free text" not in caplog.text
 
 
+def test_sigterm_during_the_expired_claim_scan_writes_no_new_lease():
+    """A real SIGTERM while the claim path closes expired leases: no new claim is submitted."""
+    from datetime import UTC, datetime, timedelta
+
+    import mongomock
+
+    from app.ai.provider import MockProvider
+    from app.ai.schemas import CandidateProfile
+    from app.assessment_worker import process_one_assessment
+
+    now = datetime.now(UTC)
+    db = mongomock.MongoClient(tz_aware=True)["synthetic"]
+    resume = {"object_key": "synthetic/key", "verified_at": now, "attempt": 1}
+    db.applications.insert_many([
+        {"_id": "app-expired", "resume": {**resume, "processing_status": "processing",
+                                          "lease_id": "old", "lease_expires_at": now - timedelta(minutes=1)}},
+        {"_id": "app-pending", "resume": {**resume, "processing_status": "pending", "attempt": 0}},
+    ])
+
+    class Applications:
+        """Delivers SIGTERM inside the expired-claim scan and records claim writes."""
+
+        def __init__(self, inner):
+            self.inner = inner
+            self.claims = []
+
+        def find(self, *args, **kwargs):
+            signal.raise_signal(signal.SIGTERM)
+            return self.inner.find(*args, **kwargs)
+
+        def find_one_and_update(self, *args, **kwargs):
+            self.claims.append(args)
+            return self.inner.find_one_and_update(*args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+    class Db:
+        applications = Applications(db.applications)
+
+    stop = worker.StopFlag()
+    previous = {signum: signal.getsignal(signum) for signum in (signal.SIGTERM, signal.SIGINT)}
+    worker.install_stop_handlers(stop)
+    try:
+        code = run_loop(Db(), "synthetic-store", MockProvider(CandidateProfile(
+                            skills=["python"], experience=[], education=[], total_experience_years=1)),
+                        stop=stop, policy=INITIAL_MVP_POLICY, poll_seconds=0.01,
+                        process=process_one_assessment)
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+
+    assert code == EXIT_DISABLED and stop.is_set()
+    assert Db.applications.claims == []
+    pending = db.applications.find_one({"_id": "app-pending"})["resume"]
+    assert pending["processing_status"] == "pending" and pending["attempt"] == 0
+    # The scan itself still closes the expired lease.
+    assert db.applications.find_one({"_id": "app-expired"})["resume"]["processing_status"] == "failed"
+
+
 # --- settings and signals ---------------------------------------------------------------------
 
 
