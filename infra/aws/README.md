@@ -354,7 +354,7 @@ another group, account or Region must not. The stream ARN uses the log-group
 name (`Ref`); CloudFormation's log-group `Arn` already ends in `:*` and must
 not have another `:log-stream:*` appended. This offline regression does not
 replace template lint/Guard or independently authorized live IAM/logging
-verification, and it is not included in the existing CI selections.
+verification. The CI `infra-static` job runs it (DEPLOY-GAP-01).
 
 Existing hand-made smoke resources (two stopped `t4g.small` instances, their
 role/profile and security group, an unused SSH security group and two
@@ -591,3 +591,128 @@ Known limits and risks:
   separate decision.
 - **Live proof** (one synthetic send accepted by SES, a non-sender identity denied) belongs to the
   separately authorized #90/#106 live check, not to this PR.
+
+## Staging deploy workflow (DEPLOY-GAP-01, #102)
+
+**Status: proposal.** [`deploy-role.yml`](deploy-role.yml) and
+[`.github/workflows/deploy-staging.yml`](../../.github/workflows/deploy-staging.yml)
+replace the Firebase/GCP workflow removed in #175. The PM accepted the gap as
+DEPLOY-GAP-01 ([#175](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926)).
+NFR-09 stays open until one dispatched run against the #156 host is verified.
+Nothing here has been deployed.
+
+The workflow is dispatched manually from `main` in the `staging` environment.
+It checks that CI passed on the SHA, builds both images for `linux/arm64` and
+pushes them by SHA tag. It then sends the `HireTrack-StagingRelease` document to
+the host. The document writes the two digests into
+`/opt/hiretrack/deploy/staging/release.env` and runs `deploy/staging/start.sh`.
+Any non-zero `start.sh` exit (2 configuration, 5 containers, 6 HTTPS readiness
+from #161) fails the command and the run. A rerun of the same SHA reuses the pushed images,
+because the repositories are immutable.
+
+The stack creates:
+
+- **`GitHubOidcProvider`**, only when `GitHubOidcProviderArn` is empty. The SCP
+  denies `iam:ListOpenIDConnectProviders` and `iam:GetOpenIDConnectProvider`, so
+  whether a provider already exists, and whether creating one is allowed, is
+  **UNVERIFIED**. The account owner must confirm it before the change set.
+- **`DeployRole`**, trust `sts:AssumeRoleWithWebIdentity` with `StringEquals` on
+  `aud` (`sts.amazonaws.com`) and the exact `sub` passed as `GitHubOidcSubject`.
+  There is no `StringLike` and no wildcard. The parameter pattern requires the
+  HireTrack repository (by name, or by the immutable owner and repository IDs
+  `232330915` and `1387626402`), `environment:staging` and
+  `ref:refs/heads/main`; another repository or a subject without the ref is
+  rejected before the stack changes. Maximum session is one hour.
+- **`DeployPolicy`**: push actions on the two named repositories,
+  `ssm:SendCommand` on the one document and the one instance, and
+  `ecr:GetAuthorizationToken` and `ssm:GetCommandInvocation` on `*`, because AWS
+  defines no resource type for either. There is no `iam:PassRole`, parameter,
+  session, EC2, delete or administration action. `GetCommandInvocation` can read
+  the output of any Run Command in the account; `start.sh` prints names,
+  versions and digests only.
+- **`ReleaseDocument`**: a Command document whose six parameters are limited to
+  hex or digits (`allowedPattern`), because they are substituted into a root
+  script.
+  Before it changes `release.env`, it recomputes the host-files manifest digest
+  on the host and stops unless it equals `HostFilesDigest`. The manifest is
+  one `<sha256>  <path>` line per file under `compose.staging.yaml`,
+  `compose.https.yaml` and `deploy/staging`, sorted by path. The host-local
+  `release.env`, `release.env.last-good`, `secrets.ref` and `DEPLOYED_SHA` are
+  excluded. The workflow computes the same digest from `STAGING_HOST_FILES_SHA`,
+  so a changed, extra or missing host file fails the release.
+
+Releases are bounded and ordered, so a command that runs after its workflow
+gave up cannot overwrite a newer release:
+
+- `send-command` uses `--timeout-seconds 60`: a command not started within 60 s
+  never runs. The document step stops after 1200 s. The workflow polls for
+  1350 s, so it always sees a final status.
+- The workflow passes `DispatchedAt` (Unix time at send). The host holds
+  `flock` on `/opt/hiretrack/.release.lock` for the whole release (a second
+  command exits 7) and keeps the latest received value in
+  `/opt/hiretrack/.release-dispatched-at`. A command whose `DispatchedAt` is not
+  newer exits 8 before any change.
+- The lock covers the configuration change, `start.sh` and the release record.
+  The document keeps the lock's file descriptor (fd 9) open into `start.sh`,
+  which reuses it (#161). A manual `start.sh` (secret rotation, runbook rollback)
+  opens the lock itself, so it exits 7 while an SSM release runs, and an SSM
+  release exits 7 while a manual start runs.
+- `release.env.last-good` is written only after `start.sh` succeeds, together
+  with `DEPLOYED_SHA`. Failed attempts change `release.env` but never the
+  last-good copy.
+
+The workflow never starts the host. A stopped or unregistered host makes
+`ssm:SendCommand` fail with `InvalidInstanceId`, and the job stops with a
+message that the start needs separate approval (#144).
+
+### Before the first run (each step separately approved)
+
+1. Confirm the OIDC provider case with the account owner and deploy the stack
+   through a reviewed change set (`CAPABILITY_IAM`). Record the change-set ID,
+   source SHA and outputs under #102.
+2. Repository settings (admin):
+   - set the OIDC sub template to include `repo`, `context` and `ref`, so the sub
+     names the environment and `refs/heads/main`. On 20 November 2026 the
+     repository used the default template with immutable IDs
+     (`repo:bufubro-1@232330915/HireTrack@1387626402`, no ref), which the
+     parameter pattern rejects;
+   - in the `staging` environment, allow deployments from `main` only and require
+     `@bufubro-1` as reviewer;
+   - set the environment variables `STAGING_DEPLOY_ROLE_ARN` (stack output),
+     `STAGING_INSTANCE_ID` (#156 `RuntimeInstanceId`) and `STAGING_HOST_FILES_SHA`.
+3. Find the exact `sub`: the first dispatch fails to assume the role until
+   `GitHubOidcSubject` matches. The failed `AssumeRoleWithWebIdentity` event in
+   CloudTrail shows the subject. Update the parameter through another change
+   set. Do not print the token.
+4. Prepare `/opt/hiretrack` on the host per runbook step 3 (PR #161): the
+   reviewed `compose*.yaml`, `deploy/staging/` and `release.env`. Set
+   `STAGING_HOST_FILES_SHA` to the commit those files came from. The workflow
+   stops if `compose.staging.yaml`, `compose.https.yaml` or `deploy/staging`
+   changed since that commit.
+
+### Roll back
+
+Dispatch the workflow from `main` with `rollback_sha` set to the source SHA of
+an earlier release. The run title records each release's source SHA
+(`Staging release <sha>`). The workflow accepts `rollback_sha` only when it is
+an ancestor of the dispatch SHA and a successful run with that title exists. It
+then resolves both images from that SHA's immutable tags, so the API and web
+images always come from one release. `SourceSha` (the rollback release) and
+`DispatchSha` (the run) are recorded separately in the run summary and the SSM
+output; the host's `DEPLOYED_SHA` holds the source. After a failed release,
+`release.env.last-good` (the configuration of `DEPLOYED_SHA`) and the
+runbook's rollback remain the manual path.
+
+### Validation
+
+```bash
+cfn-lint --regions eu-north-1 --template infra/aws/deploy-role.yml
+cfn-guard validate --rules infra/aws/deploy-role.guard --data infra/aws/deploy-role.yml
+python -m pytest infra/aws/tests -q
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -no-color
+```
+
+Checked with cfn-lint 1.60.1, cfn-guard 3.2.1 and actionlint 1.7.12 (shellcheck
+0.11.0). The CI `infra-static` job runs the offline tests and actionlint;
+cfn-lint and cfn-guard remain local. No live OIDC exchange, SCP behaviour or SSM
+run is established by these checks.

@@ -1,0 +1,219 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  HireTrack DEPLOY-GAP-01 (#102, NFR-09) GitHub Actions staging release:
+  the GitHub OIDC provider (only when none is passed in), one deploy role
+  assumable only by the staging environment of this repository on main, and
+  one SSM Command document that runs deploy/staging/start.sh with two
+  digest-pinned images on the #156 host. Push to the two existing ECR
+  repositories and send that one document to that one instance; nothing
+  else. Secret-free; no data, credentials or account IDs.
+
+Parameters:
+  GitHubOidcProviderArn:
+    Type: String
+    Default: ''
+    Description: >-
+      ARN of an existing token.actions.githubusercontent.com provider in this
+      account. Leave empty to create one here. The SCP denies reading it, so
+      the account owner must confirm which case applies.
+    AllowedPattern: '^$|^arn:aws:iam::[0-9]{12}:oidc-provider/token\.actions\.githubusercontent\.com$'
+  GitHubOidcSubject:
+    Type: String
+    Description: >-
+      Exact OIDC sub claim of the staging job on main, as reported by the
+      one-time claim check in infra/aws/README.md. No wildcards; the
+      HireTrack repository (by name, or by its immutable owner and repository
+      IDs), the staging environment and the main ref are all required, so
+      the repository's sub template must include repo, context and ref.
+    AllowedPattern: '^repo:(bufubro-1/HireTrack|bufubro-1@232330915/HireTrack@1387626402):environment:staging:ref:refs/heads/main$'
+  ApiRepositoryName:
+    Type: String
+    Description: Existing private ECR repository for the API image.
+    AllowedPattern: '^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*$'
+  WebRepositoryName:
+    Type: String
+    Description: Existing private ECR repository for the web image.
+    AllowedPattern: '^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*$'
+  RuntimeInstanceId:
+    Type: String
+    Description: RuntimeInstanceId output of the #156 runtime-host stack.
+    AllowedPattern: '^i-[0-9a-f]{8,17}$'
+
+Rules:
+  StockholmOnly:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', eu-north-1]
+        AssertDescription: The deploy role is deployed only in eu-north-1 (AWS-REGION-01).
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref GitHubOidcProviderArn, '']
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  # Runs as root on the host through the SSM agent. The parameters are
+  # substituted into the script as text, so each one is restricted to hex.
+  ReleaseDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: HireTrack-StagingRelease
+      DocumentType: Command
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: '2.2'
+        description: >-
+          Verify the host deploy files against the approved manifest digest, set the
+          two digest-pinned images in /opt/hiretrack/deploy/staging/release.env and run
+          deploy/staging/start.sh (#102). One release at a time; a command older than
+          the last one received is refused. release.env.last-good keeps the
+          configuration of the last release whose start.sh succeeded.
+        parameters:
+          SourceSha:
+            type: String
+            description: Full main commit SHA the images were built from (the release source).
+            allowedPattern: '^[0-9a-f]{40}$'
+          DispatchSha:
+            type: String
+            description: Full main commit SHA of the workflow run that sends this command.
+            allowedPattern: '^[0-9a-f]{40}$'
+          HostFilesDigest:
+            type: String
+            description: SHA-256 of the approved host-files manifest (see infra/aws/README.md).
+            allowedPattern: '^[0-9a-f]{64}$'
+          ApiDigest:
+            type: String
+            description: API image digest in the API repository.
+            allowedPattern: '^sha256:[0-9a-f]{64}$'
+          WebDigest:
+            type: String
+            description: Web image digest in the web repository.
+            allowedPattern: '^sha256:[0-9a-f]{64}$'
+          DispatchedAt:
+            type: String
+            description: Unix time at which the workflow sent this command; orders releases on the host.
+            allowedPattern: '^[0-9]{10}$'
+        mainSteps:
+          - action: aws:runShellScript
+            name: release
+            inputs:
+              timeoutSeconds: '1200'
+              runCommand:
+                - set -euo pipefail
+                - cd /opt/hiretrack
+                # One release at a time. A command delivered late (after its workflow gave up)
+                # must not change a newer release, so the host keeps the latest DispatchedAt.
+                # fd 9 stays open into start.sh, which reuses this lock (#161); a manual
+                # start.sh opens the file itself and exits 7 while a release holds it.
+                - exec 9> .release.lock
+                - flock -n 9 || { echo "Another release is running on this host." >&2; exit 7; }
+                - last=$(cat .release-dispatched-at 2>/dev/null || echo 0)
+                - >-
+                  [ '{{ DispatchedAt }}' -gt "$last" ] || { echo "A newer release (sent at $last) was already
+                  received; refusing this older command." >&2; exit 8; }
+                # Every file the release runs as root must match the approved revision.
+                # Host-local files are excluded; any other extra, missing or changed file fails.
+                - >-
+                  actual=$(find compose.staging.yaml compose.https.yaml deploy/staging -type f
+                  ! -path deploy/staging/release.env ! -path deploy/staging/release.env.last-good
+                  ! -path deploy/staging/secrets.ref ! -path deploy/staging/DEPLOYED_SHA -print0
+                  | LC_ALL=C sort -z
+                  | while IFS= read -r -d '' f; do printf '%s  %s\n' "$(sha256sum < "$f" | cut -d' ' -f1)" "$f"; done
+                  | sha256sum | cut -d' ' -f1)
+                - >-
+                  [ "$actual" = '{{ HostFilesDigest }}' ] || { echo "Host deploy files do not match the
+                  approved revision; sync the host (runbook step 3) first." >&2; exit 3; }
+                - release=deploy/staging/release.env
+                - test -f "$release" || { echo "release.env is missing; prepare the host first." >&2; exit 2; }
+                - echo '{{ DispatchedAt }}' > .release-dispatched-at
+                - !Sub 'registry=${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com'
+                - !Sub 'api="$registry/${ApiRepositoryName}@{{ ApiDigest }}"'
+                - !Sub 'web="$registry/${WebRepositoryName}@{{ WebDigest }}"'
+                - tmp=$(mktemp "$release.XXXXXX")
+                - trap 'rm -f "$tmp"' EXIT
+                - grep -vE '^HIRETRACK_(API|WEB)_IMAGE=' "$release" > "$tmp" || [ $? -eq 1 ]
+                - printf 'HIRETRACK_API_IMAGE=%s\nHIRETRACK_WEB_IMAGE=%s\n' "$api" "$web" >> "$tmp"
+                - chmod --reference="$release" "$tmp"
+                - mv -f "$tmp" "$release"
+                # Any non-zero start.sh exit (2 configuration, 5 containers, 6 HTTPS readiness)
+                # fails the command; last-good and DEPLOYED_SHA change only after success.
+                - deploy/staging/start.sh
+                - cp -p "$release" "$release.last-good"
+                - echo '{{ SourceSha }}' > deploy/staging/DEPLOYED_SHA
+                - echo 'Released source {{ SourceSha }} (dispatched from {{ DispatchSha }})'
+
+  DeployPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: >-
+        GitHub Actions staging release (DEPLOY-GAP-01): push to the two ECR
+        repositories and send the release document to the runtime instance.
+        No PassRole, parameter, session, EC2, delete or administration actions.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # AWS defines no resource type for these two actions.
+          - Sid: RegistryToken
+            Effect: Allow
+            Action:
+              - 'ecr:GetAuthorizationToken'
+            Resource: '*'
+          - Sid: ReadCommandResult
+            Effect: Allow
+            Action:
+              - 'ssm:GetCommandInvocation'
+            Resource: '*'
+          - Sid: PushReleaseImages
+            Effect: Allow
+            Action:
+              - 'ecr:BatchCheckLayerAvailability'
+              - 'ecr:InitiateLayerUpload'
+              - 'ecr:UploadLayerPart'
+              - 'ecr:CompleteLayerUpload'
+              - 'ecr:PutImage'
+              - 'ecr:BatchGetImage'
+              - 'ecr:DescribeImages'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${ApiRepositoryName}'
+              - !Sub 'arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${WebRepositoryName}'
+          - Sid: SendReleaseToHost
+            Effect: Allow
+            Action:
+              - 'ssm:SendCommand'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ReleaseDocument}'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${RuntimeInstanceId}'
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: >-
+        GitHub Actions staging release role (DEPLOY-GAP-01). Assumable only
+        through the GitHub OIDC provider with the exact staging sub claim.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [CreateOidcProvider, !Ref GitHubOidcProvider, !Ref GitHubOidcProviderArn]
+            Action: 'sts:AssumeRoleWithWebIdentity'
+            Condition:
+              StringEquals:
+                'token.actions.githubusercontent.com:aud': sts.amazonaws.com
+                'token.actions.githubusercontent.com:sub': !Ref GitHubOidcSubject
+      ManagedPolicyArns:
+        - !Ref DeployPolicy
+
+Outputs:
+  DeployRoleArn:
+    Description: Value for the staging environment variable STAGING_DEPLOY_ROLE_ARN.
+    Value: !GetAtt DeployRole.Arn
+  ReleaseDocumentName:
+    Description: SSM document the workflow sends (fixed in the workflow).
+    Value: !Ref ReleaseDocument
