@@ -148,3 +148,34 @@ These are read-only checks. Their details are in #171 section 10 and the #144 su
 | Replacement AWS deployment workflow (`DEPLOY-GAP-01`) | Emirhan | Target merge 25 November 2026; record the reason and new date if it slips | [#175](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926) |
 | PR template case collision | Efe (decision), Emirhan | Keep the local change uncommitted until the PM decides | [#179](https://github.com/bufubro-1/HireTrack/issues/179) |
 | Live S3/SES acceptance | Emirhan, Umut | UNVERIFIED: the bucket is empty and nothing is released | #81, #85, #102 |
+
+## 20 November update
+
+This section adds the 20 November evidence. Earlier rows are kept as they were. Times are UTC.
+
+### Progress and completed work (20 Nov)
+
+| Date | Task | Output | PR / Project / decision link | Status |
+|---|---|---|---|---|
+| 20 Nov | One-time staging host stop (#144 decision C) | Checked the region and that the stack output matches `i-0fe57c4321877900b`. A read-only SSM check showed 0 containers and nothing listening on 80/443. Stopped the host at 10:38. The Elastic IP, the volume, both stacks and termination protection are retained. | [#171](https://github.com/bufubro-1/HireTrack/pull/171) `b150534`, [stop approval](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6980542717) | Done |
+| 20 Nov | Smoke resource cleanup (#180) | Deleted `launch-wizard-1` (open TCP 22). Terminated both smoke instances and deleted their volumes; one volume had `DeleteOnTermination=False`, recorded on #180 before the deletion. Deleted the smoke security group, the smoke instance profile and role, and the two unused scheduler roles. | [#180 evidence](https://github.com/bufubro-1/HireTrack/issues/180#issuecomment-7037698957), [PM approval](https://github.com/bufubro-1/HireTrack/issues/180#issuecomment-7014925813) | Done; Issue closure with the PM |
+| 20 Nov | Checkpoint inputs and cost reforecast (#144) | November forecast: about 3.0 USD without QA starts, at most about 4.6 USD with 96 QA hours; both below the 5 USD target. The first handoff blocker is the #101 origin. | [#144 inputs](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7037720439), [#171](https://github.com/bufubro-1/HireTrack/pull/171) `27a2af0` | Posted |
+| 20 Nov | Review fixes on my PRs | #181 `98137a0`, #171 `d230266` (record and PR description), #177 `c63efd4` (exit 78 at the real CLI and a lock-free stop flag), #172 `01572c5` + `55a86f0` with `main` merged in at `9a9adee`, and #161 `8994447` | #181, #171, #177, #172, #161 | Pushed; re-review requested |
+| 20 Nov | Reviews requested from me | #191: fix PR [#195](https://github.com/bufubro-1/HireTrack/pull/195) into its branch (keeps the late SES message ID; a pre-send database error becomes `retryable`). #190: approved for index and runtime-privilege scope. | [#191 note](https://github.com/bufubro-1/HireTrack/pull/191#issuecomment-7037509569), #190 review | Submitted |
+
+### Test and review evidence (20 Nov)
+
+| Date | Command or check | Actual result | Limit / open risk |
+|---|---|---|---|
+| 20 Nov | #177: `python -m pytest -q tests/test_worker_entrypoint.py` in `python:3.12-slim` | 26 passed, real SIGTERM subprocess tests included; the new CLI tests fail 2/2 on the old code | 5 runs cannot reproduce the rare old hang |
+| 20 Nov | #177: full backend suite in `python:3.12-slim` | 1011 passed, 12 skipped | Local container |
+| 20 Nov | #195: full backend suite in `python:3.12-slim` | 1081 passed, 12 skipped; the 2 new tests fail on the old code | No real MongoDB or SES |
+| 20 Nov | After #180: drift detection on both stacks; inventory | `IN_SYNC`, 0 drifted. No inbound TCP 22 from `0.0.0.0/0` or `::/0`. Only the staging host and volume remain | Point-in-time check |
+
+### Carried-over work, blockers and decisions (20 Nov)
+
+| Topic | Owner | Next step / target date | Source or evidence |
+|---|---|---|---|
+| Exact HTTPS origin | Emirhan + Barkın | Propose on #101 by 21 November; first blocker for the 23 November handoff | [#101](https://github.com/bufubro-1/HireTrack/issues/101) |
+| PR re-reviews | Efe (Kaan for #177) | #161, #171, #172, #177, #181, #195 | PR links above |
+| Replacement AWS deployment workflow (`DEPLOY-GAP-01`) | Emirhan | Proposal first (OIDC role and CI change); target merge 25 November 2026 | [#175](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926) |
