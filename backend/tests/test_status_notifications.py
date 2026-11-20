@@ -307,3 +307,55 @@ def test_sender_holds_unapproved_recipient_before_ses_side_effect():
     sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["approved@example.com"])
     assert dispatch_one(db, sender, clock=lambda: NOW) == "failed"
     assert not ses.calls
+
+
+def test_acceptance_after_lease_expiry_keeps_the_message_id_as_evidence():
+    from app.status_notifications import SesStatusSender, dispatch_one, materialize
+
+    db = mongomock.MongoClient().hiretrack
+    _, event_id = application(db)
+    materialize(db, max_batch=5)
+    now = NOW
+    ses = Ses([{"MessageId": "synthetic-late-message"}])
+
+    def expire():
+        nonlocal now
+        now += timedelta(minutes=1)
+
+    ses.before_send = expire
+    sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["synthetic@example.com"])
+    assert dispatch_one(db, sender, clock=lambda: now) == "unknown"
+    event = db.notification_events.find_one({"_id": event_id})
+    assert event["delivery_status"] == "unknown"
+    assert event["attempts"][-1]["outcome"] == "unknown"
+    assert event["attempts"][-1]["message_id"] == "synthetic-late-message"
+
+
+def test_database_error_before_send_is_retryable_without_an_ses_call(monkeypatch):
+    from pymongo.errors import AutoReconnect
+
+    from app.status_notifications import SesStatusSender, dispatch_one, materialize
+
+    db = mongomock.MongoClient().hiretrack
+    _, event_id = application(db)
+    materialize(db, max_batch=5)
+    ses = Ses([{"MessageId": "synthetic-message-1"}])
+    sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["synthetic@example.com"])
+    collection = type(db.applications)
+    original = collection.find_one
+    failures = iter([AutoReconnect("synthetic private detail")])
+
+    def flaky_find_one(self, *args, **kwargs):
+        if self.name == "applications":
+            failure = next(failures, None)
+            if failure is not None:
+                raise failure
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(collection, "find_one", flaky_find_one)
+    assert dispatch_one(db, sender, clock=lambda: NOW) == "pending"
+    event = db.notification_events.find_one({"_id": event_id})
+    assert event["attempts"][-1]["outcome"] == "retryable"
+    assert ses.calls == []
+    assert dispatch_one(db, sender, clock=lambda: NOW + timedelta(seconds=60)) == "accepted"
+    assert len(ses.calls) == 1

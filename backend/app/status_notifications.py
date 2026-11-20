@@ -204,7 +204,8 @@ def _finish(collection, event, attempt_id, result, now):
     attempt_count = event["attempt_count"]
     expired = aware(event["lease_expires_at"]) <= now
     if expired:
-        result = SendResult("unknown")
+        # Keep a late SES message ID as reconciliation evidence; the status still needs an operator.
+        result = SendResult("unknown", result.message_id)
     outcome = result.outcome
     if outcome == "retryable":
         status = "pending" if attempt_count < _MAX_ATTEMPTS else "failed"
@@ -254,13 +255,17 @@ def dispatch_one(db, sender: SesStatusSender, *, clock=utcnow) -> str | None:
     if event is None:
         return None
     owner = event["application_id"]
-    application = db.applications.with_options(**_READ_OPTIONS).find_one(
-        {"_id": owner, "_notification_events": {"$elemMatch": {
-            "id": event["_id"], "application_id": owner, "recipient_application_id": owner,
-            "transition": event["transition"], "delivery_status": "pending",
-        }}},
-        {"candidate.email": 1},
-    )
+    try:
+        application = db.applications.with_options(**_READ_OPTIONS).find_one(
+            {"_id": owner, "_notification_events": {"$elemMatch": {
+                "id": event["_id"], "application_id": owner, "recipient_application_id": owner,
+                "transition": event["transition"], "delivery_status": "pending",
+            }}},
+            {"candidate.email": 1},
+        )
+    except PyMongoError:
+        # Nothing was sent, so this is known non-acceptance, not an ambiguous attempt.
+        return _finish(collection, event, attempt_id, SendResult("retryable"), clock())
     candidate = (application or {}).get("candidate")
     recipient = candidate.get("email") if isinstance(candidate, dict) else None
     if clock() >= aware(event["lease_expires_at"]):
