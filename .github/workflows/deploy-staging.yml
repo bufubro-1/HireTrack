@@ -166,9 +166,12 @@ jobs:
         run: |
           set -euo pipefail
           parameters=$(jq -cn --arg src "$SOURCE_SHA" --arg run "$GITHUB_SHA" --arg host "$HOST_DIGEST" \
-            --arg api "$API_DIGEST" --arg web "$WEB_DIGEST" \
-            '{SourceSha: [$src], DispatchSha: [$run], HostFilesDigest: [$host], ApiDigest: [$api], WebDigest: [$web]}')
+            --arg api "$API_DIGEST" --arg web "$WEB_DIGEST" --arg at "$(date +%s)" \
+            '{SourceSha: [$src], DispatchSha: [$run], HostFilesDigest: [$host], ApiDigest: [$api], WebDigest: [$web], DispatchedAt: [$at]}')
+          # Bounded: the command must start within 60 s or it never runs, and the document stops
+          # it after 1200 s, so the poll below (135 x 10 s) always sees a final status.
           if ! command_id=$(aws ssm send-command --document-name "$RELEASE_DOCUMENT" --instance-ids "$INSTANCE_ID" \
+              --timeout-seconds 60 \
               --parameters "$parameters" --comment "HireTrack staging $SOURCE_SHA" \
               --query Command.CommandId --output text 2> "$RUNNER_TEMP/send.err"); then
             if grep -q InvalidInstanceId "$RUNNER_TEMP/send.err"; then
@@ -179,7 +182,7 @@ jobs:
             exit 4
           fi
           echo "command=$command_id" >> "$GITHUB_OUTPUT"
-          for _ in $(seq 1 120); do
+          for _ in $(seq 1 135); do
             sleep 10
             status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" \
               --query Status --output text 2>/dev/null || echo Pending)

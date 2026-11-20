@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -24,7 +25,8 @@ HOST_FILES = {
     "compose.staging.yaml": "services: {}\n",
     "compose.https.yaml": "services: {}\n",
     "deploy/staging/Caddyfile": "synthetic\n",
-    "deploy/staging/start.sh": "echo started > deploy/staging/started.marker\n",
+    # Fails like the real start.sh (exit 6, HTTPS readiness) when FAKE_START_FAIL is set.
+    "deploy/staging/start.sh": '[ -z "${FAKE_START_FAIL:-}" ] || exit 6\necho started > started.marker\n',
 }
 STUBS = {
     # gh: CI result for ci.yml; FAKE_RUNS lists the matching deploy-staging.yml run ids
@@ -42,11 +44,13 @@ STUBS = {
         '    case " $FAKE_TAGGED " in *" $repo "*) [ "$repo" = synthetic/api ] && echo "$FAKE_API" || echo "$FAKE_WEB" ;;\n'
         '      *) echo "ImageNotFoundException" >&2; exit 254 ;; esac ;;\n'
         '  "ssm send-command") echo cmd-0123 ;;\n'
-        '  "ssm get-command-invocation") case "$*" in *--query\\ Status*) echo Success ;; *) echo ok ;; esac ;;\n'
+        '  "ssm get-command-invocation") case "$*" in *--query\\ Status*) echo "${FAKE_STATUS:-Success}" ;; *) echo ok ;; esac ;;\n'
         "esac\n"
     ),
     "sleep": "exit 0\n",
 }
+FLOCK = shutil.which("flock")
+DISPATCHED_AT = 1795000000
 
 
 def _run(script, cwd, env):
@@ -81,6 +85,9 @@ class ReleaseScriptTests(unittest.TestCase):
             stub = self.bin / name
             stub.write_text("#!/usr/bin/env bash\n" + body, newline="\n")
             stub.chmod(0o755)
+        if not FLOCK:
+            # shortcut: no flock here (Git Bash); the lock itself is tested only where flock exists (CI, host).
+            (self.bin / "flock").write_text("#!/usr/bin/env bash\nexit 0\n", newline="\n")
         self.repo.mkdir()
         self._write(self.repo, HOST_FILES)
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false"]
@@ -138,13 +145,14 @@ class ReleaseScriptTests(unittest.TestCase):
             (host / drop).unlink()
         return host
 
-    def _release_on_host(self, host, digest):
-        values = {"SourceSha": self.release_sha, "DispatchSha": self.head_sha,
-                  "HostFilesDigest": digest, "ApiDigest": API_DIGEST, "WebDigest": WEB_DIGEST}
+    def _release_on_host(self, host, digest, env=None, **overrides):
+        values = {"SourceSha": self.release_sha, "DispatchSha": self.head_sha, "HostFilesDigest": digest,
+                  "ApiDigest": API_DIGEST, "WebDigest": WEB_DIGEST, "DispatchedAt": str(DISPATCHED_AT),
+                  **overrides}
         script = "\n".join(self.commands).replace("cd /opt/hiretrack", f"cd '{host.as_posix()}'")
         script = script.replace("\ndeploy/staging/start.sh\n", "\nbash deploy/staging/start.sh\n")
         script = re.sub(r"\{\{ (\w+) \}\}", lambda match: values[match[1]], script)
-        return _run(script, host, self.env)
+        return _run(script, host, dict(self.env, **(env or {})))
 
     def test_plan_digest_matches_an_identical_host_and_the_release_succeeds(self):
         result, out = self._plan()
@@ -153,7 +161,7 @@ class ReleaseScriptTests(unittest.TestCase):
         host = self._host()
         released = self._release_on_host(host, out["host_digest"])
         self.assertEqual(released.returncode, 0, released.stderr)
-        self.assertTrue((host / "deploy/staging/started.marker").exists())
+        self.assertTrue((host / "started.marker").exists())
         self.assertIn(API_DIGEST, (host / "deploy/staging/release.env").read_text())
         self.assertEqual((host / "deploy/staging/DEPLOYED_SHA").read_text().strip(), self.release_sha)
 
@@ -170,9 +178,83 @@ class ReleaseScriptTests(unittest.TestCase):
                 released = self._release_on_host(host, out["host_digest"])
                 self.assertNotEqual(released.returncode, 0)
                 self.assertEqual((host / "deploy/staging/release.env").read_text(), "HIRETRACK_API_IMAGE=old\n")
-                self.assertFalse((host / "deploy/staging/release.env.previous").exists())
-                self.assertFalse((host / "deploy/staging/started.marker").exists())
+                self.assertFalse((host / "deploy/staging/release.env.last-good").exists())
+                self.assertFalse((host / "started.marker").exists())
                 shutil.rmtree(host)
+
+    def test_two_failed_releases_keep_the_last_successful_configuration(self):
+        _, out = self._plan()
+        host = self._host()
+        first = self._release_on_host(host, out["host_digest"])
+        self.assertEqual(first.returncode, 0, first.stderr)
+        good = (host / "deploy/staging/release.env").read_text()
+        for attempt, digest in enumerate(("c", "d"), start=1):
+            with self.subTest(attempt=attempt):
+                failed = self._release_on_host(
+                    host, out["host_digest"], env={"FAKE_START_FAIL": "1"}, ApiDigest="sha256:" + digest * 64,
+                    SourceSha=self.head_sha, DispatchedAt=str(DISPATCHED_AT + attempt))
+                self.assertEqual(failed.returncode, 6, failed.stderr)
+                self.assertIn("sha256:" + digest * 64, (host / "deploy/staging/release.env").read_text())
+                self.assertEqual((host / "deploy/staging/release.env.last-good").read_text(), good)
+                self.assertEqual((host / "deploy/staging/DEPLOYED_SHA").read_text().strip(), self.release_sha)
+
+    def test_a_late_older_command_cannot_change_a_newer_release(self):
+        _, out = self._plan()
+        host = self._host()
+        newer = self._release_on_host(host, out["host_digest"], DispatchedAt=str(DISPATCHED_AT + 600))
+        self.assertEqual(newer.returncode, 0, newer.stderr)
+        state = {name: (host / "deploy/staging" / name).read_text()
+                 for name in ("release.env", "release.env.last-good", "DEPLOYED_SHA")}
+        for label, sent in {"older": DISPATCHED_AT, "same": DISPATCHED_AT + 600}.items():
+            with self.subTest(command=label):
+                late = self._release_on_host(host, out["host_digest"], ApiDigest="sha256:" + "c" * 64,
+                                             SourceSha=self.head_sha, DispatchedAt=str(sent))
+                self.assertEqual(late.returncode, 8, late.stderr)
+                self.assertIn("refusing this older command", late.stderr)
+                for name, text in state.items():
+                    self.assertEqual((host / "deploy/staging" / name).read_text(), text)
+
+    @unittest.skipUnless(FLOCK, "flock is required (present on the Linux host and GitHub runners)")
+    def test_a_second_release_while_one_runs_is_refused(self):
+        _, out = self._plan()
+        host = self._host()
+        lock = str(host / ".release.lock")
+        holder = subprocess.Popen(["flock", lock, "sleep", "30"])
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        for _ in range(50):
+            if subprocess.run(["flock", "-n", lock, "true"]).returncode:
+                break
+            time.sleep(0.1)
+        blocked = self._release_on_host(host, out["host_digest"])
+        self.assertEqual(blocked.returncode, 7, blocked.stderr)
+        self.assertEqual((host / "deploy/staging/release.env").read_text(), "HIRETRACK_API_IMAGE=old\n")
+        self.assertFalse((host / "started.marker").exists())
+
+    def test_ssm_delivery_and_execution_end_within_the_poll(self):
+        template = yaml.load((ROOT / "infra" / "aws" / "deploy-role.yml").read_text(), Loader=CloudFormationLoader)
+        steps = template["Resources"]["ReleaseDocument"]["Properties"]["Content"]["mainSteps"]
+        execution = int(steps[0]["inputs"]["timeoutSeconds"])
+        step = self.steps["release"]
+        delivery = int(re.search(r"--timeout-seconds (\d+)", step)[1])
+        polls, interval = map(int, re.search(r"seq 1 (\d+)\); do\n\s+sleep (\d+)", step).groups())
+        self.assertLessEqual(delivery + execution + 60, polls * interval)
+        self.assertLessEqual(polls * interval * 2, self.workflow["jobs"]["deploy"]["timeout-minutes"] * 60)
+
+    def test_a_command_still_pending_fails_the_job_after_a_bounded_poll(self):
+        if not shutil.which("jq"):
+            self.skipTest("jq builds the SSM parameters; it is preinstalled on GitHub-hosted runners")
+        env = dict(self.env, SOURCE_SHA=self.head_sha, HOST_DIGEST="e" * 64, API_DIGEST=API_DIGEST,
+                   WEB_DIGEST=WEB_DIGEST, FAKE_STATUS="Pending")
+        release = _run(self.steps["release"], self.repo, env)
+        self.assertEqual(release.returncode, 5, release.stderr + release.stdout)
+        log = Path(self.env["FAKE_LOG"]).read_text().splitlines()
+        sent = next(line for line in log if "send-command" in line)
+        self.assertIn("--timeout-seconds 60", sent)
+        self.assertRegex(sent, r'"DispatchedAt":\["[0-9]{10}"\]')
+        polls = [line for line in log if "get-command-invocation" in line and "--query Status" in line]
+        self.assertEqual(len(polls), 135)
+        self.assertEqual(_outputs(self.env["GITHUB_OUTPUT"])["status"], "Pending")
 
     def test_rollback_requires_an_earlier_successful_release(self):
         released = dict(FAKE_RUNS="101", FAKE_DEPLOYED="1")

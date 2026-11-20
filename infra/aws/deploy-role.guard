@@ -5,11 +5,12 @@ rule stockholm_only {
     Rules.StockholmOnly.Assertions[*].Assert == {"Fn::Equals": [{"Ref": "AWS::Region"}, "eu-north-1"]}
 }
 
-# The sub claim is passed in exactly: staging environment required, no wildcard.
+# The sub claim is passed in exactly: HireTrack repository, staging environment
+# and main ref all required, no wildcard.
 rule exact_subject_parameter {
     Parameters.GitHubOidcSubject.Type == 'String'
     Parameters.GitHubOidcSubject.Default not exists
-    Parameters.GitHubOidcSubject.AllowedPattern == '^repo:[A-Za-z0-9@._/-]+:environment:staging(:ref:refs/heads/main)?$'
+    Parameters.GitHubOidcSubject.AllowedPattern == '^repo:(bufubro-1/HireTrack|bufubro-1@232330915/HireTrack@1387626402):environment:staging:ref:refs/heads/main$'
 }
 
 let providers = Resources.*[ Type == 'AWS::IAM::OIDCProvider' ]
@@ -122,8 +123,9 @@ rule hex_only_release_document {
         Content.parameters.HostFilesDigest.allowedPattern == '^[0-9a-f]{64}$'
         Content.parameters.ApiDigest.allowedPattern == '^sha256:[0-9a-f]{64}$'
         Content.parameters.WebDigest.allowedPattern == '^sha256:[0-9a-f]{64}$'
+        Content.parameters.DispatchedAt.allowedPattern == '^[0-9]{10}$'
         let parameter_count = count(Content.parameters.*)
-        %parameter_count == 5
+        %parameter_count == 6
     }
 }
 

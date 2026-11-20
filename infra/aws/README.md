@@ -605,8 +605,9 @@ The workflow is dispatched manually from `main` in the `staging` environment.
 It checks that CI passed on the SHA, builds both images for `linux/arm64` and
 pushes them by SHA tag. It then sends the `HireTrack-StagingRelease` document to
 the host. The document writes the two digests into
-`/opt/hiretrack/deploy/staging/release.env` (keeping `release.env.previous`) and
-runs `deploy/staging/start.sh`. A rerun of the same SHA reuses the pushed images,
+`/opt/hiretrack/deploy/staging/release.env` and runs `deploy/staging/start.sh`.
+Any non-zero `start.sh` exit (2 configuration, 5 containers, 6 HTTPS readiness
+from #161) fails the command and the run. A rerun of the same SHA reuses the pushed images,
 because the repositories are immutable.
 
 The stack creates:
@@ -617,7 +618,11 @@ The stack creates:
   **UNVERIFIED**. The account owner must confirm it before the change set.
 - **`DeployRole`**, trust `sts:AssumeRoleWithWebIdentity` with `StringEquals` on
   `aud` (`sts.amazonaws.com`) and the exact `sub` passed as `GitHubOidcSubject`.
-  There is no `StringLike` and no wildcard. Maximum session is one hour.
+  There is no `StringLike` and no wildcard. The parameter pattern requires the
+  HireTrack repository (by name, or by the immutable owner and repository IDs
+  `232330915` and `1387626402`), `environment:staging` and
+  `ref:refs/heads/main`; another repository or a subject without the ref is
+  rejected before the stack changes. Maximum session is one hour.
 - **`DeployPolicy`**: push actions on the two named repositories,
   `ssm:SendCommand` on the one document and the one instance, and
   `ecr:GetAuthorizationToken` and `ssm:GetCommandInvocation` on `*`, because AWS
@@ -625,15 +630,31 @@ The stack creates:
   session, EC2, delete or administration action. `GetCommandInvocation` can read
   the output of any Run Command in the account; `start.sh` prints names,
   versions and digests only.
-- **`ReleaseDocument`**: a Command document whose five parameters are limited to
-  hex (`allowedPattern`), because they are substituted into a root script.
+- **`ReleaseDocument`**: a Command document whose six parameters are limited to
+  hex or digits (`allowedPattern`), because they are substituted into a root
+  script.
   Before it changes `release.env`, it recomputes the host-files manifest digest
   on the host and stops unless it equals `HostFilesDigest`. The manifest is
   one `<sha256>  <path>` line per file under `compose.staging.yaml`,
   `compose.https.yaml` and `deploy/staging`, sorted by path. The host-local
-  `release.env`, `release.env.previous`, `secrets.ref` and `DEPLOYED_SHA` are
+  `release.env`, `release.env.last-good`, `secrets.ref` and `DEPLOYED_SHA` are
   excluded. The workflow computes the same digest from `STAGING_HOST_FILES_SHA`,
   so a changed, extra or missing host file fails the release.
+
+Releases are bounded and ordered, so a command that runs after its workflow
+gave up cannot overwrite a newer release:
+
+- `send-command` uses `--timeout-seconds 60`: a command not started within 60 s
+  never runs. The document step stops after 1200 s. The workflow polls for
+  1350 s, so it always sees a final status.
+- The workflow passes `DispatchedAt` (Unix time at send). The host holds
+  `flock` on `/opt/hiretrack/.release.lock` for the whole release (a second
+  command exits 7) and keeps the latest received value in
+  `/opt/hiretrack/.release-dispatched-at`. A command whose `DispatchedAt` is not
+  newer exits 8 before any change.
+- `release.env.last-good` is written only after `start.sh` succeeds, together
+  with `DEPLOYED_SHA`. Failed attempts change `release.env` but never the
+  last-good copy.
 
 The workflow never starts the host. A stopped or unregistered host makes
 `ssm:SendCommand` fail with `InvalidInstanceId`, and the job stops with a
@@ -646,7 +667,10 @@ message that the start needs separate approval (#144).
    source SHA and outputs under #102.
 2. Repository settings (admin):
    - set the OIDC sub template to include `repo`, `context` and `ref`, so the sub
-     names the environment and `refs/heads/main`;
+     names the environment and `refs/heads/main`. On 20 November 2026 the
+     repository used the default template with immutable IDs
+     (`repo:bufubro-1@232330915/HireTrack@1387626402`, no ref), which the
+     parameter pattern rejects;
    - in the `staging` environment, allow deployments from `main` only and require
      `@bufubro-1` as reviewer;
    - set the environment variables `STAGING_DEPLOY_ROLE_ARN` (stack output),
@@ -670,8 +694,9 @@ an ancestor of the dispatch SHA and a successful run with that title exists. It
 then resolves both images from that SHA's immutable tags, so the API and web
 images always come from one release. `SourceSha` (the rollback release) and
 `DispatchSha` (the run) are recorded separately in the run summary and the SSM
-output; the host's `DEPLOYED_SHA` holds the source. `release.env.previous` and
-the runbook's rollback remain the manual path.
+output; the host's `DEPLOYED_SHA` holds the source. After a failed release,
+`release.env.last-good` (the configuration of `DEPLOYED_SHA`) and the
+runbook's rollback remain the manual path.
 
 ### Validation
 

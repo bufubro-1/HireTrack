@@ -80,13 +80,21 @@ class DeployRoleTests(unittest.TestCase):
             },
         )
 
-    def test_subject_parameter_accepts_only_the_staging_environment(self):
+    def test_subject_parameter_requires_hiretrack_staging_and_main(self):
         pattern = self.template["Parameters"]["GitHubOidcSubject"]["AllowedPattern"]
         accepted = (
-            "repo:bufubro-1@232330915/HireTrack@1387626402:environment:staging",
+            "repo:bufubro-1@232330915/HireTrack@1387626402:environment:staging:ref:refs/heads/main",
             "repo:bufubro-1/HireTrack:environment:staging:ref:refs/heads/main",
         )
         rejected = (
+            # Another repository, by name or by immutable IDs.
+            "repo:someone/other:environment:staging:ref:refs/heads/main",
+            "repo:bufubro-1/HireTrack-fork:environment:staging:ref:refs/heads/main",
+            "repo:bufubro-1@232330915/Other@999:environment:staging:ref:refs/heads/main",
+            "repo:bufubro-1@1/HireTrack@1387626402:environment:staging:ref:refs/heads/main",
+            # No ref: the default template, which any branch the environment allows matches.
+            "repo:bufubro-1@232330915/HireTrack@1387626402:environment:staging",
+            "repo:bufubro-1/HireTrack:environment:staging",
             "repo:*:environment:staging",
             "repo:bufubro-1/HireTrack:*",
             "repo:bufubro-1/HireTrack:environment:production",
@@ -146,7 +154,8 @@ class DeployRoleTests(unittest.TestCase):
     def test_document_parameters_reject_shell_text(self):
         parameters = self.document["Content"]["parameters"]
         self.assertEqual(
-            sorted(parameters), ["ApiDigest", "DispatchSha", "HostFilesDigest", "SourceSha", "WebDigest"]
+            sorted(parameters),
+            ["ApiDigest", "DispatchSha", "DispatchedAt", "HostFilesDigest", "SourceSha", "WebDigest"],
         )
         digest = "sha256:" + "a" * 64
         cases = {
@@ -155,6 +164,7 @@ class DeployRoleTests(unittest.TestCase):
             "HostFilesDigest": ("e" * 64, ("e" * 63, "e" * 64 + "\nid", "sha256:" + "e" * 64)),
             "ApiDigest": (digest, (digest + "';reboot;'", "sha256:" + "A" * 64, "latest")),
             "WebDigest": (digest, (digest + " x", "sha256:" + "a" * 63, "")),
+            "DispatchedAt": ("1795000000", ("179500000", "1795000000;id", "-1", "")),
         }
         for name, (valid, invalid) in cases.items():
             pattern = parameters[name]["allowedPattern"]

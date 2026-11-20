@@ -20,11 +20,12 @@ Parameters:
   GitHubOidcSubject:
     Type: String
     Description: >-
-      Exact OIDC sub claim of the staging job, as reported by the one-time
-      claim check in infra/aws/README.md. No wildcards; the staging
-      environment is required and the main ref is required when the
-      repository's sub template includes it.
-    AllowedPattern: '^repo:[A-Za-z0-9@._/-]+:environment:staging(:ref:refs/heads/main)?$'
+      Exact OIDC sub claim of the staging job on main, as reported by the
+      one-time claim check in infra/aws/README.md. No wildcards; the
+      HireTrack repository (by name, or by its immutable owner and repository
+      IDs), the staging environment and the main ref are all required, so
+      the repository's sub template must include repo, context and ref.
+    AllowedPattern: '^repo:(bufubro-1/HireTrack|bufubro-1@232330915/HireTrack@1387626402):environment:staging:ref:refs/heads/main$'
   ApiRepositoryName:
     Type: String
     Description: Existing private ECR repository for the API image.
@@ -69,7 +70,9 @@ Resources:
         description: >-
           Verify the host deploy files against the approved manifest digest, set the
           two digest-pinned images in /opt/hiretrack/deploy/staging/release.env and run
-          deploy/staging/start.sh (#102). Keeps release.env.previous for rollback.
+          deploy/staging/start.sh (#102). One release at a time; a command older than
+          the last one received is refused. release.env.last-good keeps the
+          configuration of the last release whose start.sh succeeded.
         parameters:
           SourceSha:
             type: String
@@ -91,6 +94,10 @@ Resources:
             type: String
             description: Web image digest in the web repository.
             allowedPattern: '^sha256:[0-9a-f]{64}$'
+          DispatchedAt:
+            type: String
+            description: Unix time at which the workflow sent this command; orders releases on the host.
+            allowedPattern: '^[0-9]{10}$'
         mainSteps:
           - action: aws:runShellScript
             name: release
@@ -99,11 +106,19 @@ Resources:
               runCommand:
                 - set -euo pipefail
                 - cd /opt/hiretrack
+                # One release at a time. A command delivered late (after its workflow gave up)
+                # must not change a newer release, so the host keeps the latest DispatchedAt.
+                - exec 9> .release.lock
+                - flock -n 9 || { echo "Another release is running on this host." >&2; exit 7; }
+                - last=$(cat .release-dispatched-at 2>/dev/null || echo 0)
+                - >-
+                  [ '{{ DispatchedAt }}' -gt "$last" ] || { echo "A newer release (sent at $last) was already
+                  received; refusing this older command." >&2; exit 8; }
                 # Every file the release runs as root must match the approved revision.
                 # Host-local files are excluded; any other extra, missing or changed file fails.
                 - >-
                   actual=$(find compose.staging.yaml compose.https.yaml deploy/staging -type f
-                  ! -path deploy/staging/release.env ! -path deploy/staging/release.env.previous
+                  ! -path deploy/staging/release.env ! -path deploy/staging/release.env.last-good
                   ! -path deploy/staging/secrets.ref ! -path deploy/staging/DEPLOYED_SHA -print0
                   | LC_ALL=C sort -z
                   | while IFS= read -r -d '' f; do printf '%s  %s\n' "$(sha256sum < "$f" | cut -d' ' -f1)" "$f"; done
@@ -113,17 +128,20 @@ Resources:
                   approved revision; sync the host (runbook step 3) first." >&2; exit 3; }
                 - release=deploy/staging/release.env
                 - test -f "$release" || { echo "release.env is missing; prepare the host first." >&2; exit 2; }
+                - echo '{{ DispatchedAt }}' > .release-dispatched-at
                 - !Sub 'registry=${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com'
                 - !Sub 'api="$registry/${ApiRepositoryName}@{{ ApiDigest }}"'
                 - !Sub 'web="$registry/${WebRepositoryName}@{{ WebDigest }}"'
-                - cp -p "$release" "$release.previous"
                 - tmp=$(mktemp "$release.XXXXXX")
                 - trap 'rm -f "$tmp"' EXIT
                 - grep -vE '^HIRETRACK_(API|WEB)_IMAGE=' "$release" > "$tmp" || [ $? -eq 1 ]
                 - printf 'HIRETRACK_API_IMAGE=%s\nHIRETRACK_WEB_IMAGE=%s\n' "$api" "$web" >> "$tmp"
                 - chmod --reference="$release" "$tmp"
                 - mv -f "$tmp" "$release"
+                # Any non-zero start.sh exit (2 configuration, 5 containers, 6 HTTPS readiness)
+                # fails the command; last-good and DEPLOYED_SHA change only after success.
                 - deploy/staging/start.sh
+                - cp -p "$release" "$release.last-good"
                 - echo '{{ SourceSha }}' > deploy/staging/DEPLOYED_SHA
                 - echo 'Released source {{ SourceSha }} (dispatched from {{ DispatchSha }})'
 
