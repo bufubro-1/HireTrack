@@ -65,9 +65,10 @@ while IFS= read -r line || [[ -n $line ]]; do
   value=${value%$'\n'}
   # pydantic-settings parses the mounted file with python-dotenv. Inside single
   # quotes it still applies backslash and quote escapes and expands ${VAR}
-  # (python-dotenv 1.2.4), so all three are refused.
-  if [[ -z $value || $value == *$'\n'* || $value == *"'"* || $value == *'${'* || $value == *\\* ]]; then
-    echo "Parameter value rejected for $name:$version (empty, multi-line, quote, backslash or \${)." >&2
+  # (python-dotenv 1.2.4), so all three are refused. It also normalizes CR to LF,
+  # so a carriage return is refused like a line feed.
+  if [[ -z $value || $value == *$'\n'* || $value == *$'\r'* || $value == *"'"* || $value == *'${'* || $value == *\\* ]]; then
+    echo "Parameter value rejected for $name:$version (empty, multi-line, carriage return, quote, backslash or \${)." >&2
     exit 4
   fi
   printf "%s='%s'\n" "$var" "$value" >>"$tmp"

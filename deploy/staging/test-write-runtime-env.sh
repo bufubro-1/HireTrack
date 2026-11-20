@@ -81,6 +81,17 @@ for value in $'synthetic-value\n' $'synthetic-value\n\n' $'\n'; do
   fi
 done
 
+# 4b. python-dotenv normalizes CR to LF, so embedded, trailing and CRLF carriage
+#     returns are refused and the previous file is kept.
+for value in $'synthetic\rvalue' $'synthetic-value\r' $'synthetic\r\nvalue' $'\r'; do
+  run "$good" "$value"
+  if [[ $rc -eq 4 && $(cat "$good") == "JWT_SECRET='synthetic-value'" ]]; then
+    pass "refused carriage return, previous file kept"
+  else
+    fail "refused carriage return (rc=$rc)"
+  fi
+done
+
 # 5. python-dotenv would expand ${VAR}, so such values are refused.
 run "$good" 'x{${HOME}}y'
 [[ $rc -eq 4 && $(cat "$good") == "JWT_SECRET='synthetic-value'" ]] &&
