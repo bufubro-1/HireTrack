@@ -203,24 +203,37 @@ def test_staff_feed_reads_canonical_status_with_no_recipient_or_provider_details
         assert "synthetic-private-invalid" not in unavailable.text
 
 
-def test_late_acceptance_cannot_replace_an_attempt_recovered_as_unknown():
-    from app.status_notifications import SesStatusSender, dispatch_one, materialize
+def test_late_acceptance_cannot_replace_a_reconciled_attempt():
+    from app.status_notifications import SesStatusSender, dispatch_one, materialize, reconcile
 
     db = mongomock.MongoClient().hiretrack
     _, event_id = application(db)
     materialize(db, max_batch=5)
     ses = Ses([{"MessageId": "synthetic-late-acceptance"}])
     sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["synthetic@example.com"])
+    now = NOW
+    reconciled = None
 
-    def expire_in_flight():
-        assert dispatch_one(db, sender, clock=lambda: NOW + timedelta(seconds=60)) == "unknown"
+    def reconcile_in_flight():
+        nonlocal now, reconciled
+        now += timedelta(minutes=1)
+        assert dispatch_one(db, sender, clock=lambda: now) == "unknown"
+        event = db.notification_events.find_one({"_id": event_id})
+        auth = {
+            "authenticatedUsers": [{"user": "operator-1", "db": "admin"}],
+            "authenticatedUserRoles": [{"role": "hiretrack_notification_operator", "db": db.name}],
+        }
+        assert reconcile(
+            db, auth=auth, event_id=event_id, attempt_id=event["attempts"][-1]["id"],
+            disposition="accepted", evidence_reference="ticket-1",
+            message_id="synthetic-late-acceptance", now=now,
+        )
+        reconciled = db.notification_events.find_one({"_id": event_id})
 
-    ses.before_send = expire_in_flight
-    assert dispatch_one(db, sender, clock=lambda: NOW) == "superseded"
-    event = db.notification_events.find_one({"_id": event_id})
-    assert event["delivery_status"] == "unknown"
+    ses.before_send = reconcile_in_flight
+    assert dispatch_one(db, sender, clock=lambda: now) == "superseded"
     assert len(ses.calls) == 1
-    assert "synthetic-late-acceptance" not in repr(event)
+    assert db.notification_events.find_one({"_id": event_id}) == reconciled
 
 
 def test_response_after_lease_expiry_goes_to_unknown_without_a_reaper():
@@ -312,7 +325,8 @@ def test_sender_holds_unapproved_recipient_before_ses_side_effect():
     assert not ses.calls
 
 
-def test_acceptance_after_lease_expiry_exposes_message_id_only_to_operator(monkeypatch, capsys):
+@pytest.mark.parametrize("recovered", [False, True])
+def test_acceptance_after_lease_expiry_exposes_message_id_only_to_operator(monkeypatch, capsys, recovered):
     from app import notification_dispatch as cli
     from app.status_notifications import SesStatusSender, dispatch_one, materialize
     from tests.application_support import synthetic_settings
@@ -327,12 +341,15 @@ def test_acceptance_after_lease_expiry_exposes_message_id_only_to_operator(monke
     def expire():
         nonlocal now
         now += timedelta(minutes=1)
+        if recovered:
+            assert dispatch_one(db, sender, clock=lambda: now) == "unknown"
 
     ses.before_send = expire
     sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["synthetic@example.com"])
     assert dispatch_one(db, sender, clock=lambda: now) == "unknown"
     event = db.notification_events.find_one({"_id": event_id})
     assert event["delivery_status"] == "unknown"
+    assert len(ses.calls) == 1
     assert event["attempts"][-1]["outcome"] == "unknown"
     assert event["attempts"][-1]["message_id"] == "synthetic-late-message"
 
@@ -359,7 +376,8 @@ def test_acceptance_after_lease_expiry_exposes_message_id_only_to_operator(monke
     }
 
 
-def test_database_error_before_send_is_retryable_without_an_ses_call(monkeypatch):
+@pytest.mark.parametrize("lease_state", ["active", "expired", "recovered"])
+def test_database_error_before_send_is_retryable_without_an_ses_call(monkeypatch, lease_state):
     from pymongo.errors import AutoReconnect
 
     from app.status_notifications import SesStatusSender, dispatch_one, materialize
@@ -372,18 +390,89 @@ def test_database_error_before_send_is_retryable_without_an_ses_call(monkeypatch
     collection = type(db.applications)
     original = collection.find_one
     failures = iter([AutoReconnect("synthetic private detail")])
+    now = NOW
 
     def flaky_find_one(self, *args, **kwargs):
+        nonlocal now
         if self.name == "applications":
             failure = next(failures, None)
             if failure is not None:
+                if lease_state != "active":
+                    now += timedelta(minutes=1)
+                if lease_state == "recovered":
+                    assert dispatch_one(db, sender, clock=lambda: now) == "unknown"
                 raise failure
         return original(self, *args, **kwargs)
 
     monkeypatch.setattr(collection, "find_one", flaky_find_one)
-    assert dispatch_one(db, sender, clock=lambda: NOW) == "pending"
+    assert dispatch_one(db, sender, clock=lambda: now) == "pending"
     event = db.notification_events.find_one({"_id": event_id})
     assert event["attempts"][-1]["outcome"] == "retryable"
     assert ses.calls == []
-    assert dispatch_one(db, sender, clock=lambda: NOW + timedelta(seconds=60)) == "accepted"
+    assert dispatch_one(db, sender, clock=lambda: now + timedelta(seconds=59)) is None
+    assert dispatch_one(db, sender, clock=lambda: now + timedelta(seconds=60)) == "accepted"
+    assert len(ses.calls) == 1
+
+
+@pytest.fixture(params=["mock", "mongodb"])
+def reconciliation_db(request):
+    if request.param == "mock":
+        yield mongomock.MongoClient().hiretrack
+        return
+
+    from pymongo import MongoClient
+
+    from tests.candidate_access_support import local_candidate_mongo_uri
+
+    with MongoClient(local_candidate_mongo_uri(), serverSelectionTimeoutMS=3000) as mongo:
+        db = mongo[f"hiretrack_synthetic_reconciliation_{ObjectId()}"]
+        try:
+            yield db
+        finally:
+            mongo.drop_database(db.name)
+
+
+@pytest.mark.parametrize("racing", [False, True])
+def test_reconciliation_cannot_retry_an_attempt_with_late_acceptance(monkeypatch, reconciliation_db, racing):
+    from app.status_notifications import SesStatusSender, dispatch_one, materialize, reconcile
+
+    db = reconciliation_db
+    _, event_id = application(db)
+    materialize(db, max_batch=5)
+    ses = Ses([TimeoutError("Synthetic timeout")])
+    sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["synthetic@example.com"])
+    assert dispatch_one(db, sender, clock=lambda: NOW) == "unknown"
+    collection = db.notification_events
+    attempt = collection.find_one({"_id": event_id})["attempts"][-1]
+    message_id = "synthetic-late-message"
+    auth = {
+        "authenticatedUsers": [{"user": "operator-1", "db": "admin"}],
+        "authenticatedUserRoles": [{"role": "hiretrack_notification_operator", "db": db.name}],
+    }
+    kwargs = dict(
+        auth=auth, event_id=event_id, attempt_id=attempt["id"],
+        evidence_reference="ticket-1", now=NOW,
+    )
+
+    def record_acceptance():
+        collection.update_one({"_id": event_id}, {"$set": {"attempts.0.message_id": message_id}})
+
+    if racing:
+        original = type(collection).find_one
+
+        def find_before_acceptance(self, *args, **kwargs):
+            event = original(self, *args, **kwargs)
+            if self.name == collection.name:
+                record_acceptance()
+            return event
+
+        with monkeypatch.context() as patch:
+            patch.setattr(type(collection), "find_one", find_before_acceptance)
+            assert not reconcile(db, disposition="retryable", **kwargs)
+    else:
+        record_acceptance()
+        assert not reconcile(db, disposition="retryable", **kwargs)
+
+    assert not reconcile(db, disposition="accepted", message_id="different-message", **kwargs)
+    assert reconcile(db, disposition="accepted", message_id=message_id, **kwargs)
     assert len(ses.calls) == 1

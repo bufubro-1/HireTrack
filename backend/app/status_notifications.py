@@ -200,10 +200,10 @@ def materialize(db, *, max_batch: int, after: str | None = None) -> Materializat
     return result
 
 
-def _finish(collection, event, attempt_id, result, now):
+def _finish(collection, event, attempt_id, result, now, *, pre_send_failure=False):
     attempt_count = event["attempt_count"]
     expired = aware(event["lease_expires_at"]) <= now
-    if expired:
+    if expired and not pre_send_failure:
         # Keep a late SES message ID as reconciliation evidence; the status still needs an operator.
         result = SendResult("unknown", result.message_id)
     outcome = result.outcome
@@ -221,14 +221,33 @@ def _finish(collection, event, attempt_id, result, now):
         unset.pop("available_at")
     if result.message_id is not None:
         fields[f"{path}.message_id"] = result.message_id
-    update = collection.update_one(
-        {
-            "_id": event["_id"], "delivery_status": "sending", "attempt_id": attempt_id,
-            "lease_expires_at": {"$lte" if expired else "$gt": now},
-        },
-        {"$set": fields, "$unset": unset},
-    )
-    return status if update.matched_count else "superseded"
+    active_attempt = {
+        "delivery_status": "sending", "attempt_id": attempt_id,
+        "lease_expires_at": {"$lte" if expired else "$gt": now},
+    }
+    recovered_attempt = {
+        "delivery_status": "unknown", "attempt_count": attempt_count,
+        "attempts": {"$elemMatch": {"id": attempt_id, "message_id": {"$exists": False}}},
+    }
+    query = {"_id": event["_id"]}
+    if pre_send_failure:
+        # Recovery assumed a send was possible. This sender knows it never called SES.
+        query["$or"] = [active_attempt, recovered_attempt]
+    else:
+        query.update(active_attempt)
+    update = collection.update_one(query, {"$set": fields, "$unset": unset})
+    if update.matched_count:
+        return status
+    if result.message_id is not None:
+        # A different dispatcher may have recovered this same attempt first.
+        # Attach evidence only while it is still the current unresolved attempt.
+        evidence = collection.update_one(
+            {"_id": event["_id"], **recovered_attempt},
+            {"$set": {f"{path}.message_id": result.message_id}},
+        )
+        if evidence.matched_count:
+            return "unknown"
+    return "superseded"
 
 
 def dispatch_one(db, sender: SesStatusSender, *, clock=utcnow) -> str | None:
@@ -265,7 +284,9 @@ def dispatch_one(db, sender: SesStatusSender, *, clock=utcnow) -> str | None:
         )
     except PyMongoError:
         # Nothing was sent, so this is known non-acceptance, not an ambiguous attempt.
-        return _finish(collection, event, attempt_id, SendResult("retryable"), clock())
+        return _finish(
+            collection, event, attempt_id, SendResult("retryable"), clock(), pre_send_failure=True,
+        )
     candidate = (application or {}).get("candidate")
     recipient = candidate.get("email") if isinstance(candidate, dict) else None
     if clock() >= aware(event["lease_expires_at"]):
@@ -320,24 +341,31 @@ def reconcile(db, *, auth, event_id, attempt_id, disposition, evidence_reference
     ):
         raise ValueError()
     collection = _durable_events(db)
-    query = {"_id": event_id, "delivery_status": "unknown", "attempts.id": attempt_id}
-    event = collection.find_one(query)
+    query = {"_id": event_id, "delivery_status": "unknown"}
+    event = collection.find_one({**query, "attempts.id": attempt_id})
     if event is None or event["attempts"][-1]["id"] != attempt_id:
         return False
+    attempt_count = event["attempt_count"]
+    recorded_message_id = event["attempts"][-1].get("message_id")
+    if recorded_message_id is not None and recorded_message_id != message_id:
+        return False
     now = now or utcnow()
-    if disposition == "retryable" and event["attempt_count"] >= _MAX_ATTEMPTS:
+    if disposition == "retryable" and attempt_count >= _MAX_ATTEMPTS:
         raise ValueError()
     status = "pending" if disposition == "retryable" else disposition
     fields = {"delivery_status": status}
     if status == "pending":
-        fields["available_at"] = now + timedelta(seconds=_RETRY_SECONDS[event["attempt_count"] - 1])
+        fields["available_at"] = now + timedelta(seconds=_RETRY_SECONDS[attempt_count - 1])
     evidence = {
         "attempt_id": attempt_id, "operator_id": actor_id, "occurred_at": now,
         "disposition": disposition, "evidence_reference": evidence_reference,
     }
     if message_id is not None:
         evidence["message_id"] = message_id
-    query["attempt_count"] = event["attempt_count"]
+    # Match the evidence observed for this attempt, including the absence of an SES ID.
+    message_match = {"$exists": False} if recorded_message_id is None else recorded_message_id
+    query["attempt_count"] = attempt_count
+    query["attempts"] = {"$elemMatch": {"id": attempt_id, "message_id": message_match}}
     return bool(collection.update_one(
         query, {"$set": fields, "$push": {"reconciliations": evidence}},
     ).matched_count)
