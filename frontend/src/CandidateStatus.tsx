@@ -20,22 +20,22 @@ function formatDate(value: string | undefined, language: 'en' | 'tr') {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(language === 'tr' ? 'tr-TR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-export default function CandidateStatus() {
+export default function CandidateStatus({ initialReference }: { initialReference: string }) {
   const language = useLanguage(state => state.language);
   const t = candidateStatusCopy[language];
   const back = messages[language].back;
   return <>
     <Link className="back" to="/"><ArrowLeft size={17} />{back}</Link>
     <section className="detail-heading"><h1>{t.title}</h1></section>
-    {mockMode ? <Notice>{t.previewOnly}</Notice> : <StatusLookup />}
+    {mockMode ? <Notice>{t.previewOnly}</Notice> : <StatusLookup initialReference={initialReference} />}
   </>;
 }
 
-function StatusLookup() {
+function StatusLookup({ initialReference }: { initialReference: string }) {
   const language = useLanguage(state => state.language);
   const t = candidateStatusCopy[language];
   const [step, setStep] = useState<Step>('request');
-  const [applicationId, setApplicationId] = useState('');
+  const [applicationId, setApplicationId] = useState(initialReference);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<{ applicationId?: boolean; email?: 'required' | 'invalidEmail'; code?: boolean }>({});

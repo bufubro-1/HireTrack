@@ -10,6 +10,146 @@ Ortak kararlar ve bekleyen insan incelemeleri, bunlara bağlı uygulama işlerin
 Bir madde ancak tarihli karar/inceleme bağlantısı, etkilenen sözleşme veya test
 güncellemesi ve ilgili sahiplerin onayı kaydedildiğinde kapatılır.
 
+## COURSE-DEADLINE-01 — Software Testing Report postponed to 29 November 2026 — 19 November 2026
+
+**Status** — Schedule update recorded at PM Efe Emin Uzundemir's (`@bufubro-1`) direction.
+
+**Tracking** — [#76](https://github.com/bufubro-1/HireTrack/issues/76), [#78](https://github.com/bufubro-1/HireTrack/issues/78).
+
+- The course Software Testing Report deadline is updated from **22 November 2026 23:59** to **29 November 2026 23:59** (Europe/Istanbul).
+- Active schedule and planning references ([syllabus](CMPE331/syllabus.md), [charter](CMPE331/CHARTER.md), [Gantt chart](CMPE331/gantt_chart.plantuml), [project plan](PROJECT_PLAN.md), [personnel plan](PERSONEL_PLAN.md), [Week 7 plan](reports/weekly_plan/WEEK_07_PLAN.md), [Week 7 backlog](reports/backlog/WEEK_07_BACKLOG.md), and the [16 November delivery checklist](../HireTrack_DELIVERY_TODO_2026-11-16.md)) reflect the revised 29 November deadline.
+- Historical dated snapshots (including prior TA contribution reports, 6 November AWS transition/WBS entries, and the remediation audit baseline) remain preserved unchanged. Other course deadlines (24 November Peer Scoring 2, 30 November Codebase submission) are unchanged.
+- **Process alignment and direct-to-`main` exception (19 November 2026):** `AGENTS.md` was updated alongside this deadline change to codify single-independent-approval, security/integrity-first review triage (blocking regardless of P2 label while deferring cosmetic/edge-case P2/P3 as follow-ups), decoupled base-staging vs worker/audit/SES rollouts, concise Issue decisions for low-risk reversible choices, and daily 15-minute PR clearing. Because the revised deadline and workflow rules immediately affect all active PRs, PM Efe Emin Uzundemir (`@bufubro-1`) explicitly authorized a Section 5 / F03 exception to commit and push these 11 documentation files directly to `main` without waiting for pre-merge independent review, while preserving the unrelated working-tree edit in `.github/pull_request_template.md`. Independent team visibility and follow-up review remain open.
+
+## AWS-SHARED-05 — Operator-controlled cleanup for the synthetic demo — 18 November 2026
+
+**Status** — PM direction selected by Efe Emin Uzundemir (`@bufubro-1`).
+Emirhan approved the direction on the original revision, Kaan requested
+assessment-inventory clarifications and Umut requested changes to the
+maintenance and storage boundaries. The revised record is pending re-review.
+Implementation and execution require separately scoped approval and verification.
+[PR #170](https://github.com/bufubro-1/HireTrack/pull/170)
+
+**Tracking** — [#146](https://github.com/bufubro-1/HireTrack/issues/146),
+with the worker enablement gate in [#98](https://github.com/bufubro-1/HireTrack/issues/98)
+and runtime coordination in [#75](https://github.com/bufubro-1/HireTrack/issues/75)
+and [#144](https://github.com/bufubro-1/HireTrack/issues/144).
+Requirements include UC-03, FR-18 and NFR-04–06. See the
+[requirements](REQUIREMENTS.md) and [fenced publication decision](#del-03-02-d01--fencing-the-assessment-publication-pointer-commit--12-november-2026).
+
+The worker inserts completed or uncertain assessments before the conditional
+application update that publishes the pointer. A crash after insertion or
+publication refused by the fence, including at lease expiry, can leave an
+unreferenced assessment. A failed processing result creates no assessment.
+A single deletion pass can miss a later insert.
+
+| Approach | Tradeoff |
+| --- | --- |
+| A. Operator-controlled cleanup in a maintenance window | Selected for the synthetic demo. The operator pauses writes affecting the cleanup scope and verifies that they have settled before taking inventory. The pause lasts through deletion and verification. |
+| B. Concurrent deletion with a MongoDB transaction | Lets unrelated applications continue processing. It requires a shared deletion fence across assessment writes and deletion, worker changes and concurrency verification on the target Atlas setup. |
+
+### Maintenance window
+
+- Before inventory, block new writes that can affect the approved scope. Pause
+  worker claims and confirm every worker process is stopped on every host.
+  Check for outstanding worker leases and allow recorded leases to expire,
+  with a clock-skew margin. Block new API writes affecting the scope, including
+  upload initiation and completion, and drain in-flight requests. Keep these
+  controls in force until verification passes.
+- Account for previously issued S3 PUT grants for active and retired uploads.
+  Verify that the grants are no longer usable, through expiry or an effective
+  storage-side block, and that PUT requests already accepted by S3 have
+  settled. A legacy entry with unknown PUT expiry requires independent
+  evidence that its grant cannot write.
+- Verify that outstanding MongoDB writes have settled on the server. A client
+  timeout or stopped process alone cannot establish that a write did not take
+  effect. Use server-side evidence of settlement or a verified server-side
+  operation bound with a safety margin. Abort before inventory if quiescence
+  across MongoDB and S3 cannot be verified.
+
+### Assessment references and S3 inventory
+
+- With the current schema, an assessment is unreferenced when no
+  application's `resume.assessment_id` equals its `_id`. The current reader
+  also checks `application_id` and `run_id` before returning the result. Use
+  `(application_id, run_id, attempt)` to match an assessment to its attempt.
+  An earlier attempt of the same run may be eligible when the pointer names a
+  later attempt and no application references the earlier assessment. Report
+  assessments with missing or invalid attempt identity as unresolved and
+  preserve them. The synthetic inventory can use a full collection scan
+  with the current runtime indexes.
+- Preserve all references held by retained applications. The current schema
+  has one pointer and no assessment history field. Fail closed on
+  unrecognized `resume` fields and update the cleanup rules and acceptance
+  tests with any new reference field, including retained reanalysis history
+  under [#100](https://github.com/bufubro-1/HireTrack/issues/100).
+  Immediately before deleting each assessment, recheck that no application
+  still references it.
+- For full application retention cleanup, record the S3 inventory before
+  removing the application from MongoDB. Capture the verified
+  `resume.object_key` and `resume.object_version`, the current `_upload` key
+  and any `rejected_version`, and all `_retired_uploads` keys and recorded
+  rejected versions. Include pending or retired keys that have no recorded
+  version ID. Assessment documents carry no S3 key or version. Use the
+  application and its upload records to identify the keys, then enumerate
+  versions and delete markers for each exact in-scope key.
+- Record unresolved keys, versions or grants explicitly. Defer deletion for
+  affected applications until the inventory is resolved, and treat any
+  unresolved entry as incomplete cleanup. Check that retained applications
+  do not reference a version before approving its deletion. For
+  assessment-only cleanup, preserve the application's resume and verify that
+  its exact S3 version remains available.
+
+### Authorization, recovery and retention
+
+- Use a separately authorized, least-privileged operator identity for the
+  approved data and storage scope. Restrict `s3:ListBucketVersions` and
+  `s3:DeleteObjectVersion` to the operator. Keep S3 listing, deletion and
+  administration outside the runtime identity. Automatic expiration of
+  current or noncurrent object versions requires separate review.
+- Save a sanitized manifest before deletion. Record only the approved
+  application, run, attempt and assessment identifiers, exact S3 keys and
+  version IDs (including any in-scope delete markers), counts and outcomes.
+  Exclude resume or candidate content, credentials and signed URLs.
+- Delete the approved MongoDB records first, then delete S3 objects and
+  markers by exact key and `VersionId`. A key-only delete can leave the
+  version in place and add a marker. On interruption, keep the write
+  controls in force and retry the same manifest idempotently. Before
+  resuming writes, verify MongoDB and the exact S3 version listings
+  independently and verify that retained references still resolve.
+  Completion evidence covers the manifest. Atlas backups and S3 versions
+  outside the approved scope are outside that evidence.
+- Apply the existing SDD-D01 retention decision to synthetic application
+  data 30 days after the final demo, once the demo date is recorded. The
+  earlier AWS-SHARED-05 entries left retention open. The 30-day decision
+  covers synthetic application data only. Orphan-specific cleanup timing and
+  real-candidate retention remain open. The maintenance procedure still
+  needs a reviewed trigger and approved operator access before execution.
+  [SDD-D01](#sdd-d01--accepted-behavior-and-data-design--10-november-2026)
+
+### Owners and acceptance evidence
+
+| Owner | Review and delivery handoff |
+| --- | --- |
+| Efe | Coordinate the decision and own the scoped data/API work, including how API writers are blocked and drained. Record each domain response, blocker and ETA in #146. |
+| Emirhan | Own the operating procedure, stop and settlement evidence, outstanding PUT grant checks, operator access, exact-version S3 inventory and partial-failure recovery. Use application resume and upload fields for the storage handoff. Target 24 November 2026 for a reviewable procedure and scoped operator IAM proposal, per the review on #170. |
+| Kaan | Own assessment inventory and matching. Contribute synthetic fixtures for a crash after insert, a stale or expired publication, an earlier attempt of the same run, a server-side insert after client timeout and missing attempt identity. Hand off storage references through the application records to Emirhan. |
+| Umut | Independently verify synthetic cases for an upload already in flight while the worker is stopped, a late worker insert, verified/rejected/retired uploads including legacy unknown PUT expiry, and a retained resume during assessment-only cleanup. Cover partial deletion between stores, idempotent retry, preservation of live references and sanitized evidence. |
+
+The upload-in-flight case must show that inventory and deletion cannot
+start while an API write or S3 PUT can still affect the scope. The legacy
+grant case must show that missing expiry evidence blocks completion.
+Assessment-only verification must confirm that the original version ID
+still resolves. Kaan's ETA is pending confirmation of the rules in #146.
+Umut's independent verification depends on a reviewed procedure and a
+separately authorized synthetic environment.
+
+Record exact revisions, environment, commands, outcomes and reviewer
+dispositions in #146 and the current owner reports. Use synthetic data and
+sanitized evidence. Link separately approved implementation and verification
+work to #98. Worker enablement remains a separate PM decision after the
+required evidence and owner reviews.
+
 ## AI-DELIVERY-01 — Transport and reanalysis decisions — 16 November 2026
 
 **Status:** PM ACCEPTED; domain-owner review PENDING; implementation and live
@@ -272,6 +412,34 @@ remaining current architecture/reference wording through reviewed follow-up
 work; preserve historical Frankfurt/GCP records. Public trusted HTTPS/renewal,
 scoped Atlas `ok/connected`, real S3 upload, same-revision worker and recovery
 remain separate acceptance gates. No Issue acceptance checkbox is closed here.
+
+## AUDIT-DELIVERY-01 — Canonical audit decisions — 16 November 2026
+
+**Tracking:** #89 / DEL-06-01, parent #73; FR-18, UC-04/05/07/08 and NFR-05/06.
+**Status:** PM ACCEPTED; Emirhan/Kaan/Umut independent review PENDING;
+implementation and runtime acceptance unverified.
+
+Efe Emin Uzundemir explicitly accepted choices 1A/2A/3A/4A in the 16 November
+task conversation and requested review by the relevant owners. Use an independent
+bounded audit materialization command; assign stable IDs to new source events and
+derive reproducible legacy identities without rewriting embedded history; model
+`management_command` explicitly; record safe per-event failures while continuing
+valid events without silently acknowledging incomplete work.
+
+Retain SDD-D01's canonical append-only `audit_records`, atomic owning-document
+intents and metadata-only privacy boundary. Replays leave existing canonical rows
+unchanged; mismatched identities/payloads are visible inconsistencies, never an
+overwrite. Preserve known actor/source meaning and do not invent historical
+human operator identities or copy uncontrolled source/exception content.
+
+The [canonical audit handoff](architecture/CANONICAL_AUDIT_DELIVERY.md) records
+alternatives, source/schema gaps, owner review requests and required crash/replay/
+privacy/immutability evidence. Efe owns #89; Emirhan reviews runtime/permissions,
+Kaan AI producer identity/provenance and Umut independent QA. Reviewer assignment
+does not establish approval. Schema/ID compatibility and operational setup remain
+implementation-review requirements; no code, data migration, retention deletion,
+new reader role, cloud change, process enablement or merge is authorized here.
+
 
 ## SDD-REVIEW-01 — Decision attribution — 14 November 2026
 
@@ -1006,3 +1174,66 @@ record. #105 and the separate #90/#89/#106 acceptance gates remain open.
 ## GitHub Flow — reported team agreement
 
 The user reports that the team has approved GitHub Flow as its development strategy. Record the decision date, participating owners, agreement evidence, and any remaining naming or release details when available. This agreement does not authorize migration or deletion of existing branches, or establish that repository rules are active.
+
+## DEL-09-02 — UC06 recruiter read scope (13 November 2026)
+
+**16 November 2026 QA disposition:** The OPEN proposal below is historical.
+Existing SDD-D01 selects organization-wide recruiter reads;
+[PR #150](https://github.com/bufubro-1/HireTrack/pull/150) records UC06-SCOPE-01
+and requests explicit QA alignment. At Umut's instruction, the local #123
+correction replaces the obsolete recruiter allowlist scenario with cross-job
+recruiter reads and separately named interviewer resource denials.
+See [fresh checks and review limits](reports/umut/UC06_QA_ALIGNMENT_2026-11-16.md).
+QA correction is committed as `e40875b`; independent human review of #150 and
+#123 remains pending. No new permission model or human approval is inferred.
+
+**Status:** OPEN proposal; no new permission model or human approval recorded.<br/>
+**Decision owners:** Efe (product/API, #86), Umut (acceptance evidence).
+
+The committed `application_filters.feature` scenario requires a recruiter limited
+to selected jobs. `docs/REQUIREMENTS.md` section 7 permits recruiter application
+reads without defining a job allowlist, and `applications.staff_scope` currently
+returns organization-wide reads for recruiters. The single-organization decision
+does not define a recruiter job-ownership mechanism. These sources must be aligned
+before the BDD precondition can be implemented meaningfully.
+
+Options: (1) confirm organization-wide recruiter reads and explicitly revise this
+scenario to test an approved resource-limited role; or (2) approve a recruiter
+job-assignment contract, persistence representation and enforcement, then test that
+scope before filtering/pagination. Neither option is selected by the QA change.
+Do not substitute an interviewer or an empty result fixture silently.
+
+Evidence: [#105 coverage report](reports/umut/DEL0902_ACCEPTANCE_COVERAGE.md),
+baseline `a6dc0c6365a09fb2736b0ecafc69196f4d704331`; three undefined scope steps
+remain visible in full Behave. Related implementation: [#86](https://github.com/bufubro-1/HireTrack/issues/86).
+
+## DEPLOY-GAP-01 — Temporary staging deployment gap after GCP workflow removal — 18 November 2026
+
+**Tracking:** PR #175 (review by Efe, 18 November 2026, P2); NFR-09; draft PR #161.
+**Status:** APPROVED for PR #175. Emirhan approved on 18 November 2026
+(recorded at his request by Claude Code). Efe Emin Uzundemir (PM) approved on
+18 November 2026 in a [PR #175 comment](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926).
+NFR-09 remains open until a successful GitHub Actions staging or demo deployment
+is verified.
+
+PR #175 removes `.firebaserc`, `firebase.json` and the manual GCP
+`deploy-staging.yml` workflow because HireTrack no longer deploys to Google
+Cloud. After the merge, `ci.yml` is the only GitHub Actions workflow on `main`,
+so NFR-09 (staging/demo deployment through GitHub Actions) is temporarily
+unmet. Draft PR #161 adds EC2 Compose files and a runbook but no deployment
+workflow.
+
+Proposed handling:
+
+- The gap lasts until a reviewed AWS deployment workflow is merged into `main`.
+  Replacement owner: Emirhan. Target merge date: 25 November 2026. A missed
+  date must be recorded here with a new date and reason.
+- No staging or demo deployment may be claimed through GitHub Actions while the
+  gap is open. Any manual demo deployment must be recorded as manual evidence.
+- Rollback path: revert PR #175, or restore the workflow from
+  `61b1a27689e12109374e1534d6d1969d09278d00`
+  (`git show 61b1a27:.github/workflows/deploy-staging.yml`). Restoring the file
+  does not prove that the GCP project, Workload Identity Federation or service
+  accounts still exist; their state is UNVERIFIED.
+
+This record changes no application code, CI workflow or cloud resource.

@@ -78,9 +78,9 @@ def test_non_decision_roles_cannot_transition(monkeypatch, role):
 def test_manager_read_access_does_not_grant_write_access(monkeypatch):
     with workflow_environment(monkeypatch) as (client, db, app_id):
         headers, manager_id = staff_headers(db, "hiring_manager")
-        assert (
-            client.get(f"/v1/applications/{app_id}", headers=headers).status_code == 200
-        )
+        detail = client.get(f"/v1/applications/{app_id}", headers=headers)
+        assert detail.status_code == 200
+        assert detail.json().get("can_transition") is False
         path = f"/v1/applications/{app_id}/transitions"
         assert (
             client.post(
@@ -94,6 +94,8 @@ def test_manager_read_access_does_not_grant_write_access(monkeypatch):
             {"_id": db.applications.find_one({"_id": app_id})["job_id"]},
             {"$set": {"responsible_manager_ids": [manager_id]}},
         )
+        detail = client.get(f"/v1/applications/{app_id}", headers=headers)
+        assert detail.json().get("can_transition") is True
         assert (
             client.post(
                 path,
@@ -102,6 +104,24 @@ def test_manager_read_access_does_not_grant_write_access(monkeypatch):
             ).status_code
             == 200
         )
+
+
+def test_revoked_dual_role_interviewer_loses_assignment_scoped_reads(monkeypatch):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        headers, actor_id = staff_headers(db, "recruiter")
+        db.internal_users.update_one(
+            {"_id": actor_id}, {"$set": {"roles": ["recruiter", "interviewer"]}}
+        )
+        detail = f"/v1/applications/{app_id}"
+        paths = (detail, f"{detail}/scorecards")
+        db.applications.update_one({"_id": app_id}, {"$set": {"interviewer_ids": [actor_id]}})
+        for path in paths:
+            assert client.get(path, params={"scope": "assigned"}, headers=headers).status_code == 200
+
+        db.applications.update_one({"_id": app_id}, {"$set": {"interviewer_ids": []}})
+        for path in paths:
+            assert client.get(path, headers=headers).status_code == 200
+            assert client.get(path, params={"scope": "assigned"}, headers=headers).status_code == 404
 
 
 def test_transition_database_failure_has_no_partial_event(monkeypatch):
@@ -770,10 +790,14 @@ def test_draft_submit_reopen_preserves_history_and_never_moves_pipeline(monkeypa
         by_id = {item["id"]: item for item in own["items"]}
         assert by_id[created["id"]]["criteria"]["technical_knowledge"]["rating"] == 4
         assert by_id[revised["id"]]["criteria"]["technical_knowledge"]["rating"] == 2
+        assert by_id[created["id"]]["superseded"] is True
+        assert by_id[revised["id"]]["superseded"] is False
         reviewed = client.get(
             f"/v1/applications/{app_id}/scorecards", headers=recruiter
         ).json()
         assert [item["id"] for item in reviewed["items"]] == [created["id"]]
+        assert reviewed["items"][0]["superseded"] is True
+        validate_payload(reviewed, "ScorecardList")
         saved = db.applications.find_one({"_id": app_id})
         assert saved["state"] == "Technical Interview" and not saved.get(
             "_notification_events"
@@ -1013,3 +1037,26 @@ def test_journal_and_audit_exclude_scorecard_content_and_reason(monkeypatch):
         assert doc["_audit"][-1]["action"] == "scorecard.submitted"
         assert "Synthetic technical evidence" not in str(doc["_audit"])
         assert "Synthetic technical evidence" not in str(doc["_workflow_operations"])
+
+
+@pytest.mark.parametrize("change", ["revoked", "stage", "superseded"])
+def test_reopen_capability_tracks_current_authorized_state(monkeypatch, change):
+    with workflow_environment(monkeypatch) as (client, db, app_id):
+        recruiter, interviewer, _, created = draft(client, db, app_id)
+        path = f"/v1/applications/{app_id}/scorecards"
+        assert client.post(path + f"/{created['id']}/submit", headers=interviewer, json=operation(2)).status_code == 200
+        before = client.get(path, headers=recruiter).json()
+        assert before["items"][0]["can_reopen"] is True
+        if change == "revoked":
+            db.applications.update_one({"_id": app_id}, {"$set": {"interviewer_ids": []}})
+        elif change == "stage":
+            db.applications.update_one({"_id": app_id}, {"$set": {"state": "Offer"}})
+        else:
+            assert client.post(path + f"/{created['id']}/reopen", headers=recruiter, json=operation(3)).status_code == 201
+        after = client.get(path, headers=recruiter).json()
+        assert len(after["items"]) == 1
+        assert after["items"][0]["can_reopen"] is False
+        assert after["items"][0]["criteria"] == ratings()
+        own = client.get(path, headers=interviewer, params={"scope": "assigned"})
+        if own.status_code == 200:
+            assert all(card["can_reopen"] is False for card in own.json()["items"])

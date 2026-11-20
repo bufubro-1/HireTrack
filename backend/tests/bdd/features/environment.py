@@ -1,3 +1,15 @@
+from unittest.mock import patch
+
+from app.config import get_settings
+from tests.bdd_support import BddSettings
+
+# Behave loads this module before step definitions import the module-level ASGI app.
+with patch("app.config.get_settings", return_value=BddSettings()):
+    from app import main as application_main
+
+application_main.get_settings = get_settings
+
+
 def after_scenario(context, scenario):
     client_manager = getattr(context, "client_manager", None)
 

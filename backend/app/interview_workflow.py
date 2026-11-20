@@ -4,7 +4,7 @@ from copy import deepcopy
 from typing import Annotated, Literal
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.application_workflow import human_audit, human_reader, scoped_application
@@ -215,7 +215,7 @@ def card_result(card, application_id):
     }
 
 
-def public_scorecard(card, application_id):
+def public_scorecard(card, application_id, *, superseded=False, can_reopen=False):
     if "version" not in card:
         return {
             "id": str(card["id"]),
@@ -223,6 +223,8 @@ def public_scorecard(card, application_id):
             "interviewer_id": str(card["interviewer_id"]),
             "format": "legacy",
             "read_only": True,
+            "superseded": superseded,
+            "can_reopen": can_reopen,
             "technical_score": card["technical_score"],
             "communication_score": card["communication_score"],
             "feedback": card["feedback"],
@@ -232,6 +234,8 @@ def public_scorecard(card, application_id):
         **card_result(card, application_id),
         "format": "versioned",
         "read_only": card["status"] == "submitted",
+        "superseded": superseded,
+        "can_reopen": can_reopen,
         "criteria": card["criteria"],
         "created_at": aware(card["created_at"]),
         "updated_at": aware(card["updated_at"]),
@@ -434,16 +438,20 @@ def reopen_scorecard(
 
 @router.get("/applications/{application_id}/scorecards")
 def list_scorecards(
-    application_id: str, request: Request, user: Annotated[dict, Depends(human_reader)]
+    application_id: str,
+    request: Request,
+    user: Annotated[dict, Depends(human_reader)],
+    scope: Literal["assigned"] | None = Query(default=None),
 ):
     db = database(request)
-    doc = scoped_application(db, application_id, user)
-    reviewer = bool(
+    doc = scoped_application(db, application_id, user, assigned=scope == "assigned")
+    reviewer = scope is None and bool(
         set(user["roles"]) & {"recruiter", "hiring_manager", "administrator"}
     )
+    all_cards = doc.get("_scorecards", [])
     cards = [
         card
-        for card in doc.get("_scorecards", [])
+        for card in all_cards
         if (reviewer and card.get("status", "submitted") == "submitted")
         or (
             "interviewer" in user["roles"]
@@ -453,6 +461,29 @@ def list_scorecards(
     ]
     audit_admin_read(db, user, [doc])
     return {
-        "items": [public_scorecard(card, doc["_id"]) for card in cards],
+        "items": [
+            public_scorecard(
+                card,
+                doc["_id"],
+                can_reopen=(
+                    scope is None
+                    and "recruiter" in user["roles"]
+                    and doc["state"] == "Technical Interview"
+                    and card["interviewer_id"] in doc.get("interviewer_ids", [])
+                    and card.get("status", "submitted") == "submitted"
+                    and not any(
+                        other["interviewer_id"] == card["interviewer_id"]
+                        and other.get("version", 0) > card.get("version", 0)
+                        for other in all_cards
+                    )
+                ),
+                superseded=any(
+                    other["interviewer_id"] == card["interviewer_id"]
+                    and other.get("version", 0) > card.get("version", 0)
+                    for other in all_cards
+                ),
+            )
+            for card in cards
+        ],
         "workflow_revision": revision(doc),
     }

@@ -1,0 +1,137 @@
+# HireTrack Software Testing Report
+**CMPE331 | DEL-09 review package | Owner: Umut Ergin Kaya (@umuterginkaya)**
+
+**Disposition: Draft for independent report review. Course submission and full-product acceptance remain pending.** [#76](https://github.com/bufubro-1/HireTrack/issues/76) stays open. [#105](https://github.com/bufubro-1/HireTrack/issues/105) is partial. [#106](https://github.com/bufubro-1/HireTrack/issues/106) is blocked at the cloud entry gate. Section 7 records the latest verification and the conflicting submission dates.
+
+## 1. Scope and source
+
+This report covers the executable UC-01 through UC-08 evidence for [PR #123](https://github.com/bufubro-1/HireTrack/pull/123). The QA head is [dd18e9f](https://github.com/bufubro-1/HireTrack/commit/dd18e9f99fd2c7a0e3f57dad93a445f7fcc61618). The tested candidate is the [GitHub test merge feff0cc](https://github.com/bufubro-1/HireTrack/commit/feff0cc76ff6aa7277cd7726e0113e69c28a3e41), with parents `5cde0a1` (main) and `dd18e9f` (QA). Those identities describe the test candidate.
+
+Fresh offline tests used Windows Python 3.14.0 and pytest 9.2.0. MongoDB/browser opt-ins and ambient S3 settings were cleared, with AWS instance metadata disabled. The targeted MongoDB run used Python 3.12 in an existing Docker runner and standalone MongoDB 7.0.48 with tmpfs, loopback access in a shared isolated network namespace and no published host ports. Both used synthetic test records. The task-owned MongoDB container was removed.
+
+## 2. Execution results
+
+| Check | Actual result | Evidence boundary |
+| --- | --- | --- |
+| Full backend pytest | **1,022 passed, 19 skipped**, exit 0 | 13 MongoDB opt-ins, one browser case and five missing-boto3 cases skipped. |
+| Targeted candidate/UC-06 tests with MongoDB | **75 passed**, exit 0 | Standalone persistence, candidate access, guard and pagination assertions. |
+| CI-selected Behave `@automated` | **52 passed, 2 skipped**, exit 0 | Includes all five UC-07 cases and the five re-enabled UC-06 cases. |
+| Full Behave | **52 passed, 2 errors, 8 undefined steps**, exit 1 | The two outbound notification cases remain pending in #90. |
+| Ruff | **PASS**, exit 0 | Backend syntax and undefined-name selection. |
+| GitHub CI | **PASS**, attempt 2 | Backend selected tests and frontend's 125 tests, lint and build. Attempt 1 exposed an unhandled Axios 401 rejection. The passing rerun leaves the cause unverified. |
+
+[GitHub CI attempt 2](https://github.com/bufubro-1/HireTrack/actions/runs/44294357996/attempts/2) and [prior head-specific QA evidence](https://github.com/bufubro-1/HireTrack/issues/105#issuecomment-6977241212). Hosted frontend and local backend results are separate runs.
+
+<!-- page -->
+## 3. Requirements and test design
+
+The matrix links the primary executable evidence to the issue that owns its remaining acceptance boundary. The [detailed UC/FR/NFR map](https://github.com/bufubro-1/HireTrack/blob/dd18e9f99fd2c7a0e3f57dad93a445f7fcc61618/docs/reports/umut/DEL0902_ACCEPTANCE_COVERAGE.md) carries earlier case history. The statuses below apply to this checkpoint.
+
+| Requirement | Executable evidence | Remaining acceptance boundary |
+| --- | --- | --- |
+| **UC-01** Requisitions (FR-01, FR-02, FR-16, FR-18) | `test_uc01_requisitions.py` and requisition BDD verify job operations and role denials. | Same-release browser journey and canonical audit (#89/#106). |
+| **UC-02** Intake, upload and candidate own status (FR-03, FR-04, FR-05, FR-16, FR-18) | `test_uc02_applications.py`, storage tests and `test_del0902_candidate_mongodb.py` verify intake, validation, access scope, persistence and session expiry. | Real S3 exact-version upload, SES mailbox receipt and candidate browser journey (#106). |
+| **UC-03** Advisory AI (FR-06, FR-07, FR-08, FR-10, FR-18) | Assessment requirements and AI/worker tests cover safe outputs, failure states and fencing. BDD asserts the name of a nonempty unmet gap. | Real provider and worker on an identified release (#98/#106). |
+| **UC-04** Human transitions (FR-09, FR-10, FR-15, FR-16, FR-18) | `test_application_workflow.py`, UC-04 requirements and pipeline BDD cover the 25-pair matrix, human roles, replay and write conflicts. | Integrated recruiter/manager browser and canonical audit (#111/#89/#106). |
+| **UC-05** Interviewers and scorecards (FR-12, FR-13, FR-14, FR-16, FR-18) | Workflow and scorecard BDD exercise assignment revocation, immutable versions and a real partial-draft submit request. | Browser retry, queue scoping, confirmed submission and reviewer display (#111/#173). |
+| **UC-06** Scoped filters and pagination (FR-11, FR-16) | UC-06 requirements and BDD exercise positive filters, all pages, interviewer scope and returned-page administrator audit. | Same-release frontend/API journey after #138 and #63. |
+| **UC-07** Role administration (FR-16, FR-17, FR-18) | `test_uc07_administration.py` and all five role-management BDD scenarios cover role and account boundaries. | Independent live administrator journey (#106). |
+| **UC-08** Notifications (FR-15, FR-18) | `test_uc08_notifications.py` and BDD cover pending event creation and metadata privacy. | Actual outbound confidentiality and failure/retry, with SES acceptance separate from mailbox receipt (#90/#106). |
+
+**Cross-cutting measures.** NFR-01 is evidenced by the backend/React stack and CI build. NFR-02/03/04 use validation, authentication and role/resource denial tests. NFR-05 uses synthetic data and minimized test/report output; project-wide scan evidence remains under #103. NFR-06 uses failure/replay, worker and persistence cases. NFR-07 uses requirement traceability plus independent local, BDD and CI execution counts. NFR-08/09 require measured quality/performance and identified deployment evidence. The tested paths preserve human authority for hiring transitions.
+
+<!-- page -->
+## 4. Findings, fixes and unresolved evidence
+
+- **MongoDB isolation and persistence.** Both candidate test clients share a validated direct loopback URI. The fixture checks for a writable standalone topology before preparing indexes. The focused suite passes locally with real MongoDB; the topology guard is separately covered without a connection.
+- **BDD sensitivity.** Incomplete scorecard testing now checks draft creation (`201`) and rejects the actual submit request (`422`). Earlier fault injection demonstrates that a draft returning `422` now fails the scenario. UC-03 asserts an unmet criterion. UC-06 kept its assertions and now runs through the actual CI tag expression.
+- **Notification boundary.** The full run lists `Notification does not expose confidential AI information` and `Failed notification can be retried`. Both errors are from eight undefined steps. Efe owns #90 with runtime input from Emirhan. QA retests against the reviewed outbound implementation and keeps SES acceptance, mailbox receipt and ambiguous-send reconciliation distinct.
+- **Frontend stability.** Attempt 2 passed after the first attempt's unhandled Axios 401 rejection. Preserve both attempts during review. Barkin owns frontend follow-up; Umut verifies the integrated browser path. The corrected evidence handoff for #169 was approved at `154cc03`.
+
+### Metrics and course evidence
+
+A separate DEL-09-02 run used the same `feff0cc` application source with only the new QA race test overlaid. The instrumented offline suite finished with **1,022 passed and 20 skipped**. The extra skip is the new real-MongoDB case. The isolated MongoDB selection passed **76 cases**. It exercised two API instances that read one candidate challenge before either exchange updated MongoDB. The test observed one successful exchange, one denial and a single persisted session. A non-atomic temporary test copy instead returned two successes and failed the assertion.
+
+| Required evidence | Status | Owner or next evidence |
+| --- | --- | --- |
+| Backend executable-line observation | **94.85% (3,424 / 3,610)** across 32 Python modules in `backend/app`. The measure uses Python 3.14 line events and compiler line tables. | Branch and frontend code coverage remain unmeasured. |
+| Performance | **Pending.** Metadata workload target: 10 concurrent users for five minutes, p95 at or below one second. | Emirhan supplies pinned k6 results and timing for AI separately under #103. |
+| Security and penetration testing | **Pending.** Local RBAC, validation and privacy assertions are recorded. | Emirhan supplies the reviewed security results, findings and retests under #103. |
+| Code quality | **Pending.** Ruff execution is recorded above. | Emirhan supplies Sonar results. Efe confirms any proposed SonarCloud substitution for the syllabus SonarQube requirement. |
+| Cloud release acceptance | **Blocked.** Zero cloud cases executed. | Follow the current PM disposition on page 5. Emirhan supplies trusted HTTPS, immutable web/API/worker identities and synthetic access via the approved channel. |
+
+[#103 quality evidence](https://github.com/bufubro-1/HireTrack/issues/103), [syllabus](https://github.com/bufubro-1/HireTrack/blob/5cde0a14a62be35a0e431472aa3ef148987d3ddb/docs/CMPE331/syllabus.md) and [#169 QA review](https://github.com/bufubro-1/HireTrack/pull/169#pullrequestreview-5955759097).
+
+<!-- page -->
+## 5. Reproduction and handoff
+
+Run these commands from `backend/` in the archived test candidate. The targeted candidate/UC-06 command uses the separately opted-in standalone MongoDB environment. The other commands run with that opt-in unset.
+
+```text
+python -B -m pytest tests -q -rs --tb=short -p no:cacheprovider
+
+python -B -m pytest tests/test_candidate_mongodb_guard.py \
+  tests/test_del0902_candidate_mongodb.py \
+  tests/test_del0902_candidate_mongodb_isolation.py \
+  tests/requirements/test_uc06_application_list_pagination.py -q -rs -p no:cacheprovider
+
+python -B -m behave tests/bdd/features --tags @automated \
+  --format progress --no-snippets --logging-level ERROR
+python -B -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR
+python -B -m ruff check --no-cache --select E9,F63,F7,F82 app tests
+```
+
+### Earlier local post-review candidate
+
+The local QA candidate adds AWS-isolated BDD setup, stored-notification privacy, audited requisition persistence and completed/low-confidence assessment assertions. Offline pytest: **1,025 passed and 20 skipped**. Selected BDD: **53 passed and two skipped**. Full BDD: **53 passed, two errors and eight undefined steps** under #90. Isolated MongoDB selection: **76 passed**. These local results are separate from the hosted CI runs shown on page 1.
+
+### Review and delivery
+
+- **Efe** coordinates independent report review and the human submission. The target is **22 November 2026 at 23:59 Europe/Istanbul**. Record the reviewer decision and any explicitly accepted exception for unavailable course evidence in #76. Link the actual submission receipt after submission.
+- **Emirhan** links #103 results and #106 release handoff or a dated blocker and ETA. **Umut** integrates those results and updates the independent acceptance record. The provisional cloud handoff is 23 November at 17:00 Istanbul, with independent execution 24-25 November subject to the PM decision and readiness. This falls after the 22 November report deadline. Record cloud evidence as blocked on that submission checkpoint. [Schedule update](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-6979674121)
+- **Freeze and final release.** The 27 November regression needs Efe's frozen source SHA and archive identity. The 28-29 November deployed acceptance also needs immutable image identities and the #104 rollback rehearsal. The current candidate is a QA test merge.
+
+[#106 cloud readiness](https://github.com/bufubro-1/HireTrack/issues/106#issuecomment-6977414199), [#107 freeze readiness](https://github.com/bufubro-1/HireTrack/issues/107#issuecomment-6977414611) and [#105 execution evidence](https://github.com/bufubro-1/HireTrack/issues/105#issuecomment-6977241212).
+
+Prepared with Codex assistance under Umut's direction. Independent report approval and course submission receipt are pending.
+
+<!-- page -->
+## 6. Published review checkpoint
+
+**18 November 2026.** The PR head at this checkpoint was `9e2bcfecb3618c0035e513e2ee6b0a54e88cb55a`. It integrated main `eebb2b6f6a5977b61623d8f619eed405118c5def`. Local tests ran on `13e39c35add7ab54666d4182b819adc14504c30d`. The published head added the Week 7 evidence after that test revision. GitHub CI evaluated merge preview `29b878ad0debfb9eb73fc2bd5193646a34fcc82c`. Both jobs passed on the first attempt and Efe's re-review was requested. [PR report](https://github.com/bufubro-1/HireTrack/pull/123#issuecomment-6980306054) and [CI run](https://github.com/bufubro-1/HireTrack/actions/runs/44315832540).
+
+| Verification | Actual result | Scope and limitations |
+| --- | --- | --- |
+| Full backend pytest with MongoDB | **1,039 passed, six skipped** | Python 3.12 and standalone MongoDB 7.0.48 in a disposable network namespace, with synthetic data. One browser opt-in and five boto3 SDK cases were skipped. |
+| Offline pytest and focused MongoDB | **1,025 passed, 20 skipped** offline. **76 passed** in the focused MongoDB run. | The focused selection covers candidate access, isolation and UC06 pagination. Two concurrent API exchanges created one session. |
+| CI frontend and selected Behave | **125 frontend tests** plus lint and build. **53 BDD scenarios passed, two skipped.** | All five UC07 scenarios executed. Full local BDD produced **two errors and eight undefined steps** for outbound content and retry under #90. |
+| DEL-09-04 committed assessment reads | **142 passed, zero skipped** on main `eebb2b6`. | Synthetic TestClient and mongomock. The separate history probe verified preservation during fault and retry recovery. |
+
+The full standalone MongoDB run used the full pytest command on page 4 with `HIRETRACK_TEST_MONGO_URI=mongodb://127.0.0.1:27017` inside the disposable container namespace and without host port mappings. The earlier **94.85%** executable-line observation remains tied to the separate instrumented run on page 3. [#105 evidence](https://github.com/bufubro-1/HireTrack/issues/105#issuecomment-6980331818) and [#126 exact commands](https://github.com/bufubro-1/HireTrack/issues/126#issuecomment-6980028005).
+
+### Report and hosted acceptance disposition
+
+**#105 remains partial. #106 is on hold with zero hosted cases executed.** The PM approved conditional retention of staging, kept app and QA listeners inactive and set the next owner checkpoint for **20 November, 17:00 Istanbul**. The provisional 23 November handoff and 24–25 November execution follow the **22 November, 23:59 Istanbul** report deadline. Include the explicit blocker in the review package. The #103 performance, security and Sonar evidence, independent report approval and human Learn receipt remain pending. [PM decision](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6979708719) and [#76 review record](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-6979674121).
+
+<!-- page -->
+## 7. Verification and submission checkpoint — 19 November 2026
+
+The current verified main revision is [`0c15a0f`](https://github.com/bufubro-1/HireTrack/commit/0c15a0f50edbb093fc1bf00c37719efc1bf93ab2). The first three checks below ran from the archived `backend/` tree on Windows Python 3.14, with live service opt-ins disabled, synthetic data and AWS instance metadata disabled.
+
+| Check | Result |
+| --- | --- |
+| `python -B -m pytest tests -q -rs -p no:cacheprovider --tb=short` | 1,062 passed, 17 skipped, exit 0. Skips covered 11 MongoDB cases, one browser case and five boto3 SDK cases. |
+| `python -B -m pytest tests/requirements/test_uc02_applications.py tests/test_resume_storage.py tests/test_s3_client.py tests/test_s3_runtime_wiring.py -q -rs --tb=short -p no:cacheprovider` | 180 passed, eight skipped, exit 0. This #69 selection covered the local upload and storage contract. |
+| `python -B -m pytest tests/test_application_workflow.py tests/requirements/test_uc03_assessments.py tests/requirements/test_del0302_assessment_worker.py -q -rs --tb=short -p no:cacheprovider` | 142 passed, zero skipped, exit 0. This #126 selection covered the committed reader and worker on integrated main. |
+| `HIRETRACK_TEST_MONGO_URI=mongodb://127.0.0.1:27017 python -B -m pytest tests -q -rs -p no:cacheprovider --tb=short` | 1,073 passed, six skipped, exit 0 on the same main revision. Eleven MongoDB cases ran. One browser case and five boto3 SDK cases were skipped. |
+
+The MongoDB repeat used the existing `hiretrack-int-runner:local` Python
+3.12 image and standalone MongoDB 7.0.48. Both containers shared an isolated
+loopback namespace without host port mappings. The source was mounted
+read-only, and the temporary database server used tmpfs. The run provides
+real local database evidence for #69. Live browser and signed S3 upload
+acceptance remain pending under #106.
+
+The [candidate-access isolation finding](https://github.com/bufubro-1/HireTrack/pull/123#discussion_r4615870892) was reproduced with only a synthetic S3 region configured. Both affected UC-02 scenarios failed before API execution. [The published #123 correction at `732ff45`](https://github.com/bufubro-1/HireTrack/commit/732ff453c3488b8bae42872dbcd5535dffd63f4f) gives Behave explicit synthetic settings and extends the regression to the full `@automated` selection under three ambient configurations. The focused check returned 170 passed and seven skipped. The selected BDD run returned 53 passed and two skipped. The full BDD run returned 53 passed, two errors and eight undefined steps. The two #90 outbound content and retry cases still need acceptance coverage. [Current #123 checks and review](https://github.com/bufubro-1/HireTrack/pull/123/checks).
+
+**Report date and hosted evidence.** The [PM review in #183](https://github.com/bufubro-1/HireTrack/pull/183#discussion_r4617792156) records **29 November at 23:59 Europe/Istanbul**. The [repository syllabus](https://github.com/bufubro-1/HireTrack/blob/0c15a0f50edbb093fc1bf00c37719efc1bf93ab2/docs/CMPE331/syllabus.md#L146) and [19 November PM comment in #76](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-7010702283) record **22 November at 23:59 Europe/Istanbul**. Efe should confirm the course deadline against Learn. The package should be ready for review by the earlier date while confirmation is pending. The provisional 24–25 November cloud verification is subject to the [#106 handoff](https://github.com/bufubro-1/HireTrack/issues/106#issuecomment-6977414199). Its current result is **NOT RUN, zero hosted cases**. #103 quality evidence, independent review and the human submission receipt remain pending.

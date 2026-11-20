@@ -1,0 +1,214 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  HireTrack DEL-08-05 (#144) EC2 runtime host for the synthetic course demo:
+  one Arm64 instance shared by the API, web and worker containers, the single
+  host-owned runtime role and instance profile (PM decision, Option A), a
+  stable Elastic IP for the HTTPS origin and Atlas allowlist, and a 14-day log
+  group. Attaches the reviewed #141 storage policy by parameter. Secret-free;
+  no data, credentials or account IDs.
+
+Parameters:
+  RuntimeResumeAccessPolicyArn:
+    Type: String
+    Description: >-
+      RuntimeResumeAccessPolicyArn output of the reviewed resume-storage stack (#141).
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:policy/[A-Za-z0-9+=,.@_/-]+$'
+    ConstraintDescription: Must be the ARN of one customer managed IAM policy.
+  ApiRepositoryName:
+    Type: String
+    Description: Existing private ECR repository for the API/worker image.
+    AllowedPattern: '^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*$'
+  WebRepositoryName:
+    Type: String
+    Description: Existing private ECR repository for the web image.
+    AllowedPattern: '^[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*$'
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Description: >-
+      Amazon Linux 2023 Arm64 AMI, resolved and recorded in the execution
+      package (pinned, so a stack update does not silently replace the host).
+  InstanceType:
+    Type: String
+    Default: t4g.small
+    AllowedValues: [t4g.small, t4g.medium]
+    Description: Arm64 burstable size; t4g.medium only if measured memory requires it.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC of the subnet below (the project's default VPC).
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: >-
+      Public subnet that selects the Availability Zone; eu-north-1a returned
+      InsufficientInstanceCapacity for t4g.small in earlier attempts.
+
+Rules:
+  StockholmOnly:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', eu-north-1]
+        AssertDescription: The runtime host is deployed only in eu-north-1 (AWS-REGION-01).
+
+Resources:
+  RuntimeLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+
+  RuntimeHostPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: >-
+        Host-level runtime access (#144): pull the two images, read the
+        /hiretrack/runtime/ secret references and write the host log group.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: RegistryLogin
+            Effect: Allow
+            Action:
+              - 'ecr:GetAuthorizationToken'
+            Resource: '*'
+          - Sid: PullReleaseImages
+            Effect: Allow
+            Action:
+              - 'ecr:BatchCheckLayerAvailability'
+              - 'ecr:BatchGetImage'
+              - 'ecr:GetDownloadUrlForLayer'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${ApiRepositoryName}'
+              - !Sub 'arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${WebRepositoryName}'
+          - Sid: ReadRuntimeSecretReferences
+            Effect: Allow
+            Action:
+              - 'ssm:GetParameter'
+              - 'ssm:GetParameters'
+            Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/hiretrack/runtime/*'
+          - Sid: WriteHostLogs
+            Effect: Allow
+            Action:
+              - 'logs:CreateLogStream'
+              - 'logs:PutLogEvents'
+            # Built from the group name: the LogGroup Arn attribute already ends
+            # in ':*', which would yield a pattern that matches no stream ARN.
+            Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RuntimeLogs}:log-stream:*'
+
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: >-
+        Single EC2 runtime role shared by the API and worker (#81 Option A,
+        accepted shared-role risk for the synthetic demo).
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedEC2InstanceDefaultPolicy'
+        - !Ref RuntimeResumeAccessPolicyArn
+        - !Ref RuntimeHostPolicy
+
+  RuntimeInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref RuntimeRole
+
+  RuntimeSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HireTrack runtime host - public HTTPS/HTTP in, HTTPS and Atlas out, no SSH
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: Public HTTPS (same-origin web and API)
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - Description: HTTP for ACME validation and redirect to HTTPS
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - Description: HTTPS to ECR, SSM, S3, CloudWatch Logs, ACME and packages
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - Description: MongoDB Atlas over TLS (allowlisted by the Elastic IP)
+          IpProtocol: tcp
+          FromPort: 27017
+          ToPort: 27017
+          CidrIp: 0.0.0.0/0
+
+  RuntimeLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref ImageId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile:
+          Arn: !GetAtt RuntimeInstanceProfile.Arn
+        CreditSpecification:
+          CpuCredits: standard
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          # Two hops so containers on the Docker bridge can reach IMDSv2.
+          HttpPutResponseHopLimit: 2
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeType: gp3
+              VolumeSize: 20
+              Encrypted: true
+              DeleteOnTermination: true
+        UserData:
+          Fn::Base64: |
+            #!/bin/bash
+            set -euo pipefail
+            dnf install -y docker
+            systemctl enable --now docker
+
+  RuntimeInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref RuntimeLaunchTemplate
+        Version: !GetAtt RuntimeLaunchTemplate.LatestVersionNumber
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds:
+        - !Ref RuntimeSecurityGroup
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-runtime'
+
+  RuntimeAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref RuntimeInstance
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-origin'
+
+Outputs:
+  RuntimeRoleArn:
+    Description: The single runtime role; its effective permissions are reviewed under #144.
+    Value: !GetAtt RuntimeRole.Arn
+  RuntimeInstanceId:
+    Description: Target for SSM Run Command and the stop/start operating window.
+    Value: !Ref RuntimeInstance
+  PublicIp:
+    Description: Stable public IPv4 for the certificate and the Atlas allowlist.
+    Value: !Ref RuntimeAddress
+  FrontendOrigin:
+    Description: >-
+      Candidate value for the #141 FrontendOrigin parameter, to be confirmed by
+      Emirhan and Barkin (#101) after browser-trusted HTTPS is verified.
+    Value: !Sub 'https://${RuntimeAddress}'
+  RuntimeLogGroupName:
+    Description: Log group for the awslogs Docker driver.
+    Value: !Ref RuntimeLogs
