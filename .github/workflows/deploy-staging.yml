@@ -65,11 +65,19 @@ jobs:
           if [[ -n $INPUT_ROLLBACK_SHA ]]; then
             [[ $INPUT_ROLLBACK_SHA =~ ^[0-9a-f]{40}$ ]] || fail "rollback_sha must be a full 40-hex commit SHA."
             git merge-base --is-ancestor "$INPUT_ROLLBACK_SHA" "$GITHUB_SHA" || fail "rollback_sha is not an earlier commit of main."
-            # An approved prior release is a successful run of this workflow whose recorded source is that SHA.
+            # An approved prior release is a main dispatch of this workflow whose recorded source is that SHA
+            # and whose deploy job itself succeeded: a run with every job skipped also concludes success.
             # shortcut: only the latest 100 successful runs are searched; paginate if older rollbacks are needed.
-            released=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/runs?status=success&per_page=100" \
-              --jq "[.workflow_runs[] | select(.display_title == \"Staging release $INPUT_ROLLBACK_SHA\")] | length")
-            [[ $released -ge 1 ]] || fail "No successful staging release of $INPUT_ROLLBACK_SHA exists."
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100" \
+              --jq ".workflow_runs[] | select(.display_title == \"Staging release $INPUT_ROLLBACK_SHA\" and .head_branch == \"main\" and .event == \"workflow_dispatch\") | .id")
+            released=0
+            for run in $runs; do
+              [[ $run =~ ^[0-9]+$ ]] || fail "The Actions API returned a malformed run id."
+              deployed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.name == "Build and release to the staging host" and .conclusion == "success")] | length')
+              if [[ $deployed -ge 1 ]]; then released=1; break; fi
+            done
+            [[ $released -eq 1 ]] || fail "No successful staging release of $INPUT_ROLLBACK_SHA exists."
             echo "mode=rollback" >> "$GITHUB_OUTPUT"
             echo "source=$INPUT_ROLLBACK_SHA" >> "$GITHUB_OUTPUT"
           else

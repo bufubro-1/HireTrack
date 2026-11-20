@@ -118,6 +118,7 @@ Resources:
                 - !Sub 'web="$registry/${WebRepositoryName}@{{ WebDigest }}"'
                 - cp -p "$release" "$release.previous"
                 - tmp=$(mktemp "$release.XXXXXX")
+                - trap 'rm -f "$tmp"' EXIT
                 - grep -vE '^HIRETRACK_(API|WEB)_IMAGE=' "$release" > "$tmp" || [ $? -eq 1 ]
                 - printf 'HIRETRACK_API_IMAGE=%s\nHIRETRACK_WEB_IMAGE=%s\n' "$api" "$web" >> "$tmp"
                 - chmod --reference="$release" "$tmp"

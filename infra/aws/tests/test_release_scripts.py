@@ -27,8 +27,13 @@ HOST_FILES = {
     "deploy/staging/start.sh": "echo started > deploy/staging/started.marker\n",
 }
 STUBS = {
-    # gh: CI result for ci.yml, release count for deploy-staging.yml.
-    "gh": 'case "$*" in *ci.yml*) echo 1 ;; *deploy-staging.yml*) echo "${FAKE_RELEASED:-0}" ;; esac\n',
+    # gh: CI result for ci.yml; FAKE_RUNS lists the matching deploy-staging.yml run ids
+    # and FAKE_DEPLOYED is the count of succeeded deploy jobs per run. Calls are logged.
+    "gh": (
+        'echo "$*" >> "$FAKE_GH_LOG"\n'
+        'case "$*" in *ci.yml*) echo 1 ;; *deploy-staging.yml/runs*) for id in ${FAKE_RUNS:-}; do echo "$id"; done ;;\n'
+        '  */jobs*) echo "${FAKE_DEPLOYED:-0}" ;; esac\n'
+    ),
     # aws: an image exists only in the repositories listed in FAKE_TAGGED.
     "aws": (
         'echo "$*" >> "$FAKE_LOG"\n'
@@ -102,6 +107,7 @@ class ReleaseScriptTests(unittest.TestCase):
             WEB_REPOSITORY="synthetic/web",
             RELEASE_DOCUMENT="HireTrack-StagingRelease",
             FAKE_LOG=str(self.tmp / "aws.log"),
+            FAKE_GH_LOG=str(self.tmp / "gh.log"),
             FAKE_API=API_DIGEST,
             FAKE_WEB=WEB_DIGEST,
             FAKE_TAGGED="synthetic/api synthetic/web",
@@ -169,17 +175,34 @@ class ReleaseScriptTests(unittest.TestCase):
                 shutil.rmtree(host)
 
     def test_rollback_requires_an_earlier_successful_release(self):
+        released = dict(FAKE_RUNS="101", FAKE_DEPLOYED="1")
         for label, env in {
-            "never released": dict(INPUT_ROLLBACK_SHA=self.release_sha, FAKE_RELEASED="0"),
-            "not a full sha": dict(INPUT_ROLLBACK_SHA=self.release_sha[:12], FAKE_RELEASED="1"),
-            "not on main": dict(INPUT_ROLLBACK_SHA="f" * 40, FAKE_RELEASED="1"),
+            "never released": dict(INPUT_ROLLBACK_SHA=self.release_sha, FAKE_RUNS=""),
+            "deploy job skipped or failed": dict(INPUT_ROLLBACK_SHA=self.release_sha, FAKE_RUNS="101 102",
+                                                 FAKE_DEPLOYED="0"),
+            "malformed run id": dict(INPUT_ROLLBACK_SHA=self.release_sha, FAKE_RUNS="101;x", FAKE_DEPLOYED="1"),
+            "not a full sha": dict(INPUT_ROLLBACK_SHA=self.release_sha[:12], **released),
+            "not on main": dict(INPUT_ROLLBACK_SHA="f" * 40, **released),
         }.items():
             with self.subTest(case=label):
-                result, _ = self._plan(**env)
+                result, out = self._plan(**env)
                 self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("mode", out)
+
+    def test_rollback_lookup_accepts_only_main_dispatches_whose_deploy_job_succeeded(self):
+        result, _ = self._plan(INPUT_ROLLBACK_SHA=self.release_sha, FAKE_RUNS="101", FAKE_DEPLOYED="1")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        calls = Path(self.env["FAKE_GH_LOG"]).read_text().splitlines()
+        runs = next(call for call in calls if "deploy-staging.yml/runs" in call)
+        self.assertIn("branch=main&event=workflow_dispatch&status=success", runs)
+        self.assertIn('.head_branch == "main" and .event == "workflow_dispatch"', runs)
+        jobs = next(call for call in calls if "/jobs" in call)
+        self.assertIn("actions/runs/101/jobs", jobs)
+        self.assertIn('.name == "Build and release to the staging host" and .conclusion == "success"', jobs)
+        self.assertEqual(self.workflow["jobs"]["deploy"]["name"], "Build and release to the staging host")
 
     def test_rollback_to_a_different_source_records_both_shas(self):
-        result, out = self._plan(INPUT_ROLLBACK_SHA=self.release_sha, FAKE_RELEASED="1")
+        result, out = self._plan(INPUT_ROLLBACK_SHA=self.release_sha, FAKE_RUNS="101", FAKE_DEPLOYED="1")
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual((out["mode"], out["source"]), ("rollback", self.release_sha))
         env = dict(self.env, MODE="rollback", SOURCE_SHA=self.release_sha)
@@ -205,7 +228,7 @@ class ReleaseScriptTests(unittest.TestCase):
 
     def test_run_title_matches_the_rollback_lookup(self):
         self.assertEqual(self.workflow["run-name"], "Staging release ${{ inputs.rollback_sha || github.sha }}")
-        self.assertIn('select(.display_title == \\"Staging release $INPUT_ROLLBACK_SHA\\")', self.steps["plan"])
+        self.assertIn('select(.display_title == \\"Staging release $INPUT_ROLLBACK_SHA\\" and', self.steps["plan"])
 
 
 if __name__ == "__main__":
