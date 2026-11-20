@@ -890,6 +890,14 @@ components:
       type: string
       description: AI result and authorized-view events; there is no .started event.
       enum: [ai.text_extraction.completed, ai.text_extraction.failed, ai.profile.generated, ai.profile.failed, ai.assessment.generated, ai.assessment.failed, ai.embedding.generated, ai.embedding.failed, ai.assessment.viewed]
+    AiAuditSourceEventKey:
+      type: string
+      readOnly: true
+      maxLength: 140
+      description: Compact ASCII JSON array encoding the version 1 application ID, logical run ID, worker attempt, stage, stage attempt and terminal outcome tuple.
+      pattern: '^\[1,"[0-9a-f]{24}","[0-9a-f]{32}",[1-9][0-9]{0,9},"(text_extraction|profile_extraction|assessment|embedding)",[1-9][0-9]{0,9},"(completed|uncertain|failed|interrupted)"\](?![\s\S])'
+      examples:
+        - '[1,"0123456789abcdef01234567","0123456789abcdef0123456789abcdef",2,"assessment",1,"completed"]'
     AiStageName: { type: string, enum: [text_extraction, profile_extraction, assessment, embedding] }
     AiStageStatus: { type: string, enum: [pending, processing, completed, uncertain, failed] }
     AiStageSummary:
@@ -1136,9 +1144,20 @@ components:
       additionalProperties: false
       required: [id, actor_type, action, entity_type, entity_id, occurred_at]
       allOf:
+        - if: { properties: { actor_type: { enum: [human_user, management_command] } }, required: [actor_type] }
+          then: { required: [actor_id] }
         - if: { properties: { actor_type: { const: service } }, required: [actor_type] }
           then: { required: [service_name] }
-          else: { required: [actor_id] }
+        - if: { required: [source_event_key] }
+          then:
+            properties:
+              actor_type: { const: service }
+              service_name: { const: ai-pipeline }
+              entity_type: { const: application }
+              action:
+                allOf:
+                  - { $ref: '#/components/schemas/AiAuditAction' }
+                  - not: { const: ai.assessment.viewed }
       properties:
         id: { $ref: '#/components/schemas/EntityId' }
         actor_type: { type: string, enum: [human_user, service, management_command] }
@@ -1149,15 +1168,12 @@ components:
         input_reference: { type: string, maxLength: 512 }
         output_reference: { type: string, maxLength: 512 }
         service_name: { type: string, maxLength: 120, description: Required for AI service events; omitted for human-user events such as ai.assessment.viewed. }
+        source_event_key: { $ref: '#/components/schemas/AiAuditSourceEventKey' }
         model_version: { type: string, maxLength: 200 }
         prompt_version: { type: string, maxLength: 200 }
         schema_version: { type: string, maxLength: 200 }
         embedding_model_version: { type: string, maxLength: 200 }
         anomaly_code: { $ref: '#/components/schemas/AiAnomalyCode' }
-        source_event_key:
-          type: string
-          maxLength: 140
-          description: Compact JSON array containing encoding version, application ID, logical run ID, worker attempt, stage, stage attempt and outcome.
         source:
           type: object
           additionalProperties: false

@@ -3,11 +3,63 @@ from datetime import UTC, datetime
 from json import loads
 
 import mongomock
+import pytest
 from bson import ObjectId
+from jsonschema import ValidationError
 from pymongo.errors import AutoReconnect
+
+from tests.test_schema_validation import validate_payload
 
 
 NOW = datetime(2026, 11, 19, tzinfo=UTC)
+AI_AUDIT_KEY = '[1,"0123456789abcdef01234567","0123456789abcdef0123456789abcdef",2,"assessment",1,"completed"]'
+
+
+@pytest.fixture
+def ai_audit_record():
+    return {
+        "id": "4e04f04fb2b75f94015dcc57",
+        "actor_type": "service",
+        "service_name": "ai-pipeline",
+        "action": "ai.assessment.generated",
+        "entity_type": "application",
+        "entity_id": "0123456789abcdef01234567",
+        "occurred_at": NOW.isoformat(),
+        "source": {"collection": "applications", "document_id": "0123456789abcdef01234567", "position": 0},
+    }
+
+
+def test_canonical_audit_schema_accepts_keyed_and_legacy_ai_records(ai_audit_record):
+    validate_payload(ai_audit_record, "AuditRecord")
+    validate_payload(ai_audit_record | {"source_event_key": AI_AUDIT_KEY}, "AuditRecord")
+    management_record = ai_audit_record | {
+        "actor_type": "management_command",
+        "actor_id": "bootstrap_admin",
+        "action": "user.bootstrapped",
+        "entity_type": "internal_user",
+        "source": {"collection": "internal_users", "document_id": "0123456789abcdef01234567", "position": 0},
+    }
+    del management_record["service_name"]
+    validate_payload(management_record, "AuditRecord")
+    del management_record["actor_id"]
+    with pytest.raises(ValidationError):
+        validate_payload(management_record, "AuditRecord")
+
+
+@pytest.mark.parametrize("changes", [
+    {"source_event_key": AI_AUDIT_KEY + "\n"},
+    {"source_event_key": AI_AUDIT_KEY.replace("0123456789abcdef0123456789abcdef", "short-run-id")},
+    {"source_event_key": AI_AUDIT_KEY.replace('"assessment",1,"completed"', '"worker",0,"failed"')},
+    {"actor_type": "human_user", "actor_id": "0123456789abcdef01234567"},
+    {"actor_type": "management_command", "actor_id": "bootstrap_admin"},
+    {"service_name": "other-service"},
+    {"entity_type": "requisition"},
+    {"action": "ai.assessment.viewed"},
+    {"action": "ai.assessment.started"},
+])
+def test_canonical_audit_schema_rejects_invalid_source_key_or_scope(ai_audit_record, changes):
+    with pytest.raises(ValidationError):
+        validate_payload(ai_audit_record | {"source_event_key": AI_AUDIT_KEY} | changes, "AuditRecord")
 
 
 def human_event(**changes):
