@@ -14,9 +14,9 @@ the following:
 - the temporary `FrontendOrigin` value `https://pending.invalid`. The #141 review asked for the exact
   HTTPS origin to be confirmed before deployment, and the placeholder is not that origin.
 
-This gap was recorded on #144 for PM disposition. Do not rely on this record for acceptance until the
-PM records that disposition. This record documents what was executed. It does not establish that
-the execution was authorized as #144 requires.
+This gap was recorded on #144 for PM disposition. The PM's final decision (below) keeps it
+**UNVERIFIED**. This record documents what was executed. It does not establish that the execution
+was authorized as #144 requires.
 
 **PM disposition, 18 November 2026 ([#144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6978088826)):**
 *Required changes.* Both stacks are retained temporarily for evidence and reconciliation, with
@@ -30,6 +30,22 @@ conditions and does not retroactively authorize the execution. The conditions ar
   and worker/SES/candidate-access enablement needs its own explicit authorization.
 
 The reconciliation package that the disposition requires is section 10.
+
+**PM final decision, 18 November 2026 ([#144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6979708719)):** conditional retention of both stacks
+through **30 November 2026, 23:59 Istanbul**. App access and #106 QA stay on hold. The decision
+selects options A-F of section 10.6 as follows: A retain with safeguards (retention review on
+20 November, 17:00 Istanbul); B keep the existing 1, 5 and 20 USD alerts, with 5 USD as the
+November planning target and no 30 USD budget; C stop first, then manual starts only on confirmed
+QA days from 09:00 to 21:00 Istanbul; D CORS-only update after #101; E defer the `sshd` change and
+keep access through SSM; F reconcile #141 and #156 at their current heads before a separate merge
+decision. It is a forward decision: the pre-execution authorization of the 18 November change sets
+and the global IAM write history stay **UNVERIFIED**.
+
+**PM execution approval for the one-time host stop, 18 November 2026 ([#144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6980542717)):** one
+normal EC2 stop of `i-0fe57c4321877900b` under decision C. The Elastic IP, the EBS volume, both
+stacks and their termination protection stay in place. Any later start or other AWS action needs
+its own approval. **Status: approved, awaiting execution evidence.** After the stop, this record
+gets the stop time, the final instance state and the retained Elastic IP.
 
 This record covers the creation of two CloudFormation stacks. Neither stack is acceptance of the
 runtime, the release (#161), TLS, Atlas connectivity, SES delivery or any application route. No
@@ -55,9 +71,10 @@ An organization service control policy denies the account access to every region
 `eu-north-1`, and denies `iam:ListOpenIDConnectProviders`. The OIDC providers and the other regions
 are therefore **UNVERIFIED**.
 
-The smoke resources were not changed, replaced or deleted. Their cleanup is **untracked**: no Issue
-or PR covers it yet. #170 covers synthetic MongoDB records and S3 object versions, not this
-infrastructure. A future cleanup item should include the open `launch-wizard-1` security group.
+The smoke resources were not changed, replaced or deleted. #170 covers synthetic MongoDB records and
+S3 object versions, not this infrastructure. *Update, 18 November:* their cleanup, including the open
+`launch-wizard-1` security group, is now tracked in
+[#180](https://github.com/bufubro-1/HireTrack/issues/180), each step with its own approval.
 
 ## 2. Sources
 
@@ -212,6 +229,9 @@ bucket policy adds the transport and create-only denies listed in section 4.
 
 ## 7. Cost
 
+*Original estimate, 18 November 2026, kept as history.* The current conditional forecasts, based
+on Pricing API rates and the PM's stop-first decision, are in [section 10.5](#105-cost-operating-window-stop-and-rollback).
+
 These are on-demand estimates for `eu-north-1`. They were not taken from the Pricing API.
 
 | Item | Estimate per month |
@@ -230,14 +250,15 @@ about 3.2 USD per month for their volumes until a separately tracked and approve
 
 | Item | Owner | Next step | Blocks |
 |---|---|---|---|
-| Add `13.51.244.223/32` to the Atlas IP access list | Efe | **Blocked.** Waits for the PM disposition on #144 and then the separate approval for this Atlas change. Use Atlas project network access, not the runtime host. | Every database call from the host |
-| Create the SecureString parameters `/hiretrack/runtime/api/mongodb-uri` and `/hiretrack/runtime/api/jwt-secret` (AWS-managed `aws/ssm` key) and report only names and versions | Efe stores values; Emirhan supplied the names | **Blocked.** Waits for the PM disposition on #144 and then the separate approval for creating runtime secrets. Then run `ssm put-parameter --type SecureString` from an authorized operator identity, never from the runtime role. | #161 step 4 |
-| Pre-execution authorization gap: no linked contemporaneous approval of the change-set IDs, source SHAs and the temporary `FrontendOrigin` | PM (Efe), disposition; Emirhan, records it on #144 | PM disposition on #144. If a retrievable approval exists, link it in the header. Otherwise keep it `UNVERIFIED`. | Acceptance reliance on this record |
-| Install the Docker Compose plugin on the host | Emirhan | Pinned, checksum-verified install in step 3 of the #161 runbook (`c731085`). It is not done through user data, because changing #156 user data would replace the instance. Separately approved, after the #144 disposition. | #161 release start (step 6) |
+| Add `13.51.244.223/32` to the Atlas IP access list | Efe | **Blocked.** The #144 decision is made; this Atlas change still needs its own approval. Use Atlas project network access, not the runtime host. | Every database call from the host |
+| Create the SecureString parameters `/hiretrack/runtime/api/mongodb-uri` and `/hiretrack/runtime/api/jwt-secret` (AWS-managed `aws/ssm` key) and report only names and versions | Efe stores values; Emirhan supplied the names | **Blocked.** The #144 decision is made; creating runtime secrets still needs its own approval. Then run `ssm put-parameter --type SecureString` from an authorized operator identity, never from the runtime role. | #161 step 4 |
+| Pre-execution authorization gap: no linked contemporaneous approval of the change-set IDs, source SHAs and the temporary `FrontendOrigin` | PM (Efe), disposition; Emirhan, records it on #144 | Decided: the [PM final decision](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6979708719) keeps it `UNVERIFIED`. | Acceptance reliance on this record |
+| Install the Docker Compose plugin on the host | Emirhan | Pinned, checksum-verified install in step 3 of the #161 runbook (`c731085`). It is not done through user data, because changing #156 user data would replace the instance. Needs its own approval under the #144 decision. | #161 release start (step 6) |
 | Replace the `FrontendOrigin` placeholder | Emirhan, Barkin (#101) | Reviewed #141 stack update after browser-trusted HTTPS works | Browser resume upload |
 | Scoped `ses:SendEmail` for the runtime role | Emirhan | #90 policy PR (separate) | #90, #106 live checks |
-| Smoke-resource cleanup, including the open `launch-wizard-1` security group | Emirhan | **Untracked.** Open a dedicated Issue with its own approval. #170 does not cover it. | Cost and hygiene only |
-| Merge #141 and #156 with the deployed source unchanged | PR authors, PM | Review and merge | Source/stack consistency |
+| Smoke-resource cleanup, including the open `launch-wizard-1` security group | Emirhan (execution), Efe (approval of each step) | Tracked in [#180](https://github.com/bufubro-1/HireTrack/issues/180); `launch-wizard-1` first. Decision C assumes the smoke volumes are cleaned by 20 November. | Cost and hygiene only |
+| Merge #141 and #156 with the deployed source unchanged | PR authors, PM | Decision F: review the current PR heads before a separate merge decision; keep `dce93c8` and `4afa1b6` as deployment provenance | Source/stack consistency |
+| One-time stop of `i-0fe57c4321877900b` | Emirhan (execution approved) | [Approved](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6980542717). Verify the region and instance against the stack output and confirm app access and #106 QA are inactive, then stop. Record the stop time, `stopped` state and retained Elastic IP here. **Awaiting execution evidence** | 20 November cost checkpoint |
 
 ## 9. Rollback and stop
 
