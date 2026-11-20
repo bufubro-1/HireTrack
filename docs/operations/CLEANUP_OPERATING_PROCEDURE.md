@@ -11,7 +11,7 @@ Inputs, all of which must be merged and pinned before execution:
 | Input | Owner | Source |
 | --- | --- | --- |
 | Cleanup decision and maintenance window | Efe | [AWS-SHARED-05](../decisions.md#aws-shared-05--operator-controlled-cleanup-for-the-synthetic-demo--18-november-2026) |
-| API write hold, drain and settlement gates | Efe | [PR #192](https://github.com/bufubro-1/HireTrack/pull/192) (`CLEANUP_API_QUIESCENCE.md`) |
+| API write hold, drain and settlement gates | Efe | [`CLEANUP_API_QUIESCENCE.md`](CLEANUP_API_QUIESCENCE.md) (merged in PR #192) |
 | Assessment inventory and re-check | Kaan | [PR #187](https://github.com/bufubro-1/HireTrack/pull/187) (`backend/app/ai/assessment_inventory.py`) |
 | Independent verification | Umut | The cases in AWS-SHARED-05 and PR #192 |
 
@@ -144,19 +144,24 @@ Any unverified item stops the procedure before the inventory.
    procedure; report the field names to Kaan.
 2. Save a sanitized report: counts per class, candidates, `dangling` and
    `cross_references`. `unknown`, `dangling` and `cross_references` entries go
-   to Kaan and Efe and are never deleted.
+   to Kaan and Efe and are never deleted, in either cleanup type.
 3. Build the manifest from the candidates: `assessment_id`, `application_id`,
    `run_id`, `attempt` and class. For assessment-only cleanup, also record each
    affected application's `resume.object_key` and `resume.object_version`, so
    step 6 can prove the resume is retained. For full application retention
    cleanup, record the S3 inventory of AWS-SHARED-05: every exact key, version
    ID and in-scope delete marker, including keys without a recorded version.
-   Also add every assessment whose `application_id` is an approved
-   application, whatever its class, as a `full_retention` entry with its full
+   Also list every assessment whose `application_id` is an approved
+   application. An assessment that step 2 reports as `unknown` or in
+   `cross_references` becomes an `unresolved` entry with its full identity and
+   the reason; it is never deleted, and it makes the run `INCOMPLETE`
+   (step 6.5). Every other one becomes a `full_retention` entry with its full
    identity. This includes the published assessment that the application's
-   `resume.assessment_id` still names, which the orphan inventory excludes.
+   `resume.assessment_id` or an `ai_history[].assessment_id` still names, which
+   the orphan inventory excludes.
    Record `db.ai_assessments.countDocuments({ application_id: { $in: [<approved application ids>] } })`.
-   The number of `full_retention` entries must equal that count, otherwise stop.
+   The number of `full_retention` entries plus `unresolved` entries must equal
+   that count, otherwise stop.
 4. Efe approves the manifest before any deletion. The manifest holds
    identifiers, keys, version IDs, counts and outcomes only.
 
@@ -181,16 +186,23 @@ the orphan entries:
    returns `0`. If any approved application remains, stop before S3.
 4. Full application retention cleanup only: for each `full_retention`
    assessment entry, check that its `application_id` is an approved application
-   that step 3 removed, and that no retained application references it:
+   that step 3 removed, and that no retained application references it. First
+   re-run `inventory_assessments` from the pinned commit once after step 3. If
+   it raises `UnreadableReferences`, a retained application holds an
+   unrecognized reference field: record every remaining `full_retention` entry
+   as unresolved, delete none of them, and report the field names to Kaan.
+   Otherwise, before each entry, check both known reference fields:
 
    ```javascript
-   db.applications.countDocuments({ "resume.assessment_id": ObjectId("<assessment_id>") })
+   db.applications.countDocuments({ $or: [
+     { "resume.assessment_id": ObjectId("<assessment_id>") },
+     { "ai_history.assessment_id": ObjectId("<assessment_id>") } ] })
    ```
 
    Continue only if the result is `0`. Then delete it by full identity, as in
    step 2. A reference, a failed query or an identity mismatch makes the entry
    unresolved: skip it and record it. Confirm that the step 4.3 count query now
-   returns `0` or only the unresolved entries.
+   returns `0` or only the unresolved entries of step 4.3 and this step.
 5. Full application retention cleanup only: before each S3 entry, check that
    no retained application references its key:
 
@@ -219,14 +231,18 @@ before any further deletion.
 ## 6. Verify and reopen
 
 1. Re-run `inventory_assessments`. No manifest ID remains, and no new
-   `dangling` or `cross_references` entry appears.
-2. Every retained application's `resume.assessment_id` still names an existing
-   document. For both cleanup types, `head-object --version-id` succeeds for
+   `dangling` or `cross_references` entry appears. `UnreadableReferences`
+   makes this check and step 2 unresolved.
+2. Every retained application's `resume.assessment_id` and every
+   `ai_history[].assessment_id` still names an existing document. The step 1
+   re-run covers both fields, reports a missing document as `dangling` and
+   fails closed on an unrecognized reference field. For both cleanup types,
+   `head-object --version-id` succeeds for
    the `resume.object_key` and `resume.object_version` of every retained
    application.
 3. Full application retention cleanup: no approved application remains; no
-   assessment of an approved application remains except unresolved step 5.4
-   entries; and `list-object-versions` shows no manifest version or marker
+   assessment of an approved application remains except the unresolved
+   entries of steps 4.3 and 5.4; and `list-object-versions` shows no manifest version or marker
    except the protected and unresolved step 5.5 entries.
 4. A verification read passes only on a definite result. An error such as
    access denied, throttling or a timeout does not establish the result: that
@@ -245,6 +261,10 @@ before any further deletion.
    - a retained application referencing a proposed deletion key;
    - a full-retention application whose `resume.assessment_id` names a
      published assessment, run once and then repeated;
+   - a full-retention application with an `unknown` assessment, and one whose
+     assessment a retained application's `ai_history[].assessment_id` names;
+   - a retained application with an unrecognized `resume` or `ai_history`
+     field;
    - an interrupted run repeated with the same manifest;
    - a verification read that cannot establish its result;
    - rejection when identity or settlement evidence is incomplete.
@@ -258,7 +278,7 @@ before any further deletion.
 | Failure | Action |
 | --- | --- |
 | A fence, settlement or grant check is unknown | Stop before the inventory and record the missing evidence |
-| `UnreadableReferences` | Stop. Kaan updates the known fields in a reviewed change |
+| `UnreadableReferences` | Before deletion: stop. After step 5.3: record the remaining `full_retention` entries as unresolved (step 5.4). Kaan updates the known fields in a reviewed change |
 | A re-check class differs from the manifest | Skip the entry and record it |
 | MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the remaining entries from the manifest, repeating the step 5.3 to 5.5 checks |
 | An approved application remains, or a retained application references a deletion key or a `full_retention` assessment | Skip the affected entries, record them as protected or unresolved and report them to Efe; the run is `INCOMPLETE` (step 6.5) |
