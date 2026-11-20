@@ -1,0 +1,61 @@
+# Policy-as-code checks for resume-storage.yml (#81).
+# cfn-guard validate --rules infra/aws/resume-storage.guard --data infra/aws/resume-storage.yml
+
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+rule private_versioned_resume_bucket when %buckets !empty {
+    %buckets {
+        Properties.PublicAccessBlockConfiguration.BlockPublicAcls == true
+        Properties.PublicAccessBlockConfiguration.IgnorePublicAcls == true
+        Properties.PublicAccessBlockConfiguration.BlockPublicPolicy == true
+        Properties.PublicAccessBlockConfiguration.RestrictPublicBuckets == true
+        Properties.OwnershipControls.Rules[*].ObjectOwnership == 'BucketOwnerEnforced'
+        Properties.VersioningConfiguration.Status == 'Enabled'
+        Properties.BucketEncryption.ServerSideEncryptionConfiguration[*].ServerSideEncryptionByDefault.SSEAlgorithm == 'AES256'
+        Properties.LifecycleConfiguration not exists
+        DeletionPolicy == 'Retain'
+        UpdateReplacePolicy == 'Retain'
+    }
+}
+
+# The origin is a deployment parameter, so the template holds a Ref, not a
+# literal. Require exactly one origin, taken from FrontendOrigin, and pin that
+# parameter to one https:// origin with no default (no wildcard, no path).
+rule frontend_origin_parameter {
+    Parameters.FrontendOrigin.Type == 'String'
+    Parameters.FrontendOrigin.Default not exists
+    Parameters.FrontendOrigin.AllowedPattern == '^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?$'
+}
+
+rule put_only_cors when %buckets !empty {
+    %buckets.Properties.CorsConfiguration.CorsRules[*] {
+        AllowedMethods == ['PUT']
+        AllowedOrigins == [{"Ref": "FrontendOrigin"}]
+        AllowedHeaders == ['content-type', 'if-none-match', 'x-amz-checksum-sha256']
+        ExposedHeaders not exists
+    }
+}
+
+let policies = Resources.*[ Type == 'AWS::IAM::ManagedPolicy' ]
+rule no_runtime_list_delete_or_admin when %policies !empty {
+    %policies.Properties.PolicyDocument.Statement[*] {
+        Effect == 'Allow'
+        Action in ['s3:PutObject', 's3:GetObject', 's3:GetObjectVersion']
+    }
+}
+
+# Runtime-role ownership stays with the #75/#101 host stack: this stack must
+# not create a principal, and its policy must not attach itself to one.
+let principals = Resources.*[
+    Type in ['AWS::IAM::Role', 'AWS::IAM::InstanceProfile', 'AWS::IAM::User', 'AWS::IAM::Group']
+]
+rule no_principal_in_storage_stack {
+    %principals empty
+}
+
+rule policy_not_attached_here when %policies !empty {
+    %policies.Properties {
+        Roles not exists
+        Users not exists
+        Groups not exists
+    }
+}

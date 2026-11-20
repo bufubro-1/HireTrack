@@ -243,7 +243,16 @@ paths:
     get:
       tags: [Applications]
       summary: List applications
-      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited for the returned page only. Role scope is applied before filters and pagination. Results are ordered by id; pass the previous page''s next_cursor as cursor to read the next page. Unknown, repeated or malformed query parameters return 422.'
+      description: >-
+        With no scope parameter, recruiters, hiring managers and administrators can read all applications.
+        Users whose only application-reading role is interviewer see their assignments.
+        Set scope=assigned to require the interviewer role and restrict the results to the caller's
+        current assignments, including for users with other roles.
+        Administrator reads are audited for the returned page only.
+        Scope is applied before filters and pagination. Results are ordered by id.
+        The response filters object echoes supplied job_id and state and is empty when both are omitted.
+        Use the previous next_cursor with the same scope and filters to read the next page.
+        Unknown, repeated or malformed query parameters return 422.
       operationId: listApplications
       security: [{ bearerAuth: [] }]
       parameters:
@@ -262,8 +271,25 @@ paths:
           in: query
           description: Return only applications in this pipeline state.
           schema: { $ref: '#/components/schemas/PipelineState' }
+        - name: scope
+          in: query
+          description: Use assigned for the interviewer workspace. This requires the interviewer role and uses current assignment membership on each page. Use the state filter to restrict the queue to Technical Interview.
+          schema: { type: string, enum: [assigned] }
+          example: assigned
       responses:
-        '200': { description: Scoped applications and active filters, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationList' } } } }
+        '200':
+          description: Scoped applications and active filters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplicationList' }
+              examples:
+                assignedTechnicalInterview:
+                  summary: Response to scope=assigned and state=Technical Interview when no assignments match
+                  value:
+                    items: []
+                    filters:
+                      state: Technical Interview
+                    next_cursor: null
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
@@ -271,15 +297,21 @@ paths:
     get:
       tags: [Applications]
       summary: Read an application
-      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. An out-of-scope or missing application returns 404. Grants, object references and internal processing records are excluded.'
+      description: 'Single-organization release: recruiter and hiring_manager can read all applications; interviewer is assigned-only; administrator reads are audited. The response includes the current actor''s can_transition permission. With scope=assigned, access requires an active assignment for the signed-in interviewer and can_transition is false. An out-of-scope or missing application returns 404. Grants, object references and internal processing records are excluded.'
       operationId: getApplication
       security: [{ bearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - name: scope
+          in: query
+          description: Require the interviewer role and a current assignment to this application.
+          schema: { type: string, enum: [assigned] }
       responses:
         '200': { description: Scoped application, content: { application/json: { schema: { $ref: '#/components/schemas/Application' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /applications/{application_id}/resume-upload-initiation:
     post:
       tags: [Applications]
@@ -547,9 +579,14 @@ paths:
       tags: [Applications]
       operationId: listScorecards
       summary: Read authorized scorecard versions
-      description: Recruiters and single-organization hiring managers review submitted versions; assigned interviewers also see their own drafts. Administrator reads are audited. Legacy records remain read-only. The envelope includes the current application workflow revision.
+      description: Recruiters and single-organization hiring managers review submitted versions; assigned interviewers also see their own drafts. With scope=assigned, only the current interviewer's own versions are returned and the interviewer must still be assigned. Administrator reads are audited. Legacy records remain read-only. The envelope includes the current application workflow revision.
       security: [{ bearerAuth: [] }]
-      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - name: scope
+          in: query
+          description: Require the interviewer role and a current assignment to this application.
+          schema: { type: string, enum: [assigned] }
       responses:
         '200': { description: Successful authorized operation, content: { application/json: { schema: { $ref: '#/components/schemas/ScorecardList' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -772,6 +809,7 @@ components:
       required: [id, job_id, candidate, state, created_at]
       properties:
         workflow_revision: { type: integer, minimum: 0, description: Shared optimistic revision for workflow writes; legacy documents start at zero. }
+        can_transition: { type: boolean, description: Actor-specific permission returned by the staff detail endpoint. Transition writes always recheck authorization. }
         id: { $ref: '#/components/schemas/EntityId' }
         job_id: { $ref: '#/components/schemas/EntityId' }
         candidate: { $ref: '#/components/schemas/CandidateContact' }
@@ -1060,6 +1098,8 @@ components:
         interviewer_id: { $ref: '#/components/schemas/EntityId' }
         format: { const: versioned }
         read_only: { type: boolean }
+        superseded: { type: boolean }
+        can_reopen: { type: boolean, description: Current server-derived recruiter reopen eligibility; false for revoked assignments or an ineligible stage/version. }
         version: { type: integer, minimum: 1 }
         status: { type: string, enum: [draft, submitted] }
         previous_version_id: { anyOf: [{ $ref: '#/components/schemas/EntityId' }, { type: 'null' }] }
@@ -1086,6 +1126,8 @@ components:
         interviewer_id: { $ref: '#/components/schemas/EntityId' }
         format: { const: legacy }
         read_only: { const: true }
+        superseded: { type: boolean }
+        can_reopen: { type: boolean, description: Current server-derived recruiter reopen eligibility; false for revoked assignments or an ineligible stage/version. }
         technical_score: { type: integer, minimum: 1, maximum: 5 }
         communication_score: { type: integer, minimum: 1, maximum: 5 }
         feedback: { type: string, minLength: 1, maxLength: 2000 }

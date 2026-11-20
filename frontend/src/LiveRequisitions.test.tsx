@@ -26,6 +26,20 @@ async function fillDraft() {
   await user.type(screen.getByLabelText('Employment type'), 'Full-time');
   return user;
 }
+it('navigates a live dual-role session from staff to assigned interviews without signing in again', async () => {
+  const original = useAuth.getState().session!;
+  const session = { ...original, user: { ...original.user, roles: ['recruiter', 'interviewer'] as const } };
+  useAuth.setState({ session: { ...session, user: { ...session.user, roles: [...session.user.roles] } } });
+  const authenticated = useAuth.getState().session;
+  open('/staff');
+  const link = await screen.findByRole('link', { name: 'Assigned interviews' });
+  expect(link.getAttribute('href')).toBe('/interviews');
+  await userEvent.setup().click(link);
+  expect(await screen.findByRole('navigation', { name: 'Interview workspace' })).toBeTruthy();
+  expect(useAuth.getState().session).toBe(authenticated);
+  expect(screen.queryByRole('heading', { name: 'Welcome back' })).toBeNull();
+  expect(client.post).not.toHaveBeenCalled();
+});
 it('loads protected paginated records without exposing demo candidates', async () => {
   client.get.mockResolvedValueOnce({ data: { items: [draft], next_cursor: 'cursor-1' } }).mockResolvedValueOnce({ data: { items: [{ ...draft, id: '2', title: 'Second opening' }], next_cursor: null } });
   open(); expect(await screen.findByText('Second opening')).toBeTruthy();

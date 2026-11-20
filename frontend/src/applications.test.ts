@@ -25,6 +25,23 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+it.each([[401, 'uploadExpired'], [429, 'uploadLimit']] as const)(
+  'classifies initiation %s as %s without another application or storage write', async (status, kind) => {
+    const current = grant();
+    client.post.mockRejectedValueOnce({ isAxiosError: true, response: { status } });
+    await expect(uploadAndCompleteResume(current, pdf(), signal())).rejects.toMatchObject({ kind });
+    expect(current.applicationId).toBe('synthetic-application');
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(client.put).not.toHaveBeenCalled();
+  },
+);
+
+it('does not treat completion 429 as an initiation limit', async () => {
+  client.post.mockResolvedValueOnce({ data: target })
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 429 } });
+  await expect(uploadAndCompleteResume(grant(), pdf(), signal())).rejects.toMatchObject({ kind: 'uploadFailed' });
+});
+
 it.each<ProcessingStatus>(['pending', 'processing', 'completed', 'uncertain', 'failed'])(
   'accepts the existing run status %s and forwards all signed S3 headers', async status => {
     client.post.mockResolvedValueOnce({ data: target }).mockResolvedValueOnce({

@@ -43,7 +43,7 @@ def candidate_settings(**overrides):
 
 
 @contextmanager
-def candidate_environment(monkeypatch):
+def candidate_environment(monkeypatch, *, settings=None):
     from app import candidate_access
     import mongomock
 
@@ -52,7 +52,8 @@ def candidate_environment(monkeypatch):
         mongomock, "utcnow", lambda: candidate_access.utcnow().replace(tzinfo=None)
     )
     sender = CaptureCodeSender()
-    settings = candidate_settings()
+    if settings is None:
+        settings = candidate_settings()
     with application_environment(
         monkeypatch, settings=settings, candidate_code_sender=sender
     ) as (client, db, _, job_id, app):

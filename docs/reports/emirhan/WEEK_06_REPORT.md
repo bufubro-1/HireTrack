@@ -3,7 +3,7 @@
 **Owner:** Emirhan Sandal (`@Emoli22`), AWS/infrastructure and DEL-02 takeover<br/>
 **Period:** 9-15 November 2026<br/>
 **First plan date:** 15 November 2026. This report was written at the end of the week, so the plan section below is reconstructed from the assigned Issues and is not a plan recorded in advance.<br/>
-**Last update:** 15 November 2026<br/>
+**Last update:** 16 November 2026 (see "Update — 15 November 2026 (afternoon)")<br/>
 **Working branches (all from `main`):** `feature/102-aws-sdk-dependency` (#133), `feature/81-s3-runtime-client` (#135), `feature/102-ses-runtime-client` (#134), `fix/81-s3-sdk-test-isolation` (#136), `feature/85-s3-runtime-wiring` (#137), `feature/86-application-pagination` (#138), `docs/75-emirhan-week6-report` (this report)
 
 **Start-of-week branch state.** The team uses GitHub Flow, so no personal-branch
@@ -79,5 +79,65 @@ and were not re-run here.
 **PR:** #133 and #135 merged; #134, #136, #137 and #138 (draft) open; this report's PR is open.<br/>
 **Human review and checks:** recorded per PR above. A merge or green CI is not acceptance.<br/>
 **Commit merged to main:** `796038b` (#133) and `bd50528` (#135). This report itself is not merged yet.
+
+## Update — 15 November 2026 (afternoon)
+
+Added on 16 November on `docs/75-emirhan-week6-update` (from `main` `c6446ab`). The
+sections above are kept unchanged as the morning record; where a status above has
+changed, the state at the end of 15 November is given here. Follow-up from 16 November
+onward is recorded in the [Week 7 report](WEEK_07_REPORT.md).
+
+### Merged into `main` on 15 November
+
+| PR | Task | Merge commit |
+|---|---|---|
+| [#136](https://github.com/bufubro-1/HireTrack/pull/136) | #81 real-SDK presign test isolation | `ec00fba` |
+| [#137](https://github.com/bufubro-1/HireTrack/pull/137) | #85 `S3ResumeStore` composed in the API runtime | `bb9dd88` |
+| [#139](https://github.com/bufubro-1/HireTrack/pull/139) | This report (first version) | `d048dc7` |
+| [#134](https://github.com/bufubro-1/HireTrack/pull/134) | #102 SES runtime-client construction | `8588c85` |
+| [#140](https://github.com/bufubro-1/HireTrack/pull/140) | #102/#81 client-construction network claim qualified | `a6cba4a` |
+| [#132](https://github.com/bufubro-1/HireTrack/pull/132) | #84 one-time administrator bootstrap (reviewed by me) | `c5cb9ea` |
+| [#143](https://github.com/bufubro-1/HireTrack/pull/143) | #85 isolated AWS SDK fixture shared through `backend/tests/conftest.py` | `ebbe695` |
+
+A merge is not acceptance; live S3/SES acceptance remains open (see blockers).
+
+### Progress
+
+| Date | Task | Output | PR / Project / decision link | Status |
+|---|---|---|---|---|
+| 15 Nov | #86 implementation | Scoped cursor pagination and `job_id`/`state` filters in `backend/app/applications.py` at `5493a5f`; contract confirmed by Barkın. | [#138 evidence](https://github.com/bufubro-1/HireTrack/pull/138#issuecomment-6893745971), [Barkın on #138](https://github.com/bufubro-1/HireTrack/pull/138#issuecomment-6893629908), [Barkın on #86](https://github.com/bufubro-1/HireTrack/issues/86#issuecomment-6893621076) | Efe's earlier approval covered only the contract head `8295f3e` |
+| 15 Nov | #81 storage configuration | CloudFormation stack: private versioned bucket, create-only bucket policy, CORS and `RuntimeResumeAccessPolicy`; no role or instance profile (owned by the #75/#101 host stack). Review response at `dce93c8`. | [#141](https://github.com/bufubro-1/HireTrack/pull/141), [review response](https://github.com/bufubro-1/HireTrack/pull/141#issuecomment-6893886114) | Draft; approved by Efe at `dce93c8` for the configuration scope only. Nothing deployed |
+| 15 Nov | #85 handoff | Evidence and exact-version handoff to Kaan; Kaan acknowledged the reference. | [#85 handoff](https://github.com/bufubro-1/HireTrack/issues/85#issuecomment-6893921614), [Kaan's acknowledgement](https://github.com/bufubro-1/HireTrack/issues/85#issuecomment-6894362221) | Done for the handoff; live acceptance open |
+| 15 Nov | Worker S3 composition proposal | Issue for a worker entrypoint that builds the S3 store (none exists yet). Kaan and Efe added conditions. | [#142](https://github.com/bufubro-1/HireTrack/issues/142), [Efe's conditions](https://github.com/bufubro-1/HireTrack/issues/142#issuecomment-6894445718) | Proposal; not implemented |
+| 15 Nov | #82 real-MongoDB evidence | Local Docker MongoDB results on three revisions. | [#82 evidence](https://github.com/bufubro-1/HireTrack/pull/82#issuecomment-6894131940) | Posted |
+
+### Test and review evidence
+
+These checks were run by me in the 15 November sessions and are recorded in the
+linked comments.
+
+| Date | Command or check | Actual result | Limit / open risk |
+|---|---|---|---|
+| 15 Nov | #138 at `5493a5f`: offline backend `pytest -q` (Python 3.12, hashed lock) | PASS: 776 passed, 5 skipped (opt-in MongoDB tests without URI) | CI's explicit file list does not run `tests/requirements/test_uc06_application_list_pagination.py` |
+| 15 Nov | #138 at `5493a5f`: list, resume and general MongoDB integration tests against local Docker `mongo:7.0` (v7.0.48) | PASS: 5 passed | Local MongoDB, not Atlas |
+| 15 Nov | #141 at `dce93c8`: `cfn-lint 1.60.1 --regions eu-north-1` | PASS: no findings | CI does not run cfn-lint |
+| 15 Nov | #141 at `dce93c8`: `cfn-guard 3.2.1` with `infra/aws/resume-storage.guard`; 12 mutated templates | PASS: 6/6 rules; each of the 12 mutants fails its intended rule | CI does not run cfn-guard |
+| 15 Nov | #141: `aws cloudformation validate-template`; `aws accessanalyzer validate-policy` (read-only) | Valid (`CAPABILITY_IAM`); only the expected `WILDCARD_WITHOUT_LIKE_OPERATOR` warning | No resources created |
+| 15 Nov | #82: full backend suite with local Docker `mongo:7.0` on `2b34b0e`, `aa7d689`, `c5cb9ea` | PASS: 307 passed / 1 skipped; 474 passed / 1 skipped; 828 passed / 1 skipped | The skip is the browser e2e test; not Atlas |
+
+### Updated blockers and decisions
+
+These rows replace the matching rows in "Carried-over work, blockers and decisions" above.
+
+| Topic | Owner | Next step / target date | Source or evidence |
+|---|---|---|---|
+| #81 option A or B | Efe | Resolved: option A selected | [PM decision](https://github.com/bufubro-1/HireTrack/issues/81#issuecomment-6893314395) |
+| #134 re-review, #136 and #137 review | Efe | Resolved: all three merged | Merge table above |
+| #138 re-review | Efe, Barkın | Efe reviews the implementation head `5493a5f`; Barkın's final review; #63/#111 reconciliation | #138 |
+| CI coverage for the #86 tests | Emirhan (proposal), Efe (approval) | Propose adding the pagination and guard test files to `ci.yml` in a separate change | #138 |
+| #141 deployment | Barkın + Emirhan (origin), Efe + Emirhan (AWS authorization) | Exact HTTPS frontend origin (#101); review of the policy attachment to the host-owned role; IAM/SCP check (`iam:CreatePolicy` UNVERIFIED); then a reviewed change set | [#141](https://github.com/bufubro-1/HireTrack/pull/141), [#101](https://github.com/bufubro-1/HireTrack/issues/101) |
+| Worker S3 composition (#142) | Emirhan, Kaan, Efe | Implement test-first only after Efe agrees with the proposal and its conditions | [#142](https://github.com/bufubro-1/HireTrack/issues/142) |
+| #82 real-MongoDB evidence | Emirhan | Resolved: posted | [#82 evidence](https://github.com/bufubro-1/HireTrack/pull/82#issuecomment-6894131940) |
+| Live S3/SES acceptance | Emirhan, Umut | UNVERIFIED: no bucket exists and nothing is deployed | #81, #85, #102 |
 
 No other member's work is recorded here as completed on their behalf.

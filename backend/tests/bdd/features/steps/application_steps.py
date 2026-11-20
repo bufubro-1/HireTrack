@@ -14,8 +14,8 @@ from tests.application_support import (
     complete,
     initiate,
     submit,
-    synthetic_settings,
 )
+from tests.bdd_support import bdd_settings
 
 
 def application_api(context, *, published=True):
@@ -27,7 +27,7 @@ def application_api(context, *, published=True):
     )
     context.mongo_patcher.start()
     context.client_manager = TestClient(
-        create_app(synthetic_settings(), resume_store=context.store)
+        create_app(bdd_settings(), resume_store=context.store)
     )
     context.client = context.client_manager.__enter__()
     context.job_id = str(
