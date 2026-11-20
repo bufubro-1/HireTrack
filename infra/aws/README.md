@@ -395,8 +395,15 @@ The stack creates:
   session, EC2, delete or administration action. `GetCommandInvocation` can read
   the output of any Run Command in the account; `start.sh` prints names,
   versions and digests only.
-- **`ReleaseDocument`**: a Command document whose three parameters are limited to
+- **`ReleaseDocument`**: a Command document whose five parameters are limited to
   hex (`allowedPattern`), because they are substituted into a root script.
+  Before it changes `release.env`, it recomputes the host-files manifest digest
+  on the host and stops unless it equals `HostFilesDigest`. The manifest is
+  one `<sha256>  <path>` line per file under `compose.staging.yaml`,
+  `compose.https.yaml` and `deploy/staging`, sorted by path. The host-local
+  `release.env`, `release.env.previous`, `secrets.ref` and `DEPLOYED_SHA` are
+  excluded. The workflow computes the same digest from `STAGING_HOST_FILES_SHA`,
+  so a changed, extra or missing host file fails the release.
 
 The workflow never starts the host. A stopped or unregistered host makes
 `ssm:SendCommand` fail with `InvalidInstanceId`, and the job stops with a
@@ -426,10 +433,15 @@ message that the start needs separate approval (#144).
 
 ### Roll back
 
-Dispatch the workflow from `main` with the previous `api_digest` and
-`web_digest` (from an earlier run summary). It skips the build, checks that both
-digests exist and sends the same document. `release.env.previous` and the
-runbook's rollback remain the manual path.
+Dispatch the workflow from `main` with `rollback_sha` set to the source SHA of
+an earlier release. The run title records each release's source SHA
+(`Staging release <sha>`). The workflow accepts `rollback_sha` only when it is
+an ancestor of the dispatch SHA and a successful run with that title exists. It
+then resolves both images from that SHA's immutable tags, so the API and web
+images always come from one release. `SourceSha` (the rollback release) and
+`DispatchSha` (the run) are recorded separately in the run summary and the SSM
+output; the host's `DEPLOYED_SHA` holds the source. `release.env.previous` and
+the runbook's rollback remain the manual path.
 
 ### Validation
 

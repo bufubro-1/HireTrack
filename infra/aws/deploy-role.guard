@@ -118,10 +118,12 @@ rule hex_only_release_document {
         Name == 'HireTrack-StagingRelease'
         DocumentType == 'Command'
         Content.parameters.SourceSha.allowedPattern == '^[0-9a-f]{40}$'
+        Content.parameters.DispatchSha.allowedPattern == '^[0-9a-f]{40}$'
+        Content.parameters.HostFilesDigest.allowedPattern == '^[0-9a-f]{64}$'
         Content.parameters.ApiDigest.allowedPattern == '^sha256:[0-9a-f]{64}$'
         Content.parameters.WebDigest.allowedPattern == '^sha256:[0-9a-f]{64}$'
         let parameter_count = count(Content.parameters.*)
-        %parameter_count == 3
+        %parameter_count == 5
     }
 }
 

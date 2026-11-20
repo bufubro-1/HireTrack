@@ -67,13 +67,22 @@ Resources:
       Content:
         schemaVersion: '2.2'
         description: >-
-          Set the two digest-pinned images in /opt/hiretrack/deploy/staging/release.env
-          and run deploy/staging/start.sh (#102). Keeps release.env.previous for rollback.
+          Verify the host deploy files against the approved manifest digest, set the
+          two digest-pinned images in /opt/hiretrack/deploy/staging/release.env and run
+          deploy/staging/start.sh (#102). Keeps release.env.previous for rollback.
         parameters:
           SourceSha:
             type: String
-            description: Full main commit SHA of the release.
+            description: Full main commit SHA the images were built from (the release source).
             allowedPattern: '^[0-9a-f]{40}$'
+          DispatchSha:
+            type: String
+            description: Full main commit SHA of the workflow run that sends this command.
+            allowedPattern: '^[0-9a-f]{40}$'
+          HostFilesDigest:
+            type: String
+            description: SHA-256 of the approved host-files manifest (see infra/aws/README.md).
+            allowedPattern: '^[0-9a-f]{64}$'
           ApiDigest:
             type: String
             description: API image digest in the API repository.
@@ -90,6 +99,18 @@ Resources:
               runCommand:
                 - set -euo pipefail
                 - cd /opt/hiretrack
+                # Every file the release runs as root must match the approved revision.
+                # Host-local files are excluded; any other extra, missing or changed file fails.
+                - >-
+                  actual=$(find compose.staging.yaml compose.https.yaml deploy/staging -type f
+                  ! -path deploy/staging/release.env ! -path deploy/staging/release.env.previous
+                  ! -path deploy/staging/secrets.ref ! -path deploy/staging/DEPLOYED_SHA -print0
+                  | LC_ALL=C sort -z
+                  | while IFS= read -r -d '' f; do printf '%s  %s\n' "$(sha256sum < "$f" | cut -d' ' -f1)" "$f"; done
+                  | sha256sum | cut -d' ' -f1)
+                - >-
+                  [ "$actual" = '{{ HostFilesDigest }}' ] || { echo "Host deploy files do not match the
+                  approved revision; sync the host (runbook step 3) first." >&2; exit 3; }
                 - release=deploy/staging/release.env
                 - test -f "$release" || { echo "release.env is missing; prepare the host first." >&2; exit 2; }
                 - !Sub 'registry=${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com'
@@ -103,7 +124,7 @@ Resources:
                 - mv -f "$tmp" "$release"
                 - deploy/staging/start.sh
                 - echo '{{ SourceSha }}' > deploy/staging/DEPLOYED_SHA
-                - echo 'Released {{ SourceSha }}'
+                - echo 'Released source {{ SourceSha }} (dispatched from {{ DispatchSha }})'
 
   DeployPolicy:
     Type: AWS::IAM::ManagedPolicy

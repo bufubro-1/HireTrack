@@ -145,10 +145,14 @@ class DeployRoleTests(unittest.TestCase):
 
     def test_document_parameters_reject_shell_text(self):
         parameters = self.document["Content"]["parameters"]
-        self.assertEqual(sorted(parameters), ["ApiDigest", "SourceSha", "WebDigest"])
+        self.assertEqual(
+            sorted(parameters), ["ApiDigest", "DispatchSha", "HostFilesDigest", "SourceSha", "WebDigest"]
+        )
         digest = "sha256:" + "a" * 64
         cases = {
             "SourceSha": ("c" * 40, ("c" * 39, "c" * 40 + ";reboot", "$(id)", "C" * 40)),
+            "DispatchSha": ("d" * 40, ("d" * 41, "' ; id ; '", "")),
+            "HostFilesDigest": ("e" * 64, ("e" * 63, "e" * 64 + "\nid", "sha256:" + "e" * 64)),
             "ApiDigest": (digest, (digest + "';reboot;'", "sha256:" + "A" * 64, "latest")),
             "WebDigest": (digest, (digest + " x", "sha256:" + "a" * 63, "")),
         }

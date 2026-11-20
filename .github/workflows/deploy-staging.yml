@@ -2,18 +2,16 @@
 # Builds both Arm64 images, pushes them to the two ECR repositories and runs
 # deploy/staging/start.sh on the host through the HireTrack-StagingRelease SSM
 # document (infra/aws/deploy-role.yml). It never starts a stopped host.
-# Rollback: dispatch again with the previous api_digest and web_digest.
+# Rollback: dispatch again with rollback_sha set to an earlier successful release.
 name: Deploy staging (AWS)
+# The run title records the release source; rollback approval looks it up.
+run-name: Staging release ${{ inputs.rollback_sha || github.sha }}
 
 on:
   workflow_dispatch:
     inputs:
-      api_digest:
-        description: Rollback only. Existing API image digest (sha256:...); leave both empty to build.
-        required: false
-        default: ''
-      web_digest:
-        description: Rollback only. Existing web image digest (sha256:...); leave both empty to build.
+      rollback_sha:
+        description: Rollback only. Full source SHA of an earlier successful staging release; leave empty to build.
         required: false
         default: ''
 
@@ -47,8 +45,7 @@ jobs:
       DEPLOY_ROLE_ARN: ${{ vars.STAGING_DEPLOY_ROLE_ARN }}
       INSTANCE_ID: ${{ vars.STAGING_INSTANCE_ID }}
       HOST_FILES_SHA: ${{ vars.STAGING_HOST_FILES_SHA }}
-      INPUT_API_DIGEST: ${{ inputs.api_digest }}
-      INPUT_WEB_DIGEST: ${{ inputs.web_digest }}
+      INPUT_ROLLBACK_SHA: ${{ inputs.rollback_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,12 +62,19 @@ jobs:
           [[ $DEPLOY_ROLE_ARN =~ ^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$ ]] || fail "STAGING_DEPLOY_ROLE_ARN is missing or malformed."
           [[ $INSTANCE_ID =~ ^i-[0-9a-f]{8,17}$ ]] || fail "STAGING_INSTANCE_ID is missing or malformed."
           [[ $HOST_FILES_SHA =~ ^[0-9a-f]{40}$ ]] || fail "STAGING_HOST_FILES_SHA is missing or malformed."
-          digest='^sha256:[0-9a-f]{64}$'
-          if [[ -n $INPUT_API_DIGEST || -n $INPUT_WEB_DIGEST ]]; then
-            [[ $INPUT_API_DIGEST =~ $digest && $INPUT_WEB_DIGEST =~ $digest ]] || fail "Rollback needs both digests as sha256:<64 hex>."
+          if [[ -n $INPUT_ROLLBACK_SHA ]]; then
+            [[ $INPUT_ROLLBACK_SHA =~ ^[0-9a-f]{40}$ ]] || fail "rollback_sha must be a full 40-hex commit SHA."
+            git merge-base --is-ancestor "$INPUT_ROLLBACK_SHA" "$GITHUB_SHA" || fail "rollback_sha is not an earlier commit of main."
+            # An approved prior release is a successful run of this workflow whose recorded source is that SHA.
+            # shortcut: only the latest 100 successful runs are searched; paginate if older rollbacks are needed.
+            released=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-staging.yml/runs?status=success&per_page=100" \
+              --jq "[.workflow_runs[] | select(.display_title == \"Staging release $INPUT_ROLLBACK_SHA\")] | length")
+            [[ $released -ge 1 ]] || fail "No successful staging release of $INPUT_ROLLBACK_SHA exists."
             echo "mode=rollback" >> "$GITHUB_OUTPUT"
+            echo "source=$INPUT_ROLLBACK_SHA" >> "$GITHUB_OUTPUT"
           else
             echo "mode=build" >> "$GITHUB_OUTPUT"
+            echo "source=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           fi
           # Runbook step 1: only a main SHA with a passing CI run is a release candidate.
           passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq .total_count)
@@ -80,6 +84,12 @@ jobs:
           if ! git diff --quiet "$HOST_FILES_SHA" "$GITHUB_SHA" -- compose.staging.yaml compose.https.yaml deploy/staging; then
             fail "Host deploy files changed since $HOST_FILES_SHA. Sync the host (runbook step 3) and update STAGING_HOST_FILES_SHA first."
           fi
+          # Manifest digest of the approved host files; the SSM document recomputes it on the host.
+          host_digest=$(git ls-tree -r -z --name-only "$HOST_FILES_SHA" -- compose.staging.yaml compose.https.yaml deploy/staging \
+            | LC_ALL=C sort -z \
+            | while IFS= read -r -d '' f; do printf '%s  %s\n' "$(git show "$HOST_FILES_SHA:$f" | sha256sum | cut -d' ' -f1)" "$f"; done \
+            | sha256sum | cut -d' ' -f1)
+          echo "host_digest=$host_digest" >> "$GITHUB_OUTPUT"
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
@@ -97,18 +107,23 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.plan.outputs.mode == 'build'
 
-      - name: Build and push Arm64 images, or verify the rollback digests
+      - name: Build and push Arm64 images, or resolve the rollback release
         id: images
         env:
           MODE: ${{ steps.plan.outputs.mode }}
+          SOURCE_SHA: ${{ steps.plan.outputs.source }}
         run: |
           set -euo pipefail
           digest='^sha256:[0-9a-f]{64}$'
           if [[ $MODE == rollback ]]; then
-            aws ecr describe-images --repository-name "$API_REPOSITORY" --image-ids "imageDigest=$INPUT_API_DIGEST" >/dev/null
-            aws ecr describe-images --repository-name "$WEB_REPOSITORY" --image-ids "imageDigest=$INPUT_WEB_DIGEST" >/dev/null
-            echo "api=$INPUT_API_DIGEST" >> "$GITHUB_OUTPUT"
-            echo "web=$INPUT_WEB_DIGEST" >> "$GITHUB_OUTPUT"
+            # Both images come from the source SHA's immutable tags, so the pair is one release.
+            for target in api:"$API_REPOSITORY" web:"$WEB_REPOSITORY"; do
+              IFS=: read -r name repository <<< "$target"
+              found=$(aws ecr describe-images --repository-name "$repository" --image-ids "imageTag=$SOURCE_SHA" \
+                --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || true)
+              [[ $found =~ $digest ]] || { echo "::error::No $name image tagged $SOURCE_SHA."; exit 3; }
+              echo "$name=$found" >> "$GITHUB_OUTPUT"
+            done
             exit 0
           fi
           account=$(aws sts get-caller-identity --query Account --output text)
@@ -136,14 +151,17 @@ jobs:
       - name: Release on the host through SSM
         id: release
         env:
+          SOURCE_SHA: ${{ steps.plan.outputs.source }}
+          HOST_DIGEST: ${{ steps.plan.outputs.host_digest }}
           API_DIGEST: ${{ steps.images.outputs.api }}
           WEB_DIGEST: ${{ steps.images.outputs.web }}
         run: |
           set -euo pipefail
-          parameters=$(jq -cn --arg sha "$GITHUB_SHA" --arg api "$API_DIGEST" --arg web "$WEB_DIGEST" \
-            '{SourceSha: [$sha], ApiDigest: [$api], WebDigest: [$web]}')
+          parameters=$(jq -cn --arg src "$SOURCE_SHA" --arg run "$GITHUB_SHA" --arg host "$HOST_DIGEST" \
+            --arg api "$API_DIGEST" --arg web "$WEB_DIGEST" \
+            '{SourceSha: [$src], DispatchSha: [$run], HostFilesDigest: [$host], ApiDigest: [$api], WebDigest: [$web]}')
           if ! command_id=$(aws ssm send-command --document-name "$RELEASE_DOCUMENT" --instance-ids "$INSTANCE_ID" \
-              --parameters "$parameters" --comment "HireTrack staging $GITHUB_SHA" \
+              --parameters "$parameters" --comment "HireTrack staging $SOURCE_SHA" \
               --query Command.CommandId --output text 2> "$RUNNER_TEMP/send.err"); then
             if grep -q InvalidInstanceId "$RUNNER_TEMP/send.err"; then
               echo "::error::The staging host is not running or not SSM-managed. Starting it requires separate approval (#144); this workflow never starts it."
@@ -172,6 +190,7 @@ jobs:
         if: always()
         env:
           MODE: ${{ steps.plan.outputs.mode }}
+          SOURCE_SHA: ${{ steps.plan.outputs.source }}
           API_DIGEST: ${{ steps.images.outputs.api }}
           WEB_DIGEST: ${{ steps.images.outputs.web }}
           COMMAND_ID: ${{ steps.release.outputs.command }}
@@ -181,7 +200,8 @@ jobs:
             echo "### Staging release"
             echo "| Field | Value |"
             echo "|---|---|"
-            echo "| Source SHA | \`$GITHUB_SHA\` |"
+            echo "| Release source SHA | \`${SOURCE_SHA:-not reached}\` |"
+            echo "| Dispatch SHA | \`$GITHUB_SHA\` |"
             echo "| Mode | ${MODE:-not reached} |"
             echo "| API digest | \`${API_DIGEST:-none}\` |"
             echo "| Web digest | \`${WEB_DIGEST:-none}\` |"
