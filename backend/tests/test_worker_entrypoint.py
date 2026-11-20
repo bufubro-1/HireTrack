@@ -5,8 +5,13 @@ provider factory (#99) and the attempt watchdog (#167). No MongoDB, AWS or provi
 """
 
 import logging
+import os
 import signal
+import subprocess
+import sys
 import threading
+import time
+from pathlib import Path
 
 import pytest
 
@@ -330,3 +335,89 @@ def test_signal_handlers_cover_sigterm_and_sigint_and_leave_sigalrm_alone(monkey
     assert set(installed) == {signal.SIGTERM, signal.SIGINT}
     installed[signal.SIGTERM](signal.SIGTERM, None)
     assert stop.is_set()
+
+
+def test_stop_flag_wait_is_bounded_and_returns_at_once_when_set():
+    flag = worker.StopFlag()
+    started = time.monotonic()
+    assert flag.wait(0.05) is False
+    assert time.monotonic() - started < 1
+    flag.set()
+    started = time.monotonic()
+    assert flag.wait(60) is True and flag.is_set()
+    assert time.monotonic() - started < 0.1
+
+
+# --- the real CLI entrypoint in a subprocess ---------------------------------------------------
+
+BACKEND = Path(__file__).resolve().parents[1]
+POSIX_SIGNALS = pytest.mark.skipif(sys.platform == "win32", reason="needs real POSIX SIGTERM delivery")
+
+# Synthetic child: the real main() with injected offline components, so it reaches the wait calls.
+CHILD = """
+import logging, sys
+from app import worker
+logging.basicConfig(level=logging.INFO, stream=sys.stderr)
+class Client:
+    def close(self):
+        pass
+def process(db, store, provider, **kwargs):
+    print("claimed", flush=True)
+    if sys.argv[1] == "backoff":
+        raise RuntimeError("synthetic attempt error")
+    return None
+worker.configured_resume_store = lambda settings: "synthetic-store"
+components = worker.WorkerComponents(
+    open_database=lambda settings: (Client(), "synthetic-db"),
+    build_provider=lambda settings: "synthetic-provider",
+)
+raise SystemExit(worker.main(components=components, process=process))
+"""
+
+
+def worker_env(**values):
+    # Only what the interpreter needs; no ambient HireTrack, AWS or MongoDB settings.
+    env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT") if key in os.environ}
+    env.update({"PYTHONPATH": str(BACKEND), "WORKER_ENABLED": "true", "MONGODB_URI": SECRET_URI})
+    env.update(values)
+    return env
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"WORKER_POLL_SECONDS": "not-a-number"}, {"S3_REGION": "eu-north-1"}],
+    ids=["invalid-setting", "half-configured-s3"],
+)
+def test_cli_entrypoint_fails_closed_without_a_traceback(tmp_path, values):
+    done = subprocess.run(
+        [sys.executable, "-m", "app.worker"], cwd=tmp_path, env=worker_env(**values),
+        capture_output=True, text=True, timeout=120,
+    )
+    output = done.stdout + done.stderr
+    assert done.returncode == EXIT_CONFIG, output
+    assert "Worker not started" in output
+    assert "Traceback" not in output
+    assert "synthetic-password" not in output and "not-a-number" not in output
+
+
+@POSIX_SIGNALS
+@pytest.mark.parametrize("mode", ["idle", "backoff"])
+def test_real_sigterm_during_a_wait_stops_the_worker(tmp_path, mode):
+    env = worker_env(S3_REGION="eu-north-1", S3_RESUME_BUCKET="synthetic-private-bucket",
+                     WORKER_POLL_SECONDS="0.05")
+    for _ in range(5):
+        child = subprocess.Popen(
+            [sys.executable, "-c", CHILD, mode], cwd=tmp_path, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        try:
+            assert child.stdout.readline().strip() == "claimed"
+            time.sleep(0.1)  # now inside the idle or the 10 s backoff wait
+            child.send_signal(signal.SIGTERM)
+            _, err = child.communicate(timeout=5)  # far below the backoff: the wait is bounded
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.communicate()
+        assert child.returncode == 0, err
+        assert "Worker stopped." in err and "Traceback" not in err

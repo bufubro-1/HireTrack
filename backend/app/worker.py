@@ -8,8 +8,8 @@ claims the same jobs) with ``INITIAL_MVP_POLICY`` unchanged and ``real_data=Fals
 - Fails closed with exit 78 before any claim when configuration or a runtime component is missing
   or invalid. Messages name only the missing setting, never a value or a provider/driver message.
 - Storage comes only from the reviewed ``configured_resume_store`` (no second S3 path).
-- SIGTERM/SIGINT set a stop event: an idle worker stops at once; a running attempt finishes
-  (Compose ``stop_grace_period``) and nothing new is claimed. SIGALRM is left untouched for the
+- SIGTERM/SIGINT set a lock-free stop flag: an idle worker stops within ``STOP_CHECK_SECONDS``;
+  a running attempt finishes (Compose ``stop_grace_period``) and nothing new is claimed. SIGALRM is left untouched for the
   #167 attempt watchdog, which ends the process by signal when an attempt outlives its lease.
 - Repeated attempt errors exit 75 so the runtime restart policy starts a fresh process.
 """
@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import signal
 import sys
-import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -28,7 +28,7 @@ from pydantic import ValidationError
 
 from app.assessment_worker import process_one_assessment
 from app.config import Settings
-from app.main import configured_resume_store, require_complete_storage_settings
+from app.storage_config import configured_resume_store, require_complete_storage_settings
 from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,7 @@ EXIT_RETRY = 75  # EX_TEMPFAIL: repeated attempt errors; the restart policy star
 EXIT_CONFIG = 78  # EX_CONFIG: missing or invalid configuration or component; nothing was claimed
 MAX_CONSECUTIVE_FAILURES = 5
 FAILURE_BACKOFF_SECONDS = 10.0
+STOP_CHECK_SECONDS = 0.2  # longest delay between a stop request and the worker noticing it
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,34 @@ def default_components() -> WorkerComponents | None:
     return None
 
 
-def install_stop_handlers(stop: threading.Event) -> None:
+class StopFlag:
+    """Stop request that a signal handler can set without taking a lock.
+
+    ``threading.Event.set()`` takes the event's condition lock. A signal handler runs on the main
+    thread between bytecodes, possibly while ``Event.wait()`` holds that lock, so it can hang.
+    Here the handler only assigns a bool, and ``wait`` sleeps in short slices that re-check it.
+    """
+
+    def __init__(self) -> None:
+        self._requested = False
+
+    def set(self) -> None:
+        self._requested = True
+
+    def is_set(self) -> bool:
+        return self._requested
+
+    def wait(self, seconds: float) -> bool:
+        deadline = time.monotonic() + seconds
+        while not self._requested:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(remaining, STOP_CHECK_SECONDS))
+        return self._requested
+
+
+def install_stop_handlers(stop: StopFlag) -> None:
     def request_stop(signum, frame) -> None:
         stop.set()
 
@@ -134,7 +162,7 @@ def main(
     *,
     settings: Settings | None = None,
     components: WorkerComponents | None = None,
-    stop: threading.Event | None = None,
+    stop: StopFlag | None = None,
     install_signals: bool = True,
     process: Callable[..., Any] = process_one_assessment,
 ) -> int:
@@ -174,7 +202,7 @@ def main(
         client, db = components.open_database(settings)
     except Exception:  # noqa: BLE001 - driver messages may quote the URI
         return _refuse("database configuration invalid")
-    stop = stop if stop is not None else threading.Event()
+    stop = stop if stop is not None else StopFlag()
     if install_signals:
         install_stop_handlers(stop)
     try:
