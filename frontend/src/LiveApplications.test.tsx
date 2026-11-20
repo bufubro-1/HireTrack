@@ -840,6 +840,8 @@ it('clears the candidate details when the assessment request revokes the session
 
   open('/staff/applications/app-501');
   expect(await screen.findByText(sampleApplication.candidate.email)).toBeTruthy();
+  // Reject only after the component has requested the assessment, so the rejection always has a handler.
+  await waitFor(() => expect(client.get.mock.calls.some(([path]) => path === '/applications/app-501/assessment')).toBe(true));
   revoke();
   expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
   expect(screen.queryByText(sampleApplication.candidate.email)).toBeNull();
