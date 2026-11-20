@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Lock
@@ -287,7 +288,9 @@ def test_operator_cli_requires_authenticated_role_and_records_actual_identity(mo
     assert cli.main(["inspect", "--event-id", str(event_id)]) == 2
     auth["authenticatedUserRoles"] = [{"role": "hiretrack_notification_operator", "db": "admin"}]
     assert cli.main(["inspect", "--event-id", str(event_id)]) == 0
-    assert str(attempt_id) in capsys.readouterr().out
+    assert json.loads(capsys.readouterr().out) == {
+        "event_id": str(event_id), "attempt_id": str(attempt_id), "delivery_status": "unknown",
+    }
     assert cli.main([
         "reconcile", "--event-id", str(event_id), "--attempt-id", str(attempt_id),
         "--disposition", "failed", "--evidence-reference", "ticket-2",
@@ -309,10 +312,13 @@ def test_sender_holds_unapproved_recipient_before_ses_side_effect():
     assert not ses.calls
 
 
-def test_acceptance_after_lease_expiry_keeps_the_message_id_as_evidence():
+def test_acceptance_after_lease_expiry_exposes_message_id_only_to_operator(monkeypatch, capsys):
+    from app import notification_dispatch as cli
     from app.status_notifications import SesStatusSender, dispatch_one, materialize
+    from tests.application_support import synthetic_settings
 
-    db = mongomock.MongoClient().hiretrack
+    mongo = mongomock.MongoClient()
+    db = mongo[synthetic_settings().mongodb_database]
     _, event_id = application(db)
     materialize(db, max_batch=5)
     now = NOW
@@ -329,6 +335,28 @@ def test_acceptance_after_lease_expiry_keeps_the_message_id_as_evidence():
     assert event["delivery_status"] == "unknown"
     assert event["attempts"][-1]["outcome"] == "unknown"
     assert event["attempts"][-1]["message_id"] == "synthetic-late-message"
+
+    auth = {
+        "authenticatedUsers": [{"user": "synthetic-operator", "db": "admin"}],
+        "authenticatedUserRoles": [],
+    }
+    monkeypatch.setattr(cli, "Settings", synthetic_settings)
+    monkeypatch.setattr(cli, "MongoClient", lambda *args, **kwargs: mongo)
+    monkeypatch.setattr(type(db), "command", lambda self, command: {"authInfo": auth})
+    arguments = ["inspect", "--event-id", str(event_id)]
+    assert cli.main(arguments) == 2
+    denied = capsys.readouterr()
+    assert not denied.out
+    assert "synthetic-late-message" not in denied.err
+
+    auth["authenticatedUserRoles"] = [{"role": "hiretrack_notification_operator", "db": "admin"}]
+    assert cli.main(arguments) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "event_id": str(event_id),
+        "attempt_id": str(event["attempts"][-1]["id"]),
+        "delivery_status": "unknown",
+        "message_id": "synthetic-late-message",
+    }
 
 
 def test_database_error_before_send_is_retryable_without_an_ses_call(monkeypatch):

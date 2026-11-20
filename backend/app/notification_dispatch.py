@@ -83,10 +83,14 @@ def _operate(db, args):
         )
         if event is None:
             return 1
-        print(json.dumps({
-            "event_id": str(event["_id"]), "attempt_id": str(event["attempts"][0]["id"]),
+        attempt = event["attempts"][0]
+        details = {
+            "event_id": str(event["_id"]), "attempt_id": str(attempt["id"]),
             "delivery_status": "unknown",
-        }))
+        }
+        if (message_id := attempt.get("message_id")) is not None:
+            details["message_id"] = message_id
+        print(json.dumps(details))
         return 0
     return 0 if reconcile(
         db, auth=auth, event_id=args.event_id, attempt_id=args.attempt_id,
