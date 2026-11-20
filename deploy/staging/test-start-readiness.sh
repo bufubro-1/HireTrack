@@ -17,14 +17,16 @@ mkdir -p "$work/repo/deploy/staging" "$work/bin"
 cp "$here/start.sh" "$work/repo/deploy/staging/start.sh"
 printf 'synthetic\n' > "$work/ca.pem"
 printf 'JWT_SECRET=/hiretrack/runtime/api/jwt-secret:1\n' > "$work/repo/deploy/staging/secrets.ref"
-# The secret writer stub only creates the file, one second in the past.
+# Record the references supplied to the secret writer, one second in the past.
 cat > "$work/repo/deploy/staging/write-runtime-env.sh" <<'EOF'
 #!/usr/bin/env bash
-mkdir -p "$(dirname "$2")" && : > "$2" && touch -d '-1 second' "$2"
+mkdir -p "$(dirname "$2")" && cp "$1" "$2" && touch -d '-1 second' "$2"
 EOF
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 echo "docker $*" >> "$FAKE_LOG"
+# Drain the piped registry password like the real login, so the writer never gets SIGPIPE.
+[[ $1 == login ]] && cat > /dev/null
 case "$*" in
   *"ps -aq index-check"*) echo check-id ;;
   *"ps -q api"*) echo api-id ;;
@@ -61,10 +63,12 @@ EOF
 }
 
 run() {
+  local health=$1
+  shift
   : > "$work/log"
   rc=0
-  (cd "$work/repo" && PATH="$work/bin:$PATH" FAKE_LOG="$work/log" FAKE_HEALTH=$1 \
-    bash deploy/staging/start.sh) > "$work/out" 2>&1 || rc=$?
+  (cd "$work/repo" && PATH="$work/bin:$PATH" FAKE_LOG="$work/log" FAKE_HEALTH=$health \
+    bash deploy/staging/start.sh "$@") > "$work/out" 2>&1 || rc=$?
   probes=$(grep -c '^curl ' "$work/log" || true)
 }
 
@@ -132,6 +136,66 @@ if [[ $rc -eq 2 && ! -s $work/log ]]; then
   pass "invalid HTTPS port refused before docker or curl"
 else
   fail "invalid HTTPS port (rc=$rc)"
+fi
+
+# 8. A manual start while another process holds the host lock (an SSM release
+#    in progress): refused with exit 7 before any docker or curl call.
+release "STAGING_TLS_CA_FILE=$work/ca.pem"
+# exec keeps the lock in the background process itself, so killing it releases the lock.
+bash -c 'exec 8>"$1"; flock 8; exec sleep 30' _ "$work/repo/.release.lock" &
+holder=$!
+for _ in $(seq 50); do
+  flock -n "$work/repo/.release.lock" true 2>/dev/null || break
+  command sleep 0.1
+done
+run connected
+if [[ $rc -eq 7 && ! -s $work/log ]] && grep -q 'Another release or start is running' "$work/out"; then
+  pass "manual start during a held lock exits 7 before any change"
+else
+  fail "manual start during a held lock (rc=$rc)"
+fi
+
+cat > "$work/bin/rotation-editor" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+# The editor must run with the release lock held.
+if flock -n .release.lock true; then
+  exit 1
+fi
+printf 'JWT_SECRET=/hiretrack/runtime/api/jwt-secret:2\n' > "$1"
+EOF
+chmod +x "$work/bin/rotation-editor"
+refs=$work/repo/deploy/staging/secrets.ref
+EDITOR="$work/bin/rotation-editor" run connected --rotate-secrets
+kill "$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+if [[ $rc -eq 7 && ! -s $work/log ]] &&
+    grep -qx 'JWT_SECRET=/hiretrack/runtime/api/jwt-secret:1' "$refs"; then
+  pass "manual rotation during a held lock preserves the secret references"
+else
+  fail "manual rotation during a held lock (rc=$rc)"
+fi
+
+EDITOR="$work/bin/rotation-editor" run connected --rotate-secrets
+if [[ $rc -eq 0 ]] &&
+    grep -qx 'JWT_SECRET=/hiretrack/runtime/api/jwt-secret:2' "$work/run/api.env" &&
+    grep -qx 'JWT_SECRET=/hiretrack/runtime/api/jwt-secret:2' "$work/out"; then
+  pass "manual rotation edits under the lock and delivers the new version"
+else
+  fail "manual rotation did not deliver the new version (rc=$rc)"
+fi
+
+# 9. Started by the SSM document, which holds the lock on fd 9: the inherited
+#    lock is reused, so the release proceeds instead of deadlocking.
+: > "$work/log"
+rc=0
+(cd "$work/repo" && exec 9> .release.lock && flock -n 9 &&
+  PATH="$work/bin:$PATH" FAKE_LOG="$work/log" FAKE_HEALTH=connected bash deploy/staging/start.sh) \
+  > "$work/out" 2>&1 || rc=$?
+if [[ $rc -eq 0 ]] && grep -q 'readiness confirmed' "$work/out"; then
+  pass "start under the SSM document's inherited lock succeeds"
+else
+  fail "start under the inherited lock (rc=$rc)"
 fi
 
 if [[ $failures -gt 0 ]]; then
