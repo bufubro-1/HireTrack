@@ -117,10 +117,12 @@ evidence:
    primary (`db.hello().primary`) and replica set (`db.hello().setName`) on
    both, no operation or session of a fenced writer identity remains, and no
    open transaction remains whose identity is missing or cannot be matched to
-   a non-writer identity. Record coverage: the runs target the primary that
-   serves writes; on a sharded deployment, run through `mongos` so every shard
-   is covered, otherwise this step is unresolved. A primary change or a failed
-   run repeats this step. Never record command bodies or session identifiers.
+   a non-writer identity. Record coverage: the runs target the replica set
+   primary that serves writes. This check covers a replica set deployment
+   only. On a sharded deployment, `mongos` cannot establish the identity of
+   each write-serving shard primary, so this step is unresolved and the window
+   does not start until a topology-specific check is reviewed and approved. A
+   primary change or a failed run repeats this step. Never record command bodies or session identifiers.
 4. **S3 grants.** Presigned PUT URLs expire after 600 seconds
    (`resume_upload_url_ttl_seconds` accepts only 600). Take the latest
    `put_expires_at` across every `_upload` and `_retired_uploads` entry in
@@ -192,7 +194,10 @@ MongoDB first, then S3, one manifest entry at a time. Steps 1 and 2 apply to
 the orphan entries:
 
 1. Re-check with `classify_assessment`. Continue only if the class is still the
-   manifest's `orphan_*` class. Otherwise record the new class and skip the entry.
+   manifest's `orphan_*` class. Otherwise skip the entry and record it as
+   **unresolved** with the new class as its reason. It stays in the manifest
+   and makes the run `INCOMPLETE` (step 6.5); only an approved corrected
+   manifest removes it.
 2. Delete by full identity, so a document that changed in between is left alone:
 
    ```javascript
@@ -255,9 +260,9 @@ before any further deletion.
 
 1. Re-run `inventory_assessments`. No entry deleted in section 5 remains, and
    no new `dangling` or `cross_references` entry appears. Reconcile every
-   manifest assessment that still exists against its recorded outcome: an
-   `unresolved` entry of steps 4.3 or 5.4, or an orphan entry skipped in
-   step 5.1, each with its reason. A surviving manifest assessment without such
+   manifest assessment that still exists against its recorded `unresolved`
+   entry of steps 4.3, 5.1 or 5.4, with its reason. Each one counts in the
+   step 5 disposition. A surviving manifest assessment without such
    a record is unresolved. `UnreadableReferences` makes this check and step 2
    unresolved.
 2. Every retained application's `resume.assessment_id` and every
@@ -308,6 +313,10 @@ before any further deletion.
    - an unresolved assessment that survives step 6.1 with its recorded
      reason, and a surviving manifest assessment without one, which must be
      unresolved;
+   - an orphan whose classification changes after manifest approval, which
+     must be skipped as unresolved so the original manifest cannot close as
+     `COMPLETE`;
+   - a sharded topology, which must leave step 3.3 unresolved;
    - rejection when identity or settlement evidence is incomplete.
 7. After both verifications pass and the run is `COMPLETE`, or its
    `INCOMPLETE` disposition is approved, reopen access under the approved
@@ -320,7 +329,7 @@ before any further deletion.
 | --- | --- |
 | A fence, settlement or grant check is unknown | Stop before the inventory and record the missing evidence |
 | `UnreadableReferences` | Before deletion: stop. After step 5.3: record the remaining `full_retention` entries as unresolved (step 5.4). Kaan updates the known fields in a reviewed change |
-| A re-check class differs from the manifest | Skip the entry and record it |
+| A re-check class differs from the manifest | Skip the entry and record it as unresolved with the new class; the run is `INCOMPLETE` (step 6.5) until an approved corrected manifest removes it |
 | MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the remaining entries from the manifest, repeating the step 5.3 to 5.5 checks |
 | An approved application remains, or a retained application references a deletion key or a `full_retention` assessment | Skip the affected entries, record them as protected or unresolved and report them to Efe; the run is `INCOMPLETE` (step 6.5) |
 | An approved application's S3 inventory is unresolved | Defer the application: keep its record, its keys and assessments, record the reason; the run is `INCOMPLETE` (step 6.5) |
