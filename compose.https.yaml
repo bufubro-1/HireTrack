@@ -1,0 +1,41 @@
+# Public HTTPS entry point for the EC2 release (#102), layered on compose.staging.yaml.
+# Caddy obtains a short-lived certificate for the Elastic IP. The default ACME
+# directory is Let's Encrypt staging; switch to production only after staging works.
+services:
+  tls:
+    image: caddy:2-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    depends_on:
+      - web
+    environment:
+      STAGING_PUBLIC_IP: "${STAGING_PUBLIC_IP:?Set STAGING_PUBLIC_IP to the PublicIp output (#156)}"
+      STAGING_ACME_DIRECTORY: "${STAGING_ACME_DIRECTORY:-https://acme-staging-v02.api.letsencrypt.org/directory}"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    restart: "on-failure:5"
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: eu-north-1
+        awslogs-group: "${HIRETRACK_LOG_GROUP:?Set HIRETRACK_LOG_GROUP}"
+        awslogs-create-group: "false"
+        tag: "{{.Name}}"
+        mode: non-blocking
+        max-buffer-size: 4m
+    mem_limit: 128m
+    tmpfs:
+      - /tmp
+    ports:
+      # Loopback by default; the host runbook sets 0.0.0.0 explicitly.
+      - "${STAGING_TLS_BIND_IP:-127.0.0.1}:${STAGING_HTTP_PORT:-80}:80"
+      - "${STAGING_TLS_BIND_IP:-127.0.0.1}:${STAGING_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/staging/Caddyfile:/etc/caddy/Caddyfile:ro
+      - staging_tls_data:/data
+      - staging_tls_config:/config
+
+volumes:
+  staging_tls_data:
+  staging_tls_config:

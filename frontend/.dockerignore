@@ -1,0 +1,15 @@
+# Allow-list: only the inputs of the production build enter the context.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!vite.config.ts
+!index.html
+!nginx.staging.conf
+!public/
+!public/**
+!src/
+!src/**
+src/**/*.test.ts
+src/**/*.test.tsx
