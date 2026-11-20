@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 const client = vi.hoisted(() => {
@@ -45,6 +45,36 @@ async function openAndFillReview() {
   return user;
 }
 
+it.each([401, 429])('stops initiation %s with the existing reference and no blind retry (#85/#91)', async status => {
+  const storage = vi.spyOn(Storage.prototype, 'setItem');
+  client.post.mockResolvedValueOnce({ data: { application: { id: '507f1f77bcf86cd799439012', state: 'Applied' }, upload_secret: 'synthetic-dead-grant' } })
+    .mockRejectedValueOnce(httpError(status));
+  const user = await openAndFillReview();
+  await user.click(screen.getByRole('button', { name: 'Submit application' }));
+  expect(await screen.findByText(status === 401
+    ? 'Your resume upload session has expired. It cannot be retried from this page.'
+    : 'The resume upload attempt limit has been reached. It cannot be retried from this page.')).toBeTruthy();
+  expect(screen.getByText('507f1f77bcf86cd799439012')).toBeTruthy();
+  expect(screen.getByText(/Your application record exists, but the resume upload could not be confirmed/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry resume upload' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Submit application' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Edit details' })).toBeNull();
+  expect(screen.queryByLabelText('Choose a PDF resume')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Application received' })).toBeNull();
+  expect(document.body.textContent).not.toContain('synthetic-dead-grant');
+  await user.selectOptions(screen.getByLabelText('Language'), 'tr');
+  expect(screen.getByText(status === 401
+    ? 'Özgeçmiş yükleme oturumunun süresi doldu. Bu sayfadan yeniden denenemez.'
+    : 'Özgeçmiş yükleme denemesi sınırına ulaşıldı. Bu sayfadan yeniden denenemez.')).toBeTruthy();
+  await user.selectOptions(screen.getByLabelText('Dil'), 'en');
+  await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Check application status' }));
+  expect((await screen.findByLabelText('Application reference') as HTMLInputElement).value).toBe('507f1f77bcf86cd799439012');
+  expect(client.post).toHaveBeenCalledTimes(2);
+  expect(client.post.mock.calls.filter(([path]) => path === '/applications')).toHaveLength(1);
+  expect(client.put).not.toHaveBeenCalled();
+  expect(storage).not.toHaveBeenCalled();
+});
+
 it('submits an application, uploads the PDF with signed headers, completes verification, and stores no secrets', async () => {
   const storage = vi.spyOn(Storage.prototype, 'setItem');
   client.post
@@ -58,6 +88,7 @@ it('submits an application, uploads the PDF with signed headers, completes verif
 
   expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();
   expect(screen.getByText('Applied')).toBeTruthy();
+  expect(screen.getByText('507f1f77bcf86cd799439012')).toBeTruthy();
   expect(document.body.textContent).not.toContain('secret-upload-grant-123');
   expect(document.body.textContent).not.toContain('secret-completion-token-xyz');
   expect(storage).not.toHaveBeenCalled();
@@ -84,6 +115,24 @@ it('submits an application, uploads the PDF with signed headers, completes verif
   expect(client.post).toHaveBeenNthCalledWith(3, '/applications/507f1f77bcf86cd799439012/resume-upload-completion', {}, expect.objectContaining({
     headers: { 'X-Upload-Completion-Token': 'secret-completion-token-xyz' },
   }));
+
+  expect(screen.getByText('Save this reference to check your application status later.')).toBeTruthy();
+  const statusLink = within(screen.getByRole('main')).getByRole('link', { name: 'Check application status' });
+  expect(statusLink.getAttribute('href')).toBe('/status');
+  await user.click(statusLink);
+  const referenceInput = await screen.findByLabelText('Application reference');
+  expect((referenceInput as HTMLInputElement).value).toBe('507f1f77bcf86cd799439012');
+  client.post.mockResolvedValueOnce({ status: 202 });
+  await user.type(screen.getByLabelText('Email address'), 'candidate@example.test');
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
+  expect(client.post).toHaveBeenNthCalledWith(4, '/candidate-access-requests', {
+    application_id: '507f1f77bcf86cd799439012', email: 'candidate@example.test',
+  }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(await screen.findByLabelText('One-time code')).toBeTruthy();
+  await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Back to all roles' }));
+  await user.click(within(screen.getByRole('banner')).getByRole('link', { name: 'Check application status' }));
+  expect((await screen.findByLabelText('Application reference') as HTMLInputElement).value).toBe('');
+  expect(storage).not.toHaveBeenCalled();
 });
 
 it('retries only the resume upload without creating a duplicate application when upload or completion fails', async () => {
@@ -99,6 +148,7 @@ it('retries only the resume upload without creating a duplicate application when
 
   expect(await screen.findByText(/Your application was recorded, but the PDF upload did not complete/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Edit details' })).toBeTruthy();
+  expect(screen.queryByText('507f1f77bcf86cd799439012')).toBeNull();
 
   await user.click(screen.getByRole('button', { name: 'Retry resume upload' }));
   expect(await screen.findByRole('heading', { name: 'Application received' })).toBeTruthy();

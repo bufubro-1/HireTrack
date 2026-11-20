@@ -1,0 +1,127 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  HireTrack DEL-02-01 (#81) resume storage for the synthetic course demo:
+  private versioned S3 bucket, create-only upload policy, the runtime S3
+  managed policy for the one shared EC2 role of the API and worker (PM
+  decision, Option A; the role is owned by the #75/#101 host stack) and CORS
+  for the signed PUT. Secret-free; no data, credentials or account IDs.
+
+Parameters:
+  FrontendOrigin:
+    Type: String
+    Description: >-
+      The single deployed HTTPS frontend origin allowed to send the signed PUT,
+      for example https://app.example.test. No wildcard, path or trailing slash.
+    AllowedPattern: '^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?$'
+    ConstraintDescription: Must be one https:// origin without wildcard, path or trailing slash.
+
+Rules:
+  StockholmOnly:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', eu-north-1]
+        AssertDescription: Resume storage is deployed only in eu-north-1 (AWS-REGION-01).
+
+Resources:
+  ResumeBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # No LifecycleConfiguration: no object or noncurrent-version expiration
+      # until retention and replay handling are agreed (AWS-SHARED-05).
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref FrontendOrigin
+            AllowedMethods:
+              - PUT
+            AllowedHeaders:
+              - content-type
+              - if-none-match
+              - x-amz-checksum-sha256
+            MaxAge: 600
+
+  ResumeBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ResumeBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ResumeBucket.Arn
+              - !Sub '${ResumeBucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+          - Sid: DenyPutWithoutCreateOnlyCondition
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:PutObject'
+            Resource: !Sub '${ResumeBucket.Arn}/*'
+            Condition:
+              'Null':
+                's3:if-none-match': 'true'
+          - Sid: DenyPutWithOtherIfNoneMatch
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:PutObject'
+            Resource: !Sub '${ResumeBucket.Arn}/*'
+            Condition:
+              StringNotEquals:
+                's3:if-none-match': '*'
+
+  RuntimeResumeAccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: >-
+        API/worker runtime access to resumes/* only (#81 Option A). No list,
+        delete, ACL or bucket-administration actions.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CreateOnlyResumeUpload
+            Effect: Allow
+            Action: 's3:PutObject'
+            Resource: !Sub '${ResumeBucket.Arn}/resumes/*'
+            Condition:
+              # Literal "*" on purpose; StringLike would accept any value.
+              StringEquals:
+                's3:if-none-match': '*'
+          - Sid: ReadResumeVersions
+            Effect: Allow
+            Action:
+              - 's3:GetObject'
+              - 's3:GetObjectVersion'
+            Resource: !Sub '${ResumeBucket.Arn}/resumes/*'
+
+Outputs:
+  ResumeBucketName:
+    Description: Value for S3_RESUME_BUCKET.
+    Value: !Ref ResumeBucket
+  ResumeBucketRegion:
+    Description: Value for S3_REGION.
+    Value: !Ref 'AWS::Region'
+  RuntimeResumeAccessPolicyArn:
+    Description: >-
+      Attach to the single EC2 runtime role owned by the #75/#101 host stack.
+      This stack creates no role, instance profile or attachment.
+    Value: !Ref RuntimeResumeAccessPolicy
