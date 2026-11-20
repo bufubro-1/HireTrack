@@ -652,6 +652,11 @@ gave up cannot overwrite a newer release:
   command exits 7) and keeps the latest received value in
   `/opt/hiretrack/.release-dispatched-at`. A command whose `DispatchedAt` is not
   newer exits 8 before any change.
+- The lock covers the configuration change, `start.sh` and the release record.
+  The document keeps the lock's file descriptor (fd 9) open into `start.sh`,
+  which reuses it (#161). A manual `start.sh` (secret rotation, runbook rollback)
+  opens the lock itself, so it exits 7 while an SSM release runs, and an SSM
+  release exits 7 while a manual start runs.
 - `release.env.last-good` is written only after `start.sh` succeeds, together
   with `DEPLOYED_SHA`. Failed attempts change `release.env` but never the
   last-good copy.

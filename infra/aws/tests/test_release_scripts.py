@@ -25,8 +25,16 @@ HOST_FILES = {
     "compose.staging.yaml": "services: {}\n",
     "compose.https.yaml": "services: {}\n",
     "deploy/staging/Caddyfile": "synthetic\n",
-    # Fails like the real start.sh (exit 6, HTTPS readiness) when FAKE_START_FAIL is set.
-    "deploy/staging/start.sh": '[ -z "${FAKE_START_FAIL:-}" ] || exit 6\necho started > started.marker\n',
+    # Fails like the real start.sh (exit 6, HTTPS readiness) when FAKE_START_FAIL is set. With
+    # FAKE_CHECK_LOCK it takes the host lock the way #161's start.sh does (exit 7 when held elsewhere).
+    "deploy/staging/start.sh": (
+        '[ -z "${FAKE_START_FAIL:-}" ] || exit 6\n'
+        'if [ -n "${FAKE_CHECK_LOCK:-}" ]; then\n'
+        '  if [[ /proc/self/fd/9 -ef .release.lock ]]; then echo inherited > lock.marker; else exec 9>.release.lock; fi\n'
+        '  flock -n 9 || exit 7\n'
+        'fi\n'
+        'echo started > started.marker\n'
+    ),
 }
 STUBS = {
     # gh: CI result for ci.yml; FAKE_RUNS lists the matching deploy-staging.yml run ids
@@ -219,7 +227,7 @@ class ReleaseScriptTests(unittest.TestCase):
         _, out = self._plan()
         host = self._host()
         lock = str(host / ".release.lock")
-        holder = subprocess.Popen(["flock", lock, "sleep", "30"])
+        holder = subprocess.Popen(["bash", "-c", 'exec 8>"$1"; flock 8; exec sleep 30', "_", lock])
         self.addCleanup(holder.wait)
         self.addCleanup(holder.kill)
         for _ in range(50):
@@ -229,6 +237,29 @@ class ReleaseScriptTests(unittest.TestCase):
         blocked = self._release_on_host(host, out["host_digest"])
         self.assertEqual(blocked.returncode, 7, blocked.stderr)
         self.assertEqual((host / "deploy/staging/release.env").read_text(), "HIRETRACK_API_IMAGE=old\n")
+        self.assertFalse((host / "started.marker").exists())
+
+    @unittest.skipUnless(FLOCK, "flock is required (present on the Linux host and GitHub runners)")
+    def test_start_sh_reuses_the_release_lock_and_a_manual_start_is_refused_meanwhile(self):
+        _, out = self._plan()
+        host = self._host()
+        released = self._release_on_host(host, out["host_digest"], env={"FAKE_CHECK_LOCK": "1"})
+        self.assertEqual(released.returncode, 0, released.stderr)
+        self.assertTrue((host / "started.marker").exists())
+        self.assertEqual((host / "lock.marker").read_text().strip(), "inherited")
+        (host / "started.marker").unlink()
+        # A manual start.sh while a release holds the lock, as the SSM document does.
+        # One process holds the lock, so killing it releases the lock (flock CMD would leave it with sleep).
+        holder = subprocess.Popen(["bash", "-c", 'exec 8>"$1"; flock 8; exec sleep 30', "_",
+                                   str(host / ".release.lock")])
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        for _ in range(50):
+            if subprocess.run(["flock", "-n", str(host / ".release.lock"), "true"]).returncode:
+                break
+            time.sleep(0.1)
+        manual = _run("bash deploy/staging/start.sh", host, dict(self.env, FAKE_CHECK_LOCK="1"))
+        self.assertEqual(manual.returncode, 7, manual.stderr)
         self.assertFalse((host / "started.marker").exists())
 
     def test_ssm_delivery_and_execution_end_within_the_poll(self):

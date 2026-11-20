@@ -108,6 +108,8 @@ Resources:
                 - cd /opt/hiretrack
                 # One release at a time. A command delivered late (after its workflow gave up)
                 # must not change a newer release, so the host keeps the latest DispatchedAt.
+                # fd 9 stays open into start.sh, which reuses this lock (#161); a manual
+                # start.sh opens the file itself and exits 7 while a release holds it.
                 - exec 9> .release.lock
                 - flock -n 9 || { echo "Another release is running on this host." >&2; exit 7; }
                 - last=$(cat .release-dispatched-at 2>/dev/null || echo 0)
