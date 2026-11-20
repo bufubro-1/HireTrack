@@ -151,12 +151,19 @@ Any unverified item stops the procedure before the inventory.
    step 6 can prove the resume is retained. For full application retention
    cleanup, record the S3 inventory of AWS-SHARED-05: every exact key, version
    ID and in-scope delete marker, including keys without a recorded version.
+   Also add every assessment whose `application_id` is an approved
+   application, whatever its class, as a `full_retention` entry with its full
+   identity. This includes the published assessment that the application's
+   `resume.assessment_id` still names, which the orphan inventory excludes.
+   Record `db.ai_assessments.countDocuments({ application_id: { $in: [<approved application ids>] } })`.
+   The number of `full_retention` entries must equal that count, otherwise stop.
 4. Efe approves the manifest before any deletion. The manifest holds
    identifiers, keys, version IDs, counts and outcomes only.
 
 ## 5. Delete
 
-MongoDB first, then S3, one manifest entry at a time:
+MongoDB first, then S3, one manifest entry at a time. Steps 1 and 2 apply to
+the orphan entries:
 
 1. Re-check with `classify_assessment`. Continue only if the class is still the
    manifest's `orphan_*` class. Otherwise record the new class and skip the entry.
@@ -172,7 +179,19 @@ MongoDB first, then S3, one manifest entry at a time:
    by its manifest `_id`, and record `deletedCount`. Then confirm that
    `db.applications.countDocuments({ _id: { $in: [<approved application ids>] } })`
    returns `0`. If any approved application remains, stop before S3.
-4. Full application retention cleanup only: before each S3 entry, check that
+4. Full application retention cleanup only: for each `full_retention`
+   assessment entry, check that its `application_id` is an approved application
+   that step 3 removed, and that no retained application references it:
+
+   ```javascript
+   db.applications.countDocuments({ "resume.assessment_id": ObjectId("<assessment_id>") })
+   ```
+
+   Continue only if the result is `0`. Then delete it by full identity, as in
+   step 2. A reference, a failed query or an identity mismatch makes the entry
+   unresolved: skip it and record it. Confirm that the step 4.3 count query now
+   returns `0` or only the unresolved entries.
+5. Full application retention cleanup only: before each S3 entry, check that
    no retained application references its key:
 
    ```javascript
@@ -182,10 +201,11 @@ MongoDB first, then S3, one manifest entry at a time:
      { "_retired_uploads.object_key": "<key>" } ] })
    ```
 
-   Continue only if the result is `0`. A match, an unrecognized reference
-   field or a failed query is unresolved. Skip every version of that key,
-   record it and report it to Efe. Then delete each exact version and delete
-   marker of the key as `HireTrackCleanupOperator`:
+   Continue only if the result is `0`. A match is **protected**; an
+   unrecognized reference field or a failed query is **unresolved**. In both
+   cases skip every version of that key, record the key, the version IDs and
+   the reason, and report it to Efe. Otherwise delete each exact version and
+   delete marker of the key as `HireTrackCleanupOperator`:
 
    ```bash
    aws s3api delete-object --bucket <bucket> --key <key> --version-id <version_id>
@@ -193,8 +213,8 @@ MongoDB first, then S3, one manifest entry at a time:
 
 On interruption, keep every fence in place and repeat the same manifest from
 step 1. Each step is idempotent: an application or version that is already gone
-is recorded as already deleted, and the step 3 and step 4 checks run again
-before any S3 deletion.
+is recorded as already deleted, and the checks in steps 3 to 5 run again
+before any further deletion.
 
 ## 6. Verify and reopen
 
@@ -204,16 +224,34 @@ before any S3 deletion.
    document. For both cleanup types, `head-object --version-id` succeeds for
    the `resume.object_key` and `resume.object_version` of every retained
    application.
-3. Full application retention cleanup: no approved application remains, and
-   `list-object-versions` shows no manifest version or marker except the
-   versions skipped in step 5.4.
-4. Umut repeats steps 1 to 3 independently with the verifier identity. Before
-   the first real window, Umut also runs these synthetic cases: a PUT that
-   finishes after two stable listings, a retained application referencing a
-   proposed deletion key, an interrupted run repeated with the same manifest,
-   and rejection when identity or settlement evidence is incomplete.
-5. After both pass, reopen access under the approved release handoff. Delete
-   the Atlas users and the AWS role, then record the removal.
+3. Full application retention cleanup: no approved application remains; no
+   assessment of an approved application remains except unresolved step 5.4
+   entries; and `list-object-versions` shows no manifest version or marker
+   except the protected and unresolved step 5.5 entries.
+4. A verification read passes only on a definite result. An error such as
+   access denied, throttling or a timeout does not establish the result: that
+   check is unresolved, not passed.
+5. **Disposition.** The run is `COMPLETE` only when no protected or unresolved
+   entry remains. Otherwise it is `INCOMPLETE`, and the evidence keeps every
+   such entry with its key or ID, version IDs and reason. An `INCOMPLETE` run
+   needs one of:
+   - a corrected manifest approved by Efe, followed by a repeat from section 4
+     with the fences still in place; or
+   - a separately approved `INCOMPLETE` disposition that names each remaining
+     entry and why it is kept.
+6. Umut repeats steps 1 to 5 independently with the verifier identity. Before
+   the first real window, Umut also runs these synthetic cases:
+   - a PUT that finishes after two stable listings;
+   - a retained application referencing a proposed deletion key;
+   - a full-retention application whose `resume.assessment_id` names a
+     published assessment, run once and then repeated;
+   - an interrupted run repeated with the same manifest;
+   - a verification read that cannot establish its result;
+   - rejection when identity or settlement evidence is incomplete.
+7. After both verifications pass and the run is `COMPLETE`, or its
+   `INCOMPLETE` disposition is approved, reopen access under the approved
+   release handoff. Delete the Atlas users and the AWS role, then record the
+   removal.
 
 ## 7. Failure handling
 
@@ -222,8 +260,9 @@ before any S3 deletion.
 | A fence, settlement or grant check is unknown | Stop before the inventory and record the missing evidence |
 | `UnreadableReferences` | Stop. Kaan updates the known fields in a reviewed change |
 | A re-check class differs from the manifest | Skip the entry and record it |
-| MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the S3 entries from the manifest, repeating the step 5.3 and 5.4 checks |
-| An approved application remains, or a retained application references a deletion key | Skip the affected S3 entries, record them and report them to Efe |
+| MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the remaining entries from the manifest, repeating the step 5.3 to 5.5 checks |
+| An approved application remains, or a retained application references a deletion key or a `full_retention` assessment | Skip the affected entries, record them as protected or unresolved and report them to Efe; the run is `INCOMPLETE` (step 6.5) |
+| A verification read returns an error | Record the check as unresolved; do not reopen until it passes or an `INCOMPLETE` disposition is approved |
 | A new S3 version or delete marker appears during the procedure | Stop and repeat step 3 and the inventory |
 | A writer restarts or the primary changes | Repeat step 3 and the inventory before continuing |
 | An identity outlives the window | Delete it and record the removal in #146 |
