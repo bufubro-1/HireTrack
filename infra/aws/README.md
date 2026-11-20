@@ -522,17 +522,25 @@ mismatch stops before execution.
    and the step 1 and step 3 result lines. Execute that same ID only after approval:
 
    ```bash
-   [ "$CS_ID" = "<approved change-set ID>" ] && echo "Change set: APPROVED ID" || echo "Change set: OTHER ID"
-   aws cloudformation execute-change-set --region eu-north-1 --change-set-name "$CS_ID"
-   aws cloudformation wait stack-create-complete --region eu-north-1 \
-     --stack-name hiretrack-staging-notification-sender
-   aws cloudformation update-termination-protection --region eu-north-1 \
-     --stack-name hiretrack-staging-notification-sender --enable-termination-protection
-   aws iam list-attached-role-policies --role-name "$ROLE_NAME"
+   read -r -p "Approved change-set ID: " APPROVED_CS_ID
+   bash infra/aws/execute-approved-change-set.sh "$CS_ID" "$APPROVED_CS_ID" && {
+     aws cloudformation wait stack-create-complete --region eu-north-1 \
+       --stack-name hiretrack-staging-notification-sender
+     aws cloudformation update-termination-protection --region eu-north-1 \
+       --stack-name hiretrack-staging-notification-sender --enable-termination-protection
+     aws iam list-attached-role-policies --role-name "$ROLE_NAME"
+   }
+   # Expected: Change set: APPROVED ID. On Change set: OTHER ID the script exits 1 and nothing
+   # after it runs; stop and request approval again.
    ```
 
-   On `OTHER ID`, do not execute. Deployed-role validation and synthetic delivery stay under the
-   separate #90/#106 execution approval.
+   `execute-approved-change-set.sh` calls `execute-change-set` only when the change-set ID equals
+   the approved ID; an empty or missing approved ID is refused. The offline check
+   `python -B -m unittest discover -s infra/aws/tests -p 'test_execute_approved_change_set.py' -v`
+   uses a stub `aws` on `PATH` to show that a different, empty or missing approved ID exits
+   nonzero without an execute call, and that the approved ID is executed exactly once.
+   Deployed-role validation and synthetic delivery stay under the separate #90/#106 execution
+   approval.
 
 5. **Simulate with all three condition inputs.** The allow statement requires exact
    `ses:FromAddress` and `ses:ApiVersion` values. The organization SCP also needs
