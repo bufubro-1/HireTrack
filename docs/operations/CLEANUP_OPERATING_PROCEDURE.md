@@ -1,0 +1,210 @@
+# Synthetic cleanup — operating procedure and operator access (#146)
+
+**Status: proposal for review.** This is Emirhan's operating procedure and scoped
+operator access proposal for [#146 / AWS-SHARED-05](https://github.com/bufubro-1/HireTrack/issues/146),
+due 24 November 2026 per the [owner table](../decisions.md#owners-and-acceptance-evidence).
+It authorizes no cleanup, no identity creation, no Atlas or AWS change and no
+worker enablement. Each of those needs its own recorded approval.
+
+Inputs, all of which must be merged and pinned before execution:
+
+| Input | Owner | Source |
+| --- | --- | --- |
+| Cleanup decision and maintenance window | Efe | [AWS-SHARED-05](../decisions.md#aws-shared-05--operator-controlled-cleanup-for-the-synthetic-demo--18-november-2026) |
+| API write hold, drain and settlement gates | Efe | [PR #192](https://github.com/bufubro-1/HireTrack/pull/192) (`CLEANUP_API_QUIESCENCE.md`) |
+| Assessment inventory and re-check | Kaan | [PR #187](https://github.com/bufubro-1/HireTrack/pull/187) (`backend/app/ai/assessment_inventory.py`) |
+| Independent verification | Umut | The cases in AWS-SHARED-05 and PR #192 |
+
+Scope is the approved **synthetic** demo data in database `hiretrack`
+(`mongodb_database` default) and the resume bucket of
+`infra/aws/resume-storage.yml` (prefix `resumes/`). Real candidate data is out
+of scope.
+
+## 1. Operator identities
+
+Every identity below is separate from the runtime identity, created only for an
+approved window, and removed afterwards. The runtime EC2 role keeps its current
+policy (`RuntimeResumeAccessPolicy`: create-only `PutObject`, `GetObject`,
+`GetObjectVersion`; no list or delete).
+
+| Identity | Holder | Privileges | Lifetime |
+| --- | --- | --- | --- |
+| Atlas user `hiretrack-cleanup-observer` | Emirhan | Custom role with the cluster action `inprog` only | Temporary user; `deleteAfterDate` no later than 24 hours after the window ends |
+| Atlas user `hiretrack-cleanup-operator` | Emirhan | Custom role: `find` on `hiretrack.applications`; `find` and `remove` on `hiretrack.ai_assessments` | Same as above |
+| Atlas user `hiretrack-cleanup-operator` (full application retention cleanup only) | Emirhan | Additionally `remove` on `hiretrack.applications` | Separate approval and separate window |
+| AWS role `HireTrackCleanupOperator` | Emirhan | Policy below; trust requires MFA; maximum session 1 hour | Created for the window, deleted afterwards |
+| Verifier (Umut) | Umut | Read-only: `find` on both collections; `s3:ListBucketVersions` and `s3:GetObjectVersion` | Same window |
+
+No cleanup identity receives `insert`, `update`, index, collection, user or
+role administration in Atlas, or `s3:DeleteObject`, `s3:PutObject`,
+`s3:PutBucketPolicy`, lifecycle or bucket administration in AWS. A key-only
+`DeleteObject` would add a delete marker and leave the version in place, so it
+is deliberately not granted.
+
+Proposed AWS policy (`<bucket>` is the `ResumeBucketName` output):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListResumeVersions",
+      "Effect": "Allow",
+      "Action": "s3:ListBucketVersions",
+      "Resource": "arn:aws:s3:::<bucket>",
+      "Condition": { "StringLike": { "s3:prefix": "resumes/*" } }
+    },
+    {
+      "Sid": "ReadAndDeleteExactResumeVersions",
+      "Effect": "Allow",
+      "Action": ["s3:GetObjectVersion", "s3:DeleteObjectVersion"],
+      "Resource": "arn:aws:s3:::<bucket>/resumes/*"
+    }
+  ]
+}
+```
+
+A CloudFormation template and guard test for this role follow in a separate
+PR after this proposal is reviewed. Whether the Atlas tier in use supports
+custom roles with `inprog` and `$currentOp` with `allUsers: true` is
+**UNVERIFIED**. If it does not, the MongoDB settlement gate in step 3 cannot
+use that path, and the window does not start until a verified server-side
+operation bound is approved instead.
+
+## 2. Before the window
+
+1. Record the approvals: the window, the cleanup scope (assessment-only or
+   full application retention), the pinned commit of the inventory, the
+   operator, the verifier and the identities of section 1.
+2. Create the identities. Record their names, privileges and expiry. Never
+   record passwords, connection strings or session credentials.
+3. Check the operator host's clock against the database (#75). Record the
+   offset and the approved clock-skew margin (proposal: 120 seconds).
+4. Confirm that `CLEANUP_API_QUIESCENCE.md` section 1 lists every path to the
+   API for the deployed topology.
+
+## 3. Fence and settle
+
+Follow `CLEANUP_API_QUIESCENCE.md` sections 1 and 2. Emirhan records this
+evidence:
+
+1. **Ingress and API.** The time each fence took effect, the synthetic probe
+   result, and the exit mode of each API process.
+2. **Worker.** Every worker process is stopped on every host and cannot
+   restart. Record the latest `resume.lease_expires_at` of any application in
+   `processing`. Wait until that time plus the skew margin has passed.
+3. **MongoDB settlement.** As `hiretrack-cleanup-observer`, run a projected
+   `$currentOp` and keep only the projection:
+
+   ```javascript
+   db.getSiblingDB("admin").aggregate([
+     { $currentOp: { allUsers: true, idleConnections: false } },
+     { $match: { ns: /^hiretrack\./ } },
+     { $project: { opid: 1, op: 1, ns: 1, secs_running: 1, "effectiveUsers.user": 1 } }
+   ])
+   ```
+
+   Pass: no in-scope operation from any writer identity, on two runs at least
+   60 seconds apart, with the same primary (`db.hello().primary`) on both. A
+   primary change or a failed run repeats this step.
+4. **S3 grants.** Presigned PUT URLs expire after 600 seconds
+   (`resume_upload_url_ttl_seconds` accepts only 600). Take the latest
+   `put_expires_at` across every `_upload` and `_retired_uploads` entry in
+   scope and wait until it plus the skew margin has passed. An entry with a
+   missing `put_expires_at` is unresolved: exclude its application from the
+   scope, or block the window until independent evidence shows that its grant
+   cannot write.
+5. **S3 accepted PUTs.** S3 checks expiry when a request starts, so expiry
+   alone does not settle a PUT that was already accepted. S3 data-event logging
+   for the bucket is **UNVERIFIED** (not known to be enabled). Without it, the
+   evidence is two `list-object-versions` runs for each in-scope key, at least
+   the approved interval apart after expiry, with identical results. If the PM
+   does not accept that evidence, CloudTrail data events for the bucket must be
+   enabled under a separate approval before the window.
+
+Any unverified item stops the procedure before the inventory.
+
+## 4. Inventory and manifest
+
+1. From the pinned commit, as `hiretrack-cleanup-operator`, run
+   `inventory_assessments`. It is read-only. `UnreadableReferences` stops the
+   procedure; report the field names to Kaan.
+2. Save a sanitized report: counts per class, candidates, `dangling` and
+   `cross_references`. `unknown`, `dangling` and `cross_references` entries go
+   to Kaan and Efe and are never deleted.
+3. Build the manifest from the candidates: `assessment_id`, `application_id`,
+   `run_id`, `attempt` and class. For assessment-only cleanup, also record each
+   affected application's `resume.object_key` and `resume.object_version`, so
+   step 6 can prove the resume is retained. For full application retention
+   cleanup, record the S3 inventory of AWS-SHARED-05: every exact key, version
+   ID and in-scope delete marker, including keys without a recorded version.
+4. Efe approves the manifest before any deletion. The manifest holds
+   identifiers, keys, version IDs, counts and outcomes only.
+
+## 5. Delete
+
+MongoDB first, then S3, one manifest entry at a time:
+
+1. Re-check with `classify_assessment`. Continue only if the class is still the
+   manifest's `orphan_*` class. Otherwise record the new class and skip the entry.
+2. Delete by full identity, so a document that changed in between is left alone:
+
+   ```javascript
+   db.ai_assessments.deleteOne({ _id: ObjectId("<assessment_id>"),
+     application_id: ObjectId("<application_id>"), run_id: "<run_id>", attempt: <attempt> })
+   ```
+
+   Record `deletedCount`. `0` with the document gone means it was already deleted.
+3. Full application retention cleanup only: delete each exact version and
+   delete marker as `HireTrackCleanupOperator`:
+
+   ```bash
+   aws s3api delete-object --bucket <bucket> --key <key> --version-id <version_id>
+   ```
+
+On interruption, keep every fence in place and repeat the same manifest. Each
+step is idempotent.
+
+## 6. Verify and reopen
+
+1. Re-run `inventory_assessments`. No manifest ID remains, and no new
+   `dangling` or `cross_references` entry appears.
+2. Every retained application's `resume.assessment_id` still names an existing
+   document. For assessment-only cleanup, `head-object --version-id` succeeds
+   for each recorded resume version.
+3. Full application retention cleanup: `list-object-versions` shows no
+   manifest version or marker.
+4. Umut repeats steps 1 to 3 independently with the verifier identity.
+5. After both pass, reopen access under the approved release handoff. Delete
+   the Atlas users and the AWS role, then record the removal.
+
+## 7. Failure handling
+
+| Failure | Action |
+| --- | --- |
+| A fence, settlement or grant check is unknown | Stop before the inventory and record the missing evidence |
+| `UnreadableReferences` | Stop. Kaan updates the known fields in a reviewed change |
+| A re-check class differs from the manifest | Skip the entry and record it |
+| MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the S3 entries from the manifest |
+| A writer restarts or the primary changes | Repeat step 3 and the inventory before continuing |
+| An identity outlives the window | Delete it and record the removal in #146 |
+
+## 8. Evidence
+
+Record each item in #146 and in Emirhan's current weekly report, with owner,
+UTC time and exact revision. Keep identifiers, counts, key and version IDs and
+projected operation fields only. Never record resume or candidate content,
+`$currentOp` command bodies, credentials, connection strings, tokens or signed
+URLs. Atlas backups and S3 versions outside the approved scope are outside
+this evidence.
+
+## 9. Not covered
+
+- Creating the identities, the IAM template and its guard test are separate,
+  reviewed changes.
+- The cleanup itself, its trigger and the worker enablement under #98 are
+  separate PM decisions.
+- Atlas tier capabilities (custom `inprog` roles, `$currentOp` with
+  `allUsers`) and S3 data-event logging are **UNVERIFIED**.
+- `ai_embeddings` (PR #186 phase B) is not in scope. It must be added here
+  before any vectors exist.
