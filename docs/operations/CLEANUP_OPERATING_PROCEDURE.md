@@ -115,12 +115,25 @@ evidence:
    scope, or block the window until independent evidence shows that its grant
    cannot write.
 5. **S3 accepted PUTs.** S3 checks expiry when a request starts, so expiry
-   alone does not settle a PUT that was already accepted. S3 data-event logging
-   for the bucket is **UNVERIFIED** (not known to be enabled). Without it, the
-   evidence is two `list-object-versions` runs for each in-scope key, at least
-   the approved interval apart after expiry, with identical results. If the PM
-   does not accept that evidence, CloudTrail data events for the bucket must be
-   enabled under a separate approval before the window.
+   alone does not settle a PUT that was already accepted. Stable listings do
+   not settle it either: two identical `list-object-versions` results only show
+   the visible versions at two instants, while an accepted PUT can still be in
+   progress. The gate passes only with one of:
+   - **Verified upper bound.** A PM-approved upper bound on how long S3 keeps a
+     PUT accepted before expiry in progress, verified by a synthetic test
+     against the bucket. Wait until the latest `put_expires_at` plus that bound
+     plus the skew margin has passed.
+   - **Independent completion evidence.** A storage-side record that accounts
+     for every PUT accepted before expiry for each in-scope key and shows each
+     one completed or failed. A log of completed requests alone does not show
+     that no other request is still open, so it needs a verified bound on log
+     delivery as well. S3 data-event logging for the bucket is **UNVERIFIED**
+     (not known to be enabled); enabling it is a separate approval.
+
+   No such bound or record is established today. If neither is established,
+   hold the window. `list-object-versions` results for each in-scope key are
+   corroboration only: record them, and stop if any new version or delete
+   marker appears after the first run or during the procedure.
 
 Any unverified item stops the procedure before the inventory.
 
@@ -155,26 +168,50 @@ MongoDB first, then S3, one manifest entry at a time:
    ```
 
    Record `deletedCount`. `0` with the document gone means it was already deleted.
-3. Full application retention cleanup only: delete each exact version and
-   delete marker as `HireTrackCleanupOperator`:
+3. Full application retention cleanup only: delete each approved application
+   by its manifest `_id`, and record `deletedCount`. Then confirm that
+   `db.applications.countDocuments({ _id: { $in: [<approved application ids>] } })`
+   returns `0`. If any approved application remains, stop before S3.
+4. Full application retention cleanup only: before each S3 entry, check that
+   no retained application references its key:
+
+   ```javascript
+   db.applications.countDocuments({ $or: [
+     { "resume.object_key": "<key>" },
+     { "_upload.object_key": "<key>" },
+     { "_retired_uploads.object_key": "<key>" } ] })
+   ```
+
+   Continue only if the result is `0`. A match, an unrecognized reference
+   field or a failed query is unresolved. Skip every version of that key,
+   record it and report it to Efe. Then delete each exact version and delete
+   marker of the key as `HireTrackCleanupOperator`:
 
    ```bash
    aws s3api delete-object --bucket <bucket> --key <key> --version-id <version_id>
    ```
 
-On interruption, keep every fence in place and repeat the same manifest. Each
-step is idempotent.
+On interruption, keep every fence in place and repeat the same manifest from
+step 1. Each step is idempotent: an application or version that is already gone
+is recorded as already deleted, and the step 3 and step 4 checks run again
+before any S3 deletion.
 
 ## 6. Verify and reopen
 
 1. Re-run `inventory_assessments`. No manifest ID remains, and no new
    `dangling` or `cross_references` entry appears.
 2. Every retained application's `resume.assessment_id` still names an existing
-   document. For assessment-only cleanup, `head-object --version-id` succeeds
-   for each recorded resume version.
-3. Full application retention cleanup: `list-object-versions` shows no
-   manifest version or marker.
-4. Umut repeats steps 1 to 3 independently with the verifier identity.
+   document. For both cleanup types, `head-object --version-id` succeeds for
+   the `resume.object_key` and `resume.object_version` of every retained
+   application.
+3. Full application retention cleanup: no approved application remains, and
+   `list-object-versions` shows no manifest version or marker except the
+   versions skipped in step 5.4.
+4. Umut repeats steps 1 to 3 independently with the verifier identity. Before
+   the first real window, Umut also runs these synthetic cases: a PUT that
+   finishes after two stable listings, a retained application referencing a
+   proposed deletion key, an interrupted run repeated with the same manifest,
+   and rejection when identity or settlement evidence is incomplete.
 5. After both pass, reopen access under the approved release handoff. Delete
    the Atlas users and the AWS role, then record the removal.
 
@@ -185,7 +222,9 @@ step is idempotent.
 | A fence, settlement or grant check is unknown | Stop before the inventory and record the missing evidence |
 | `UnreadableReferences` | Stop. Kaan updates the known fields in a reviewed change |
 | A re-check class differs from the manifest | Skip the entry and record it |
-| MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the S3 entries from the manifest |
+| MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the S3 entries from the manifest, repeating the step 5.3 and 5.4 checks |
+| An approved application remains, or a retained application references a deletion key | Skip the affected S3 entries, record them and report them to Efe |
+| A new S3 version or delete marker appears during the procedure | Stop and repeat step 3 and the inventory |
 | A writer restarts or the primary changes | Repeat step 3 and the inventory before continuing |
 | An identity outlives the window | Delete it and record the removal in #146 |
 
