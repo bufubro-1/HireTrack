@@ -432,38 +432,107 @@ mismatch stops before execution.
    # Expected: EMAIL_ADDRESS True. A NotFoundException, DOMAIN or False stops the procedure.
    ```
 
-2. **Create the change set** with the derived name:
+   **Verify the account and the SES sandbox the policy relies on.** Sender verification succeeds in
+   both sandbox and production, and this policy does not restrict recipients. Take the approved
+   account ID and the approved identity list (the sender plus the synthetic recipients, one address
+   per line) from the private operator channel; do not print them. Run this before creating the
+   change set; it must also hold before either sender is enabled.
 
    ```bash
-   aws cloudformation create-change-set --region eu-north-1 \
-     --stack-name hiretrack-staging-notification-sender \
-     --change-set-name create-90-<sha> --change-set-type CREATE \
-     --template-body file://infra/aws/notification-sender.yml \
-     --capabilities CAPABILITY_IAM \
-     --parameters ParameterKey=RuntimeRoleName,ParameterValue="$ROLE_NAME" \
-                  ParameterKey=SenderEmail,ParameterValue="$SENDER"
+   WORK=$(mktemp -d)  # private working directory for this procedure; used in steps 1-3
+   read -r -s -p "Approved account ID: " APPROVED_ACCOUNT; echo
+   ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+   [ "$ACCOUNT" = "$APPROVED_ACCOUNT" ] && echo "Account: MATCH" || echo "Account: MISMATCH"
+   ROLE_ACCOUNT=$(cut -d: -f5 <<<"$ROLE_ARN")
+   [ "$ROLE_ACCOUNT" = "$APPROVED_ACCOUNT" ] && echo "Role account: MATCH" || echo "Role account: MISMATCH"
+   aws sesv2 get-account --region eu-north-1 --query ProductionAccessEnabled --output text
+   # Expected: Account: MATCH, Role account: MATCH, False. A MISMATCH, True or an error stops
+   # the procedure: in production, any address could receive mail from this sender.
+
+   # Sandbox recipients are the verified identities. A domain identity would admit every
+   # address in that domain, so none may exist.
+   aws sesv2 list-email-identities --region eu-north-1 \
+     --query "length(EmailIdentities[?IdentityType=='DOMAIN'])" --output text
+   # Expected: 0
+   aws sesv2 list-email-identities --region eu-north-1 \
+     --query "EmailIdentities[?IdentityType=='EMAIL_ADDRESS'].IdentityName" --output text \
+     | tr '\t' '\n' | sort >"$WORK/identities"
+   sort "<approved identity list>" | cmp -s - "$WORK/identities" \
+     && echo "Identities: MATCH ($(wc -l <"$WORK/identities"))" || echo "Identities: MISMATCH"
+   # Expected: Identities: MATCH (<count>). Record only the MATCH/MISMATCH lines, the
+   # ProductionAccessEnabled value and the count.
    ```
 
-3. **Review the change set against the derived values** before execution:
+2. **Create the change set from the reviewed commit**, not from the working tree. A different
+   policy with the same resource type and parameters would pass every structural check in step 3,
+   so the template itself is bound to the review.
 
    ```bash
-   aws cloudformation describe-change-set --region eu-north-1 \
-     --stack-name hiretrack-staging-notification-sender --change-set-name create-90-<sha> \
+   REVIEWED_SHA=<full SHA of the reviewed commit>
+   git cat-file -e "$REVIEWED_SHA^{commit}"
+   git show "$REVIEWED_SHA:infra/aws/notification-sender.yml" >"$WORK/reviewed.yml"
+   sha256sum "$WORK/reviewed.yml"
+   cfn-lint --regions eu-north-1 --template "$WORK/reviewed.yml"
+   cfn-guard validate --rules infra/aws/notification-sender.guard --data "$WORK/reviewed.yml"
+
+   CS_ID=$(aws cloudformation create-change-set --region eu-north-1 \
+     --stack-name hiretrack-staging-notification-sender \
+     --change-set-name "create-90-${REVIEWED_SHA:0:12}" --change-set-type CREATE \
+     --template-body "file://$WORK/reviewed.yml" \
+     --capabilities CAPABILITY_IAM \
+     --parameters ParameterKey=RuntimeRoleName,ParameterValue="$ROLE_NAME" \
+                  ParameterKey=SenderEmail,ParameterValue="$SENDER" \
+     --query Id --output text)
+   echo "$CS_ID"
+   ```
+
+   Record the reviewed SHA, the template SHA-256 and the immutable change-set ID (`CS_ID`, an ARN;
+   replace the account with `<account-id>` in evidence). Every later command uses `CS_ID`.
+
+3. **Review the change set against the derived values and the reviewed template** before
+   requesting execution approval:
+
+   ```bash
+   aws cloudformation wait change-set-create-complete --region eu-north-1 --change-set-name "$CS_ID"
+   aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
      --query "[Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType], Parameters[?ParameterKey=='RuntimeRoleName'].ParameterValue | [0]]"
    # Expected: exactly one Add, SenderPolicy (AWS::IAM::ManagedPolicy), and the
    # RuntimeRoleName value equal to "$ROLE_NAME" from step 1.
 
    # Compare SenderEmail with the approved sender without printing it:
-   CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1 \
-     --stack-name hiretrack-staging-notification-sender --change-set-name create-90-<sha> \
+   CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
      --query "Parameters[?ParameterKey=='SenderEmail'].ParameterValue | [0]" --output text)
    [ "$CS_SENDER" = "$SENDER" ] && echo "SenderEmail: MATCH" || echo "SenderEmail: MISMATCH"
-   # Expected: SenderEmail: MATCH. On MISMATCH, delete the change set and stop.
-   # Record only the MATCH/MISMATCH result.
+
+   # Compare the template stored in this change set with the reviewed file:
+   aws cloudformation get-template --region eu-north-1 --change-set-name "$CS_ID" \
+     --template-stage Original --query TemplateBody --output text >"$WORK/returned.yml"
+   python infra/aws/compare_template.py "$WORK/reviewed.yml" "$WORK/returned.yml"
+   # Expected: SenderEmail: MATCH, the SHA-256 from step 2, and Template: MATCH.
+   # On any MISMATCH, delete the change set and stop. Record only these result lines.
    ```
 
-4. Execute the change set, wait for `CREATE_COMPLETE`, and enable termination protection. Confirm
-   the attachment with `aws iam list-attached-role-policies --role-name "$ROLE_NAME"`.
+   `compare_template.py` normalizes only line endings and trailing newlines, so any policy-body
+   difference is a mismatch. The offline check
+   `python -B -m unittest discover -s infra/aws/tests -p 'test_compare_template.py' -v` shows that
+   an extra action, a dropped condition and a wildcard identity are rejected although the resource
+   type and parameters are unchanged.
+
+4. **Request execution approval** with the reviewed SHA, the template SHA-256, the change-set ID
+   and the step 1 and step 3 result lines. Execute that same ID only after approval:
+
+   ```bash
+   [ "$CS_ID" = "<approved change-set ID>" ] && echo "Change set: APPROVED ID" || echo "Change set: OTHER ID"
+   aws cloudformation execute-change-set --region eu-north-1 --change-set-name "$CS_ID"
+   aws cloudformation wait stack-create-complete --region eu-north-1 \
+     --stack-name hiretrack-staging-notification-sender
+   aws cloudformation update-termination-protection --region eu-north-1 \
+     --stack-name hiretrack-staging-notification-sender --enable-termination-protection
+   aws iam list-attached-role-policies --role-name "$ROLE_NAME"
+   ```
+
+   On `OTHER ID`, do not execute. Deployed-role validation and synthetic delivery stay under the
+   separate #90/#106 execution approval.
 
 5. **Simulate with all three condition inputs.** The allow statement requires exact
    `ses:FromAddress` and `ses:ApiVersion` values. The organization SCP also needs
