@@ -354,10 +354,93 @@ another group, account or Region must not. The stream ARN uses the log-group
 name (`Ref`); CloudFormation's log-group `Arn` already ends in `:*` and must
 not have another `:log-stream:*` appended. This offline regression does not
 replace template lint/Guard or independently authorized live IAM/logging
-verification, and it is not included in the existing CI selections.
+verification. The CI `infra-static` job runs it (DEPLOY-GAP-01).
 
 Existing hand-made smoke resources (two stopped `t4g.small` instances, their
 role/profile and security group, an unused SSH security group and two
 scheduler stop roles) are not managed by this stack and are not replaced or
 deleted by it. Their cleanup is a separate proposal requiring its own
 approval.
+
+## Staging deploy workflow (DEPLOY-GAP-01, #102)
+
+**Status: proposal.** [`deploy-role.yml`](deploy-role.yml) and
+[`.github/workflows/deploy-staging.yml`](../../.github/workflows/deploy-staging.yml)
+replace the Firebase/GCP workflow removed in #175. The PM accepted the gap as
+DEPLOY-GAP-01 ([#175](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926)).
+NFR-09 stays open until one dispatched run against the #156 host is verified.
+Nothing here has been deployed.
+
+The workflow is dispatched manually from `main` in the `staging` environment.
+It checks that CI passed on the SHA, builds both images for `linux/arm64` and
+pushes them by SHA tag. It then sends the `HireTrack-StagingRelease` document to
+the host. The document writes the two digests into
+`/opt/hiretrack/deploy/staging/release.env` (keeping `release.env.previous`) and
+runs `deploy/staging/start.sh`. A rerun of the same SHA reuses the pushed images,
+because the repositories are immutable.
+
+The stack creates:
+
+- **`GitHubOidcProvider`**, only when `GitHubOidcProviderArn` is empty. The SCP
+  denies `iam:ListOpenIDConnectProviders` and `iam:GetOpenIDConnectProvider`, so
+  whether a provider already exists, and whether creating one is allowed, is
+  **UNVERIFIED**. The account owner must confirm it before the change set.
+- **`DeployRole`**, trust `sts:AssumeRoleWithWebIdentity` with `StringEquals` on
+  `aud` (`sts.amazonaws.com`) and the exact `sub` passed as `GitHubOidcSubject`.
+  There is no `StringLike` and no wildcard. Maximum session is one hour.
+- **`DeployPolicy`**: push actions on the two named repositories,
+  `ssm:SendCommand` on the one document and the one instance, and
+  `ecr:GetAuthorizationToken` and `ssm:GetCommandInvocation` on `*`, because AWS
+  defines no resource type for either. There is no `iam:PassRole`, parameter,
+  session, EC2, delete or administration action. `GetCommandInvocation` can read
+  the output of any Run Command in the account; `start.sh` prints names,
+  versions and digests only.
+- **`ReleaseDocument`**: a Command document whose three parameters are limited to
+  hex (`allowedPattern`), because they are substituted into a root script.
+
+The workflow never starts the host. A stopped or unregistered host makes
+`ssm:SendCommand` fail with `InvalidInstanceId`, and the job stops with a
+message that the start needs separate approval (#144).
+
+### Before the first run (each step separately approved)
+
+1. Confirm the OIDC provider case with the account owner and deploy the stack
+   through a reviewed change set (`CAPABILITY_IAM`). Record the change-set ID,
+   source SHA and outputs under #102.
+2. Repository settings (admin):
+   - set the OIDC sub template to include `repo`, `context` and `ref`, so the sub
+     names the environment and `refs/heads/main`;
+   - in the `staging` environment, allow deployments from `main` only and require
+     `@bufubro-1` as reviewer;
+   - set the environment variables `STAGING_DEPLOY_ROLE_ARN` (stack output),
+     `STAGING_INSTANCE_ID` (#156 `RuntimeInstanceId`) and `STAGING_HOST_FILES_SHA`.
+3. Find the exact `sub`: the first dispatch fails to assume the role until
+   `GitHubOidcSubject` matches. The failed `AssumeRoleWithWebIdentity` event in
+   CloudTrail shows the subject. Update the parameter through another change
+   set. Do not print the token.
+4. Prepare `/opt/hiretrack` on the host per runbook step 3 (PR #161): the
+   reviewed `compose*.yaml`, `deploy/staging/` and `release.env`. Set
+   `STAGING_HOST_FILES_SHA` to the commit those files came from. The workflow
+   stops if `compose.staging.yaml`, `compose.https.yaml` or `deploy/staging`
+   changed since that commit.
+
+### Roll back
+
+Dispatch the workflow from `main` with the previous `api_digest` and
+`web_digest` (from an earlier run summary). It skips the build, checks that both
+digests exist and sends the same document. `release.env.previous` and the
+runbook's rollback remain the manual path.
+
+### Validation
+
+```bash
+cfn-lint --regions eu-north-1 --template infra/aws/deploy-role.yml
+cfn-guard validate --rules infra/aws/deploy-role.guard --data infra/aws/deploy-role.yml
+python -m pytest infra/aws/tests -q
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -no-color
+```
+
+Checked with cfn-lint 1.60.1, cfn-guard 3.2.1 and actionlint 1.7.12 (shellcheck
+0.11.0). The CI `infra-static` job runs the offline tests and actionlint;
+cfn-lint and cfn-guard remain local. No live OIDC exchange, SCP behaviour or SSM
+run is established by these checks.
