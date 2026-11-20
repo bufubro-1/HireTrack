@@ -173,6 +173,13 @@ sudo deploy/staging/write-runtime-env.sh deploy/staging/secrets.ref /run/hiretra
 sudo deploy/staging/start.sh
 ```
 
+`start.sh` first takes the host release lock `/opt/hiretrack/.release.lock`
+(fd 9, `flock -n`). The SSM release document (#197) holds the same lock, and
+`start.sh` reuses it when started from that document. If another release or
+start holds the lock, `start.sh` exits 7 before changing anything; wait and run
+it again. A manual change to `release.env` must happen under the same lock (see
+Rollback).
+
 In order, and stopping on the first failure:
 
 1. Writes the secret file (step 4).
@@ -236,9 +243,22 @@ In order, and stopping on the first failure:
 
 ## Rollback and stop
 
-- **Application:** set the previous image digests in `release.env`, then run
-  `start.sh`. It authenticates to ECR and pulls by digest, so the rollback works
-  even when the previous image is not cached. Index preparation is additive and
+- **Application:** prefer the #197 workflow with `rollback_sha`. It records
+  the rolled-back source in `DEPLOYED_SHA`; a manual rollback does not. For a
+  manual rollback, set the previous image digests in `release.env` and run
+  `start.sh` while holding the release lock for both, so an SSM release cannot
+  interleave:
+
+  ```sh
+  cd /opt/hiretrack
+  sudo bash -c 'exec 9>.release.lock && flock -n 9 &&
+    "${EDITOR:-vi}" deploy/staging/release.env && deploy/staging/start.sh'
+  ```
+
+  A non-zero exit before the editor opens means another release holds the
+  lock. Record the manual rollback, its digests and the stale `DEPLOYED_SHA`
+  in #102. `start.sh` authenticates to ECR and pulls by digest, so the rollback
+  works even when the previous image is not cached. Index preparation is additive and
   needs no rollback; data is never rewritten by this procedure.
 - **Host:** stop and start manually (`aws ec2 stop-instances` /
   `start-instances`) according to the #144 operating window. Stack deletion and
