@@ -146,10 +146,17 @@ sudo deploy/staging/write-runtime-env.sh deploy/staging/secrets.ref /run/hiretra
 - `bash deploy/staging/test-write-runtime-env.sh` runs the synthetic negative
   checks (Linux; stub `aws`, no AWS call; Compose round-trip when Docker is
   available).
-- Rotation = a new parameter version, then an updated `secrets.ref`, then
-  `start.sh`. A plain `docker compose restart` is not used: `start.sh`
-  recreates the containers and fails if the API started before the current
-  secret file was written.
+- For rotation, create the approved parameter version, then run from the
+  repository root:
+
+  ```sh
+  sudo deploy/staging/start.sh --rotate-secrets
+  ```
+
+  Update the pinned versions in the editor that opens. The command holds the
+  release lock while editing `secrets.ref`, delivering secrets and recreating
+  the containers. If the lock is held, it exits 7 before opening the editor.
+  If the editor exits with an error, startup stops before secret delivery.
 - After a host reboot the tmpfs file is gone, so the API container cannot start
   (`create_host_path: false`), and `on-failure` containers are not restarted by
   the Docker daemon. Run `start.sh` again; it redelivers secrets and reruns

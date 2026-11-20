@@ -8,6 +8,10 @@
 #
 #   sudo deploy/staging/start.sh
 set -euo pipefail
+if (( $# > 1 )) || [[ $# -eq 1 && $1 != --rotate-secrets ]]; then
+  echo "Usage: $0 [--rotate-secrets]" >&2
+  exit 2
+fi
 export LC_ALL=C
 cd -- "$(dirname -- "$0")/../.."
 
@@ -55,6 +59,9 @@ readiness_attempts=${HIRETRACK_READINESS_ATTEMPTS:-24}
 compose=(docker compose -f compose.staging.yaml -f compose.https.yaml --env-file "$release")
 
 # 1. Secrets first: the merged configuration needs the mounted file to exist.
+if [[ ${1:-} == --rotate-secrets ]]; then
+  "${EDITOR:-vi}" "$refs"
+fi
 deploy/staging/write-runtime-env.sh "$refs" "$env_file"
 
 # 2. Preflight with the real release inputs.
