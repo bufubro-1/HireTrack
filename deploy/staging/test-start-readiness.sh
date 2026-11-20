@@ -25,6 +25,8 @@ EOF
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 echo "docker $*" >> "$FAKE_LOG"
+# Drain the piped registry password like the real login, so the writer never gets SIGPIPE.
+[[ $1 == login ]] && cat > /dev/null
 case "$*" in
   *"ps -aq index-check"*) echo check-id ;;
   *"ps -q api"*) echo api-id ;;
@@ -132,6 +134,38 @@ if [[ $rc -eq 2 && ! -s $work/log ]]; then
   pass "invalid HTTPS port refused before docker or curl"
 else
   fail "invalid HTTPS port (rc=$rc)"
+fi
+
+# 8. A manual start while another process holds the host lock (an SSM release
+#    in progress): refused with exit 7 before any docker or curl call.
+release "STAGING_TLS_CA_FILE=$work/ca.pem"
+# exec keeps the lock in the background process itself, so killing it releases the lock.
+bash -c 'exec 8>"$1"; flock 8; exec sleep 30' _ "$work/repo/.release.lock" &
+holder=$!
+for _ in $(seq 50); do
+  flock -n "$work/repo/.release.lock" true 2>/dev/null || break
+  command sleep 0.1
+done
+run connected
+kill "$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+if [[ $rc -eq 7 && ! -s $work/log ]] && grep -q 'Another release or start is running' "$work/out"; then
+  pass "manual start during a held lock exits 7 before any change"
+else
+  fail "manual start during a held lock (rc=$rc)"
+fi
+
+# 9. Started by the SSM document, which holds the lock on fd 9: the inherited
+#    lock is reused, so the release proceeds instead of deadlocking.
+: > "$work/log"
+rc=0
+(cd "$work/repo" && exec 9> .release.lock && flock -n 9 &&
+  PATH="$work/bin:$PATH" FAKE_LOG="$work/log" FAKE_HEALTH=connected bash deploy/staging/start.sh) \
+  > "$work/out" 2>&1 || rc=$?
+if [[ $rc -eq 0 ]] && grep -q 'readiness confirmed' "$work/out"; then
+  pass "start under the SSM document's inherited lock succeeds"
+else
+  fail "start under the inherited lock (rc=$rc)"
 fi
 
 if [[ $failures -gt 0 ]]; then

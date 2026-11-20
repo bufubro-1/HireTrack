@@ -11,6 +11,13 @@ set -euo pipefail
 export LC_ALL=C
 cd -- "$(dirname -- "$0")/../.."
 
+# One release or start at a time on this host, shared with the SSM release
+# document (#197). Reuse the lock that document already holds on fd 9;
+# otherwise take it. A held lock stops this run before anything changes.
+lock=.release.lock
+[[ /proc/self/fd/9 -ef $lock ]] || exec 9>"$lock"
+flock -n 9 || { echo "Another release or start is running on this host." >&2; exit 7; }
+
 release=deploy/staging/release.env
 refs=deploy/staging/secrets.ref
 [[ -f $release && -f $refs ]] || { echo "release.env and secrets.ref are required." >&2; exit 2; }
