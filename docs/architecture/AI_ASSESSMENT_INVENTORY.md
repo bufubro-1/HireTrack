@@ -28,19 +28,23 @@ is built through the real worker, not written by hand:
 
 ## What keeps an assessment
 
-`resume.assessment_id` and, once reanalysis keeps history (proposed in PR #186, not decided), every
-`ai_history[].assessment_id` of **any** application. The keep set is the union over all applications, not
+`resume.assessment_id`, `ai_last_result.assessment_id` and every `ai_history[].assessment_id` of **any**
+application. `ai_history` and `ai_last_result` come with the reanalysis contract (PR #186, phase A, not yet
+implemented): `ai_last_result` holds the newest *published* result of a closed run and protects it
+independently of the bounded 20-entry history, so a result survives history eviction. The keep set is the union over all applications, not
 only the document's owner: a retained application's pointer protects the document, and a pointer held only by
 an application other than the document's owner is reported in `cross_references` as an integrity finding and
-the document is held (`unknown`), never offered as a candidate. The inventory already honors `ai_history`
-when it exists, so the rule does not have to change when the history lands.
+the document is held (`unknown`), never offered as a candidate. The inventory reads both fields
+now and fails closed on a malformed one or one with an unknown field, so the cleanup cannot treat the
+newest published result as unreferenced when the fields land. The new `resume` fields of that contract
+(`run_kind`, `requested_by`, `requested_at`) are added to `KNOWN_RESUME_FIELDS` in the change that writes them.
 
 ## Classes
 
 | Class | Rule | Action |
 |---|---|---|
-| `unknown` | `application_id`, `run_id` (1 to 128 characters) or `attempt` (an integer of at least 1) missing or malformed; the application has no run record; the attempt is ahead of the application's claim counter; only another application points at the document; the creation time is missing or not a date, so the settle window cannot be judged | report only, never delete |
-| `referenced` | an application pointer or a history entry names the document | keep |
+| `unknown` | `application_id`, `run_id` (1 to 128 characters) or `attempt` (an integer of at least 1) missing or malformed; the application has no run record; the attempt is ahead of the application's claim counter; only another application points at the document; the creation time is missing or not a date, so the settle window cannot be judged; the current claim is `processing` and its `lease_expires_at` is missing or not a date, so "in flight" cannot be judged | report only, never delete |
+| `referenced` | an application pointer, `ai_last_result` or a history entry names the document | keep |
 | `recent` | created within the settle window (60 s by default), whether or not its application exists | hold |
 | `orphan_replaced_run` | the document's run is not the application's current run | candidate |
 | `in_flight` | same run, the application's claim counter equals the attempt, status `processing`, the lease still live | hold |
@@ -51,7 +55,8 @@ when it exists, so the rule does not have to change when the history lands.
 The rules are applied in this order: the document's shape; whether a pointer of its own application names
 it; whether only another application points at it; whether its age can be determined; whether the application
 exists; whether the application has a run record; the settle window; whether the run is the
-current one; the attempt against the claim counter; the lease; whether the run already has a published
+current one; the attempt against the claim counter; the lease (an unverifiable lease of the current claim
+is `unknown`); whether the run already has a published
 document. A dead attempt stays an orphan while a *newer* claim of the same run holds a live lease: only the
 attempt that owns the lease is in flight. Pointers to a document that does not exist are listed
 separately as dangling (an integrity finding, not a deletion candidate).
@@ -69,10 +74,15 @@ separately as dangling (an integrity finding, not a deletion candidate).
    quiescence across MongoDB and S3 cannot be verified. Keep the API and S3 write controls in force through
    the scan, the re-check, the deletion and the verification (see also the API write hold of #146, PR #192).
 2. **Fail closed.** The scan stops with `UnreadableReferences` on a `resume` field it does not know, an
-   `ai_history` entry with a field outside `KNOWN_HISTORY_FIELDS`, or a malformed `ai_history` or pointer,
+   `ai_history` entry with a field outside `KNOWN_HISTORY_FIELDS`, an `ai_last_result` that is malformed or has a
+   field outside `KNOWN_LAST_RESULT_FIELDS`, or a malformed `ai_history` or pointer,
    because an unknown field could be a reference. A document whose creation time is missing or not a date is
-   held as `unknown`, in the scan and in the re-check. The message names
-   fields only. Add a field to `KNOWN_RESUME_FIELDS` or `KNOWN_HISTORY_FIELDS` in the same change that introduces it.
+   held as `unknown`, in the scan and in the re-check. So is a document of the current claim whose lease expiry
+   cannot be verified (status `processing` and `lease_expires_at` missing or not a date). The message names
+   fields only. Add a field to `KNOWN_RESUME_FIELDS`, `KNOWN_HISTORY_FIELDS` or `KNOWN_LAST_RESULT_FIELDS` in the
+   same change that introduces it.
+   `settle_seconds` must be a finite number of seconds, zero or more; both entry points refuse anything else.
+   Zero switches the settle hold off and is for tests. An operator run keeps the default or a larger value.
 3. **Record the scope** (application, run, attempt and assessment identifiers) from the report, which holds
    identifiers, attempt numbers and class names only: no profile, criterion, version text, resume content
    or exception message.

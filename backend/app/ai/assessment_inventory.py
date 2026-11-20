@@ -9,7 +9,8 @@ worker, settled writes, recorded scope, separate authorization) decides what to 
 What keeps an assessment alive: ``resume.assessment_id`` of *any* application (the keep set is the union
 over all applications; a pointer held only by a different application than the document's owner is
 reported in ``cross_references`` and the document is held) and, once reanalysis keeps history
-(``docs/architecture/AI_REANALYSIS_CONTRACT.md``), every ``ai_history[].assessment_id``. The reader
+(``docs/architecture/AI_REANALYSIS_CONTRACT.md``), ``ai_last_result.assessment_id`` (the newest published
+result, protected independently of the history window) and every ``ai_history[].assessment_id``. The reader
 shows a result only through such a pointer, so an unreferenced document is invisible but is
 never to be deleted on that ground alone:
 
@@ -18,20 +19,23 @@ never to be deleted on that ground alone:
   so the document is about to be published or refused. Hold.
 - ``RECENT``: created within the settle window; writes may still be arriving. Hold.
 - ``UNKNOWN``: the document or its application does not have the expected shape, only another
-  application points at it, or its creation time is missing or not a date (so the settle window cannot be
-  judged). Report, never delete.
+  application points at it, its creation time is missing or not a date (so the settle window cannot be
+  judged), or the current claim is ``processing`` and its lease expiry is missing or not a date (so
+  "in flight" cannot be judged). Report, never delete.
 - ``ORPHAN_*``: unreferenced and not in flight; deletion candidates, each to be re-verified with
   ``classify_assessment`` immediately before it is acted on.
 
 The scan fails closed (``UnreadableReferences``) when an application holds a ``resume`` field this
 module does not know, a malformed ``ai_history`` or an ``ai_history`` entry with a field outside
-``KNOWN_HISTORY_FIELDS``, because an unknown field could be a reference.
+``KNOWN_HISTORY_FIELDS``, or a malformed ``ai_last_result`` or one with a field outside
+``KNOWN_LAST_RESULT_FIELDS``, because an unknown field could be a reference.
 Only identifiers, attempt numbers and class names are reported: no profile, criterion, version
 text, resume content or exception message.
 """
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -52,6 +56,9 @@ KNOWN_RESUME_FIELDS = frozenset(
 KNOWN_HISTORY_FIELDS = frozenset(
     {"run_id", "run_kind", "processing_status", "anomaly_code", "assessment_id", "requested_at", "finished_at"}
 )
+# Every key `ai_last_result` may hold (the newest published result of a closed run, section 2.3 of the same
+# contract). Its `assessment_id` keeps a document alive even after the history window has dropped the run.
+KNOWN_LAST_RESULT_FIELDS = frozenset({"run_id", "assessment_id", "processing_status", "finished_at"})
 DEFAULT_SETTLE_SECONDS = 60.0
 
 
@@ -115,6 +122,14 @@ def _references(application: dict) -> tuple[set[ObjectId], set[str]]:
         if not _is_id(pointer):
             raise UnreadableReferences("malformed resume.assessment_id")
         refs.add(pointer)
+    last = application.get("ai_last_result")
+    if last is not None:
+        if not isinstance(last, dict) or not isinstance(last.get("run_id"), str) or not _is_id(last.get("assessment_id")):
+            raise UnreadableReferences("malformed ai_last_result")
+        extra = set(last) - KNOWN_LAST_RESULT_FIELDS
+        if extra:
+            raise UnreadableReferences("unknown ai_last_result fields: " + ", ".join(sorted(extra)))
+        refs.add(last["assessment_id"])
     history = application.get("ai_history")
     if history is None:
         return refs, runs
@@ -141,7 +156,7 @@ def _load_applications(db) -> tuple[dict[ObjectId, dict], dict[ObjectId, set[Obj
     loaded: dict[ObjectId, dict] = {}
     holders: dict[ObjectId, set[ObjectId]] = {}
     unknown: set[str] = set()
-    for application in db.applications.find({}, {"resume": 1, "ai_history": 1}):
+    for application in db.applications.find({}, {"resume": 1, "ai_history": 1, "ai_last_result": 1}):
         resume = application.get("resume")
         if resume is not None:
             if not isinstance(resume, dict):
@@ -200,16 +215,26 @@ def _classify(document: dict, applications: dict[ObjectId, dict], holders, now: 
     if type(current) is not int or attempt > current:
         return Classification.UNKNOWN, "the attempt is ahead of the application's claim counter"
     expires = resume.get("lease_expires_at")
-    if (
-        attempt == current
-        and resume.get("processing_status") == "processing"
-        and isinstance(expires, datetime)
-        and _aware(expires) > now
-    ):
-        return Classification.IN_FLIGHT, "the claim for this attempt holds a live lease"
+    if attempt == current and resume.get("processing_status") == "processing":
+        if not isinstance(expires, datetime):
+            return Classification.UNKNOWN, "the lease of the current claim cannot be verified"
+        if _aware(expires) > now:
+            return Classification.IN_FLIGHT, "the claim for this attempt holds a live lease"
     if resume.get("assessment_id") is not None:
         return Classification.ORPHAN_SUPERSEDED, "another attempt of this run is published"
     return Classification.ORPHAN_UNPUBLISHED, "this attempt ended without a published result"
+
+
+def _check_settle(settle_seconds) -> None:
+    """A settle window is a finite number of seconds, zero or more. Zero switches the hold off and is for tests."""
+
+    if (
+        isinstance(settle_seconds, bool)
+        or not isinstance(settle_seconds, int | float)
+        or not math.isfinite(settle_seconds)
+        or settle_seconds < 0
+    ):
+        raise ValueError("settle_seconds must be a finite number of seconds, zero or more")
 
 
 def _item(document: dict, classification: Classification, reason: str) -> InventoryItem:
@@ -228,6 +253,7 @@ def _item(document: dict, classification: Classification, reason: str) -> Invent
 def inventory_assessments(db, *, now: datetime | None = None, settle_seconds: float = DEFAULT_SETTLE_SECONDS):
     """Classify every stored assessment. Read-only; fails closed on references it cannot read."""
 
+    _check_settle(settle_seconds)
     now = _aware(now or datetime.now(UTC))
     applications, holders = _load_applications(db)
     items = []
@@ -259,6 +285,7 @@ def classify_assessment(db, assessment_id, *, now: datetime | None = None, settl
     Returns None when the document is gone. The same fail-closed rules apply.
     """
 
+    _check_settle(settle_seconds)
     now = _aware(now or datetime.now(UTC))
     document = db.ai_assessments.find_one(
         {"_id": assessment_id}, {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}

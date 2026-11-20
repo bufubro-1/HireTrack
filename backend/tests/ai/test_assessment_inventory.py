@@ -13,6 +13,7 @@ from bson import ObjectId
 from app.ai.assessment_inventory import (
     DEFAULT_SETTLE_SECONDS,
     KNOWN_HISTORY_FIELDS,
+    KNOWN_LAST_RESULT_FIELDS,
     KNOWN_RESUME_FIELDS,
     ORPHANS,
     Classification as C,
@@ -460,3 +461,106 @@ def test_a_referenced_document_stays_referenced_even_if_its_age_is_unknown(monke
         db.ai_assessments.update_one({"application_id": scenario.application_id}, {"$unset": {"created_at": ""}})
         item, again = both_entry_points(db, scenario)
         assert item.classification is C.REFERENCED and again == item
+
+
+# --- second review of #187: unverifiable lease, ai_last_result, settle window ------------------------------
+
+
+@pytest.mark.parametrize("lease", ["missing", None, "tomorrow", 5], ids=repr)
+def test_a_current_claim_whose_lease_cannot_be_verified_holds_the_document_in_both_entry_points(monkeypatch, lease):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)  # lease over, status still processing
+        change = {"$unset": {"resume.lease_expires_at": ""}} if lease == "missing" else {"$set": {"resume.lease_expires_at": lease}}
+        db.applications.update_one({"_id": scenario.application_id}, change)
+        assert db.applications.find_one({"_id": scenario.application_id})["resume"]["processing_status"] == "processing"
+        item, again = both_entry_points(db, scenario)
+        assert item.classification is C.UNKNOWN and again == item
+        assert item.classification not in ORPHANS
+        assert item.reason == "the lease of the current claim cannot be verified"
+
+
+def test_an_unverifiable_lease_holds_only_the_attempt_that_owns_the_claim(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_then_retried(client, db, store, job_id)  # attempt 1 dead, attempt 2 published
+        db.applications.update_one(
+            {"_id": scenario.application_id},
+            {"$set": {"resume.processing_status": "processing"}, "$unset": {"resume.assessment_id": "", "resume.lease_expires_at": ""}},
+        )
+        found = classes(inventory_assessments(db, now=scenario.now, settle_seconds=0), scenario.application_id)
+        assert found[2] is C.UNKNOWN  # the current attempt: its claim cannot be verified
+        assert found[1] is C.ORPHAN_UNPUBLISHED  # an earlier attempt is over whatever the current lease says
+
+
+def _held_only_by_the_last_result(db, scenario):
+    (document,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+    db.applications.update_one(
+        {"_id": scenario.application_id},
+        {"$set": {"ai_last_result": {
+            "run_id": document["run_id"], "assessment_id": document["_id"],
+            "processing_status": "completed", "finished_at": scenario.now,
+        }}},
+    )
+    return document
+
+
+def test_a_result_held_only_by_ai_last_result_is_referenced_in_both_entry_points(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.replaced_run_without_history(client, db, store, job_id)
+        assert inventory_assessments(db, now=scenario.now, settle_seconds=0).candidates()  # a candidate before
+        _held_only_by_the_last_result(db, scenario)
+        item, again = both_entry_points(db, scenario)
+        assert item.classification is C.REFERENCED and again == item
+        assert not inventory_assessments(db, now=scenario.now, settle_seconds=0).candidates()
+
+
+def test_ai_last_result_of_another_application_protects_the_document_and_is_reported(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        owner = fixtures.replaced_run_without_history(client, db, store, job_id)
+        holder = fixtures.published(client, db, store, job_id)
+        (document,) = list(db.ai_assessments.find({"application_id": owner.application_id}))
+        db.applications.update_one(
+            {"_id": holder.application_id},
+            {"$set": {"ai_last_result": {"run_id": document["run_id"], "assessment_id": document["_id"]}}},
+        )
+        item, again = both_entry_points(db, owner)
+        assert item.classification is C.UNKNOWN and again == item
+        report = inventory_assessments(db, now=owner.now, settle_seconds=0)
+        assert (str(holder.application_id), str(document["_id"])) in report.cross_references
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("text", "malformed ai_last_result"),
+        ([], "malformed ai_last_result"),
+        ({"run_id": "r", "assessment_id": "text"}, "malformed ai_last_result"),
+        ({"run_id": 5, "assessment_id": ObjectId()}, "malformed ai_last_result"),
+        ({"run_id": "r", "assessment_id": ObjectId(), "previous": ObjectId()}, "unknown ai_last_result fields: previous"),
+    ],
+    ids=["text", "list", "text pointer", "numeric run id", "unknown field"],
+)
+def test_a_malformed_or_unknown_ai_last_result_stops_both_entry_points(monkeypatch, value, message):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.replaced_run_without_history(client, db, store, job_id)
+        (document,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        db.applications.update_one({"_id": scenario.application_id}, {"$set": {"ai_last_result": value}})
+        with pytest.raises(UnreadableReferences) as caught:
+            inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        assert str(caught.value) == message
+        with pytest.raises(UnreadableReferences, match=message):
+            classify_assessment(db, document["_id"], now=scenario.now, settle_seconds=0)
+
+
+def test_every_documented_last_result_field_is_accepted():
+    assert KNOWN_LAST_RESULT_FIELDS == {"run_id", "assessment_id", "processing_status", "finished_at"}
+
+
+@pytest.mark.parametrize("settle", [-1, -0.5, float("nan"), float("inf"), True, "60", None], ids=repr)
+def test_an_invalid_settle_window_is_refused_by_both_entry_points(monkeypatch, settle):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (document,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        with pytest.raises(ValueError, match="settle_seconds"):
+            inventory_assessments(db, now=scenario.now, settle_seconds=settle)
+        with pytest.raises(ValueError, match="settle_seconds"):
+            classify_assessment(db, document["_id"], now=scenario.now, settle_seconds=settle)
