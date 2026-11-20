@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.ai.anomalies import StageStatus
 from app.ai.pdf_extraction import ExtractionResult
-from app.resume_processing import process_one_resume, renew_lease
+from app.resume_processing import process_one_resume, renew_lease, renew_lease_until
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
 from tests.application_support import accepted_resume, application_environment
 
@@ -54,6 +54,72 @@ def test_renewal_extends_a_live_lease(monkeypatch):
         assert renewed is True
         assert extended.replace(tzinfo=UTC) == NOW + timedelta(seconds=100)
         assert outcome["committed"] is True
+
+
+def test_renew_lease_until_reports_the_expiry_the_caller_now_holds(monkeypatch):
+    """The watchdog anchors its timer to this persisted value (PR #167 review)."""
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        accepted_resume(client, store, job_id, make_pdf([LONG_EN]))
+
+        def renew_at(seconds, application_id, lease_id, *, ceiling=100):
+            return renew_lease_until(
+                db, application_id, lease_id,
+                lease_seconds=60, max_lease_seconds=ceiling,
+                clock=lambda: NOW + timedelta(seconds=seconds),
+            )
+
+        def inside(lease_id, application_id):
+            first = renew_at(40, application_id, lease_id)  # wanted 40 + 60 = 100, the ceiling
+            persisted_first = expiry(db).replace(tzinfo=UTC)
+            second = renew_at(45, application_id, lease_id)  # 105 would pass the ceiling: nothing to grant
+            return first, persisted_first, second, expiry(db).replace(tzinfo=UTC)
+
+        _, seen = claim_and_run_inside(db, store, inside)
+        first, persisted_first, second, persisted_second = seen["result"]
+        assert first == persisted_first == NOW + timedelta(seconds=100)
+        assert second == persisted_second == NOW + timedelta(seconds=100)  # still held, at the ceiling
+
+
+def test_renew_lease_until_reports_a_longer_expiry_another_renewal_already_granted(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        accepted_resume(client, store, job_id, make_pdf([LONG_EN]))
+
+        def inside(lease_id, application_id):
+            def renew_at(seconds):
+                return renew_lease_until(
+                    db, application_id, lease_id,
+                    lease_seconds=60, max_lease_seconds=600,
+                    clock=lambda: NOW + timedelta(seconds=seconds),
+                )
+
+            later = renew_at(50)  # granted until 110
+            earlier = renew_at(10)  # a slower renewal that would only reach 70: it must not shorten
+            return later, earlier, expiry(db).replace(tzinfo=UTC)
+
+        _, seen = claim_and_run_inside(db, store, inside)
+        later, earlier, persisted = seen["result"]
+        assert later == earlier == persisted == NOW + timedelta(seconds=110)
+
+
+def test_renew_lease_until_reports_nothing_once_the_lease_is_lost(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        accepted_resume(client, store, job_id, make_pdf([LONG_EN]))
+
+        def inside(lease_id, application_id):
+            lost = renew_lease_until(
+                db, application_id, lease_id,
+                lease_seconds=60, max_lease_seconds=600,
+                clock=lambda: NOW + timedelta(seconds=61),
+            )
+            wrong = renew_lease_until(
+                db, application_id, "not-the-lease",
+                lease_seconds=60, max_lease_seconds=600, clock=lambda: NOW,
+            )
+            return lost, wrong
+
+        _, seen = claim_and_run_inside(db, store, inside)
+        assert seen["result"] == (None, None)
 
 
 def test_renewal_is_refused_after_the_lease_expired(monkeypatch):

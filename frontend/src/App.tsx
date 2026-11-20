@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes, useParams } from 'react-router-dom';
+import { Link, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, MapPin, Search } from 'lucide-react';
 import { listJobs, mockMode, useDemoJobs, type Job } from './jobs';
 import { messages, useLanguage } from './i18n';
@@ -17,6 +17,9 @@ export default function App() {
   const { language, setLanguage } = useLanguage();
   const t = messages[language];
   const session = useAuth(state => state.session);
+  const { key: routeKey } = useLocation();
+  const [statusReference, setStatusReference] = useState('');
+  useEffect(() => { setStatusReference(''); }, [routeKey]);
   const [loadedJobs, setJobs] = useState<Job[]>([]);
   const demoRequisitions = useDemoJobs(state => state.jobs);
   const jobs = mockMode ? demoRequisitions.filter(job => job.status === 'published') : loadedJobs;
@@ -39,13 +42,13 @@ export default function App() {
       {mockMode && <Notice>{t.demo}</Notice>}
       <Routes>
         <Route path="/staff/login" element={<StaffLogin/>}/>
-        <Route path="/status" element={<CandidateStatus/>}/>
+        <Route path="/status" element={<CandidateStatus initialReference={statusReference}/>}/>
         <Route path="/staff/*" element={<StaffWorkspace/>}/>
         <Route path="/interviews/*" element={<InterviewWorkspace/>}/>
         <Route path="/*" element={status === 'loading' ? <StatePanel kind="loading" message={t.loading}/> : status === 'error' ? <StatePanel kind="error" message={t.error}><Button onClick={() => setAttempt(value => value + 1)}>{t.retry}</Button></StatePanel> : <Routes>
         <Route path="/" element={<><section className="hero"><p className="eyebrow">{t.eyebrow}</p><h1>{t.heading}</h1><p>{t.intro}</p></section><section aria-label={t.careers}><div className="filters"><label className="search"><Search size={19}/><span className="sr-only">{t.search}</span><input placeholder={t.search} value={search} onChange={event => setSearch(event.target.value)}/></label><label>{t.location}<select value={location} onChange={event => setLocation(event.target.value)}><option value="">{t.all}</option>{[...new Set(jobs.map(job => job.location))].map(value => <option key={value}>{value}</option>)}</select></label></div><p className="count" role="status">{visible.length} {t.openings}</p><div className="jobs">{visible.map(job => <article className="job" key={job.id}><div><span className="tag">{job.employment_type === 'Full-time' ? t.fullTime : job.employment_type}</span><h2><Link to={`/jobs/${job.id}`}>{job.title}</Link></h2><p className="meta"><MapPin size={16}/>{job.location === 'Remote' ? t.remote : job.location}</p><div className="skills">{job.qualifications.required?.map(skill => <span key={skill}>{skill}</span>)}</div></div><Link className="role-link" to={`/jobs/${job.id}`} aria-label={`${t.details}: ${job.title}`}>{t.details}<ArrowUpRight size={18}/></Link></article>)}</div>{!visible.length && <div className="state"><p>{t.empty}</p><button onClick={() => { setSearch(''); setLocation(''); }}>{t.clear}</button></div>}</section></>}/>
         <Route path="/jobs/:id" element={<JobDetail jobs={jobs}/>}/>
-        <Route path="/jobs/:id/apply" element={<Application jobs={jobs}/>}/>
+        <Route path="/jobs/:id/apply" element={<Application jobs={jobs} onStatusReference={setStatusReference}/>}/>
         <Route path="*" element={<div className="state"><h1>{t.missing}</h1><Link to="/">{t.back}</Link></div>}/>
       </Routes>}/>
       </Routes>

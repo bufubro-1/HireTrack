@@ -230,3 +230,134 @@ modified because the tracked case-colliding template paths share one filesystem
 entry. It was present before these edits, was not edited for this task, and
 must be excluded from any authorized commit. Only this README and
 `docs/architecture/AWS_TRANSITION.md` belong to the follow-up.
+
+## Resume storage (#81, DEL-02-01)
+
+**Staging status, 18 November 2026:** The Stockholm storage stack was created
+from `dce93c8`. The pre-execution AWS authorization remains **UNVERIFIED**.
+The [staging record](https://github.com/bufubro-1/HireTrack/pull/171) documents
+the temporary `https://pending.invalid` CORS origin. The
+[PM retention decision](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6979708719)
+keeps application access and QA on hold. Live browser and exact-version
+acceptance remain pending.
+
+[`resume-storage.yml`](resume-storage.yml) implements the
+[PM decision of 15 November](https://github.com/bufubro-1/HireTrack/issues/81#issuecomment-6893314395):
+
+- Bucket in `eu-north-1` only (template rule): private, all four Block Public
+  Access settings, `BucketOwnerEnforced`, versioning enabled, SSE-S3, and
+  `Retain` on delete/replace. No lifecycle rule; nothing expires until
+  retention and replay handling are agreed under AWS-SHARED-05.
+- Bucket policy: deny non-TLS requests, and deny any `PutObject` whose
+  `If-None-Match` is missing or not the literal `*`.
+- One shared EC2 instance role for the API and worker (Option A, synthetic
+  demo, accepted shared-role risk). This stack does **not** create that role
+  or its instance profile: the #75/#101 host stack owns both, so there is only
+  one runtime principal. This stack creates only the managed policy
+  `RuntimeResumeAccessPolicy`, which allows conditional `s3:PutObject`,
+  `s3:GetObject` and `s3:GetObjectVersion` on `resumes/*`. No list, delete,
+  ACL or bucket-administration actions. Any later policy (SES, SSM) is
+  attached separately and reviewed on its own.
+- CORS: one HTTPS origin (`FrontendOrigin`), `PUT` only, headers
+  `content-type`, `if-none-match`, `x-amz-checksum-sha256`, no exposed headers.
+
+Outputs map to runtime settings: `ResumeBucketName` -> `S3_RESUME_BUCKET`,
+`ResumeBucketRegion` -> `S3_REGION`. The host stack attaches
+`RuntimeResumeAccessPolicyArn` to its runtime role through `ManagedPolicyArns`.
+The staging record documents the attachment and simulated permissions.
+
+Validation before any authorized deployment:
+
+```bash
+cfn-lint --regions eu-north-1 --template infra/aws/resume-storage.yml
+cfn-guard validate --rules infra/aws/resume-storage.guard --data infra/aws/resume-storage.yml
+```
+
+Checked with cfn-lint 1.60.1 and cfn-guard 3.2.1. The CI workflow does not
+run these checks. `FrontendOrigin` has no default, so CORS keeps one
+`Ref` in the template and the parameter pattern limits it to one HTTPS
+origin; Guard checks both.
+
+Access Analyzer reports `WILDCARD_WITHOUT_LIKE_OPERATOR` on the
+`s3:if-none-match` conditions. This is expected: the value is the literal
+`*`. Do not change the operator to `StringLike`, because that would accept
+any value.
+
+Deploy only through a reviewed change set (`CAPABILITY_IAM`, one
+`FrontendOrigin` verified by Emirhan and Barkin) and record the change-set ID,
+source SHA and resulting resource names under #81.
+
+## EC2 runtime host (#144, DEL-08-05)
+
+**Staging status, 18 November 2026:** The Stockholm host stack was created
+from `4afa1b6`. The [staging record](https://github.com/bufubro-1/HireTrack/pull/171)
+and the [PM retention decision](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6979708719)
+record the execution and safeguards. The pre-execution authorization and
+live release, TLS, Atlas and CloudWatch delivery acceptance remain **UNVERIFIED**.
+
+[`runtime-host.yml`](runtime-host.yml) creates the same-host runtime for the
+API, web and worker containers in `eu-north-1` only (template rule):
+
+- **One runtime role and instance profile** (#81 Option A, accepted shared-role
+  risk). Trust: `ec2.amazonaws.com` only; no inline policy. Exactly three
+  managed policies:
+  - `AmazonSSMManagedEC2InstanceDefaultPolicy` (SSM agent registration, Run
+    Command and Session Manager channels; no `ssm:GetParameter*`);
+  - the reviewed #141 `RuntimeResumeAccessPolicyArn`, passed as a parameter
+    with no default (create-only `PutObject`, `GetObject`, `GetObjectVersion`
+    on `resumes/*`; no list, delete, ACL or bucket administration);
+  - `RuntimeHostPolicy`: `ecr:GetAuthorizationToken`, image pull from the two
+    named repositories, `ssm:GetParameter(s)` on `/hiretrack/runtime/*` only,
+    and log writes to this stack's log group.
+  No SES permission: notification sending (#90, DEL-06) is on hold and needs
+  its own reviewed policy. SecureString parameters use the AWS managed
+  `aws/ssm` key, whose key policy permits decryption through SSM, so no
+  `kms:Decrypt` statement is added.
+- **Instance:** one Arm64 `t4g.small` (or `t4g.medium`) from a pinned Amazon
+  Linux 2023 AMI, standard CPU credits, IMDSv2 required (hop limit 2 for
+  containers), encrypted 20 GB gp3, no key pair. User data installs and
+  starts Docker only; the release, compose files and startup ordering belong
+  to #102.
+- **Network:** a stable Elastic IP for the certificate, the #141
+  `FrontendOrigin` (`https://<Elastic IP>`) and the Atlas allowlist. Ingress
+  TCP 443 and 80 (ACME and redirect); no SSH. Egress TCP 443 (ECR, SSM, S3,
+  CloudWatch Logs, ACME, packages) and 27017 (Atlas TLS). Amazon Time Sync and
+  the VPC resolver are link-local and not filtered by security groups.
+- **Logs:** one log group with 14-day retention.
+- **Not created here:** buckets, ECR repositories (the existing two are reused
+  by name), IAM users or groups, Secrets Manager secrets or SSM parameters.
+
+Validation before any authorized deployment:
+
+```bash
+cfn-lint --regions eu-north-1 --template infra/aws/runtime-host.yml
+cfn-guard validate --rules infra/aws/runtime-host.guard --data infra/aws/runtime-host.yml
+```
+
+Original configuration at `6fc8076` was checked with cfn-lint 1.60.1 and
+cfn-guard 3.2.1; rerun both checks when the template changes. The CI workflow
+does not run these checks. The stack requires `CAPABILITY_IAM`. Deploy only
+through a reviewed change set and record the change-set ID, source SHA, resolved AMI,
+subnet/Availability Zone and resulting resource names under #144.
+
+Run the offline logging resource-scope regression from the repository root,
+using a Python environment with the existing backend test dependencies
+(PyYAML is already declared and locked):
+
+```bash
+python -B -m unittest discover -s infra/aws/tests -p 'test_runtime_host_policy.py' -v
+```
+
+The check renders the actual policy resource with synthetic CloudFormation
+values: API/worker streams in the host's group must match, while streams in
+another group, account or Region must not. The stream ARN uses the log-group
+name (`Ref`); CloudFormation's log-group `Arn` already ends in `:*` and must
+not have another `:log-stream:*` appended. This offline regression does not
+replace template lint/Guard or independently authorized live IAM/logging
+verification, and it is not included in the existing CI selections.
+
+Existing hand-made smoke resources (two stopped `t4g.small` instances, their
+role/profile and security group, an unused SSH security group and two
+scheduler stop roles) are not managed by this stack and are not replaced or
+deleted by it. Their cleanup is a separate proposal requiring its own
+approval.

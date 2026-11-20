@@ -111,6 +111,8 @@ Key users of the system include:
 | Requirements Definition Report | 11.10.2026 23:59 |
 | Requirement Analysis Report | 18.10.2026 23:59 |
 | Software Design Report | 15.11.2026 23:59 |
-| Software Testing Report | 22.11.2026 23:59 |
+| Software Testing Report | 29.11.2026 23:59 |
 | Codebase | 30.11.2026 23:59 |
 | Presentation | TBA (see sched.) |
+
+**Schedule update (19 November 2026):** The Software Testing Report deadline was postponed from `22.11.2026 23:59` to `29.11.2026 23:59` per PM confirmation.
