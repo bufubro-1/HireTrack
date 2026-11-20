@@ -75,7 +75,8 @@ operation bound is approved instead.
 
 1. Record the approvals: the window, the cleanup scope (assessment-only or
    full application retention), the pinned commit of the inventory, the
-   operator, the verifier and the identities of section 1.
+   operator, the verifier, the identities of section 1 and the database user
+   of every in-scope writer (step 3.3).
 2. Create the identities. Record their names, privileges and expiry. Never
    record passwords, connection strings or session credentials.
 3. Check the operator host's clock against the database (#75). Record the
@@ -93,20 +94,33 @@ evidence:
 2. **Worker.** Every worker process is stopped on every host and cannot
    restart. Record the latest `resume.lease_expires_at` of any application in
    `processing`. Wait until that time plus the skew margin has passed.
-3. **MongoDB settlement.** As `hiretrack-cleanup-observer`, run a projected
-   `$currentOp` and keep only the projection:
+3. **MongoDB settlement.** As `hiretrack-cleanup-observer`, on the
+   write-serving primary, run a projected `$currentOp` that includes idle
+   sessions, and keep only the projection. The filter selects by identity and
+   by open transaction, not by namespace: an idle transaction session has no
+   namespace, and a commit runs against `admin`.
 
    ```javascript
    db.getSiblingDB("admin").aggregate([
-     { $currentOp: { allUsers: true, idleConnections: false } },
-     { $match: { ns: /^hiretrack\./ } },
-     { $project: { opid: 1, op: 1, ns: 1, secs_running: 1, "effectiveUsers.user": 1 } }
+     { $currentOp: { allUsers: true, idleConnections: false, idleSessions: true } },
+     { $match: { $or: [
+       { "effectiveUsers.user": { $in: [<every fenced writer identity>] } },
+       { transaction: { $exists: true } } ] } },
+     { $project: { opid: 1, type: 1, op: 1, ns: 1, secs_running: 1,
+       "effectiveUsers.user": 1, "transaction.timeOpenMicros": 1 } }
    ])
    ```
 
-   Pass: no in-scope operation from any writer identity, on two runs at least
-   60 seconds apart, with the same primary (`db.hello().primary`) on both. A
-   primary change or a failed run repeats this step.
+   `<every fenced writer identity>` is the list of database users of every
+   writer fenced under `CLEANUP_API_QUIESCENCE.md` section 1, recorded in
+   section 2 step 1. Pass: on two runs at least 60 seconds apart, with the same
+   primary (`db.hello().primary`) and replica set (`db.hello().setName`) on
+   both, no operation or session of a fenced writer identity remains, and no
+   open transaction remains whose identity is missing or cannot be matched to
+   a non-writer identity. Record coverage: the runs target the primary that
+   serves writes; on a sharded deployment, run through `mongos` so every shard
+   is covered, otherwise this step is unresolved. A primary change or a failed
+   run repeats this step. Never record command bodies or session identifiers.
 4. **S3 grants.** Presigned PUT URLs expire after 600 seconds
    (`resume_upload_url_ttl_seconds` accepts only 600). Take the latest
    `put_expires_at` across every `_upload` and `_retired_uploads` entry in
@@ -151,15 +165,22 @@ Any unverified item stops the procedure before the inventory.
    step 6 can prove the resume is retained. For full application retention
    cleanup, record the S3 inventory of AWS-SHARED-05: every exact key, version
    ID and in-scope delete marker, including keys without a recorded version.
-   Also list every assessment whose `application_id` is an approved
-   application. An assessment that step 2 reports as `unknown` or in
+   An approved application whose S3 inventory is unresolved, because a key
+   cannot be reconciled with its versions or a version listing fails, is
+   **deferred**: record its `_id` and the reason, keep its record, and add none
+   of its keys or assessments as deletion entries. Its MongoDB record holds the
+   upload metadata needed to recover the inventory, so it is never deleted
+   while deferred. A deferred application makes the run `INCOMPLETE`
+   (step 6.5). The rest of this step and section 5 use only the approved
+   applications that are not deferred.
+   Also list every assessment whose `application_id` is such an application. An assessment that step 2 reports as `unknown` or in
    `cross_references` becomes an `unresolved` entry with its full identity and
    the reason; it is never deleted, and it makes the run `INCOMPLETE`
    (step 6.5). Every other one becomes a `full_retention` entry with its full
    identity. This includes the published assessment that the application's
    `resume.assessment_id` or an `ai_history[].assessment_id` still names, which
    the orphan inventory excludes.
-   Record `db.ai_assessments.countDocuments({ application_id: { $in: [<approved application ids>] } })`.
+   Record `db.ai_assessments.countDocuments({ application_id: { $in: [<approved, not deferred application ids>] } })`.
    The number of `full_retention` entries plus `unresolved` entries must equal
    that count, otherwise stop.
 4. Efe approves the manifest before any deletion. The manifest holds
@@ -181,9 +202,11 @@ the orphan entries:
 
    Record `deletedCount`. `0` with the document gone means it was already deleted.
 3. Full application retention cleanup only: delete each approved application
-   by its manifest `_id`, and record `deletedCount`. Then confirm that
-   `db.applications.countDocuments({ _id: { $in: [<approved application ids>] } })`
-   returns `0`. If any approved application remains, stop before S3.
+   that is not deferred by its manifest `_id`, and record `deletedCount`. Then
+   confirm that
+   `db.applications.countDocuments({ _id: { $in: [<approved, not deferred application ids>] } })`
+   returns `0`. If any of them remains, stop before S3. Deferred applications
+   are not deleted.
 4. Full application retention cleanup only: for each `full_retention`
    assessment entry, check that its `application_id` is an approved application
    that step 3 removed, and that no retained application references it. First
@@ -230,25 +253,34 @@ before any further deletion.
 
 ## 6. Verify and reopen
 
-1. Re-run `inventory_assessments`. No manifest ID remains, and no new
-   `dangling` or `cross_references` entry appears. `UnreadableReferences`
-   makes this check and step 2 unresolved.
+1. Re-run `inventory_assessments`. No entry deleted in section 5 remains, and
+   no new `dangling` or `cross_references` entry appears. Reconcile every
+   manifest assessment that still exists against its recorded outcome: an
+   `unresolved` entry of steps 4.3 or 5.4, or an orphan entry skipped in
+   step 5.1, each with its reason. A surviving manifest assessment without such
+   a record is unresolved. `UnreadableReferences` makes this check and step 2
+   unresolved.
 2. Every retained application's `resume.assessment_id` and every
    `ai_history[].assessment_id` still names an existing document. The step 1
    re-run covers both fields, reports a missing document as `dangling` and
    fails closed on an unrecognized reference field. For both cleanup types,
-   `head-object --version-id` succeeds for
-   the `resume.object_key` and `resume.object_version` of every retained
-   application.
-3. Full application retention cleanup: no approved application remains; no
-   assessment of an approved application remains except the unresolved
+   check the stored resume of every retained application:
+   - `resume` holds both `object_key` and `object_version`:
+     `head-object --version-id` must succeed for that exact version;
+   - no `resume` field (intake creates applications without one): record the
+     application as **inapplicable**; this is not a failure;
+   - `resume` exists but `object_key` or `object_version` is missing or
+     invalid: record it as unresolved.
+3. Full application retention cleanup: no approved application that is not
+   deferred remains; every deferred application remains unchanged; no
+   assessment of a deleted application remains except the unresolved
    entries of steps 4.3 and 5.4; and `list-object-versions` shows no manifest version or marker
    except the protected and unresolved step 5.5 entries.
 4. A verification read passes only on a definite result. An error such as
    access denied, throttling or a timeout does not establish the result: that
    check is unresolved, not passed.
-5. **Disposition.** The run is `COMPLETE` only when no protected or unresolved
-   entry remains. Otherwise it is `INCOMPLETE`, and the evidence keeps every
+5. **Disposition.** The run is `COMPLETE` only when no protected, unresolved
+   or deferred entry remains. Otherwise it is `INCOMPLETE`, and the evidence keeps every
    such entry with its key or ID, version IDs and reason. An `INCOMPLETE` run
    needs one of:
    - a corrected manifest approved by Efe, followed by a repeat from section 4
@@ -267,6 +299,15 @@ before any further deletion.
      field;
    - an interrupted run repeated with the same manifest;
    - a verification read that cannot establish its result;
+   - an idle writer transaction session with no namespace, open across both
+     settlement runs, which must fail step 3.3;
+   - an approved application whose key cannot be reconciled or whose version
+     listing fails, which must be deferred with its record kept;
+   - a retained application without `resume`, recorded as inapplicable, and
+     one with a partial `resume` reference, recorded as unresolved;
+   - an unresolved assessment that survives step 6.1 with its recorded
+     reason, and a surviving manifest assessment without one, which must be
+     unresolved;
    - rejection when identity or settlement evidence is incomplete.
 7. After both verifications pass and the run is `COMPLETE`, or its
    `INCOMPLETE` disposition is approved, reopen access under the approved
@@ -282,6 +323,8 @@ before any further deletion.
 | A re-check class differs from the manifest | Skip the entry and record it |
 | MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the remaining entries from the manifest, repeating the step 5.3 to 5.5 checks |
 | An approved application remains, or a retained application references a deletion key or a `full_retention` assessment | Skip the affected entries, record them as protected or unresolved and report them to Efe; the run is `INCOMPLETE` (step 6.5) |
+| An approved application's S3 inventory is unresolved | Defer the application: keep its record, its keys and assessments, record the reason; the run is `INCOMPLETE` (step 6.5) |
+| An open transaction or writer session appears in settlement | Keep the fences in place and repeat step 3 |
 | A verification read returns an error | Record the check as unresolved; do not reopen until it passes or an `INCOMPLETE` disposition is approved |
 | A new S3 version or delete marker appears during the procedure | Stop and repeat step 3 and the inventory |
 | A writer restarts or the primary changes | Repeat step 3 and the inventory before continuing |
