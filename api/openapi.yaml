@@ -655,7 +655,7 @@ paths:
     get:
       tags: [Applications]
       summary: Read candidate-safe status notification events
-      description: Authorization follows application read scope. Events are committed with successful human transitions. Pending means recorded, not delivered; provider selection and delivery remain separate. Recipient details, human rationale and AI-only material are excluded.
+      description: Authorization follows application read scope. Events are committed with successful human transitions. When enabled, the feed projects canonical SES status. Recipient details, human rationale and AI-only material are excluded.
       operationId: listNotificationEvents
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
@@ -664,6 +664,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Canonical notification status unavailable. }
 components:
   securitySchemes:
     bearerAuth:
@@ -1145,7 +1146,10 @@ components:
         id: { $ref: '#/components/schemas/EntityId' }
         application_id: { $ref: '#/components/schemas/EntityId' }
         transition: { $ref: '#/components/schemas/PipelineState' }
-        delivery_status: { type: string, enum: [pending, sent, failed] }
+        delivery_status:
+          type: string
+          enum: [pending, sending, accepted, unknown, failed, sent]
+          description: Accepted records SES provider acceptance. Sent is retained for legacy records.
         created_at: { type: string, format: date-time }
     AuditRecord:
       type: object

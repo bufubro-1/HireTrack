@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # chain (runtime instance profile), never from application settings.
     ses_region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
     ses_sender_email: EmailStr | None = None
+    notification_dispatch_enabled: bool = False
+    notification_synthetic_recipients: str | None = Field(default=None, repr=False)
     # Secret-free S3 references (#81). Credentials come from the AWS default
     # chain (runtime instance profile), never from application settings.
     # Bucket names exclude dots, which break TLS for virtual-hosted URLs.

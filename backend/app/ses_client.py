@@ -18,6 +18,19 @@ SES_TOTAL_MAX_ATTEMPTS = 1
 _REGION = re.compile(r"^[a-z]{2}(-[a-z]+)+-\d$")
 
 
+def require_bounded_ses_client(client: Any) -> None:
+    config = getattr(getattr(client, "meta", None), "config", None)
+    retries = getattr(config, "retries", None) or {}
+    attempts = retries.get("total_max_attempts")
+    no_retries = attempts == 1 if attempts is not None else retries.get("max_attempts") == 0
+    timeouts = (getattr(config, "connect_timeout", None), getattr(config, "read_timeout", None))
+    if not no_retries or any(
+        not isinstance(value, (int, float)) or not 0 < value <= SES_READ_TIMEOUT_SECONDS
+        for value in timeouts
+    ):
+        raise ValueError("SES sender requires bounded timeouts and no retries")
+
+
 def ses_client_config() -> Any:
     """Return the reviewed botocore configuration for SES clients."""
 
