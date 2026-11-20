@@ -88,7 +88,7 @@ fi
 # 3. Ready on the third probe: success, verified against the expected CA over HTTPS.
 run late
 if [[ $rc -eq 0 && $probes -eq 3 ]] && grep -q -- "--proto =https" "$work/log" &&
-    grep -q -- "--cacert $work/ca.pem" "$work/log" && grep -q 'https://192.0.2.10/v1/health' "$work/log" &&
+    grep -q -- "--cacert $work/ca.pem" "$work/log" && grep -q 'https://192.0.2.10:443/v1/health' "$work/log" &&
     ! grep -q -- ' -k\| --insecure' "$work/log"; then
   pass "readiness after retries uses HTTPS and the staging CA"
 else
@@ -111,6 +111,27 @@ if [[ $rc -eq 2 && ! -s $work/log ]]; then
   pass "missing staging CA refused before docker or curl"
 else
   fail "missing staging CA (rc=$rc)"
+fi
+
+# 6. STAGING_HTTPS_PORT override: the probe uses the port Compose publishes.
+release "STAGING_TLS_CA_FILE=$work/ca.pem
+STAGING_HTTPS_PORT=8443"
+run connected
+if [[ $rc -eq 0 ]] && grep -q 'https://192.0.2.10:8443/v1/health' "$work/log" &&
+    ! grep -q 'https://192.0.2.10/v1/health\|:443/' "$work/log"; then
+  pass "HTTPS port override is probed"
+else
+  fail "HTTPS port override (rc=$rc)"
+fi
+
+# 7. An invalid port is refused before any change.
+release "STAGING_TLS_CA_FILE=$work/ca.pem
+STAGING_HTTPS_PORT=443x"
+run connected
+if [[ $rc -eq 2 && ! -s $work/log ]]; then
+  pass "invalid HTTPS port refused before docker or curl"
+else
+  fail "invalid HTTPS port (rc=$rc)"
 fi
 
 if [[ $failures -gt 0 ]]; then

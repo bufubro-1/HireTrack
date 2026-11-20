@@ -187,8 +187,10 @@ In order, and stopping on the first failure:
 5. Confirms that `index-check` exited 0 and that the API started after the
    current secret file was written. Prints parameter names and versions,
    image digests and the ACME directory for the release evidence; never values.
-6. Probes `https://$STAGING_PUBLIC_IP/v1/health` through Caddy and returns
-   success only when the response reports `"database": {"status": "connected"}`.
+6. Probes `https://$STAGING_PUBLIC_IP:$STAGING_HTTPS_PORT/v1/health` through
+   Caddy, using the same host port that `compose.https.yaml` publishes (default
+   443), and returns success only when the response reports
+   `"database": {"status": "connected"}`.
    The probe is HTTPS-only and verifies the certificate: with the Let's Encrypt
    production directory against the system trust store, otherwise against the
    CA root file named by `STAGING_TLS_CA_FILE` in `release.env`. Without that file

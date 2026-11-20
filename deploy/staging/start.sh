@@ -37,7 +37,11 @@ if [[ ${STAGING_ACME_DIRECTORY:-} != https://acme-v02.api.letsencrypt.org/direct
     { echo "STAGING_TLS_CA_FILE must name the issuing CA root for the HTTPS readiness probe." >&2; exit 2; }
   ca_opt=(--cacert "$STAGING_TLS_CA_FILE")
 fi
-readiness_url="https://${STAGING_PUBLIC_IP:?STAGING_PUBLIC_IP is required in release.env}/v1/health"
+# The same host port that compose.https.yaml publishes for Caddy's 443.
+https_port=${STAGING_HTTPS_PORT:-443}
+[[ $https_port =~ ^[1-9][0-9]{0,4}$ && $https_port -le 65535 ]] ||
+  { echo "STAGING_HTTPS_PORT must be a TCP port number." >&2; exit 2; }
+readiness_url="https://${STAGING_PUBLIC_IP:?STAGING_PUBLIC_IP is required in release.env}:$https_port/v1/health"
 readiness_attempts=${HIRETRACK_READINESS_ATTEMPTS:-24}
 [[ $readiness_attempts =~ ^[1-9][0-9]?$ ]] || { echo "HIRETRACK_READINESS_ATTEMPTS must be 1-99." >&2; exit 2; }
 
