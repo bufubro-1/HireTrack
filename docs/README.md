@@ -78,6 +78,7 @@ haftaların konu bazlı raporları tarihsel kanıt olarak kalır.
 
 ## Uygulama başvuruları
 
+- **Canonical audit — AUDIT-DELIVERY-01 / #89:** [PM decisions and delivery handoff](architecture/CANONICAL_AUDIT_DELIVERY.md) records bounded independent materialization, stable and legacy identities, explicit management-command actors and visible per-event failures. Emirhan/Kaan/Umut review, implementation and runtime acceptance remain pending.
 - **Initial administrator — DEL-08-01 / #84:** [Operator procedure and index/privilege handoff](operations/ADMIN_BOOTSTRAP.md). Local command and synthetic verification are separate from authorized runtime provisioning and independent acceptance.
 - **Runtime index readiness — DEL-08 / #75:** [Controlled setup and read-only HTTP checks](operations/RUNTIME_INDEX_SETUP.md). Prepare the fixed manifest before opening application/candidate routes; setup and live permission acceptance remain separate.
 - **Staging deployment record — DEL-08-05 / #144:** [#141 storage and #156 runtime-host stacks, 18 November 2026](operations/STAGING_DEPLOYMENT_RECORD.md). Change sets, pinned sources, outputs, simulated runtime permissions and open handoffs; not release or runtime acceptance.

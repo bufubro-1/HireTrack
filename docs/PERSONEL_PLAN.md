@@ -63,7 +63,7 @@ Efe'nin 2. hafta görevleri, riskleri, karar bekleyen konuları ve kabul kanıt�
 
 **AI/PDF karar sahipliği (14 Ekim 2026):** Yukarıdaki 2. hafta satırındaki “Efe'nin onayına sunar” ifadesi ilk planın kaydıdır. PDF sayısal sınırları, AI veri minimizasyonunun uygulama ayrıntıları, AI audit alan/olayları ve embedding kararı Kaan'a aittir; henüz onaylanmış sayılmaz. Efe API/veri entegrasyonu, Emirhan güvenlik ve saklama sınırları açısından inceleme yapar. Açık kararlar [Efe 2. hafta kaydında](reports/efe/WEEK_02_EFE.md) izlenir.
 - Her geliştirme işi feature branch üzerinde yürütülür. Kod, inceleme ve ilgili otomatik testler olmadan `main` dalına alınmaz.
-- Resmî teslim tarihleri: Gereksinim Tanımı **11 Ekim**, Analiz Raporu **18 Ekim**, Tasarım Raporu **15 Kasım**, Test Raporu **22 Kasım**, kod tabanı **30 Kasım**.
+- Resmî teslim tarihleri: Gereksinim Tanımı **11 Ekim**, Analiz Raporu **18 Ekim**, Tasarım Raporu **15 Kasım**, Test Raporu **29 Kasım** *(updated 19 November 2026 from 22 Kasım)*, kod tabanı **30 Kasım**.
 - AI değerlendirmeleri yalnızca karar desteğidir. `Offer` ve `Rejected` geçişleri sadece yetkili insan kullanıcı tarafından yapılabilir.
 - Gerçek aday verisi, özgeçmiş, erişim anahtarı, token veya `.env` dosyası kaynak depoya eklenmez. Demo ve testlerde sentetik veri kullanılır.
 
