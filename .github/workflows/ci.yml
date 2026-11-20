@@ -86,3 +86,21 @@ jobs:
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm build
+
+  infra-static:
+    name: Infrastructure and workflow static checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      # PyYAML comes from the hash-locked backend dependencies; nothing new is installed.
+      - run: python -m pip install --require-hashes -r backend/requirements.lock
+      - name: Offline IAM, SSM and workflow regressions
+        run: python -m pytest infra/aws/tests -q
+      # actionlint 1.7.12 with its bundled shellcheck, pinned by image digest.
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -no-color

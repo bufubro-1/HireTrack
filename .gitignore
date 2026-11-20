@@ -42,3 +42,5 @@ Thumbs.db
 uploads/
 resumes/
 candidate-data/
+deploy/staging/release.env
+deploy/staging/secrets.ref

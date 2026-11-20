@@ -1,0 +1,122 @@
+# EC2 release composition (#102) for the #156 runtime host. Images are pinned
+# by digest in deploy/staging/release.env; secrets come only from the 0600 file
+# written by deploy/staging/write-runtime-env.sh. No worker service until #142.
+# Start, restart, rotation and rollback all go through deploy/staging/start.sh,
+# which redelivers secrets, pulls by digest and recreates the containers.
+name: hiretrack-staging
+
+x-awslogs: &awslogs
+  driver: awslogs
+  options:
+    awslogs-region: eu-north-1
+    awslogs-group: "${HIRETRACK_LOG_GROUP:?Set HIRETRACK_LOG_GROUP to the RuntimeLogGroupName output (#156)}"
+    # The host role may create streams but not groups.
+    awslogs-create-group: "false"
+    tag: "{{.Name}}"
+    # Never block the application when CloudWatch Logs is unreachable.
+    mode: non-blocking
+    max-buffer-size: 4m
+
+x-hardening: &hardening
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  # Crash recovery only. The secret file below is on tmpfs, so after a host
+  # reboot the API cannot start until start.sh runs again.
+  restart: "on-failure:5"
+  logging: *awslogs
+
+x-api-environment: &api-environment
+  MONGODB_DATABASE: "${MONGODB_DATABASE:?Set MONGODB_DATABASE}"
+  CORS_ORIGINS: "${CORS_ORIGINS:?Set CORS_ORIGINS to the exact HTTPS origin}"
+  S3_REGION: eu-north-1
+  S3_RESUME_BUCKET: "${S3_RESUME_BUCKET:?Set S3_RESUME_BUCKET to the #141 bucket output}"
+  # SDD-D01 / DEL-02 values; the settings model accepts only these.
+  APPLICATION_UPLOAD_SECRET_TTL_SECONDS: "1800"
+  RESUME_UPLOAD_URL_TTL_SECONDS: "600"
+  RESUME_COMPLETION_TTL_SECONDS: "900"
+  RESUME_UPLOAD_MAX_ATTEMPTS: "3"
+  # Candidate access stays off until its sender composition is reviewed and deployed.
+  CANDIDATE_ACCESS_ENABLED: "false"
+
+services:
+  # Pre-start gate: metadata-only index verification with the runtime identity
+  # (backend/app/prepare_runtime_indexes.py, #158). A nonzero exit keeps the API down.
+  index-check:
+    <<: *hardening
+    image: "${HIRETRACK_API_IMAGE:?Set HIRETRACK_API_IMAGE to the API image digest}"
+    restart: "no"
+    command: ["python", "-m", "app.prepare_runtime_indexes", "--check"]
+    # Secrets reach the process only as a read-only file that pydantic-settings
+    # loads as /app/.env, never as container environment (Docker persists that
+    # in its metadata). The source is on tmpfs, so after a host reboot the
+    # container cannot start until start.sh has redelivered secrets and rerun
+    # index-check.
+    user: "10001:10001"
+    volumes:
+      - type: bind
+        source: "${HIRETRACK_RUNTIME_ENV_FILE:-/run/hiretrack/api.env}"
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+    environment: *api-environment
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+
+  api:
+    <<: *hardening
+    image: "${HIRETRACK_API_IMAGE:?Set HIRETRACK_API_IMAGE to the API image digest}"
+    build:
+      context: ./backend
+      target: standard
+    # Uvicorn's access log records the full query string; logs go to CloudWatch.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+    depends_on:
+      index-check:
+        condition: service_completed_successfully
+    # Secrets reach the process only as a read-only file that pydantic-settings
+    # loads as /app/.env, never as container environment (Docker persists that
+    # in its metadata). The source is on tmpfs, so after a host reboot the
+    # container cannot start until start.sh has redelivered secrets and rerun
+    # index-check.
+    user: "10001:10001"
+    volumes:
+      - type: bind
+        source: "${HIRETRACK_RUNTIME_ENV_FILE:-/run/hiretrack/api.env}"
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+    environment: *api-environment
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    mem_limit: 768m
+    healthcheck:
+      # Process readiness only; /v1/health reports dependency state separately.
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/v1', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  web:
+    <<: *hardening
+    image: "${HIRETRACK_WEB_IMAGE:?Set HIRETRACK_WEB_IMAGE to the web image digest}"
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    # The nginx master switches its workers to the unprivileged nginx user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    mem_limit: 128m
+    ports:
+      # Loopback only; public traffic enters through the TLS service.
+      - "127.0.0.1:${STAGING_PORT:-8080}:8080"

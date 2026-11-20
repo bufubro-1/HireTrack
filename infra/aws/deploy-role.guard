@@ -1,0 +1,136 @@
+# Policy-as-code checks for deploy-role.yml (DEPLOY-GAP-01, #102).
+# cfn-guard validate --rules infra/aws/deploy-role.guard --data infra/aws/deploy-role.yml
+
+rule stockholm_only {
+    Rules.StockholmOnly.Assertions[*].Assert == {"Fn::Equals": [{"Ref": "AWS::Region"}, "eu-north-1"]}
+}
+
+# The sub claim is passed in exactly: HireTrack repository, staging environment
+# and main ref all required, no wildcard.
+rule exact_subject_parameter {
+    Parameters.GitHubOidcSubject.Type == 'String'
+    Parameters.GitHubOidcSubject.Default not exists
+    Parameters.GitHubOidcSubject.AllowedPattern == '^repo:(bufubro-1/HireTrack|bufubro-1@232330915/HireTrack@1387626402):environment:staging:ref:refs/heads/main$'
+}
+
+let providers = Resources.*[ Type == 'AWS::IAM::OIDCProvider' ]
+rule github_provider_only {
+    let provider_count = count(%providers)
+    %provider_count <= 1
+    %providers.Properties {
+        Url == 'https://token.actions.githubusercontent.com'
+        ClientIdList == ['sts.amazonaws.com']
+    }
+}
+
+# Exactly one deploy role, assumable only by the exact GitHub OIDC subject.
+let roles = Resources.*[ Type == 'AWS::IAM::Role' ]
+let other_principals = Resources.*[ Type in ['AWS::IAM::User', 'AWS::IAM::Group', 'AWS::IAM::Policy', 'AWS::IAM::InstanceProfile'] ]
+rule single_oidc_deploy_role {
+    %other_principals empty
+    let role_count = count(%roles)
+    %role_count == 1
+    %roles.Properties {
+        MaxSessionDuration == 3600
+        Policies not exists
+        PermissionsBoundary not exists
+        ManagedPolicyArns == [{"Ref": "DeployPolicy"}]
+        let statements = AssumeRolePolicyDocument.Statement
+        let statement_count = count(%statements)
+        %statement_count == 1
+        AssumeRolePolicyDocument.Statement[*] {
+            Effect == 'Allow'
+            Action == 'sts:AssumeRoleWithWebIdentity'
+            Principal.Service not exists
+            Principal.AWS not exists
+            Principal.Federated == {"Fn::If": ["CreateOidcProvider", {"Ref": "GitHubOidcProvider"}, {"Ref": "GitHubOidcProviderArn"}]}
+            Condition.StringLike not exists
+            Condition.'ForAnyValue:StringLike' not exists
+            Condition.StringEquals.'token.actions.githubusercontent.com:aud' == 'sts.amazonaws.com'
+            Condition.StringEquals.'token.actions.githubusercontent.com:sub' == {"Ref": "GitHubOidcSubject"}
+        }
+    }
+}
+
+# Push to the two repositories and send the one document to the one
+# instance. Resource '*' only where AWS defines no resource type.
+let policies = Resources.*[ Type == 'AWS::IAM::ManagedPolicy' ]
+rule scoped_deploy_policy {
+    let policy_count = count(%policies)
+    %policy_count == 1
+    %policies.Properties {
+        Roles not exists
+        Users not exists
+        Groups not exists
+        PolicyDocument.Statement[*] {
+            Effect == 'Allow'
+            NotAction not exists
+            NotResource not exists
+            Condition not exists
+            Action[*] in [
+                'ecr:GetAuthorizationToken',
+                'ssm:GetCommandInvocation',
+                'ecr:BatchCheckLayerAvailability',
+                'ecr:InitiateLayerUpload',
+                'ecr:UploadLayerPart',
+                'ecr:CompleteLayerUpload',
+                'ecr:PutImage',
+                'ecr:BatchGetImage',
+                'ecr:DescribeImages',
+                'ssm:SendCommand'
+            ]
+        }
+        PolicyDocument.Statement[ Resource == '*' ] {
+            Action[*] in ['ecr:GetAuthorizationToken', 'ssm:GetCommandInvocation']
+        }
+    }
+}
+
+rule send_command_targets_one_document_and_one_instance {
+    let send = %policies.Properties.PolicyDocument.Statement[ some Action[*] == 'ssm:SendCommand' ]
+    let send_count = count(%send)
+    %send_count == 1
+    %send {
+        Action == ['ssm:SendCommand']
+        Resource == [
+            {"Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ReleaseDocument}"},
+            {"Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${RuntimeInstanceId}"}
+        ]
+    }
+}
+
+rule push_to_two_repositories_only {
+    let push = %policies.Properties.PolicyDocument.Statement[ some Action[*] == 'ecr:PutImage' ]
+    let push_count = count(%push)
+    %push_count == 1
+    %push.Resource == [
+        {"Fn::Sub": "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${ApiRepositoryName}"},
+        {"Fn::Sub": "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${WebRepositoryName}"}
+    ]
+}
+
+# One Command document; each parameter substituted into the root script is
+# restricted to hex.
+let documents = Resources.*[ Type == 'AWS::SSM::Document' ]
+rule hex_only_release_document {
+    let document_count = count(%documents)
+    %document_count == 1
+    %documents.Properties {
+        Name == 'HireTrack-StagingRelease'
+        DocumentType == 'Command'
+        Content.parameters.SourceSha.allowedPattern == '^[0-9a-f]{40}$'
+        Content.parameters.DispatchSha.allowedPattern == '^[0-9a-f]{40}$'
+        Content.parameters.HostFilesDigest.allowedPattern == '^[0-9a-f]{64}$'
+        Content.parameters.ApiDigest.allowedPattern == '^sha256:[0-9a-f]{64}$'
+        Content.parameters.WebDigest.allowedPattern == '^sha256:[0-9a-f]{64}$'
+        Content.parameters.DispatchedAt.allowedPattern == '^[0-9]{10}$'
+        let parameter_count = count(Content.parameters.*)
+        %parameter_count == 6
+    }
+}
+
+# This stack must not create storage, compute or repositories.
+let others = Resources.*[ Type in ['AWS::S3::Bucket', 'AWS::ECR::Repository', 'AWS::EC2::Instance', 'AWS::SSM::Parameter'] ]
+rule no_other_resources {
+    %others empty
+}

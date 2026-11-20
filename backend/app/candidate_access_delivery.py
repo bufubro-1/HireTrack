@@ -8,6 +8,8 @@ from typing import Any, Literal, Protocol
 
 from pydantic import EmailStr, TypeAdapter
 
+from app.ses_client import require_bounded_ses_client
+
 DeliveryOutcome = Literal["accepted", "rejected", "unknown"]
 
 
@@ -19,23 +21,7 @@ class CandidateCodeSender(Protocol):
 
 class SesCandidateCodeSender:
     def __init__(self, client: Any, sender_email: str):
-        config = getattr(getattr(client, "meta", None), "config", None)
-        retries = getattr(config, "retries", None) or {}
-        attempts = retries.get("total_max_attempts")
-        no_retries = (
-            attempts == 1 if attempts is not None else retries.get("max_attempts") == 0
-        )
-        timeouts = (
-            getattr(config, "connect_timeout", None),
-            getattr(config, "read_timeout", None),
-        )
-        if not no_retries or any(
-            not isinstance(value, (int, float)) or not 0 < value <= 5
-            for value in timeouts
-        ):
-            raise ValueError(
-                "SES candidate sender requires bounded timeouts and no retries"
-            )
+        require_bounded_ses_client(client)
         self.client = client
         self.sender_email = str(TypeAdapter(EmailStr).validate_python(sender_email))
 

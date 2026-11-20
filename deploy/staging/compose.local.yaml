@@ -1,0 +1,13 @@
+# Local verification override (#102): replaces the awslogs driver, which needs
+# AWS credentials, with json-file. Not used on the EC2 host.
+services:
+  index-check:
+    logging: &local-logging
+      driver: json-file
+      options: !reset {}
+  api:
+    logging: *local-logging
+  web:
+    logging: *local-logging
+  tls:
+    logging: *local-logging
