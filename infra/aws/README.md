@@ -362,6 +362,236 @@ scheduler stop roles) are not managed by this stack and are not replaced or
 deleted by it. Their cleanup is a separate proposal requiring its own
 approval.
 
+## Notification sender permission (#90, DEL-06-02)
+
+**Status, 18 November 2026:** configuration for review only. Not deployed. Create the stack only
+after this PR is approved and the AWS change is separately authorized by Efe and Emirhan. Live SES
+acceptance is **UNVERIFIED**.
+
+[`notification-sender.yml`](notification-sender.yml) supplies the scoped `ses:SendEmail` item of the
+#90 permissions package (handoff item 3 in
+[`SES_NOTIFICATION_DELIVERY.md`](../../docs/architecture/SES_NOTIFICATION_DELIVERY.md)). It creates
+**one** customer managed policy and attaches it to the existing #156 `RuntimeRole` by name:
+
+- **Action:** `ses:SendEmail` only. No `ses:SendRawEmail`, templated or bulk send, identity,
+  configuration-set, suppression-list or account actions.
+- **Resource:** the single verified email-address identity
+  `arn:${AWS::Partition}:ses:eu-north-1:${AWS::AccountId}:identity/${SenderEmail}`. No wildcard.
+- **Conditions:** `ses:FromAddress` must equal `SenderEmail`, and `ses:ApiVersion` must equal `1`.
+  The backend uses only the SES v1 client (`backend/app/ses_client.py`,
+  `SesCandidateCodeSender.send_code` calls `send_email(Source=...)`).
+- **Parameters:** `RuntimeRoleName` (the #156 role name) and `SenderEmail` (the value of
+  `SES_SENDER_EMAIL`). Neither has a default. The sender address comes from the approved channel and
+  is not stored in Git, reports or PR text.
+- **Not created here:** SES identities, configuration sets, roles, users, keys or SSM parameters.
+  The sender identity is already verified in the `eu-north-1` sandbox and stays managed outside
+  CloudFormation. Importing it is a separate decision.
+
+The policy serves both SES senders that share the one runtime role (#81 Option A): candidate access
+codes (#127) and status notifications (#90). Recipient restriction comes from the SES sandbox: only
+verified synthetic recipients can receive mail. This policy does not restrict recipients.
+
+Validation before any authorized deployment:
+
+```bash
+cfn-lint --regions eu-north-1 --template infra/aws/notification-sender.yml
+cfn-guard validate --rules infra/aws/notification-sender.guard --data infra/aws/notification-sender.yml
+```
+
+Both checks were run with cfn-lint 1.60.1 and cfn-guard 3.2.2. The guard rules also reject these
+variants: wildcard action, wildcard identity, missing `ses:FromAddress`, missing `ses:ApiVersion`,
+and an additional resource. The CI workflow does not run these checks.
+
+Proposed execution (separately authorized, change set first). Every step runs in this order, and any
+mismatch stops before execution.
+
+1. **Derive the role from the intended #156 stack**, not from free text. `RuntimeRoleName` accepts any
+   syntactically valid role name, so a change set that shows the expected `1 Add` can still target
+   the wrong role.
+
+   ```bash
+   ROLE_ARN=$(aws cloudformation describe-stacks --region eu-north-1 \
+     --stack-name hiretrack-staging-runtime-host \
+     --query "Stacks[0].Outputs[?OutputKey=='RuntimeRoleArn'].OutputValue" --output text)
+   ROLE_NAME=${ROLE_ARN##*/}
+   # The role must exist and be tagged by the #156 stack:
+   aws iam list-role-tags --role-name "$ROLE_NAME" \
+     --query "Tags[?Key=='aws:cloudformation:stack-name'].Value" --output text
+   # Expected: hiretrack-staging-runtime-host
+   ```
+
+   **Take the sender from the approved private operator channel** and confirm it is verified for
+   sending in `eu-north-1`. The template grants exactly this identity, so a different valid address
+   would pass every later structural check. Do not print or record the address; evidence uses
+   `<sender>`.
+
+   ```bash
+   read -r -s -p "Approved sender: " SENDER; echo
+   aws sesv2 get-email-identity --region eu-north-1 --email-identity "$SENDER" \
+     --query "[IdentityType,VerifiedForSendingStatus]" --output text
+   # Expected: EMAIL_ADDRESS True. A NotFoundException, DOMAIN or False stops the procedure.
+   ```
+
+   **Verify the account and the SES sandbox the policy relies on.** Sender verification succeeds in
+   both sandbox and production, and this policy does not restrict recipients. Take the approved
+   account ID and the approved identity list (the sender plus the synthetic recipients, one address
+   per line) from the private operator channel; do not print them. Run this before creating the
+   change set; it must also hold before either sender is enabled.
+
+   ```bash
+   WORK=$(mktemp -d)  # private working directory for this procedure; used in steps 1-3
+   read -r -s -p "Approved account ID: " APPROVED_ACCOUNT; echo
+   ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+   [ "$ACCOUNT" = "$APPROVED_ACCOUNT" ] && echo "Account: MATCH" || echo "Account: MISMATCH"
+   ROLE_ACCOUNT=$(cut -d: -f5 <<<"$ROLE_ARN")
+   [ "$ROLE_ACCOUNT" = "$APPROVED_ACCOUNT" ] && echo "Role account: MATCH" || echo "Role account: MISMATCH"
+   aws sesv2 get-account --region eu-north-1 --query ProductionAccessEnabled --output text
+   # Expected: Account: MATCH, Role account: MATCH, False. A MISMATCH, True or an error stops
+   # the procedure: in production, any address could receive mail from this sender.
+
+   # Sandbox recipients are the verified identities. A domain identity would admit every
+   # address in that domain, so none may exist.
+   aws sesv2 list-email-identities --region eu-north-1 \
+     --query "length(EmailIdentities[?IdentityType=='DOMAIN'])" --output text
+   # Expected: 0
+   aws sesv2 list-email-identities --region eu-north-1 \
+     --query "EmailIdentities[?IdentityType=='EMAIL_ADDRESS'].IdentityName" --output text \
+     | tr '\t' '\n' | sort >"$WORK/identities"
+   sort "<approved identity list>" | cmp -s - "$WORK/identities" \
+     && echo "Identities: MATCH ($(wc -l <"$WORK/identities"))" || echo "Identities: MISMATCH"
+   # Expected: Identities: MATCH (<count>). Record only the MATCH/MISMATCH lines, the
+   # ProductionAccessEnabled value and the count.
+   ```
+
+2. **Create the change set from the reviewed commit**, not from the working tree. A different
+   policy with the same resource type and parameters would pass every structural check in step 3,
+   so the template itself is bound to the review.
+
+   ```bash
+   REVIEWED_SHA=<full SHA of the reviewed commit>
+   git cat-file -e "$REVIEWED_SHA^{commit}"
+   git show "$REVIEWED_SHA:infra/aws/notification-sender.yml" >"$WORK/reviewed.yml"
+   sha256sum "$WORK/reviewed.yml"
+   cfn-lint --regions eu-north-1 --template "$WORK/reviewed.yml"
+   cfn-guard validate --rules infra/aws/notification-sender.guard --data "$WORK/reviewed.yml"
+
+   CS_ID=$(aws cloudformation create-change-set --region eu-north-1 \
+     --stack-name hiretrack-staging-notification-sender \
+     --change-set-name "create-90-${REVIEWED_SHA:0:12}" --change-set-type CREATE \
+     --template-body "file://$WORK/reviewed.yml" \
+     --capabilities CAPABILITY_IAM \
+     --parameters ParameterKey=RuntimeRoleName,ParameterValue="$ROLE_NAME" \
+                  ParameterKey=SenderEmail,ParameterValue="$SENDER" \
+     --query Id --output text)
+   echo "$CS_ID"
+   ```
+
+   Record the reviewed SHA, the template SHA-256 and the immutable change-set ID (`CS_ID`, an ARN;
+   replace the account with `<account-id>` in evidence). Every later command uses `CS_ID`.
+
+3. **Review the change set against the derived values and the reviewed template** before
+   requesting execution approval:
+
+   ```bash
+   aws cloudformation wait change-set-create-complete --region eu-north-1 --change-set-name "$CS_ID"
+   aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
+     --query "[Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType], Parameters[?ParameterKey=='RuntimeRoleName'].ParameterValue | [0]]"
+   # Expected: exactly one Add, SenderPolicy (AWS::IAM::ManagedPolicy), and the
+   # RuntimeRoleName value equal to "$ROLE_NAME" from step 1.
+
+   # Compare SenderEmail with the approved sender without printing it:
+   CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
+     --query "Parameters[?ParameterKey=='SenderEmail'].ParameterValue | [0]" --output text)
+   [ "$CS_SENDER" = "$SENDER" ] && echo "SenderEmail: MATCH" || echo "SenderEmail: MISMATCH"
+
+   # Compare the template stored in this change set with the reviewed file:
+   aws cloudformation get-template --region eu-north-1 --change-set-name "$CS_ID" \
+     --template-stage Original --query TemplateBody --output text >"$WORK/returned.yml"
+   python infra/aws/compare_template.py "$WORK/reviewed.yml" "$WORK/returned.yml"
+   # Expected: SenderEmail: MATCH, the SHA-256 from step 2, and Template: MATCH.
+   # On any MISMATCH, delete the change set and stop. Record only these result lines.
+   ```
+
+   `compare_template.py` normalizes only line endings and trailing newlines, so any policy-body
+   difference is a mismatch. The offline check
+   `python -B -m unittest discover -s infra/aws/tests -p 'test_compare_template.py' -v` shows that
+   an extra action, a dropped condition and a wildcard identity are rejected although the resource
+   type and parameters are unchanged.
+
+4. **Request execution approval** with the reviewed SHA, the template SHA-256, the change-set ID
+   and the step 1 and step 3 result lines. Execute that same ID only after approval:
+
+   ```bash
+   read -r -p "Approved change-set ID: " APPROVED_CS_ID
+   bash infra/aws/execute-approved-change-set.sh "$CS_ID" "$APPROVED_CS_ID" && {
+     aws cloudformation wait stack-create-complete --region eu-north-1 \
+       --stack-name hiretrack-staging-notification-sender
+     aws cloudformation update-termination-protection --region eu-north-1 \
+       --stack-name hiretrack-staging-notification-sender --enable-termination-protection
+     aws iam list-attached-role-policies --role-name "$ROLE_NAME"
+   }
+   # Expected: Change set: APPROVED ID. On Change set: OTHER ID the script exits 1 and nothing
+   # after it runs; stop and request approval again.
+   ```
+
+   `execute-approved-change-set.sh` calls `execute-change-set` only when the change-set ID equals
+   the approved ID; an empty or missing approved ID is refused. The offline check
+   `python -B -m unittest discover -s infra/aws/tests -p 'test_execute_approved_change_set.py' -v`
+   uses a stub `aws` on `PATH` to show that a different, empty or missing approved ID exits
+   nonzero without an execute call, and that the approved ID is executed exactly once.
+   Deployed-role validation and synthetic delivery stay under the separate #90/#106 execution
+   approval.
+
+5. **Simulate with all three condition inputs.** The allow statement requires exact
+   `ses:FromAddress` and `ses:ApiVersion` values. The organization SCP also needs
+   `aws:RequestedRegion`. Run one positive case. Then change one input per case, so that each denial
+   shows which restriction caused it. Use the approved sender only on the operator workstation.
+   Record the evidence with the address replaced by `<sender>`.
+
+   ```bash
+   # SENDER is the verified approved sender from step 1.
+   SENDER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/$SENDER"
+   OTHER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/other@example.test"
+   sim() { # action resource from-address api-version
+     aws iam simulate-principal-policy --policy-source-arn "$ROLE_ARN" \
+       --action-names "$1" --resource-arns "$2" \
+       --context-entries \
+         ContextKeyName=aws:RequestedRegion,ContextKeyValues=eu-north-1,ContextKeyType=string \
+         "ContextKeyName=ses:FromAddress,ContextKeyValues=$3,ContextKeyType=string" \
+         "ContextKeyName=ses:ApiVersion,ContextKeyValues=$4,ContextKeyType=string" \
+       --query 'EvaluationResults[0].EvalDecision' --output text
+   }
+   sim ses:SendEmail          "$SENDER_ARN" "$SENDER"          1   # allowed
+   sim ses:SendEmail          "$OTHER_ARN"  "$SENDER"          1   # implicitDeny: identity ARN
+   sim ses:SendEmail          "$SENDER_ARN" other@example.test 1   # implicitDeny: ses:FromAddress
+   sim ses:SendEmail          "$SENDER_ARN" "$SENDER"          2   # implicitDeny: ses:ApiVersion
+   sim ses:SendRawEmail       "$SENDER_ARN" "$SENDER"          1   # implicitDeny: action
+   sim ses:SendTemplatedEmail "$SENDER_ARN" "$SENDER"          1   # implicitDeny: action
+   ```
+
+   Pre-deployment check of the policy logic, 18 November 2026: `aws iam simulate-custom-policy`
+   with the statement from this template ran against the synthetic identity
+   `sender@example.test` and a placeholder account. Results: positive `allowed`; other identity,
+   other From address, API version 2, `SendRawEmail` and `SendTemplatedEmail` all `implicitDeny`.
+   This exercises the policy document only. It does not cover the deployed role, the SCP or SES
+   itself.
+
+Known limits and risks:
+
+- **Role ownership.** The #156 template lists the role's `ManagedPolicyArns` explicitly. After any
+  #156 update that changes that list, verify that this policy is still attached
+  (`aws iam list-attached-role-policies`). If a later #156 revision adds an optional extra-policy
+  parameter, move the attachment there.
+- **Sandbox.** The account is in the SES sandbox: 200 messages per 24 hours, verified recipients
+  only. Production access is not requested and not needed for the synthetic demo.
+- **Mailbox-provider sender.** If the sender is a consumer-mailbox address, messages sent through
+  SES fail that provider's DMARC alignment and can land in spam or be rejected. This affects
+  delivery, not SES acceptance. #90 already separates acceptance from confirmed delivery. A
+  verified domain identity with DKIM would remove the risk; it needs a project domain and a
+  separate decision.
+- **Live proof** (one synthetic send accepted by SES, a non-sender identity denied) belongs to the
+  separately authorized #90/#106 live check, not to this PR.
+
 ## Staging deploy workflow (DEPLOY-GAP-01, #102)
 
 **Status: proposal.** [`deploy-role.yml`](deploy-role.yml) and
