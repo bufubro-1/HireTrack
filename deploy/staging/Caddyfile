@@ -4,6 +4,19 @@
 	admin off
 	# Browsers send no SNI for IP addresses.
 	default_sni {$STAGING_PUBLIC_IP}
+	# Error logs (e.g. an upstream 502) embed the request; drop the target and
+	# headers so no path, query or Referer reaches CloudWatch. Status and
+	# err_id stay for diagnosis. Checked by test-caddy-error-log.sh.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
 }
 
 https://{$STAGING_PUBLIC_IP} {

@@ -17,13 +17,14 @@ deployed.
 |---|---|
 | `compose.staging.yaml` | `index-check`, `api` and `web`; hardened containers, awslogs to the #156 log group, digest-pinned images. |
 | `compose.https.yaml` | `tls` service; Caddy pinned by digest. |
-| `deploy/staging/Caddyfile` | IP-address site, ACME `shortlived` profile, Let's Encrypt **staging** directory by default. |
+| `deploy/staging/Caddyfile` | IP-address site, ACME `shortlived` profile, Let's Encrypt **staging** directory by default; error logs without request target or headers. |
 | `frontend/Dockerfile`, `frontend/nginx.staging.conf` | Static web image; explicit SPA route allow-list. |
 | `deploy/staging/release.env.example` | Non-secret references (image digests, stack outputs, origin). |
 | `deploy/staging/secrets.ref.example` | SSM SecureString names with pinned versions; no values. |
 | `deploy/staging/write-runtime-env.sh` | Writes the API secret file (0600, owned by the container user, tmpfs) from the pinned versions. |
 | `deploy/staging/start.sh` | The only start path: secret delivery, Compose preflight, ECR login, digest pull, recreate and post-start checks. |
 | `deploy/staging/test-write-runtime-env.sh` | Synthetic negative checks for the writer and the log formats; no AWS call. |
+| `deploy/staging/test-caddy-error-log.sh` | Failure-path check: the pinned Caddy image with an unavailable upstream logs a 502 without the synthetic path or query markers; Docker only, no AWS call. |
 | `deploy/staging/check-routes.sh` | SPA/API route checks, locally and on the host. |
 | `deploy/staging/compose.local.yaml` | Local-only logging override for verification. |
 
@@ -209,6 +210,11 @@ In order, and stopping on the first failure:
   and confirm that neither appears: the API runs with `--no-access-log`, nginx
   logs only a fixed route label (`api`, `asset` or `page`) with `error_log` at
   `crit`, and Caddy has no access-log directive.
+- Failure path, before each release from the release commit:
+  `bash deploy/staging/test-caddy-error-log.sh` must end with `All checks passed.`
+  Caddy error logs (for example an upstream 502) embed the request, so the
+  Caddyfile deletes `request>uri` and `request>headers`; `status` and `err_id`
+  remain. Record only the PASS/FAIL lines.
 - Negative checks with the shared role:
   - `ssm:PutParameter` is denied;
   - a parameter outside the granted path is denied;
