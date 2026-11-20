@@ -296,7 +296,8 @@ mismatch stops before execution.
 
    ```bash
    read -r -s -p "Approved sender: " SENDER; echo
-   aws sesv2 get-email-identity --region eu-north-1 --email-identity "$SENDER"      --query "[IdentityType,VerifiedForSendingStatus]" --output text
+   aws sesv2 get-email-identity --region eu-north-1 --email-identity "$SENDER" \
+     --query "[IdentityType,VerifiedForSendingStatus]" --output text
    # Expected: EMAIL_ADDRESS True. A NotFoundException, DOMAIN or False stops the procedure.
    ```
 
@@ -322,7 +323,9 @@ mismatch stops before execution.
    # RuntimeRoleName value equal to "$ROLE_NAME" from step 1.
 
    # Compare SenderEmail with the approved sender without printing it:
-   CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1      --stack-name hiretrack-staging-notification-sender --change-set-name create-90-<sha>      --query "Parameters[?ParameterKey=='SenderEmail'].ParameterValue | [0]" --output text)
+   CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1 \
+     --stack-name hiretrack-staging-notification-sender --change-set-name create-90-<sha> \
+     --query "Parameters[?ParameterKey=='SenderEmail'].ParameterValue | [0]" --output text)
    [ "$CS_SENDER" = "$SENDER" ] && echo "SenderEmail: MATCH" || echo "SenderEmail: MISMATCH"
    # Expected: SenderEmail: MATCH. On MISMATCH, delete the change set and stop.
    # Record only the MATCH/MISMATCH result.
