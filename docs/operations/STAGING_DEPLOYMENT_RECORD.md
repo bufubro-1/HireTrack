@@ -44,8 +44,23 @@ and the global IAM write history stay **UNVERIFIED**.
 **PM execution approval for the one-time host stop, 18 November 2026 ([#144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6980542717)):** one
 normal EC2 stop of `i-0fe57c4321877900b` under decision C. The Elastic IP, the EBS volume, both
 stacks and their termination protection stay in place. Any later start or other AWS action needs
-its own approval. **Status: approved, awaiting execution evidence.** After the stop, this record
-gets the stop time, the final instance state and the retained Elastic IP.
+its own approval.
+
+**Stop executed, 20 November 2026.** Before the stop, Emirhan verified the region (`eu-north-1`), that
+the stack output `RuntimeInstanceId` is `i-0fe57c4321877900b`, and, through a read-only SSM command,
+that the host ran 0 containers with nothing listening on 80/443 (app access and #106 QA inactive).
+
+| Item | Observed |
+|---|---|
+| Stop requested | 2026-11-20 10:38:18 UTC (13:38 Istanbul), `aws ec2 stop-instances` |
+| `wait instance-stopped` returned | 2026-11-20 10:38:37 UTC |
+| Final instance state | `stopped`, `User initiated (2026-11-20 10:38:19 GMT)` |
+| Elastic IP | `13.51.244.223` (`eipalloc-080aa80f5ecf7cbca`), still associated with the instance |
+| Root volume | `vol-03dfc71398f45a9d0`, 20 GB, `in-use` (retained) |
+| Stacks | both `CREATE_COMPLETE`, termination protection on |
+
+Use 10:38 UTC as the stop time for the 20 November cost checkpoint. A later start needs its own
+approval under decision C.
 
 This record covers the creation of two CloudFormation stacks. Neither stack is acceptance of the
 runtime, the release (#161), TLS, Atlas connectivity, SES delivery or any application route. No
@@ -258,7 +273,7 @@ about 3.2 USD per month for their volumes until a separately tracked and approve
 | Scoped `ses:SendEmail` for the runtime role | Emirhan | #90 policy PR (separate) | #90, #106 live checks |
 | Smoke-resource cleanup, including the open `launch-wizard-1` security group | Emirhan (execution), Efe (approval of each step) | Tracked in [#180](https://github.com/bufubro-1/HireTrack/issues/180); `launch-wizard-1` first. Decision C assumes the smoke volumes are cleaned by 20 November. | Cost and hygiene only |
 | Merge #141 and #156 with the deployed source unchanged | PR authors, PM | Decision F: review the current PR heads before a separate merge decision; keep `dce93c8` and `4afa1b6` as deployment provenance | Source/stack consistency |
-| One-time stop of `i-0fe57c4321877900b` | Emirhan (execution approved) | [Approved](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6980542717). Verify the region and instance against the stack output and confirm app access and #106 QA are inactive, then stop. Record the stop time, `stopped` state and retained Elastic IP here. **Awaiting execution evidence** | 20 November cost checkpoint |
+| One-time stop of `i-0fe57c4321877900b` | Emirhan (execution approved) | [Approved](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6980542717). Verify the region and instance against the stack output and confirm app access and #106 QA are inactive, then stop. **Done** 2026-11-20 10:38 UTC: `stopped`, Elastic IP `13.51.244.223` retained (see the header) | 20 November cost checkpoint |
 
 ## 9. Rollback and stop
 
