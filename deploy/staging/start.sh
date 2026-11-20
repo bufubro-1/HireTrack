@@ -28,6 +28,19 @@ done
 registry=${HIRETRACK_API_IMAGE%%/*}
 [[ ${HIRETRACK_WEB_IMAGE%%/*} == "$registry" ]] || { echo "API and web images must share one registry." >&2; exit 2; }
 
+# The readiness probe (step 6) verifies the certificate against the expected
+# CA: the system trust store for Let's Encrypt production, otherwise the CA
+# root named by STAGING_TLS_CA_FILE. Checked before anything changes.
+ca_opt=()
+if [[ ${STAGING_ACME_DIRECTORY:-} != https://acme-v02.api.letsencrypt.org/directory ]]; then
+  [[ -n ${STAGING_TLS_CA_FILE:-} && -f $STAGING_TLS_CA_FILE ]] ||
+    { echo "STAGING_TLS_CA_FILE must name the issuing CA root for the HTTPS readiness probe." >&2; exit 2; }
+  ca_opt=(--cacert "$STAGING_TLS_CA_FILE")
+fi
+readiness_url="https://${STAGING_PUBLIC_IP:?STAGING_PUBLIC_IP is required in release.env}/v1/health"
+readiness_attempts=${HIRETRACK_READINESS_ATTEMPTS:-24}
+[[ $readiness_attempts =~ ^[1-9][0-9]?$ ]] || { echo "HIRETRACK_READINESS_ATTEMPTS must be 1-99." >&2; exit 2; }
+
 compose=(docker compose -f compose.staging.yaml -f compose.https.yaml --env-file "$release")
 
 # 1. Secrets first: the merged configuration needs the mounted file to exist.
@@ -56,6 +69,20 @@ api_id=$("${compose[@]}" ps -q api)
 started=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$api_id")" +%s)
 [[ $started -ge $(stat -c %Y -- "$env_file") ]] ||
   { echo "The API started before the current secret file was written." >&2; exit 5; }
+
+# 6. Readiness at the public entry point: HTTPS through Caddy with the expected
+#    CA, and the API reporting a connected database. Bounded: attempts x 5 s.
+for ((attempt = 1; ; attempt++)); do
+  body=$(curl -sS --proto '=https' --connect-timeout 5 --max-time 10 ${ca_opt[@]+"${ca_opt[@]}"} \
+    "$readiness_url" 2>/dev/null) || body=
+  if [[ $body =~ \"database\":[[:space:]]*\{[[:space:]]*\"status\":[[:space:]]*\"connected\" ]]; then
+    echo "HTTPS readiness confirmed at $readiness_url (attempt $attempt)."
+    break
+  fi
+  ((attempt < readiness_attempts)) ||
+    { echo "HTTPS readiness failed after $attempt attempt(s) at $readiness_url; the release is not successful." >&2; exit 6; }
+  sleep 5
+done
 # Parameter names and versions only; never values.
 echo "Active secret references:"
 grep -E '^[A-Z]' "$refs"

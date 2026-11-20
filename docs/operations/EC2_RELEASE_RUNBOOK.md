@@ -22,7 +22,8 @@ deployed.
 | `deploy/staging/release.env.example` | Non-secret references (image digests, stack outputs, origin). |
 | `deploy/staging/secrets.ref.example` | SSM SecureString names with pinned versions; no values. |
 | `deploy/staging/write-runtime-env.sh` | Writes the API secret file (0600, owned by the container user, tmpfs) from the pinned versions. |
-| `deploy/staging/start.sh` | The only start path: secret delivery, Compose preflight, ECR login, digest pull, recreate and post-start checks. |
+| `deploy/staging/start.sh` | The only start path: secret delivery, Compose preflight, ECR login, digest pull, recreate, post-start checks and the HTTPS readiness gate. |
+| `deploy/staging/test-start-readiness.sh` | Offline checks for the readiness gate: unavailable TLS endpoint, unconnected database, retries, CA selection; stubs only, no AWS call. |
 | `deploy/staging/test-write-runtime-env.sh` | Synthetic negative checks for the writer and the log formats; no AWS call. |
 | `deploy/staging/test-caddy-error-log.sh` | Failure-path check: the pinned Caddy image with an unavailable upstream logs a 502 without the synthetic path or query markers; Docker only, no AWS call. |
 | `deploy/staging/check-routes.sh` | SPA/API route checks, locally and on the host. |
@@ -186,6 +187,15 @@ In order, and stopping on the first failure:
 5. Confirms that `index-check` exited 0 and that the API started after the
    current secret file was written. Prints parameter names and versions,
    image digests and the ACME directory for the release evidence; never values.
+6. Probes `https://$STAGING_PUBLIC_IP/v1/health` through Caddy and returns
+   success only when the response reports `"database": {"status": "connected"}`.
+   The probe is HTTPS-only and verifies the certificate: with the Let's Encrypt
+   production directory against the system trust store, otherwise against the
+   CA root file named by `STAGING_TLS_CA_FILE` in `release.env`. Without that file
+   `start.sh` stops before changing anything. It retries
+   `HIRETRACK_READINESS_ATTEMPTS` times (default 24, 5 s apart) and exits 6 when
+   readiness is not reached, so the release is not recorded as successful. It
+   never uses `-k`.
 
 - The first certificate comes from the Let's Encrypt **staging** directory. When
   staging issuance and the checks below pass, set the production
@@ -211,7 +221,8 @@ In order, and stopping on the first failure:
   logs only a fixed route label (`api`, `asset` or `page`) with `error_log` at
   `crit`, and Caddy has no access-log directive.
 - Failure path, before each release from the release commit:
-  `bash deploy/staging/test-caddy-error-log.sh` must end with `All checks passed.`
+  `bash deploy/staging/test-caddy-error-log.sh` and
+  `bash deploy/staging/test-start-readiness.sh` must each end with `All checks passed.`
   Caddy error logs (for example an upstream 502) embed the request, so the
   Caddyfile deletes `request>uri` and `request>headers`; `status` and `err_id`
   remain. Record only the PASS/FAIL lines.
