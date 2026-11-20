@@ -378,6 +378,66 @@ def test_sigterm_during_the_expired_claim_scan_writes_no_new_lease():
     assert db.applications.find_one({"_id": "app-expired"})["resume"]["processing_status"] == "failed"
 
 
+def test_sigterm_during_claim_preparation_writes_no_new_lease(monkeypatch):
+    """A real SIGTERM while the lease ID is generated: the claim is not submitted."""
+    from datetime import UTC, datetime
+
+    import mongomock
+
+    from app import resume_processing
+    from app.ai.provider import MockProvider
+    from app.ai.schemas import CandidateProfile
+    from app.assessment_worker import process_one_assessment
+
+    now = datetime.now(UTC)
+    db = mongomock.MongoClient(tz_aware=True)["synthetic"]
+    db.applications.insert_one({"_id": "app-pending", "resume": {
+        "object_key": "synthetic/key", "verified_at": now, "attempt": 0, "processing_status": "pending",
+    }})
+    token_hex = resume_processing.secrets.token_hex
+
+    def token_hex_with_sigterm(nbytes):
+        signal.raise_signal(signal.SIGTERM)
+        return token_hex(nbytes)
+
+    monkeypatch.setattr(resume_processing.secrets, "token_hex", token_hex_with_sigterm)
+
+    class Applications:
+        """Records claim writes."""
+
+        def __init__(self, inner):
+            self.inner = inner
+            self.claims = []
+
+        def find_one_and_update(self, *args, **kwargs):
+            self.claims.append(args)
+            return self.inner.find_one_and_update(*args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+    class Db:
+        applications = Applications(db.applications)
+
+    stop = worker.StopFlag()
+    previous = {signum: signal.getsignal(signum) for signum in (signal.SIGTERM, signal.SIGINT)}
+    worker.install_stop_handlers(stop)
+    try:
+        code = run_loop(Db(), "synthetic-store", MockProvider(CandidateProfile(
+                            skills=["python"], experience=[], education=[], total_experience_years=1)),
+                        stop=stop, policy=INITIAL_MVP_POLICY, poll_seconds=0.01,
+                        process=process_one_assessment)
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+
+    assert code == EXIT_DISABLED and stop.is_set()
+    assert Db.applications.claims == []
+    pending = db.applications.find_one({"_id": "app-pending"})["resume"]
+    assert pending["processing_status"] == "pending" and pending["attempt"] == 0
+    assert "lease_id" not in pending
+
+
 # --- settings and signals ---------------------------------------------------------------------
 
 

@@ -136,8 +136,6 @@ def claim_resume_job(
                 "$unset": {"resume.lease_id": "", "resume.lease_expires_at": ""},
             },
         )
-    if should_stop is not None and should_stop():
-        return None
     query = {
         "resume.attempt": {"$lt": max_attempts},
         "$or": [
@@ -151,6 +149,9 @@ def claim_resume_job(
     if application_id is not None:
         query["_id"] = application_id
     lease_id = secrets.token_hex(16)
+    # Last check before the claim write: a stop during the scan or the claim preparation spends no attempt.
+    if should_stop is not None and should_stop():
+        return None
     doc = db.applications.find_one_and_update(
         query,
         {
