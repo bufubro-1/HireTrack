@@ -387,6 +387,23 @@ decision.
 | **Recommended:** host stopped now; from 23 November it runs only 09:00–21:00 Istanbul for QA (8 days × 12 h); smoke cleaned by 20 November | 96 | **about 4.8 USD** | **yes** |
 | Same, but smoke volumes kept | 96 | about 6.0 USD | no |
 
+**Update, 20 November 2026 (checkpoint reforecast).** The host was stopped at 10:38 UTC (see the
+header). The #180 cleanup finished at 10:51 UTC: both smoke instances and both smoke volumes are
+gone, so the smoke line above no longer applies. AWS Budgets reports 1.159 USD actual spend month to
+date. Budget data can lag by up to a day. For the rest of the window (from 10:38 UTC on 20 November
+to 23:59 Istanbul on 30 November, about 250 hours) the forecast is:
+
+| Item | Estimate |
+|---|---|
+| Actual spend to date (Budgets) | 1.159 USD |
+| Public IPv4, about 250 h at 0.005 USD/h | about 1.25 USD |
+| 20 GB gp3 for the rest of the window | about 0.58 USD |
+| Host hours: at most 96 h of QA windows (8 days x 12 h, decision C) at 0.0172 USD/h | at most about 1.65 USD |
+| **November total** | **about 3.0 USD without QA starts; at most about 4.6 USD with 96 QA hours** |
+
+Both totals stay **below the 5 USD planning target**. Only separately approved QA windows add host
+hours. Any extension past 30 November needs its own decision.
+
 The totals include the 0.681 USD already spent, about 5 host hours today, the public IPv4 address
 (about 1.48 USD) and the 20 GB gp3 volume (about 0.69 USD) for the whole window. The address and
 the volume are fixed while the stack is retained; only host hours and the smoke volumes can be
