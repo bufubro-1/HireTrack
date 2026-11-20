@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Lock
@@ -287,7 +288,9 @@ def test_operator_cli_requires_authenticated_role_and_records_actual_identity(mo
     assert cli.main(["inspect", "--event-id", str(event_id)]) == 2
     auth["authenticatedUserRoles"] = [{"role": "hiretrack_notification_operator", "db": "admin"}]
     assert cli.main(["inspect", "--event-id", str(event_id)]) == 0
-    assert str(attempt_id) in capsys.readouterr().out
+    assert json.loads(capsys.readouterr().out) == {
+        "event_id": str(event_id), "attempt_id": str(attempt_id), "delivery_status": "unknown",
+    }
     assert cli.main([
         "reconcile", "--event-id", str(event_id), "--attempt-id", str(attempt_id),
         "--disposition", "failed", "--evidence-reference", "ticket-2",
@@ -307,3 +310,80 @@ def test_sender_holds_unapproved_recipient_before_ses_side_effect():
     sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["approved@example.com"])
     assert dispatch_one(db, sender, clock=lambda: NOW) == "failed"
     assert not ses.calls
+
+
+def test_acceptance_after_lease_expiry_exposes_message_id_only_to_operator(monkeypatch, capsys):
+    from app import notification_dispatch as cli
+    from app.status_notifications import SesStatusSender, dispatch_one, materialize
+    from tests.application_support import synthetic_settings
+
+    mongo = mongomock.MongoClient()
+    db = mongo[synthetic_settings().mongodb_database]
+    _, event_id = application(db)
+    materialize(db, max_batch=5)
+    now = NOW
+    ses = Ses([{"MessageId": "synthetic-late-message"}])
+
+    def expire():
+        nonlocal now
+        now += timedelta(minutes=1)
+
+    ses.before_send = expire
+    sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["synthetic@example.com"])
+    assert dispatch_one(db, sender, clock=lambda: now) == "unknown"
+    event = db.notification_events.find_one({"_id": event_id})
+    assert event["delivery_status"] == "unknown"
+    assert event["attempts"][-1]["outcome"] == "unknown"
+    assert event["attempts"][-1]["message_id"] == "synthetic-late-message"
+
+    auth = {
+        "authenticatedUsers": [{"user": "synthetic-operator", "db": "admin"}],
+        "authenticatedUserRoles": [],
+    }
+    monkeypatch.setattr(cli, "Settings", synthetic_settings)
+    monkeypatch.setattr(cli, "MongoClient", lambda *args, **kwargs: mongo)
+    monkeypatch.setattr(type(db), "command", lambda self, command: {"authInfo": auth})
+    arguments = ["inspect", "--event-id", str(event_id)]
+    assert cli.main(arguments) == 2
+    denied = capsys.readouterr()
+    assert not denied.out
+    assert "synthetic-late-message" not in denied.err
+
+    auth["authenticatedUserRoles"] = [{"role": "hiretrack_notification_operator", "db": "admin"}]
+    assert cli.main(arguments) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "event_id": str(event_id),
+        "attempt_id": str(event["attempts"][-1]["id"]),
+        "delivery_status": "unknown",
+        "message_id": "synthetic-late-message",
+    }
+
+
+def test_database_error_before_send_is_retryable_without_an_ses_call(monkeypatch):
+    from pymongo.errors import AutoReconnect
+
+    from app.status_notifications import SesStatusSender, dispatch_one, materialize
+
+    db = mongomock.MongoClient().hiretrack
+    _, event_id = application(db)
+    materialize(db, max_batch=5)
+    ses = Ses([{"MessageId": "synthetic-message-1"}])
+    sender = SesStatusSender(ses, "sender@example.com", allowed_recipients=["synthetic@example.com"])
+    collection = type(db.applications)
+    original = collection.find_one
+    failures = iter([AutoReconnect("synthetic private detail")])
+
+    def flaky_find_one(self, *args, **kwargs):
+        if self.name == "applications":
+            failure = next(failures, None)
+            if failure is not None:
+                raise failure
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(collection, "find_one", flaky_find_one)
+    assert dispatch_one(db, sender, clock=lambda: NOW) == "pending"
+    event = db.notification_events.find_one({"_id": event_id})
+    assert event["attempts"][-1]["outcome"] == "retryable"
+    assert ses.calls == []
+    assert dispatch_one(db, sender, clock=lambda: NOW + timedelta(seconds=60)) == "accepted"
+    assert len(ses.calls) == 1
