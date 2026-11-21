@@ -1253,3 +1253,120 @@ it.each(['Offer', 'Rejected'] as const)('keeps uncertain %s confirmation reachab
   expect(client.post.mock.calls[1][1]).toEqual(original);
   expect(screen.queryByRole('button', { name: 'Retry unconfirmed transition' })).toBeNull();
 });
+
+// Synthetic Phase A responses from #186 at 47fb358; not backend acceptance.
+function historyResponse(status = 'processing') {
+  return {
+    application_id: 'app-501', job_id: 'job-101', advisory_only: true,
+    run_id: 'new-run', created_at: '2026-11-21T10:00:00Z', processing_status: status,
+    latest_run: { run_id: 'new-run', run_kind: 'reanalysis', processing_status: status,
+      anomaly_code: status === 'failed' ? 'PROCESSING_INTERRUPTED' : null,
+      requested_at: '2026-11-21T10:00:00Z', finished_at: status === 'failed' ? '2026-11-21T10:01:00Z' : null },
+    last_successful: { state: 'available', unavailable_reason: null,
+      run_id: completedAssessment.run_id, result_date: '2026-11-10T09:17:00Z',
+      processing_status: 'completed', is_latest: false,
+      provenance: { resume_version_is_current: true, job_criteria_is_current: false },
+      assessment: completedAssessment },
+  };
+}
+function mockHistoryResponse(response: unknown) {
+  client.get.mockImplementation((url: string) => Promise.resolve({ data:
+    url === '/applications/app-501' ? sampleApplication : url.endsWith('/assessment') ? response : { items: [sampleJob], next_cursor: null } }));
+}
+it.each(['pending', 'processing', 'failed'])('keeps a dated result separate from a newer %s run (#92)', async status => {
+  const storage = vi.spyOn(Storage.prototype, 'setItem');
+  mockHistoryResponse(historyResponse(status));
+  open('/staff/applications/app-501');
+  expect(await screen.findByText('86/100')).toBeTruthy();
+  expect(screen.getByText('Last published assessment')).toBeTruthy();
+  expect(screen.getByText('2026-11-10T09:17:00Z').getAttribute('datetime')).toBe('2026-11-10T09:17:00Z');
+  expect(screen.getByText('Latest analysis')).toBeTruthy();
+  expect(screen.getByText('new-run')).toBeTruthy();
+  expect(screen.getByText(status[0].toUpperCase() + status.slice(1))).toBeTruthy();
+  expect(screen.getByText('Older input version')).toBeTruthy();
+  expect(storage).not.toHaveBeenCalled();
+  expect(client.post).not.toHaveBeenCalled();
+});
+it.each(['none', 'unavailable'])('hides stale top-level content for %s history (#92)', async state => {
+  mockHistoryResponse({ ...completedAssessment, ...historyResponse(), last_successful: { state, unavailable_reason: state === 'unavailable' ? 'schema_mismatch' : null } });
+  open('/staff/applications/app-501');
+  expect(await screen.findByText(state === 'none' ? 'No published assessment is available.' : 'The published assessment could not be verified.')).toBeTruthy();
+  expect(screen.getByText('Processing')).toBeTruthy();
+  expect(screen.queryByText('86/100')).toBeNull();
+  expect(screen.queryByText('FastAPI')).toBeNull();
+  expect(screen.queryByText('Failed')).toBeNull();
+});
+it('waits before a run exists without inventing provenance (#92)', async () => {
+  mockHistoryResponse({ ...historyResponse('pending'), run_id: 'not-started', latest_run: null, last_successful: { state: 'none', unavailable_reason: null } });
+  open('/staff/applications/app-501');
+  expect(await screen.findByText('No published assessment is available.')).toBeTruthy();
+  expect(screen.getByText('Resume analysis is queued. Human review can continue.')).toBeTruthy();
+});
+it('selects published uncertainty and hides its rating (#92)', async () => {
+  const r = historyResponse('uncertain');
+  mockHistoryResponse({ ...r, latest_run: { ...r.latest_run, anomaly_code: 'LOW_CONFIDENCE', finished_at: '2026-11-21T10:02:00Z' },
+    last_successful: { ...r.last_successful, run_id: 'new-run', processing_status: 'uncertain', is_latest: true, result_date: '2026-11-21T10:02:00Z',
+      assessment: { ...completedAssessment, run_id: 'new-run', processing_status: 'uncertain', uncertainty: 'Synthetic published uncertainty.', anomaly_code: 'LOW_CONFIDENCE' } } });
+  open('/staff/applications/app-501');
+  expect(await screen.findByText('Synthetic published uncertainty.')).toBeTruthy();
+  expect(screen.getByText('2026-11-21T10:02:00Z')).toBeTruthy();
+  expect(screen.queryByText('86/100')).toBeNull();
+  expect(screen.queryByText('Latest analysis')).toBeNull();
+});
+it('localizes unknown provenance without claiming a match (#92)', async () => {
+  useLanguage.setState({ language: 'tr' });
+  const r = historyResponse();
+  mockHistoryResponse({ ...r, last_successful: { ...r.last_successful, provenance: { resume_version_is_current: null, job_criteria_is_current: null } } });
+  open('/staff/applications/app-501');
+  expect(await screen.findByText('Son yayımlanan değerlendirme')).toBeTruthy();
+  expect(screen.getAllByText('Girdi sürümü kaydedilmemiş veya güncel sürüm kullanılamıyor.')).toHaveLength(2);
+  expect(screen.queryByText('Güncel girdi sürümü')).toBeNull();
+});
+it.each(['application', 'job', 'run', 'date', 'calendarDate', 'provenance', 'profile', 'is_latest'])('rejects invalid %s in history safely (#92)', async field => {
+  const r = historyResponse();
+  const changes = {
+    application: { assessment: { ...completedAssessment, application_id: 'other-app' } },
+    job: { assessment: { ...completedAssessment, job_id: 'other-job' } },
+    run: { run_id: 'wrong-run' }, date: { result_date: 'not-a-date' }, provenance: { provenance: { resume_version_is_current: true } },
+    calendarDate: { result_date: '2026-02-30T09:17:00Z' },
+    profile: { assessment: { ...completedAssessment, profile: null } }, is_latest: { is_latest: true },
+  };
+  mockHistoryResponse({ ...r, last_successful: { ...r.last_successful, ...changes[field as keyof typeof changes] } });
+  open('/staff/applications/app-501');
+  expect(await screen.findByText('The assessment could not be loaded.')).toBeTruthy();
+  expect(screen.queryByText('86/100')).toBeNull();
+  expect(screen.getByText(sampleApplication.candidate.email)).toBeTruthy();
+});
+
+it.each(['missingLatest', 'missingResult', 'runMismatch', 'statusMismatch', 'unknownState', 'emptyRun'])('rejects incomplete or inconsistent %s metadata (#92)', async field => {
+  const r = historyResponse();
+  const changes = {
+    missingLatest: { latest_run: undefined }, missingResult: { last_successful: undefined },
+    runMismatch: { latest_run: { ...r.latest_run, run_id: 'other-run' } },
+    statusMismatch: { latest_run: { ...r.latest_run, processing_status: 'failed' } },
+    unknownState: { last_successful: { state: 'unknown' } },
+    emptyRun: { run_id: '', latest_run: { ...r.latest_run, run_id: '' } },
+  };
+  mockHistoryResponse({ ...r, ...changes[field as keyof typeof changes] });
+  open('/staff/applications/app-501');
+  expect(await screen.findByText('The assessment could not be loaded.')).toBeTruthy();
+  expect(screen.queryByText('86/100')).toBeNull();
+});
+
+it('retries an unavailable published result without changing the latest run (#92)', async () => {
+  let attempts = 0;
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url.endsWith('/assessment')) return Promise.resolve({ data: ++attempts === 1
+      ? { ...historyResponse(), last_successful: { state: 'unavailable', unavailable_reason: 'reference_missing' } }
+      : historyResponse() });
+    return Promise.resolve({ data: { items: [sampleJob] } });
+  });
+  open('/staff/applications/app-501');
+  expect(await screen.findByText('The published assessment could not be verified.')).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Retry assessment' }));
+  expect(await screen.findByText('86/100')).toBeTruthy();
+  expect(screen.getByText('Processing')).toBeTruthy();
+  expect(client.get.mock.calls.filter(([url]) => url.endsWith('/assessment'))).toHaveLength(2);
+  expect(client.post).not.toHaveBeenCalled();
+});

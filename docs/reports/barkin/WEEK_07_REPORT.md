@@ -154,3 +154,46 @@ These are Vitest/jsdom tests with mocked Axios, not a fresh actual-browser, real
 Final source checks also passed: `node node_modules/eslint/bin/eslint.js .`, `node node_modules/typescript/bin/tsc -b`, `node node_modules/vite/bin/vite.js build`, and `git diff --check` (existing line-ending warnings only).
 
 Publication was subsequently authorized for this task: scoped commit/push, a separate PR with the PM as reviewer, and evidence updates in #85/#91. Existing acceptance checkboxes and issue states remain unchanged; publication does not establish independent browser/API or hosted acceptance.
+
+## 21 November — contract reviews, CI flake investigation and delivery coordination
+
+- Re-reviewed #202 at `addd501` and #186 at `47fb358` using the HireTrack pr-review workflow. No actionable defects were found in the scoped static reviews. Published COMMENT reviews at Barkın's explicit direction: [#202](https://github.com/bufubro-1/HireTrack/pull/202#pullrequestreview-6006612696), [#186](https://github.com/bufubro-1/HireTrack/pull/186#pullrequestreview-6006706727). Neither review executed its exact head locally or replaced required independent human approval; no merge was performed.
+- Investigated #203 on unchanged main `ade32766a416bf8c1fc46080f2d8855d4bd1ce85`. Ten consecutive full Linux runs with Node 22.13.0, pnpm 11.28.5 and Docker `--cpus=2` each passed 164/164 tests with no reported unhandled errors. Direct ESLint, TypeScript and Vite checks passed. The reported failures were NOT REPRODUCED; root cause remains UNVERIFIED and no test or product fix was made. Setup reported `ERR_PNPM_IGNORED_BUILDS` for esbuild; this is not a clean pnpm installation claim. Exact commands and limitations are in [the investigation record](FRONTEND_FLAKE_203_INVESTIGATION_2026-11-21.md).
+- Recorded the #92 dependency on #100 backend/OpenAPI delivery and requested Kaan's implementation reference, blocker and ETA: [dependency checkpoint](https://github.com/bufubro-1/HireTrack/issues/92#issuecomment-7066007111). Verified main did not yet expose `latest_run` or `last_successful`; the contract review alone does not establish runtime behavior.
+- Requested Emirhan's proposed start/check-in time for the 22 November 10:00–14:00 Europe/Istanbul Gate 4a window: [coordination request](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7066009070). Barkın's availability was not committed. TLS/CORS/browser execution and worker/SES enablement retain their separate gates; hosted checks remain NOT RUN.
+
+Only synthetic test data was used. No candidate data, credentials, prompts or provider responses were added to artifacts. These updates do not close Issues, change acceptance checkboxes, authorize deployment, or establish hosted acceptance.
+
+## 21 November — #92 assessment-history frontend preparation
+
+Owner: Barkın. Requirements: UC-03/06, FR-08/11/16 and NFR-04/07. With explicit fetch/worktree authorization, created `fix/92-assessment-history-ui` from verified main `ade32766a416bf8c1fc46080f2d8855d4bd1ce85`. The implementation consumes the Phase A response proposed in [#186 at `47fb358`](https://github.com/bufubro-1/HireTrack/blob/47fb3581deaf4a9a4a7b705a383e07ecd53ca119/docs/architecture/AI_REANALYSIS_CONTRACT.md). That contract remains a backend/OpenAPI handoff dependency, not implemented service evidence.
+
+### Design and implementation
+
+- Reuse the existing assessment renderer for the selected published result. Display its UTC publication date and input-currentness labels separately from a newer run's status, identifier and diagnostic code. Keep a newly published uncertain result and hide its unsupported rating. EN/TR follows the existing localization pattern.
+- Add optional typed response extensions and runtime identity/date/provenance validation in `frontend/src/applications.ts`. Both extensions must be valid when present. A legacy response with neither extension retains its existing behavior; malformed history does not fall back to stale top-level result content. A cross-application/job/run reference is rejected safely.
+- Render no-result and unavailable-result states separately, preserving the newer run status. Before resume verification, a null run shows the waiting state. Retry performs another assessment read; it does not request a new AI run.
+- No new dependencies, backend/API contract edits, CI/security changes, persistence, reanalysis action, worker enablement or deployment. All hiring transitions remain human-controlled. The frontend checks supplement existing server authorization and do not establish an authorization boundary.
+
+### Fresh verification
+
+Windows, Node `v24.22.3`, existing installed dependencies, Vitest/jsdom with mocked Axios and synthetic records. Commands from `frontend/`:
+
+- Test-first: the initial 14 new contract cases failed on the unchanged screen. Additional tests then exposed acceptance of an impossible calendar date and an empty latest-run identifier; both failed before their guards were added. Other supplemental cases pin partial extensions, inconsistent identities/status, and read-only retry recovery.
+- `node node_modules/vitest/vitest.mjs run --no-cache --configLoader runner`: **187 passed across 14 files**, including 23 new #92 cases and all 164 existing tests; exit 0, no reported unhandled errors.
+- `node node_modules/eslint/bin/eslint.js .`: **PASS**, exit 0.
+- `node node_modules/typescript/bin/tsc -b`: **PASS**, exit 0.
+- `node node_modules/vite/bin/vite.js build`: **PASS**, exit 0.
+- A separate read-only agent diff review found no actionable correctness/privacy/runtime regressions in the three frontend files. The reviewer did not rerun tests and does not replace independent human review.
+
+### Acceptance boundary and handoff
+
+This is frontend preparation with synthetic contract responses. Backend/OpenAPI integration, an actual browser/API run and hosted acceptance are **NOT RUN**. The #92 result-history acceptance criterion remains open. After Kaan supplies the pinned #100 API/OpenAPI implementation, compare the exact response schema, exercise current/legacy/none/unavailable/uncertain cases and 401/403 with independent QA, and link real integration evidence to #92/#106.
+
+The weekly report and related #203 investigation evidence were copied here from the previous worktree; the originals remain preserved there. No commits, pushes, new PRs, Issue/checkbox changes or merges were performed for this preparation. Publication and acceptance retain their explicit authorization requirements. No new candidate data, secrets or uncontrolled AI content was introduced.
+
+### Publication authorization and pre-commit checkpoint — 21 November
+
+Barkın explicitly authorized committing/pushing this scoped change, opening a PR into main and requesting `@kaant7` as the single independent domain reviewer. Merge is not authorized. The final pre-commit run again passed 187/187 frontend tests; lint, TypeScript and build are recorded separately above. The current remote main was verified read-only at `2205e786bb8bf80a44baf7e086512f8fbd7a5cde`; its frontend change is the separately merged #202 test synchronization at different lines. This branch remains based on `ade3276`; no main integration or history rewrite was performed. PR CI must validate the combined base/head. Issue #92 and #203 acceptance remain open.
+
+Pre-commit build note: the first fresh Vite build was blocked by sandbox `EPERM` while writing `.vite-temp` through the reused node_modules junction. Repeating the same `node node_modules/vite/bin/vite.js build` command with approved filesystem access passed (1677 modules). Lint and TypeScript had already exited 0 before that build failure. No source, dependency or permission-policy change was made to obtain the passing result.
