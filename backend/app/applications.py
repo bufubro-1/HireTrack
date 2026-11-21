@@ -62,6 +62,12 @@ def aware(value: datetime):
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
+def utc_text(value: datetime) -> str:
+    """UTC RFC 3339 with a trailing Z and whole seconds, the format of every new #100 date field."""
+
+    return aware(value).astimezone(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def digest(value: str):
     return hashlib.sha256(value.encode()).hexdigest()
 

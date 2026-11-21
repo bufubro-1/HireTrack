@@ -252,6 +252,12 @@ Once a run exists, `latest_run` describes that run.
 `last_successful` is always present. Only `state` and `unavailable_reason` are guaranteed. The other fields
 exist only when `state` is `available`.
 
+**One effective status.** The top-level `processing_status` and `anomaly_code`, `latest_run.processing_status`
+and `latest_run.anomaly_code`, `last_successful.processing_status` and the nested assessment's own status are
+all the effective values of the one existing serializer, not the stored run status. The current reader reports
+`uncertain` with `LOW_CONFIDENCE` for a stored `completed` result whose criteria are mostly unknown, and all of
+these fields carry that value, so a client may require them to agree.
+
 ### 4.1 Three separate states for the selected result
 
 - `available`: the referenced document passes pointer identity, input identity and stored assessment

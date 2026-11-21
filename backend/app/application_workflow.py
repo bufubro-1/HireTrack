@@ -16,6 +16,7 @@ from pymongo.errors import PyMongoError
 from app.ai.anomalies import AnomalyCode, StageStatus
 from app.ai.schemas import CandidateProfile, CriterionResult
 from app.ai.scoring import RATING_BASIS, score_criteria
+from app.assessment_history import history_fields
 from app.applications import (
     application_reader,
     audit_admin_read,
@@ -198,6 +199,9 @@ def read_assessment(
         else None
     )
     result = assessment_view(doc, record)
+    result.update(
+        history_fields(db, doc, result, view=assessment_view, stored_model=StoredAssessment)
+    )
     db.applications.update_one(
         {"_id": doc["_id"]},
         {
