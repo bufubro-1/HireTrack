@@ -83,3 +83,48 @@ and current report. Coordinate #154 SES wiring and #123 QA fixture reconciliatio
 on the actual integrated source. These checks do not establish deployed Atlas
 grants, EC2 health, image consistency or #106 acceptance. This runbook itself
 authorizes no live setup, role change, merge or deployment.
+
+The canonical audit index is prepared separately under #89.
+
+## Canonical audit setup and materialization
+
+Use the separately approved setup identity to prepare and verify
+`ix_audit_entity_time` on `audit_records`, then discard the temporary setup
+configuration. The audit option is limited to this collection.
+
+```sh
+python -m app.prepare_runtime_indexes --audit --prepare
+python -m app.prepare_runtime_indexes --audit --check
+```
+
+An authorized materializer uses only read access on the owning collections
+and find/insert on `audit_records`. Invoke one bounded batch at a time.
+
+```sh
+python -m app.audit_materializer --max-batch 100
+```
+
+Exit 0 reports successful processing of the current page. Exit 1 reports
+unmaterialized or inconsistent events and lists their safe source positions.
+Exit 2 indicates a configuration or database failure. Save the page input
+and output on failure, rerun from the same input after resolving the cause,
+and retain unresolved positions if proceeding with independent pages.
+Use `--after` with the preceding `next_cursor` until a page returns a null
+cursor. Start later sweeps from the beginning to pick up events appended to
+earlier documents. The cursor is a scan position, not durable acknowledgment.
+
+The materializer inserts canonical records once and compares their full
+normalized identity and payload on replay. It reads source intents with
+majority read concern and acknowledges majority-journaled canonical writes.
+For legacy events, the position
+within the original append-only array is part of the identity. For new AI
+events, the versioned source key records the application, run, worker attempt,
+stage, stage attempt and outcome. Its SHA-256 digest is truncated to 96 bits
+for the MongoDB ID. A collision is reported if the existing normalized
+record differs. An interrupted write is safe to retry without changing the
+source or existing canonical record.
+
+AI input references append the verified object version after `#` when the
+identifier passes validation. Reserved version characters are percent-encoded.
+The committed assessment event references the exact published assessment ID.
+Historical key-only input references retain their original scope.
