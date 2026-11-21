@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # Bucket names exclude dots, which break TLS for virtual-hosted URLs.
     s3_region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
     s3_resume_bucket: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+    # #142 worker entrypoint. Off by default: enabling it is the PM's separate decision (#98).
+    worker_enabled: bool = False
+    worker_poll_seconds: float = Field(default=5.0, gt=0, le=60)
 
     @property
     def cors_origin_list(self) -> list[str]:

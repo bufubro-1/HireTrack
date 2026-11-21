@@ -21,8 +21,10 @@ from app.applications import router as applications_router
 from app.application_workflow import router as workflow_router
 from app.reanalysis import router as reanalysis_router
 from app.interview_workflow import router as interview_router
-from app.resume_storage import ResumeStore, S3ResumeStore
+from app.resume_storage import ResumeStore
 from app.s3_client import build_s3_client
+from app import storage_config
+from app.storage_config import require_complete_storage_settings
 from app.candidate_access import candidate_access_configured, router as candidate_access_router
 from app.candidate_access_delivery import CandidateCodeSender, SesCandidateCodeSender
 from app import ses_client
@@ -52,32 +54,9 @@ def get_database(request: Request) -> Database:
     return database
 
 
-def require_complete_storage_settings(settings: Settings) -> bool:
-    """Return whether S3 resume storage is configured; reject half configuration.
-
-    The message names the settings only, never their values.
-    """
-
-    configured = (settings.s3_region is not None, settings.s3_resume_bucket is not None)
-    if any(configured) and not all(configured):
-        raise ValueError("S3_REGION and S3_RESUME_BUCKET must be configured together")
-    return all(configured)
-
-
 def configured_resume_store(settings: Settings) -> ResumeStore | None:
-    """Compose the reviewed S3 adapter from secret-free settings (DEL-02-02 / #85).
-
-    Credentials come only from the AWS default chain (the runtime instance
-    profile). A construction failure leaves storage unavailable, so upload
-    endpoints answer with the existing safe 503 instead of provider details.
-    """
-
-    try:
-        client = build_s3_client(settings.s3_region)
-    except Exception:  # noqa: BLE001 - SDK/provider errors must not reach logs or HTTP
-        logger.warning("Resume storage unavailable: S3 client construction failed")
-        return None
-    return S3ResumeStore(client, settings.s3_resume_bucket)
+    # Looks up build_s3_client here so app.main stays the API's patch point for tests.
+    return storage_config.configured_resume_store(settings, build_s3_client)
 
 
 def close_candidate_ses_client(client) -> None:
