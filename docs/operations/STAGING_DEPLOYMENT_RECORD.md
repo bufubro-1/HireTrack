@@ -480,3 +480,54 @@ Owner: the PM merges after the existing approvals.
 
 The later #144 item 3 steps (TLS origin, #161 release, Compose, Atlas and SecureString handoffs)
 are not part of this package. Each one keeps its own authorization.
+
+## 11. Release gates after the #144 checkpoint (21 November 2026)
+
+This section records the #144 release gates after the [Gate 2c go-ahead](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7051103649).
+Earlier sections stay as the 18 November record. The section 8 rows for the Atlas allowlist and the
+SSM parameters were marked "Blocked" on 18 November; they are now done (Gate 2a/2b below). Times are UTC.
+
+### 11.1 Gate status
+
+| Gate | Scope | Status | Evidence |
+|---|---|---|---|
+| 1 | #161 release runbook and #205 shared release lock merged to `main` | Done (PM-confirmed) | [PM confirmation](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7051103649) |
+| 2a | Atlas IP access list `13.51.244.223/32`; `hiretrack_api_role` / `hiretrack_setup_role` review | Done (PM-confirmed) | [role review](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7047403106) |
+| 2b | SecureString parameters `/hiretrack/runtime/api/mongodb-uri:1` and `/hiretrack/runtime/api/jwt-secret:1` (`alias/aws/ssm`) | Done (PM-confirmed); names and versions only | [role review](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7047403106) |
+| 2c | Immutable Arm64 `api` and `web` images from one green `main` SHA | **Done 21 November** | 11.2; [#144 record](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063296970), [provenance](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063502127) |
+| 3 | Host start in a bounded window; Compose plugin; `/opt/hiretrack` sync; `prepare_runtime_indexes --prepare`; `bootstrap_admin` | **Not started. Needs the PM's separate authorization with an explicit start/stop window** | 11.3 |
+| 4 | Let's Encrypt staging then production certificate; `openssl s_client`; #141 CORS change set | Not started; after Gate 3 | #144 |
+
+### 11.2 Gate 2c release images
+
+| Item | Value |
+|---|---|
+| Source | `main` `9813023770e6bcc00445dfa365c38c44e26170d2`; the `CI` workflow on this SHA finished `success` |
+| Build | Clean `git archive` of the source SHA; `docker buildx build --platform linux/arm64 --provenance=false --push`, the same flags as `deploy-staging.yml`. The API stage ran under QEMU on an x86-64 workstation |
+| `hiretrack-smoke-lsoviwpo/api` | tag = full source SHA, `sha256:26685215d5d929ff81b3d8af75647474fffd58bd012e056962857a63433bf826`, `linux/arm64`, pushed 2026-11-21 13:21:51 |
+| `hiretrack-smoke-lsoviwpo/web` | tag = full source SHA, `sha256:189539d496537da026ec37ae4d87d0aa0df100ec51a2ffda9ba0ea038bc4fc79`, `linux/arm64`, pushed 2026-11-21 13:22:43 |
+| Repositories | `eu-north-1`, tag mutability `IMMUTABLE` |
+| Read-back | `aws ecr describe-images` digests match the local image IDs; `docker image inspect` reports `linux/arm64` for both |
+| Base images | `python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b`, `node:22.13.0-bookworm-slim@sha256:f5a0871ab03b035c58bdb3007c3d177b001c2145c18e81817b71624dcf7d8bff`, `nginx:stable-alpine@sha256:901e593c95dc85f5a729f5765516321366ef4ac401821431d408897e95287d0a` (multi-platform references) |
+| API runtime | `Python 3.12.16`. `pip list --format=freeze` matches all 66 pinned packages of `backend/requirements.lock`; the only extra is `pip==25.0.1`. The lock still includes test tools (runbook section 2) |
+
+The runtime host `i-0fe57c4321877900b` stayed `stopped` during Gate 2c.
+
+### 11.3 Gate 3 authorization request
+
+Requested from the PM (Efe): one bounded window for the Gate 3 steps below, within the decision C
+hours (09:00-21:00 Europe/Istanbul). **Proposed window: 22 November 2026, 10:00-13:00
+Europe/Istanbul**, or any other window the PM sets. Each step follows
+[EC2_RELEASE_RUNBOOK.md](EC2_RELEASE_RUNBOOK.md); nothing here is executed by this record.
+
+| # | Step | Runbook | Stop condition |
+|---|---|---|---|
+| 1 | Confirm the region and instance against the #156 stack output; start `i-0fe57c4321877900b` | section 9 of this record | Instance or region mismatch |
+| 2 | Install Docker Compose `v5.7.1` (`docker-compose-linux-aarch64`, pinned SHA-256) through SSM | 3.1 | Checksum mismatch |
+| 3 | Check clock sync (`chronyc tracking`); sync the reviewed `compose*.yaml` and `deploy/staging/` to `/opt/hiretrack`; write `release.env` with the 11.2 digests | 3.2-3.3 | Digest or file mismatch |
+| 4 | `python -m app.prepare_runtime_indexes --prepare` from the API image with the setup identity in a separate tmpfs env file, deleted afterwards | 5 | Non-zero exit (see `RUNTIME_INDEX_SETUP.md`) |
+| 5 | `bootstrap_admin` | #144 | Non-zero exit |
+| 6 | Record the results on #144; stop the host at the end of the window unless Gate 4 is authorized in the same window | section 9 of this record | Window end |
+
+After Gate 3 the PM removes the Atlas `hiretrack_setup` user, as stated on #144. Gate 4 keeps its
+own authorization.
