@@ -353,6 +353,22 @@ def test_a_string_document_id_is_not_a_cleanup_candidate(monkeypatch):
         assert len(report.candidates()) == 1
 
 
+def test_an_embedded_document_id_does_not_abort_the_inventory(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        document = db.ai_assessments.find_one({"application_id": scenario.application_id})
+        db.ai_assessments.insert_one({**document, "_id": {"legacy": "synthetic private value"}})
+
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+
+        assert len(report.items) == 2
+        (unknown,) = [item for item in report.items if item.classification is C.UNKNOWN]
+        assert "synthetic private value" not in repr(unknown)
+        (candidate,) = report.candidates()
+        assert candidate.assessment_id == str(document["_id"])
+        assert classify_assessment(db, candidate.assessment_id, now=scenario.now, settle_seconds=0) == candidate
+
+
 def test_the_recheck_notices_that_a_candidate_became_referenced(monkeypatch):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)

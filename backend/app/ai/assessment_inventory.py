@@ -261,10 +261,11 @@ def _check_settle(settle_seconds) -> None:
 
 
 def _item(document: dict, classification: Classification, reason: str) -> InventoryItem:
+    assessment_id = document["_id"]
     application_id = document.get("application_id")
     run_id, attempt = document.get("run_id"), document.get("attempt")
     return InventoryItem(
-        assessment_id=str(document["_id"]),
+        assessment_id=str(assessment_id) if _is_id(assessment_id) else "<invalid assessment ID>",
         application_id=str(application_id) if _is_id(application_id) else None,
         run_id=run_id if _is_run_id(run_id) else None,
         attempt=attempt if type(attempt) is int and attempt >= 1 else None,
@@ -279,10 +280,11 @@ def inventory_assessments(db, *, now: datetime | None = None, settle_seconds: fl
     _check_settle(settle_seconds)
     now = _aware(now or datetime.now(UTC))
     applications, holders = _load_applications(db)
-    documents = {document["_id"]: document for document in db.ai_assessments.find({}, _ASSESSMENT_FIELDS)}
+    assessments = list(db.ai_assessments.find({}, _ASSESSMENT_FIELDS))
+    documents = {document["_id"]: document for document in assessments if _is_id(document["_id"])}
     items = [
         _item(document, *_classify(document, applications, holders, documents.get, now, settle_seconds))
-        for document in documents.values()
+        for document in assessments
     ]
     dangling = sorted(
         (str(app_id), str(ref))
