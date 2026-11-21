@@ -631,6 +631,12 @@ class FakeProvider:
         except OSError:
             self.closed_by_client.append(time.monotonic())
 
+    def mode_limited_gzip(self, conn):  # a 429 whose body claims a coding and would expand far above the cap
+        self._send(conn, b"429 Too Many Requests", gzip.compress(b"0" * 5_000_000), b"Content-Encoding: gzip\r\n")
+
+    def mode_limited_deep(self, conn):  # a 429 whose JSON body is nested far deeper than any parser accepts
+        self._send(conn, b"429 Too Many Requests", b"[" * 200_000 + b"]" * 200_000)
+
     def mode_gzipbomb(self, conn):  # a small compressed body that would expand far above the cap
         bomb = gzip.compress(b"0" * 5_000_000)
         self._send(conn, b"200 OK", bomb, b"Content-Encoding: gzip\r\n")
