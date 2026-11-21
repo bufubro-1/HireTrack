@@ -86,8 +86,11 @@ without a key keep their explicit `id` (or `source_operation_id` for admin list
 reads) or legacy position-based identity (`hiretrack:audit:legacy:v1:<cursor>`).
 
 Provenance stays separate from identity: `input_reference` carries
-`{object_key}#{urlencoded_object_version}` when a validated `object_version` is
-present, and `output_reference` carries the published `assessment_id` on
+`{object_key}#{urlencoded_object_version}` when a validated token-safe
+`object_version` fits within `maxLength: 512`, or `{object_key}#sha256:{hex}`
+when a verified opaque S3 version exceeds that direct budget or contains
+non-token characters so distinct versions never collapse silently to the bare
+object key. `output_reference` carries the published `assessment_id` on
 `ai.assessment.generated` events.
 
 ## Review and implementation evidence

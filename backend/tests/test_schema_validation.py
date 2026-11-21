@@ -84,6 +84,14 @@ def test_ai_audit_key_allows_stage_and_interrupted_outcomes(stage, attempt, outc
     ('"0123456789abcdef0123456789abcdef"', '"short-run-id"'),
     (',2,', ',0,'),
     (',1,', ',0,'),
+    (',2,', ',02,'),
+    (',1,', ',01,'),
+    (',2,', ',2147483648,'),
+    (',1,', ',2147483648,'),
+    (',2,', ',2147483650,'),
+    (',2,', ',2200000000,'),
+    (',2,', ',3000000000,'),
+    (',1,', ',9999999999,'),
     ('"assessment",1,"completed"', '"worker",0,"failed"'),
     ('"completed"', '"processing"'),
     ('[1,', '[ 1,'),
@@ -92,6 +100,22 @@ def test_ai_audit_key_allows_stage_and_interrupted_outcomes(stage, attempt, outc
 def test_ai_audit_key_rejects_noncanonical_forms(old, new):
     with pytest.raises(ValidationError):
         validate_payload(AUDIT_KEY_EXAMPLE.replace(old, new), "AiAuditSourceEventKey")
+
+
+@pytest.mark.parametrize(("worker_attempt", "stage_attempt"), [
+    (1, 1),
+    (999999999, 1000000000),
+    (1999999999, 2099999999),
+    (2147483647, 1),
+    (1, 2147483647),
+    (2147483647, 2147483647),
+])
+def test_ai_audit_key_accepts_int32_attempt_bounds(worker_attempt, stage_attempt):
+    fields = json.loads(AUDIT_KEY_EXAMPLE)
+    fields[3] = worker_attempt
+    fields[5] = stage_attempt
+    key = json.dumps(fields, separators=(",", ":"))
+    validate_payload(key, "AiAuditSourceEventKey")
 
 
 def test_audit_records_scope_source_keys_to_ai_service_outcomes():
