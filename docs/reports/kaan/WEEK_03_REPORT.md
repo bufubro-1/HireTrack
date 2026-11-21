@@ -1,77 +1,77 @@
-# Kaan — 3. hafta çalışma raporu
+# Kaan — Week 3 Work Report
 
-**Sahip:** Kaan Efe Taş, AI Pipeline<br/>
-**Dönem:** 19–25 Ekim 2026<br/>
-**İlk plan tarihi:** 23 Ekim 2026 (rapor haftanın ortasında, 3. hafta planını incelerken oluşturuldu)<br/>
-**Son güncelleme:** 23 Ekim 2026<br/>
-**Çalışma dalı:** `kaan_feat`
+**Owner:** Kaan Efe Taş, AI Pipeline<br/>
+**Period:** 19–25 October 2026<br/>
+**Initial plan date:** 23 October 2026 (report created mid-week while reviewing the Week 3 plan)<br/>
+**Last updated:** 23 October 2026<br/>
+**Working branch:** `kaan_feat`
 
-**Hafta başı branch eşitlemesi:** `kaan_feat`, 23 Ekim'de `origin/main`
-`06eed58` ucuna hızlı ileri alındı (58 commit geride, kendine özgü commit yoktu;
-çakışma olmadı). Eşitleme sonrası `docs/` bağlantı kontrolü kırık bağlantı
-bulmadı. Bu kayıt, rapor oluşturulmadan önce tamamlanan eşitlemeye aittir.
+**Start-of-week branch sync:** `kaan_feat` was fast-forwarded to `origin/main`
+`06eed58` on 23 October (58 commits behind, no unique commits on the branch;
+no conflicts occurred). After syncing, the `docs/` link check found no broken
+links. This record reflects the sync completed before creating the report.
 
-Kaynaklar: [3. hafta planı](../weekly_plan/WEEK_03_PLAN.md),
-[karar kaydı](WEEK_02_DECISIONS.md), [AI/PDF sınırları](../../ai/AI_PDF_BOUNDARIES.md),
-[profil/assessment şeması](../../ai/PROFILE_ASSESSMENT_SCHEMA.md),
-[ortak karar kuyruğu](../../decisions.md).
+Sources: [Week 3 plan](../weekly_plan/WEEK_03_PLAN.md),
+[decision record](WEEK_02_DECISIONS.md), [AI/PDF boundaries](../../ai/AI_PDF_BOUNDARIES.md),
+[profile/assessment schema](../../ai/PROFILE_ASSESSMENT_SCHEMA.md),
+[shared decision queue](../../decisions.md).
 
-## İşe başlamadan önce: plan
+## Before starting work: plan
 
-| Görev / gereksinim | Ayrıntılı iş adımları ve beklenen çıktı | Kabul ölçütü | Bağımlılık / ortak karar | Planlanan kontrol |
+| Task / requirement | Detailed work steps and expected output | Acceptance criteria | Dependency / shared decision | Planned check |
 |---|---|---|---|---|
-| Adapter arayüzü (FR-06, FR-07, R-03) | `AiProvider` arayüzü, `allows_real_data` bayrağı, gerçek veride kapalı kalan koruma ve deterministik mock sağlayıcı. Gemini adapter'ı bu hafta yazılmaz. | Mock sağlayıcı gerçek veriye karşı reddedilir; testler hosted modeli çağırmaz. | W2-D08 (Gemini ücretsiz kota, yalnız sentetik) | Pytest |
-| PyMuPDF prototipi (FR-04, FR-05, R-01) | Bayt doğrulaması ve metin çıkarımı; şifreli, bozuk, metinsiz, kısa, 10 sayfa üstü ve 30.000 karakter üstü durumları anomali koduna eşlemek. | PDF türü/imza, 5.000.000 bayt, 10 sayfa, ~30.000 karakter için başarı ve hata testleri. | W2-D04b, W2-D04d, W2-D10; Efe'nin completion sözleşmesi | Pytest, sentetik TR/EN PDF |
-| Maskeleme (W2-D09) | E-posta, telefon, URL, T.C. kimlik no, IBAN maskeleme; yalnız tür sayıları. | Sağlayıcıya giden metinde bu desenler yok; sayılar `masked_counts` ile uyumlu. | W2-D09a/b | Pytest |
-| Skor ve belirsizlik (FR-07, W2-D07) | `score_v1` ve %50 `unknown` kuralı. | Ağırlık, ağırlık aktarımı, `unknown` ve eşik testleri. | W2-D07b/c | Pytest |
-| Güvenli audit örneği (FR-18, NFR-06) | Ham içerik taşımayan AI audit kaydı kurucusu. | `service_name`, sürümler, `anomaly_code`, `masked_counts` var; metin, prompt, yanıt yok. | W2-D05, W2-D09b | Pytest |
-| W2-D04/D05 üç sözleşme ayrıntısı | 5 MB bayt yorumu, `422`/`uncertain` ayrımı, `service_name` kapsamı için karar. | Tarihli karar kaydı. | Efe API incelemesi | Karar kaydı |
-| AI belgelerinin hizalanması | `AI_PDF_BOUNDARIES.md` eski embedding ve `.started` satırlarını karar kaydıyla hizalamak. | Çelişen satır kalmaz. | — | Bağlantı kontrolü |
+| Adapter interface (FR-06, FR-07, R-03) | `AiProvider` interface, `allows_real_data` flag, fail-closed guard on real data, and deterministic mock provider. Gemini adapter is not written this week. | Mock provider rejects real data; tests do not call a hosted model. | W2-D08 (Gemini free tier, synthetic only) | Pytest |
+| PyMuPDF prototype (FR-04, FR-05, R-01) | Byte validation and text extraction; mapping encrypted, corrupt, textless, short, >10-page, and >30,000-character cases to anomaly codes. | Success and error tests for PDF type/signature, 5,000,000 bytes, 10 pages, and ~30,000 characters. | W2-D04b, W2-D04d, W2-D10; Efe's completion contract | Pytest, synthetic TR/EN PDF |
+| Masking (W2-D09) | Email, phone, URL, Turkish national ID number, and IBAN masking; type counts only. | Text sent to provider contains none of these patterns; counts match `masked_counts`. | W2-D09a/b | Pytest |
+| Scoring and uncertainty (FR-07, W2-D07) | `score_v1` and 50% `unknown` rule. | Weight, weight redistribution, `unknown`, and threshold tests. | W2-D07b/c | Pytest |
+| Safe audit builder (FR-18, NFR-06) | AI audit record builder carrying no raw content. | `service_name`, versions, `anomaly_code`, `masked_counts` present; no text, prompt, or response. | W2-D05, W2-D09b | Pytest |
+| W2-D04/D05 three contract details | Decision on 5 MB byte interpretation, `422`/`uncertain` distinction, and `service_name` scope. | Dated decision record. | Efe API review | Decision record |
+| Alignment of AI documents | Align older embedding and `.started` rows in `AI_PDF_BOUNDARIES.md` with the decision record. | No contradicting rows remain. | — | Link check |
 
-Bu bölüm planı gösterir; tamamlanma veya kabul kanıtı değildir.
+This section shows the plan; it is not evidence of completion or acceptance.
 
-## Tarihli ilerleme ve tamamlanan işler
+## Dated progress and completed work
 
-| Tarih | Görev | Gerçekleşen çıktı | PR / Project / karar bağlantısı | Durum |
+| Date | Task | Actual output | PR / Project / decision link | Status |
 |---|---|---|---|---|
-| 23 Ekim | W2-D04/D05 üç sözleşme ayrıntısı | W2-D10a: 5 MB = 5.000.000 bayt; W2-D10b: `422` yalnız tür/imza/bayt, sayfa/karakter aşımı `uncertain` + `PDF_TEXT_TRUNCATED`; W2-D10c: `service_name` yalnız servis olaylarında zorunlu. | [Karar kaydı](WEEK_02_DECISIONS.md) | Kaan kararı yazıldı; Efe/Emirhan/Umut incelemesi açık |
-| 23 Ekim | AI belgelerinin hizalanması | `AI_PDF_BOUNDARIES.md` güncel kararlara bağlandı. | aynı PR | Tamamlandı (belge) |
-| 23 Ekim | Prototip modülleri | `backend/app/ai/`: anomali enum'ları, PDF doğrulama ve çıkarım, maskeleme, şemalar, skor, sağlayıcı arayüzü ve mock, audit kurucusu. | — | Kısmen: Gemini adapter'ı ve hat birleştirmesi yok |
-| 23 Ekim | Prototip testleri | `backend/tests/ai/` (aşağıda sonuç). | — | Tamamlandı (modül düzeyi) |
+| 23 October | W2-D04/D05 three contract details | W2-D10a: 5 MB = 5,000,000 bytes; W2-D10b: `422` only for type/signature/bytes, page/character overflow is `uncertain` + `PDF_TEXT_TRUNCATED`; W2-D10c: `service_name` required only on service events. | [Decision record](WEEK_02_DECISIONS.md) | Kaan's decision recorded; Efe/Emirhan/Umut review open |
+| 23 October | Alignment of AI documents | `AI_PDF_BOUNDARIES.md` linked to current decisions. | same PR | Completed (documentation) |
+| 23 October | Prototype modules | `backend/app/ai/`: anomaly enums, PDF validation and extraction, masking, schemas, scoring, provider interface and mock, audit builder. | — | Partial: Gemini adapter and pipeline wiring not yet included |
+| 23 October | Prototype tests | `backend/tests/ai/` (results below). | — | Completed (module level) |
 
-## Test ve inceleme kanıtı
+## Test and review evidence
 
-| Tarih | Komut veya kontrol | Gerçek sonuç | Sınır / açık risk |
+| Date | Command or check | Actual result | Limitation / open risk |
 |---|---|---|---|
-| 23 Ekim | `backend/.venv/bin/python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py tests/ai -q` (Python 3.12.1) | **67 PASS**, 8 uyarı | CI iş akışı yalnız ilk üç dosyayı çalıştırıyor; `tests/ai` CI'a eklenmeli (Emirhan/Umut). Atlas'a bağlı test yok. |
-| 23 Ekim | `tests/ai/test_schemas_match_openapi.py` | PASS | Pydantic modelleri ve anomali/aşama enum'ları `api/openapi.yaml` ile karşılaştırıldı. |
-| 23 Ekim | Docs bağlantı denetimi (`docs/ai`, `docs/reports/kaan`) | Kırık bağlantı yok | Markdown önizlemesi veya lint çalıştırılmadı. |
+| 23 October | `backend/.venv/bin/python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py tests/ai -q` (Python 3.12.1) | **67 PASS**, 8 warnings | CI workflow runs only the first three files; `tests/ai` needs to be added to CI (Emirhan/Umut). No Atlas-connected tests. |
+| 23 October | `tests/ai/test_schemas_match_openapi.py` | PASS | Pydantic models and anomaly/stage enums compared against `api/openapi.yaml`. |
+| 23 October | Docs link check (`docs/ai`, `docs/reports/kaan`) | No broken links | Markdown preview or linter was not run. |
 
-**Doğrulanmadı / sınırlar:**
-- Tüm PDF'ler testte bellekte üretilen **sentetik** dosyalardır; gerçek CV'lerin düzen çeşitliliği (taranmış, çok sütunlu, tablolu) denenmedi. 50/200 karakter eşikleri, 30.000 karakter, %50 belirsizlik ve %70/%30 ağırlıklar hâlâ kalibre edilmemiş varsayımlardır.
-- Dil tespiti (`LANGUAGE_UNSUPPORTED`) uygulanmadı.
-- Gemini adapter'ı, hız limiti davranışı, embedding ve retry/arka plan işi uygulanmadı; bunlar bu haftanın kapsamı dışındadır ([personel planı](../../PERSONEL_PLAN.md): 4. hafta iş kaydı ve hata durumları, 5. hafta metin çıkarımı ve arka plan kaydı, 6. hafta embedding).
-- Maskeleme ad ve adresi yakalamaz (W2-D09a kalan riski). Checksum'ı geçmeyen 11 haneli sayılar telefon olarak maskelenebilir (aşırı maskeleme, güvenli yön).
-- Kurulum notu: yerel Python 3.14.5 ile uyumsuzluk riski nedeniyle testler 3.12 sanal ortamında çalıştırıldı (CI de 3.12).
+**Unverified / limitations:**
+- All PDFs in tests are **synthetic** files generated in memory; layout diversity of real CVs (scanned, multi-column, tabular) was not tested. The 50/200-character thresholds, 30,000 characters, 50% uncertainty, and 70%/30% weights remain uncalibrated assumptions.
+- Language detection (`LANGUAGE_UNSUPPORTED`) is not implemented.
+- Gemini adapter, rate-limit behavior, embedding, and retry/background job are not implemented; these are outside this week's scope ([personnel plan](../../PERSONEL_PLAN.md): Week 4 job record and error states, Week 5 text extraction and background recording, Week 6 embedding).
+- Masking does not capture names and addresses (W2-D09a residual risk). 11-digit numbers failing the national ID checksum may be masked as phone numbers (over-masking, fail-safe direction).
+- Setup note: due to compatibility risk with local Python 3.14.5, tests were executed in a Python 3.12 virtual environment (CI also runs 3.12).
 
-## Devreden işler, blokajlar ve kararlar
+## Carry-over items, blockers, and decisions
 
-| Konu | Sahip | Sonraki adım / hedef tarih | Kaynak veya kanıt |
+| Topic | Owner | Next step / target date | Source or evidence |
 |---|---|---|---|
-| `tests/ai` testlerinin CI iş akışına eklenmesi | Emirhan / Umut | 25 Ekim kontrolü | `.github/workflows` (benim dosyam değil) |
-| `pymupdf` bağımlılığının Dockerfile ve CI'da kurulumu | Emirhan | 25 Ekim kontrolü | `backend/requirements.txt` |
-| Efe'nin completion sözleşmesi ile bayt doğrulamanın birleştirilmesi | Efe + Kaan | 4–5. hafta | [OpenAPI](../../../api/openapi.yaml), [decisions.md](../../decisions.md) |
-| Gemini adapter'ı, hız limitleri ve model adı | Kaan | Hafta 5 (PDF/AI uygulama) | W2-D08 |
-| Embedding üretimi ve Atlas Vector Search indeksi | Kaan + Efe | Hafta 6 | W2-D04c, G-12 |
-| Dil tespiti, retry ve takılı iş taraması uygulaması | Kaan | Hafta 4–5 | W2-D06 |
-| PR #22 AI/PDF kapsam incelemesi sonucu | Kaan | 25 Ekim kontrolü | [decisions.md](../../decisions.md) |
+| Adding `tests/ai` tests to the CI workflow | Emirhan / Umut | 25 October check | `.github/workflows` (not my file) |
+| Installing `pymupdf` dependency in Dockerfile and CI | Emirhan | 25 October check | `backend/requirements.txt` |
+| Integrating byte validation with Efe's completion contract | Efe + Kaan | Weeks 4–5 | [OpenAPI](../../../api/openapi.yaml), [decisions.md](../../decisions.md) |
+| Gemini adapter, rate limits, and model name | Kaan | Week 5 (PDF/AI implementation) | W2-D08 |
+| Embedding generation and Atlas Vector Search index | Kaan + Efe | Week 6 | W2-D04c, G-12 |
+| Language detection, retry, and stuck-job scan implementation | Kaan | Weeks 4–5 | W2-D06 |
+| PR #22 AI/PDF scope review outcome | Kaan | 25 October check | [decisions.md](../../decisions.md) |
 
-## Hafta sonu PR ve main birleşmesi
+## End-of-week PR and main merge
 
 **PR:** [#23](https://github.com/bufubro-1/HireTrack/pull/23), `kaan_feat` → `main`<br/>
-**İstenen inceleyiciler:** Efe (API/veri), Emirhan (CI/güvenlik), Umut (test); 23 Ekim 2026'da PR'a atandı<br/>
-**İnsan incelemesi ve kontroller:** henüz yok; inceleme sonucu PR'a işlenene kadar onaylanmış sayılmaz<br/>
-**Main'e alınan commit:** henüz birleşmedi
+**Requested reviewers:** Efe (API/data), Emirhan (CI/security), Umut (testing); assigned to PR on 23 October 2026<br/>
+**Human review and checks:** none yet; not considered approved until review outcomes are recorded on the PR<br/>
+**Commit merged to main:** not merged yet
 
-Ortak onay gerektiren maddeler [decisions.md](../../decisions.md) kuyruğundadır.
-Bu rapor başka bir üyenin çalışmasını onun adına tamamlandı olarak kaydetmez.
+Items requiring shared approval are tracked in the [decisions.md](../../decisions.md) queue.
+This report does not record another member's work as completed on their behalf.

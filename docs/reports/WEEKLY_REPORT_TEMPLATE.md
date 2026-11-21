@@ -1,45 +1,45 @@
-# <Üye adı> — <hafta numarası> çalışma raporu
+# <Member Name> — Week <week number> Work Report
 
-**Sahip:** <üye adı><br/>
-**Dönem:** <tarih aralığı><br/>
-**İlk plan tarihi:** <gerçek tarih><br/>
-**Son güncelleme:** <gerçek tarih>
+**Owner:** <member name><br/>
+**Period:** <date range><br/>
+**Initial plan date:** <actual date><br/>
+**Last updated:** <actual date>
 
-**Hafta başı branch eşitlemesi:** `<isim>_feat` içine `origin/main` `<commit>`
-birleştirildi; tarih, çakışma çözümü ve etkilenen kontrollerin gerçek sonucu:
-<kanıt>. Bu kayıt, rapor oluşturulmadan önce tamamlanan eşitlemeye aittir.
+**Start-of-week branch sync:** `origin/main` `<commit>` merged into `<name>_feat`;
+date, conflict resolution, and actual outcome of affected checks:
+<evidence>. This record belongs to the sync completed before the report was created.
 
-## İşe başlamadan önce: plan
+## Before Starting Work: Plan
 
-| Görev / gereksinim | Ayrıntılı iş adımları ve beklenen çıktı | Kabul ölçütü | Bağımlılık / ortak karar | Planlanan kontrol |
+| Task / Requirement | Detailed Work Steps and Expected Output | Acceptance Criterion | Dependency / Shared Decision | Planned Check |
 |---|---|---|---|---|
-| <görev> | <adımlar ve çıktı> | <ölçülebilir ölçüt> | <kaynak veya yok> | <test/inceleme> |
+| <task> | <steps and output> | <measurable criterion> | <source or none> | <test/review> |
 
-Bu bölüm planı gösterir; tamamlanma veya kabul kanıtı değildir.
+This section shows the plan; it is not evidence of completion or acceptance.
 
-## Tarihli ilerleme ve tamamlanan işler
+## Dated Progress and Completed Work
 
-| Tarih | Görev | Gerçekleşen çıktı | PR / Project / karar bağlantısı | Durum |
+| Date | Task | Actual Output | PR / Project / Decision Link | Status |
 |---|---|---|---|---|
-| <tarih> | <görev> | <doğrulanmış çıktı> | <bağlantı veya erişim nedeni> | <açık/kısmi/tamamlandı> |
+| <date> | <task> | <verified output> | <link or access reason> | <open/partial/completed> |
 
-## Test ve inceleme kanıtı
+## Test and Review Evidence
 
-| Tarih | Komut veya kontrol | Gerçek sonuç | Sınır / açık risk |
+| Date | Command or Check | Actual Result | Limitation / Open Risk |
 |---|---|---|---|
-| <tarih> | <komut> | <PASS/FAIL/BLOCKED ve sayı> | <ne doğrulanmadı> |
+| <date> | <command> | <PASS/FAIL/BLOCKED and count> | <what was not verified> |
 
-## Devreden işler, blokajlar ve kararlar
+## Carry-Over Work, Blockers, and Decisions
 
-| Konu | Sahip | Sonraki adım / hedef tarih | Kaynak veya kanıt |
+| Topic | Owner | Next Step / Target Date | Source or Evidence |
 |---|---|---|---|
-| <konu> | <sahip> | <adım / tarih> | <bağlantı> |
+| <topic> | <owner> | <step / date> | <link> |
 
-## Hafta sonu PR ve main birleşmesi
+## End-of-Week PR and Main Merge
 
-**PR:** <bağlantı veya açık blokaj><br/>
-**İnsan incelemesi ve kontroller:** <gerçek sonuç / bağlantı><br/>
-**Main'e alınan commit:** <commit veya henüz birleşmedi>
+**PR:** <link or open blocker><br/>
+**Human review and checks:** <actual result / link><br/>
+**Commit merged to main:** <commit or not merged yet>
 
-Ortak onay gerektiren maddeleri `docs/decisions.md` dosyasına bağlayın.
-Başka bir üyenin çalışmasını onun adına tamamlandı diye kaydetmeyin.
+Link items requiring shared approval to `docs/decisions.md`.
+Do not record another member's work as completed on their behalf.

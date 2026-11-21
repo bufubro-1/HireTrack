@@ -1,30 +1,30 @@
-# Oğuzhan Yıldırtan — 3. hafta çalışma raporu
+# Oğuzhan Yıldırtan — Week 3 Work Report
 
-**Sahip:** Oğuzhan Yıldırtan — Workflow Engineer  
-**Dönem:** 19–25 Ekim 2026  
-**İlk plan tarihi:** 25 Ekim 2026 (gecikmiş başlangıç kaydı)  
-**Son güncelleme:** 25 Ekim 2026  
-**Durum:** Transition sözleşmesi ve kabul ölçütleri [PR #25](https://github.com/bufubro-1/HireTrack/pull/25) ile `main`e alındı; ortak ürün/API/QA kabulü ve çalışan uç nokta açık.
+**Owner:** Oğuzhan Yıldırtan — Workflow Engineer
+**Period:** 19–25 October 2026
+**Initial plan date:** 25 October 2026 (late-start record)
+**Last updated:** 25 October 2026
+**Status:** Transition contract and acceptance criteria merged into `main` via [PR #25](https://github.com/bufubro-1/HireTrack/pull/25); shared product/API/QA acceptance and working endpoint remain open.
 
-**Hafta başı branch eşitlemesi:** 25 Ekim'de GitHub karşılaştırmasında `oguzhan_feat` (`02ce3fd`) güncel `main` (`89c3175`) gerisinde 66 commit, ilerisinde 0 commit idi. `main` bu dalın doğrudan devamı olduğundan `oguzhan_feat` çatışmasız fast-forward ile `89c3175` commitine taşındı. Ardından `main...oguzhan_feat` karşılaştırması identical / 0 ahead / 0 behind döndü. ZIP klasöründe `.git` yoktur; yerel `git fetch` veya merge yapıldığı iddia edilmez. Eşitleme belge hazırlanmadan önce GitHub'da yapıldı.
+**Start-of-week branch sync:** In the 25 October GitHub comparison, `oguzhan_feat` (`02ce3fd`) was 66 commits behind and 0 commits ahead of current `main` (`89c3175`). Because `main` was a direct descendant of that branch, `oguzhan_feat` was fast-forwarded without conflict to commit `89c3175`. Subsequently, the `main...oguzhan_feat` comparison returned `identical` / 0 ahead / 0 behind. There is no `.git` directory in the ZIP folder; no local `git fetch` or merge is claimed. The sync was performed on GitHub before preparing this document.
 
-## İşe başlamadan önce: plan
+## Before starting work: plan
 
-| Görev / gereksinim | Ayrıntılı iş adımları ve beklenen çıktı | Kabul ölçütü | Bağımlılık / ortak karar | Planlanan kontrol |
+| Task / requirement | Detailed work steps and expected output | Acceptance criteria | Dependency / shared decision | Planned check |
 |---|---|---|---|---|
-| W3-O01 / FR-09–11, FR-16, FR-18; UC-04 | Mevcut `POST /applications/{application_id}/transitions` taslağını beş durum, altı izinli geçiş, rol/kaynak ve hata sözleşmesine açmak | 25 durum çiftinin tamamı, 6 izin/19 ret; insan ve kaynak kapsamı; audit ve yan etki kuralları; belirsiz kararlar açık | Efe W2-D01 ve manager–ilan ilişkisinin kanıtı; Efe ürün/API incelemesi | Gereksinim–UC–analiz–OpenAPI satır karşılaştırması; Umut fixture ve API kabul örnekleri |
-| W3-O02 / FR-12–15; UC-05/08 | Önceki hafta atama/scorecard/bildirim tercihlerinin durumunu ve devreden kararları kaydetmek | Yalnız kayıtlı Oğuzhan tercihi ile ortak onay ayrımı; Efe/Emirhan/Barkın/Umut bağımlılıkları | [PR #21](https://github.com/bufubro-1/HireTrack/pull/21) kapalı, birleşmemiş; R-04 ve atama yetki çelişkisi açık | [Ortak karar kuyruğu](../../decisions.md) ve kaynak belgelerle tutarlılık |
-| W3-O03 / ders ve teslim | Kişisel haftalık kanıtı PR incelemesine sunmak | Gerçek kontrol sonucu, PR ve Project durumu kayıtlı; çalışan özellik iddiası yok | İnsan incelemesi ve Project erişimi | PR diff, bağlantılar ve CI sonucu |
+| W3-O01 / FR-09–11, FR-16, FR-18; UC-04 | Expand the existing `POST /applications/{application_id}/transitions` draft into five states, six allowed transitions, role/resource rules, and an error contract | All 25 state pairs (6 allowed / 19 rejected); human and resource scope; audit and side-effect rules; undecided items explicitly marked open | Efe W2-D01 and proof of manager–job relationship; Efe product/API review | Row-by-row comparison across requirements–UC–analysis–OpenAPI; Umut fixtures and API acceptance examples |
+| W3-O02 / FR-12–15; UC-05/08 | Record the status of prior-week assignment/scorecard/notification preferences and carry-over decisions | Clear distinction between Oğuzhan's recorded preference and shared team approval; Efe/Emirhan/Barkın/Umut dependencies | [PR #21](https://github.com/bufubro-1/HireTrack/pull/21) closed unmerged; R-04 and assignment authority discrepancy open | Consistency with [shared decision queue](../../decisions.md) and source documents |
+| W3-O03 / course and delivery | Submit personal weekly evidence for PR review | Actual check results, PR, and Project status recorded; no claim of a working feature | Human review and Project access | PR diff, links, and CI outcome |
 
-Bu plan 25 Ekim'de yazılmıştır; 19–24 Ekim için geriye dönük tamamlanma iddiası değildir.
+This plan was written on 25 October; it is not a retroactive claim of completion for 19–24 October.
 
-## Transition sözleşmesi — inceleme önerisi
+## Transition contract — review proposal
 
-**Kaynak baz:** [FR-09–11/16/18](../../REQUIREMENTS.md), [UC-04](../../requirements/USE_CASES.md), [ANALYSIS §4–5](../../ANALYSIS.md), [OpenAPI taslağı](../../../api/openapi.yaml) ve [2. hafta workflow kaydı](WEEK_02_WORKFLOW.md). Oğuzhan altı ileri geçişi 16 Ekim'de kendi workflow tercihi olarak kabul etti; [PR #21](https://github.com/bufubro-1/HireTrack/pull/21) bu ve atama/bildirim/puan tercihlerini kaydetti ancak **birleşmeden kapandı**. Efe'nin ortak ürün/API kararı ve Umut'un QA incelemesi bu kayıtlarla varsayılmaz. Aşağıdaki sınırlar uygulama önerisidir; mevcut backend yalnız sağlık ve kök uçlarını sunar.
+**Source baseline:** [FR-09–11/16/18](../../REQUIREMENTS.md), [UC-04](../../requirements/USE_CASES.md), [ANALYSIS §4–5](../../ANALYSIS.md), [OpenAPI draft](../../../api/openapi.yaml), and [Week 2 workflow record](WEEK_02_WORKFLOW.md). Oğuzhan accepted the six forward transitions on 16 October as his workflow preference; [PR #21](https://github.com/bufubro-1/HireTrack/pull/21) recorded this along with his assignment/notification/rating preferences, but **closed without merging**. Efe's shared product/API decision and Umut's QA review are not assumed from these records. The boundaries below are an implementation proposal; the current backend exposes only health and root endpoints.
 
-**İstek/yanıt:** `POST /applications/{application_id}/transitions` dahili insan JWT'si ister. Gövde, OpenAPI'deki `target_state` (zorunlu, `PipelineState`) ve `reason` (isteğe bağlı, verilirse 1–2000 karakter) alanlarından oluşur. `actor_id`, rol veya kaynak yetkisi istemciden alınmaz. Başarılı yanıt mevcut OpenAPI'deki `200` `Application` şemasıdır. Geçiş sonrasındaki durum sunucudan okunur; başlangıç `Applied`tir. Bu belge yeni alan veya uç nokta eklemez.
+**Request/response:** `POST /applications/{application_id}/transitions` requires an internal human JWT. The request body consists of the OpenAPI fields `target_state` (required, `PipelineState`) and `reason` (optional, 1–2000 characters when provided). `actor_id`, role, or resource authorization is never taken from the client. A successful response returns `200` with the `Application` schema in current OpenAPI. Post-transition state is read from the server; the initial state is `Applied`. This document adds no new fields or endpoints.
 
-| Mevcut durum → hedef | Applied | Screened | Technical Interview | Offer | Rejected |
+| Current state → target | Applied | Screened | Technical Interview | Offer | Rejected |
 |---|---|---|---|---|---|
 | Applied | 422 | **200** | 422 | 422 | **200** |
 | Screened | 422 | 422 | **200** | 422 | **200** |
@@ -32,55 +32,55 @@ Bu plan 25 Ekim'de yazılmıştır; 19–24 Ekim için geriye dönük tamamlanma
 | Offer | 422 | 422 | 422 | 422 | 422 |
 | Rejected | 422 | 422 | 422 | 422 | 422 |
 
-Bu tablo yalnız **kimliği ve kaynak yetkisi doğrulanmış aktörün** iş kuralı sonucudur: altı izinli, 19 yasak çift. Aynı duruma istek, geri dönüş, aşama atlama veya terminalden yeniden açma yoktur. `Offer` ve `Rejected` kararını AI puanı, PDF sonucu, servis hesabı veya scorecard otomatik başlatamaz. `Technical Interview → Offer` için kaynaklarda asgari scorecard sayısı ya da puan eşiği onaylanmadığından burada icat edilmez.
+This table shows the business-rule outcome strictly for **an actor whose identity and resource authorization have already been verified**: six allowed and 19 disallowed pairs. Same-state requests, backward moves, stage skips, or reopenings from a terminal state are not permitted. Neither `Offer` nor `Rejected` can be initiated automatically by an AI score, PDF result, service account, or scorecard. Because no minimum scorecard count or rating threshold is approved in existing sources for `Technical Interview → Offer`, none is invented here.
 
-**Yetki sırası:** (1) Dahili JWT yok/geçersizse `401`. (2) JWT'deki sunucu doğrulamalı rol recruiter veya ilgili başvurunun hiring manager'ı değilse `403`; kaynak varlığını saklama politikası uygulanırsa kapsam dışı kayıt için `404`. Administrator, interviewer, candidate token ve AI/servis kimliği reddedilir. (3) Sunucu başvurunun ilanını ve manager–ilan/başvuru yetki ilişkisini doğrular. Başvuru ID'si veya istekteki rol beyanı tek başına erişim kanıtı değildir. (4) Yalnız yetkili aktöre 25 çiftlik kural uygulanır; geçersiz çift `422`. Yetki reddi durum matrisini açığa çıkarmaz. Efe'nin `Relevant` ilişkisinin saklanması ve 403/404 gizleme seçimi için ortak karar gerekir.
+**Authorization order:** (1) If the internal JWT is missing or invalid, return `401`. (2) If the server-verified role in the JWT is neither recruiter nor the hiring manager of the relevant application, return `403` (or `404` for out-of-scope records if a resource-existence hiding policy is applied). Administrator, interviewer, candidate token, and AI/service identities are rejected. (3) The server verifies the application's job posting and the manager–job/application authorization relationship. Knowing the application ID or claiming a role in the request is not proof of access. (4) Only for an authorized actor is the 25-pair transition matrix evaluated; an invalid pair returns `422`. Authorization denials must not leak the state matrix. A shared decision with Efe is required on storing the `Relevant` relationship and choosing between `403` and `404` hiding.
 
-**Başarılı geçişin gözlenebilir sonucu:** Başvuru durumu bir kez değişir; audit kaydı aktör referansı, önceki/yeni durum, zaman ve verilmişse iç `reason` ile ilişkilendirilir. Oğuzhan'ın [PR #21](https://github.com/bufubro-1/HireTrack/pull/21) tercihi, altı geçişin her biri için **bir** aday durum bildirim olayıdır. Aday mesajına iç neden, AI skoru/rationale, ham prompt veya scorecard girmez. Kalıcı audit/bildirim olayı ile durum yazımının birlikte korunması, tekrar isteğinin aynı olayı çoğaltmaması ve eşzamanlı eski-durum isteklerinden en fazla birinin başarıya ulaşması uygulama kabulünde ölçülmelidir. Transaction/outbox tasarımı, idempotency anahtarı ve yarış için yeni HTTP yanıtı Efe/Emirhan kararı olmadan burada kesinleşmez. Sağlayıcı teslim hatası başarılı insan geçişini geri almaz; olayın teslim durumu ayrıca görünür olmalıdır.
+**Observable outcome of a successful transition:** The application state changes once; an audit record is associated with the actor reference, previous/new state, timestamp, and internal `reason` if provided. Oğuzhan's preference in [PR #21](https://github.com/bufubro-1/HireTrack/pull/21) is **one** candidate status notification event for each of the six transitions. Internal reasons, AI scores/rationale, raw prompts, and scorecards never enter candidate messages. Preserving the persistent audit/notification event together with the state write, ensuring duplicate requests do not multiply the same event, and guaranteeing that at most one of concurrent same-prior-state requests succeeds must be verified during implementation acceptance. Transaction/outbox design, idempotency keys, and any new HTTP response code for race conditions are not finalized here without an Efe/Emirhan decision. A provider delivery failure does not roll back a successful human transition; the event's delivery status must remain separately visible.
 
-**Başarısız isteğin gözlenebilir sonucu:** `401`, `403`/`404` ve `422` durum değiştirmez; başarılı geçiş audit'i veya aday durum bildirim olayı oluşturmaz. Güvenlik amaçlı reddedilen isteklerin ayrı audit politikası Efe'nin kararıdır. Eksik/uygunsuz gövde mevcut OpenAPI `422` doğrulama yanıtına gider. Bu belge hata gövdesi veya henüz tanımlanmamış `409` sözleşmesi uydurmaz.
+**Observable outcome of a failed request:** `401`, `403`/`404`, and `422` do not change the application state and do not create a successful transition audit entry or candidate status notification event. A separate security audit policy for rejected requests is Efe's decision. A missing or malformed body falls under the existing OpenAPI `422` validation response. This document does not invent an error body or an unapproved `409` contract.
 
-## Umut ile kabul örnekleri
+## Acceptance examples with Umut
 
-| ID | Sentetik tetikleyici | Beklenen kanıt | Durum |
+| ID | Synthetic trigger | Expected evidence | Status |
 |---|---|---|---|
-| WF-W3-01 | Her durumdan her hedefe yetkili recruiter ile istek | 25 çift: 6 başarı, 19 `422`; yasak çiftte state/audit başarı olayı/bildirim değişmez | QA fixture var; API testi bekliyor |
-| WF-W3-02 | İlgili manager altı izinli çiftten birini başlatır; ilgisiz manager aynı isteği yapar | İlki başarı; ikincisi `403` veya kararlaştırılmış `404`; ilgisiz yöneticiye durum sızmaz | Kaynak ilişkisi/API bekliyor |
-| WF-W3-03 | Administrator, interviewer, candidate token veya AI/servis `Offer`/`Rejected` ister | Rol/kimlik reddi; hiçbir durum/audit başarı olayı/bildirim yok | API/RBAC bekliyor |
-| WF-W3-04 | Kimliksiz istek, eksik `target_state`, bilinmeyen durum veya geçersiz `reason` | Sırasıyla `401` veya şema `422`; yan etki yok | API bekliyor |
-| WF-W3-05 | Aynı kaynak durumdan iki eşzamanlı geçerli istek | En fazla bir başarılı geçiş, tek audit başarı kaydı ve tek aday bildirim olayı; yarış hata kodu Efe ile kararlaştırılacak | Transaction/idempotency kararı bekliyor |
-| WF-W3-06 | Başarılı geçiş sonrası sağlayıcı timeout'u ve istemci tekrarı | Pipeline geri dönmez; olay tekil/izlenebilir; `accepted` ile `delivered` karıştırılmaz | Emirhan/Efe R-04 kararı bekliyor |
-| WF-W3-07 | Düşük AI puanı, parse/PDF hatası veya scorecard gönderimi | Kendiliğinden `Offer`, `Rejected` veya aday durum bildirimi yok | API olay sınırı bekliyor |
+| WF-W3-01 | Request from every state to every target by an authorized recruiter | 25 pairs: 6 successes, 19 `422`; on disallowed pairs, state/audit success event/notification remain unchanged | QA fixture exists; awaiting API test |
+| WF-W3-02 | Relevant manager initiates one of the six allowed pairs; unrelated manager makes the same request | First succeeds; second returns `403` or agreed `404`; state does not leak to unrelated manager | Awaiting resource relationship/API |
+| WF-W3-03 | Administrator, interviewer, candidate token, or AI/service requests `Offer`/`Rejected` | Role/identity rejection; no state change, audit success event, or notification | Awaiting API/RBAC |
+| WF-W3-04 | Unauthenticated request, missing `target_state`, unknown state, or invalid `reason` | `401` or schema `422` respectively; no side effects | Awaiting API |
+| WF-W3-05 | Two concurrent valid requests from the same source state | At most one successful transition, single audit success record, and single candidate notification event; race error code to be decided with Efe | Awaiting transaction/idempotency decision |
+| WF-W3-06 | Provider timeout and client retry after a successful transition | Pipeline does not roll back; event is unique/traceable; `accepted` is not conflated with `delivered` | Awaiting Emirhan/Efe R-04 decision |
+| WF-W3-07 | Low AI score, parse/PDF error, or scorecard submission | No automatic `Offer`, `Rejected`, or candidate status notification | Awaiting API event boundary |
 
-[Umut'un 3. hafta raporu](../umut/WeekThreeQAReport.md), 25 matris ve sekiz aktör/kaynak **sentetik fixture** örneği ile 49 fixture testinin geçtiğini; tüm pytest paketinde 63 PASS/12 FAIL, Behave'de 1 PASS/1 FAIL/40 ERROR bulunduğunu kaydeder. Bu sayılar Umut'un ortamındaki rapor kanıtıdır, bu çalışma tarafından yeniden çalıştırılmış sonuç değildir. Çalışan transition API'si ve gerçek RBAC doğrulaması yoktur; fixture PASS özelliğin kabulü sayılmaz.
+[Umut's Week 3 report](../umut/WeekThreeQAReport.md) records that 49 fixture tests pass with 25 matrix cases and eight actor/resource **synthetic fixture** cases, while the full pytest suite has 63 PASS / 12 FAIL and Behave has 1 PASS / 1 FAIL / 40 ERROR. Those numbers are reported evidence from Umut's environment, not results re-executed by this work. There is no working transition API or live RBAC enforcement yet; passing fixtures do not constitute feature acceptance.
 
-## Tarihli ilerleme ve tamamlanan işler
+## Dated progress and completed work
 
-| Tarih | Görev | Gerçekleşen çıktı | PR / Project / karar bağlantısı | Durum |
+| Date | Task | Actual output | PR / Project / decision link | Status |
 |---|---|---|---|---|
-| 25 Ekim | Dal eşitleme | `oguzhan_feat` fast-forward ile `89c3175`; karşılaştırma identical | [main commit](https://github.com/bufubro-1/HireTrack/commit/89c3175b6745dd0d0e741d78a720d4f8bcffb3c9) | Tamamlandı |
-| 25 Ekim | W3-O01 | Yukarıdaki sözleşme ve yedi kabul örneği `main`e alındı | [PR #25](https://github.com/bufubro-1/HireTrack/pull/25), [merge `8e478a2`](https://github.com/bufubro-1/HireTrack/commit/8e478a2d43f377ad241eed0657dd4b18e18ac335) | Belge teslimi tamamlandı; ürün/API/QA kabulü açık |
+| 25 October | Branch sync | `oguzhan_feat` fast-forwarded to `89c3175`; comparison identical | [main commit](https://github.com/bufubro-1/HireTrack/commit/89c3175b6745dd0d0e741d78a720d4f8bcffb3c9) | Completed |
+| 25 October | W3-O01 | Contract above and seven acceptance examples merged to `main` | [PR #25](https://github.com/bufubro-1/HireTrack/pull/25), [merge `8e478a2`](https://github.com/bufubro-1/HireTrack/commit/8e478a2d43f377ad241eed0657dd4b18e18ac335) | Documentation delivery completed; product/API/QA acceptance open |
 
-## Test ve inceleme kanıtı
+## Test and review evidence
 
-| Tarih | Komut veya kontrol | Gerçek sonuç | Sınır / açık risk |
+| Date | Command or check | Actual result | Limitation / open risk |
 |---|---|---|---|
-| 25 Ekim | GitHub `main...oguzhan_feat` karşılaştırması | `identical`, 0 ahead / 0 behind, eşitleme sonrası | Yerel ZIP Git deposu değildir |
-| 25 Ekim | Mevcut OpenAPI/FR/UC/ANALYSIS ve Umut fixture satır karşılaştırması | Beş durum ve altı izinli çift uyumlu; OpenAPI yalnız rol sınırını ve genel `422`yi söylüyor | Matris ve tek bildirim olayı OpenAPI'de kesin sözleşme değil |
-| 25 Ekim | Python standart kütüphanesiyle `make_pipeline_transition_cases()` / `make_pipeline_actor_cases()` ve rapor tablosu/link/fence kontrolü | PASS: 25 çift (6 izin/19 ret), 8 aktör örneği (2 izin), rapor tablosu ve göreli bağlantılar | Sentetik veri ve belge tutarlılığı; çalışan API testi değildir |
-| 25 Ekim | GitHub PR #25 CI, head `2a20623` | [Backend foundation](https://github.com/bufubro-1/HireTrack/actions/runs/40191950803/job/121164619079) ve [frontend test/lint/build](https://github.com/bufubro-1/HireTrack/actions/runs/40191950803/job/121164619228): 2/2 başarılı | Workflow API kabul testi değildir |
+| 25 October | GitHub `main...oguzhan_feat` comparison | `identical`, 0 ahead / 0 behind after sync | Local ZIP is not a Git repository |
+| 25 October | Row-by-row comparison of current OpenAPI/FR/UC/ANALYSIS and Umut fixtures | Five states and six allowed pairs match; OpenAPI states only the role boundary and generic `422` | Matrix and single notification event are not yet explicit contracts in OpenAPI |
+| 25 October | Python standard-library check of `make_pipeline_transition_cases()` / `make_pipeline_actor_cases()` and report table/link/fence validation | PASS: 25 pairs (6 allowed / 19 rejected), 8 actor cases (2 allowed), report tables, and relative links | Synthetic data and document consistency only; not a working API test |
+| 25 October | GitHub PR #25 CI, head `2a20623` | [Backend foundation](https://github.com/bufubro-1/HireTrack/actions/runs/40191950803/job/121164619079) and [frontend test/lint/build](https://github.com/bufubro-1/HireTrack/actions/runs/40191950803/job/121164619228): 2/2 passed | Not a workflow API acceptance test |
 
-## Devreden işler, blokajlar ve kararlar
+## Carry-over items, blockers, and decisions
 
-| Konu | Sahip | Sonraki adım / hedef | Kaynak veya kanıt |
+| Topic | Owner | Next step / target | Source or evidence |
 |---|---|---|---|
-| W2-D01 / W2-R08 | Efe + Oğuzhan; Umut incelemesi | `Relevant` manager ilişkisinin DB/authorize denetimini, kapsam gizleme ve geçiş kuralını ortak onaylamak | [Karar kuyruğu](../../decisions.md), [Efe raporu](../efe/WEEK_03_REPORT.md) |
-| Atama ve scorecard | Efe + Oğuzhan; Barkın/Umut | Oğuzhan'ın yalnız recruiter ataması ve kriter başına 1–5 + yazılı gerekçe tercihlerini, güncel ANALYSIS R/M/A atama tablosuyla uzlaştırmak; kriter listesi ve düzeltmeyi kararlaştırmak | [Kapalı, birleşmemiş PR #21](https://github.com/bufubro-1/HireTrack/pull/21), [UC-05](../../requirements/USE_CASES.md) |
-| R-04 bildirim | Oğuzhan + Emirhan; Efe/Umut | Sağlayıcı, retry/backoff, dedup/outbox ve saklama politikasını kararlaştırmak | [Karar kuyruğu](../../decisions.md) |
-| PR/Project kanıtı | Oğuzhan + Emirhan | PR ve CI/inceleme kanıtını Project maddesine bağlamak; 25 Ekim Safari kontrolünde `users/bufubro-1/projects/2` 404 döndü, depo Projects listesi 0 açık/0 kapalı gösterdi. Project maddesi güncellenmedi; Emirhan erişimi/bağlantıyı doğrulamalı. | [PR #25](https://github.com/bufubro-1/HireTrack/pull/25), [3. hafta planı](../weekly_plan/WEEK_03_PLAN.md) |
+| W2-D01 / W2-R08 | Efe + Oğuzhan; Umut review | Jointly approve DB/authorization verification of the `Relevant` manager relationship, scope hiding, and transition rules | [Decision queue](../../decisions.md), [Efe's report](../efe/WEEK_03_REPORT.md) |
+| Assignment and scorecard | Efe + Oğuzhan; Barkın/Umut | Reconcile Oğuzhan's recruiter-only assignment and per-criterion 1–5 + written rationale preferences with the current ANALYSIS R/M/A assignment table; decide criteria list and revision behavior | [Closed, unmerged PR #21](https://github.com/bufubro-1/HireTrack/pull/21), [UC-05](../../requirements/USE_CASES.md) |
+| R-04 notification | Oğuzhan + Emirhan; Efe/Umut | Decide provider, retry/backoff, dedup/outbox, and retention policy | [Decision queue](../../decisions.md) |
+| PR/Project evidence | Oğuzhan + Emirhan | Link PR and CI/review evidence to the Project item; in the 25 October Safari check, `users/bufubro-1/projects/2` returned 404 and the repository Projects list showed 0 open / 0 closed. Project item was not updated; Emirhan must verify access/linking. | [PR #25](https://github.com/bufubro-1/HireTrack/pull/25), [Week 3 plan](../weekly_plan/WEEK_03_PLAN.md) |
 
-## Hafta sonu PR ve main birleşmesi
+## End-of-week PR and main merge
 
-**PR:** [#25 — Week 3 transition contract](https://github.com/bufubro-1/HireTrack/pull/25), 25 Ekim'de kullanıcı talimatıyla birleştirildi; iki Markdown dosyası değişti.  
-**İnsan incelemesi ve kontroller:** PR'da insan review kaydı yoktu; Efe'nin ürün/API ve Umut'un kabul örneği incelemesi açık. Head `2a20623` için backend ve frontend CI 2/2 başarılı.  
-**Main'e alınan commit:** [8e478a2](https://github.com/bufubro-1/HireTrack/commit/8e478a2d43f377ad241eed0657dd4b18e18ac335). Bu birleşme çalışan workflow veya ortak ürün/API/QA kabulü değildir.
+**PR:** [#25 — Week 3 transition contract](https://github.com/bufubro-1/HireTrack/pull/25), merged on 25 October per user instruction; two Markdown files changed.
+**Human review and checks:** No human review record on the PR; Efe's product/API review and Umut's acceptance example review remain open. Backend and frontend CI passed 2/2 for head `2a20623`.
+**Commit merged to main:** [8e478a2](https://github.com/bufubro-1/HireTrack/commit/8e478a2d43f377ad241eed0657dd4b18e18ac335). This merge does not constitute a working workflow or shared product/API/QA acceptance.

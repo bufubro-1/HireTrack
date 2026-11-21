@@ -1,82 +1,80 @@
-# W5-E01–03 — inceleme ve PR paketi
+# W5-E01–03 — Review and PR Package
 
-**WF-API-01 güncellemesi:** Kullanıcı, dört eksik acceptance API/testinin
-de çözülmesini istedi. Bu genişleme aşağıdaki ilk W5 tesliminin üzerine
-eklenir: mevcut assessment/run okuması, yetkili insan geçişleri,
-immutable scorecard ve güvenli notification-event okuması.
-Son tam backend **283 PASS, 2 SKIP**, BDD **14 PASS, 31 SKIP**.
-Önceki dört FAIL kaydı o eski doğrulama anına aittir.
-İki puan (1–5), zorunlu feedback/tek gönderim ve başvuruya özel manager
-yazma yetkisi kullanıcı tercihi olarak kaydedildi; assignment/delivery
-yönetimi ve diğer sahiplerin teknik kabulü açık.
-AWS konuları [Emirhan review PR #58'de](https://github.com/bufubro-1/HireTrack/pull/58)
-ayrıca ele alınır.
+**WF-API-01 update:** The user requested that the four missing acceptance APIs/tests
+also be resolved. This expansion builds on top of the initial W5 delivery below:
+existing assessment/run read, authorized human transitions, immutable scorecard,
+and safe notification-event read.
+Latest full backend suite: **283 PASS, 2 SKIP**; BDD: **14 PASS, 31 SKIP**.
+The previous four FAIL records belong to that earlier verification snapshot.
+Two ratings (1–5), required feedback/single submission, and application-scoped manager
+write authorization were recorded as user preferences; assignment/delivery
+management and technical acceptance by the other owners remain open.
+AWS topics are addressed separately in [Emirhan review PR #58](https://github.com/bufubro-1/HireTrack/pull/58).
 
-**Hazırlık tarihi:** 8 Kasım 2026<br/>
-**Sahip:** Efe Emin Uzundemir<br/>
-**Durum:** [Taslak PR #57](https://github.com/bufubro-1/HireTrack/pull/57) açık;
-kaynak commit CI'ı başarılı, bağımsız insan review'u açık.<br/>
-**Yerel inceleme bazı:** `docs/aws-shared-decisions` / `d2c9705`.<br/>
-**Teslim bazı:** Fetch ile doğrulanan `origin/main` `37462eca5b7ab635210ee8a681a473c7ff4fbcd6`;
-teslim dalı `feature/w5-application-intake`.
-Özgün çalışma ağacı korunur; [ayrı AWS önerisi PR #55](https://github.com/bufubro-1/HireTrack/pull/55)
-metni bu teslimin dışında tutulur.
+**Preparation date:** 8 November 2026<br/>
+**Owner:** Efe Emin Uzundemir<br/>
+**Status:** [Draft PR #57](https://github.com/bufubro-1/HireTrack/pull/57) open;
+source commit CI succeeded, independent human review open.<br/>
+**Local review base:** `docs/aws-shared-decisions` / `d2c9705`.<br/>
+**Delivery base:** Fetch-verified `origin/main` `37462eca5b7ab635210ee8a681a473c7ff4fbcd6`;
+delivery branch `feature/w5-application-intake`.
+The original working tree is preserved; the text of [separate AWS proposal PR #55](https://github.com/bufubro-1/HireTrack/pull/55)
+is kept out of this delivery.
 
-**Kaynak commit:** [`19d3ee7`](https://github.com/bufubro-1/HireTrack/commit/19d3ee73bbcb73e121e59c906a37c22976de216c).<br/>
-**Uzak kaynak CI:** [run `42512296202`](https://github.com/bufubro-1/HireTrack/actions/runs/42512296202)
-backend ve frontend işleri SUCCESS. Dokümantasyon güncellemeleri
-sonrasındaki head kontrolü PR üzerinden ayrıca doğrulanır.
+**Source commit:** [`19d3ee7`](https://github.com/bufubro-1/HireTrack/commit/19d3ee73bbcb73e121e59c906a37c22976de216c).<br/>
+**Remote source CI:** [run `42512296202`](https://github.com/bufubro-1/HireTrack/actions/runs/42512296202)
+backend and frontend jobs SUCCEEDED. The head check following documentation
+updates is verified separately on the PR.
 
-[Haftalık rapor](WEEK_05_REPORT.md) ürün kabul beyanlarını ve önceki
-ortam sonuçlarını korur. Bu belge güncel inceleme kapsamını ve önerilen
-PR metnini verir. Issue numarası uydurulmadı; takip ID'leri W5-E01–06,
-AWS-02; bağlantılı işler #26 ve #46'dır.
+The [weekly report](WEEK_05_REPORT.md) preserves product acceptance statements
+and earlier environment results. This document provides the current review scope
+and proposed PR text. No Issue number was fabricated; tracking IDs are W5-E01–06
+and AWS-02, with linked items #26 and #46.
 
-## İnceleme kapsamı
+## Review scope
 
-- Başvuru oluşturma, personel liste/detay ve iki upload ucu; tek kuruluş
-  RBAC, grant özetleri, veri minimizasyonu ve güvenli hata yanıtları.
-- Gerçek byte/MIME/imza/SHA-256 doğrulamasından sonra atomik metadata ve
-  pending iş; sürüme bağlı çıkarım, worker claim'i ve immutable deneme sonuçları.
-- S3 adaptör taslağı ve Barkın'ın önceden alınmış W5 istemcisinden
-  uyarlanan request katmanı; dinamik imzalı başlıklar ve retry sözleşmesi.
-- İlgili OpenAPI, otomatik BDD/pytest ve CI kapsamı; güncel durum/karar belgeleri.
+- Application creation, staff list/detail, and two upload endpoints; single-organization
+  RBAC, grant digests, data minimization, and safe error responses.
+- Atomic metadata and pending job persistence after real byte/MIME/signature/SHA-256
+  verification; version-bound extraction, worker claiming, and immutable attempt results.
+- S3 adapter draft and request layer adapted from Barkın's previously merged W5 client;
+  dynamic signed headers and retry contract.
+- Relevant OpenAPI, automated BDD/pytest and CI coverage; updated status/decision documents.
 
-`HireTrack_CMPE331_REMEDIATION_TODO.md` başlangıçtan beri kullanıcı
-tarafından değiştirilmişti; pakete alınmaz. Mevcut dal/commit geçmişi
-korunmuştur. Manifest/lockfile değişikliği, veri taşıma veya cloud
-dağıtımı yapılmadı. Ayrı görev dalı için öneri:
-`feature/w5-application-intake`; kullanıcı branch/fetch/commit/push ve
-taslak PR işlemlerini bu görev için ayrıca onayladı.
-[AGENTS.md](../../../AGENTS.md) `2'deki diğer yetki sınırları korunur.
+`HireTrack_CMPE331_REMEDIATION_TODO.md` had been modified by the user from the start
+and is excluded from the package. Existing branch/commit history is preserved. No
+manifest/lockfile changes, data migrations, or cloud deployments were performed.
+Recommended dedicated task branch: `feature/w5-application-intake`; the user separately
+authorized branch/fetch/commit/push and draft PR operations for this task.
+All other authority boundaries in [AGENTS.md](../../../AGENTS.md) §2 remain in effect.
 
-## Teknik inceleme sonucu ve reviewer soruları
+## Technical review outcome and reviewer questions
 
-Agent'ın kendi incelemesinde düzeltilenler:
+Fixed during the agent's self-review:
 
-| Bulgu | Etki | Düzeltme ve kanıt |
+| Finding | Impact | Fix and evidence |
 |---|---|---|
-| R1 — kaybolan PUT yanıtından sonra `412` | Aynı hedefe retry sürekli reddedilerek completion'a ulaşılamıyordu | `412` sonrasında backend byte/sürüm doğrulaması çağrılır; backend reddi başarıya çevrilmez. Başarı ve checksum reddi testleri eklendi. |
-| R2 — süresi dolan PUT URL'sinde `403` | İstemci eski hedefi tekrar kullanıyordu | Hedef temizlenir; aynı başvuru ile yeni intent alınır. Retry testi eklendi. |
+| R1 — `412` after a lost PUT response | Retrying the same target was repeatedly rejected, preventing completion | After `412`, backend byte/version verification is invoked; backend rejection is never converted into success. Added success and checksum-rejection tests. |
+| R2 — `403` on an expired PUT URL | The client reused the expired target | The target is cleared and a fresh intent is requested for the same application. Added retry test. |
 
-Bu bulgular yerelde düzeltildi. Agent incelemesi bağımsız insan review'u
-değildir. Alan sahipleri şu somut noktaları incelemelidir:
+These findings were fixed locally. Agent review is not an independent human review.
+Domain owners should inspect the following concrete points:
 
-| İnceleyen | Kontrol / beklenen kayıt |
+| Reviewer | Check / expected record |
 |---|---|
-| Oğuzhan | Tek kuruluş manager okuma sınırı ve ObjectId `interviewer_ids` üyeliğinin ilerideki atama sözleşmesiyle uyumu |
-| Umut | 401/403/404/422/503, kaynak kapsamı, byte reddi, eşzamanlı completion, DB hatası ve eski worker yazmasının engellenmesi; testlerin gözlenebilir davranışı doğrulaması |
-| Kaan | Doğrulanan sürümden çıkarım, parser hata/uncertain durumları, deneme geçmişi ve ham metnin kalıcı tutulmaması |
-| Emirhan | Sır/token minimizasyonu, ayarsız ortamda kapalı davranış, indeks izinleri; AWS-SHARED-04/05/06 için signer/bucket/retention/worker kararları |
+| Oğuzhan | Single-organization manager read boundary and alignment of ObjectId `interviewer_ids` membership with the future assignment contract |
+| Umut | 401/403/404/422/503 responses, resource scoping, byte rejection, concurrent completion, DB failure, and stale worker write prevention; verification that tests assert observable behavior |
+| Kaan | Extraction from the verified version, parser error/uncertain states, attempt history, and non-persistence of raw text |
+| Emirhan | Secret/token minimization, fail-closed behavior in unconfigured environments, index permissions; signer/bucket/retention/worker decisions for AWS-SHARED-04/05/06 |
 
-W5-E01–03 ürün davranışları kullanıcı tarafından sohbet içinde uygun
-bulunmuştur. Başka bir ekip üyesinin görüşü veya PR approval'ı varsayılmadı.
-Gerçek MongoDB concurrency/indeks davranışı ve gerçek S3 kontrolü bu
-pakette yürütülmedi; cloud/runtime kabulü ayrı kapıdır.
+W5-E01–03 product behaviors were accepted by the user in chat. No other team
+member's opinion or PR approval was assumed. Real MongoDB concurrency/index
+behavior and real S3 checks were not executed in this package; cloud/runtime
+acceptance is a separate gate.
 
-## Tekrarlanabilir kontroller
+## Reproducible checks
 
-Temiz ortam hazırlığı (depo kökünde):
+Clean environment setup (at repository root):
 
 ```sh
 uv python install 3.12 --install-dir /tmp/hiretrack-w5-review-python
@@ -84,69 +82,70 @@ uv venv --python /tmp/hiretrack-w5-review-python/cpython-3.12.16-linux-x86_64-gn
 uv pip install --python /tmp/hiretrack-w5-review-venv/bin/python --require-hashes -r backend/requirements.lock --cache-dir /tmp/hiretrack-w5-review-cache
 ```
 
-`backend/` içinde CI'ın uygulanan backend kapsamı:
+Enforced CI backend scope inside `backend/`:
 
 ```sh
 /tmp/hiretrack-w5-review-venv/bin/python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py tests/test_recruitment_read.py tests/requirements/test_uc01_requisitions.py tests/requirements/test_nfr02_input_validation.py tests/requirements/test_nfr03_authentication.py tests/requirements/test_uc07_administration.py tests/requirements/test_uc02_applications.py tests/requirements/test_nfr06_processing_resilience.py tests/requirements/test_uc06_application_filters.py tests/test_resume_storage.py tests/ai -q --tb=short
 ```
 
-**Gerçek sonuç: 231 PASS, 1 Starlette/httpx deprecation warning.**
+**Actual result: 231 PASS, 1 Starlette/httpx deprecation warning.**
 
-Diğer kontroller ve gerçek sonuçlar:
+Other checks and actual results:
 
-| Komut | Sonuç |
+| Command | Result |
 |---|---|
 | `/tmp/hiretrack-w5-review-venv/bin/python -m pytest tests -q --tb=short` | 231 PASS, 4 FAIL, 2 SKIP |
-| `/tmp/hiretrack-w5-review-venv/bin/python -m behave tests/bdd/features --tags @automated --format progress --no-snippets` | 11 senaryo PASS, 31 SKIP |
+| `/tmp/hiretrack-w5-review-venv/bin/python -m behave tests/bdd/features --tags @automated --format progress --no-snippets` | 11 scenarios PASS, 31 SKIP |
 | `/tmp/hiretrack-w5-review-venv/bin/python -m ruff check --select E9,F63,F7,F82 app tests` | PASS |
 | `pnpm test` (`frontend/`) | 67 PASS |
 | `pnpm lint && pnpm build` (`frontend/`) | PASS |
-| `git diff --check -- .github/workflows/ci.yml api backend docs frontend` (depo kökü) | PASS |
+| `git diff --check -- .github/workflows/ci.yml api backend docs frontend` (repo root) | PASS |
 
-Tam paketin dört hatası mevcut assessment, pipeline, scorecard ve
-notification uçlarının `404` dönmesidir. İki opt-in test gerçek localhost
-MongoDB ve browser kurulumu bekler. Beklentiler gevşetilmedi.
-Bu sonuçlar GitHub Actions veya canlı staging kanıtı değildir.
+The four failures in the full suite at that stage were `404` responses from the
+assessment, pipeline, scorecard, and notification endpoints. Two opt-in tests
+require a real localhost MongoDB and browser setup. Assertions were not relaxed.
+These results are not proof of GitHub Actions or live staging execution.
 
-## Önerilen PR metni
+## Proposed PR text
 
-**Başlık:** Implement scoped applications and verified resume intake
+**Title:** Implement scoped applications and verified resume intake
 
 ### Problem and change
 
-W5-E01–03 kapsamında eksik başvuru API'lerini ve doğrulanmış resume
-akışını ekler. Yayımlanmış ilana başvuru `Applied` durumunda oluşturulur;
-personel okumaları sunucuda rol/kaynak kapsamına alınır. PDF doğrulaması
-sonrasında resume metadata'sı ve tek mantıksal çıkarım işi atomik kaydedilir.
-Tekrarlanan completion, worker kesintisi ve eski worker sonucu güvenli
-biçimde ele alınır. Gereksinimler: FR-03–05/16/18, NFR-03–06; AWS-02.
+Adds the missing application APIs and verified resume intake flow under W5-E01–03.
+Applications to published job postings are created in the `Applied` state; staff reads
+are role- and resource-scoped server-side. Following PDF verification, resume metadata
+and a single logical extraction job are persisted atomically. Repeated completion calls,
+worker interruptions, and stale worker results are handled safely.
+Requirements: FR-03–05/16/18, NFR-03–06; AWS-02.
 
 ### Validation
 
-Python 3.12.16 ve hash doğrulanmış lockfile ile CI backend kapsamı
-231 PASS; BDD 11 PASS/31 SKIP; frontend 67 PASS; lint/build/diff kontrolleri
-PASS. Tam pytest 231 PASS/4 FAIL/2 SKIP: sonraki hafta assessment,
-pipeline, scorecard ve notification uçları hâlâ eksik.
+With Python 3.12.16 and the hash-verified lockfile, the CI backend scope achieved
+231 PASS; BDD 11 PASS/31 SKIP; frontend 67 PASS; lint/build/diff checks PASS.
+Full pytest at this snapshot was 231 PASS/4 FAIL/2 SKIP: the later-week assessment,
+pipeline, scorecard, and notification endpoints were still unimplemented at that step.
 
 ### Risks and impact
 
-S3 adaptörü ve istemci sözleşmesi yerel kanıt sağlar. Varsayılan uygulama
-depo/policy olmadan upload açmaz; SDK/runtime/bucket, süre/retention ve
-canlı toparlanma AWS-SHARED-04/05/06 kararlarını bekler. Aday formunun
-Barkın W5 dalıyla entegrasyonu ve AWS-01/02 staging kabulü açık.
-Metadata/denemeler application belgesinde gömülüdür; ayrı migration yoktur.
-Token/ham PDF metni kalıcı tutulmaz; AI pipeline geçişi başlatmaz.
+The S3 adapter and client contract provide local evidence. By default, the application
+does not enable uploads without an injected store and policy; SDK/runtime/bucket,
+TTL/retention, and live recovery await the AWS-SHARED-04/05/06 decisions. Integration
+of the candidate form with Barkın's W5 branch and AWS-01/02 staging acceptance remain
+open. Metadata and attempts are embedded in the application document; there is no
+separate migration. Tokens and raw PDF text are not persisted; AI never initiates
+pipeline transitions.
 
 ### Evidence
 
-[W5 raporu](WEEK_05_REPORT.md) ve bu inceleme paketi gerçek komutları,
-kullanıcının 42 PASS çıktısını ve E01–03 ürün davranışı kabullerini içerir.
-[Taslak PR #57](https://github.com/bufubro-1/HireTrack/pull/57) ve
-[kaynak CI sonucu](https://github.com/bufubro-1/HireTrack/actions/runs/42512296202)
-mevcuttur; bağımsız insan review'u bekleniyor.
+The [W5 report](WEEK_05_REPORT.md) and this review package contain the exact commands,
+the user's 42 PASS terminal output, and the E01–03 product behavior acceptances.
+[Draft PR #57](https://github.com/bufubro-1/HireTrack/pull/57) and the
+[source CI result](https://github.com/bufubro-1/HireTrack/actions/runs/42512296202)
+are available; independent human review is pending.
 
 ### AI-assisted development
 
-Codex kod, sentetik testler, sözleşme ve dokümantasyona yardımcı oldu.
-Kullanıcı test grubunu kendi terminalinde çalıştırdı ve E01–03 ürün
-davranışlarını uygun buldu. Bağımsız insan teknik review'u bekleniyor.
+Codex assisted with code, synthetic tests, contract updates, and documentation.
+The user executed the test group in their own terminal and approved the E01–03
+product behaviors. Independent human technical review is pending.

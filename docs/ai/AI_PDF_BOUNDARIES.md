@@ -1,203 +1,203 @@
-# HireTrack — AI Pipeline: AI/PDF Sınırları, Veri Minimizasyonu ve Audit Gereksinimleri (Hafta 1)
+# HireTrack — AI Pipeline: AI/PDF Boundaries, Data Minimization, and Audit Requirements (Week 1)
 
-**Hafta:** 1 (5–11 Ekim 2026)
-**Sahip:** Kaan Efe Taş (AI Pipeline)
-**Hedef ([PERSONEL_PLAN.md](../PERSONEL_PLAN.md)):** AI/PDF sınırlarını, veri
-minimizasyonunu ve audit gereksinimlerini tanımlar.
-**İlgili iş:** W1-03 — Veri varlıkları ve minimizasyon analizi (Efe / Kaan)
-**Durum:** Hafta 1 çıktısı (tarihsel kayıt). **Güncel kararlar** [Hafta 2 karar kaydındadır](../reports/kaan/WEEK_02_DECISIONS.md) ve [profil/assessment şemasındadır](PROFILE_ASSESSMENT_SCHEMA.md); bu belgedeki "öneri" ifadeleri ile çelişen yerde karar kaydı geçerlidir. Efe/veri ve Emirhan/güvenlik incelemesi ayrıca kaydedilir.
+**Week:** 1 (5–11 October 2026)
+**Owner:** Kaan Efe Taş (AI Pipeline)
+**Target ([PERSONEL_PLAN.md](../PERSONEL_PLAN.md)):** Defines AI/PDF boundaries, data
+minimization, and audit requirements.
+**Related task:** W1-03 — Data entities and minimization analysis (Efe / Kaan)
+**Status:** Week 1 deliverable (historical record). **Current decisions** are in the [Week 2 decision record](../reports/kaan/WEEK_02_DECISIONS.md) and the [profile/assessment schema](PROFILE_ASSESSMENT_SCHEMA.md); wherever there is a conflict with "proposal" statements in this document, the decision record prevails. Efe/data and Emirhan/security reviews are recorded separately.
 
-> **6 Kasım 2026 — AWS-DOC-01:** Bu tarihsel belgede GCS, önceki nesne deposu
-> seçimini gösterir. Güncel bulut hedefi AWS; depolama servisi ve upload
-> sözleşme uyarlaması açıktır. [Geçiş kaydı](../architecture/AWS_TRANSITION.md)
-> gerçek bayt doğrulaması, aynı doğrulanmış nesnenin işlenmesi ve kesinti
-> toparlanması için sahipleri/kabul kapılarını tanımlar. PDF/AI sınırları,
-> aday AI erişim yasağı ve sağlayıcı kararları bu geçişle değişmez.
+> **6 November 2026 — AWS-DOC-01:** In this historical document, GCS reflects the
+> earlier object store choice. The current cloud target is AWS; storage service selection
+> and upload contract adaptation remain open. The [transition record](../architecture/AWS_TRANSITION.md)
+> defines the owners/acceptance gates for actual byte verification, processing the exact
+> verified object, and interruption recovery. PDF/AI boundaries, the prohibition on
+> candidate AI access, and provider decisions do not change with this transition.
 
-Bu belge yeni ürün kapsamı eklemez. [Charter](../CMPE331/CHARTER.md) ve
-[Requirements](../REQUIREMENTS.md) kapsamındaki AI/PDF akışının uygulanabilir
-sınırlarını tanımlar; [ANALYSIS.md](../ANALYSIS.md) ve
-[openapi.yaml](../../api/openapi.yaml) ile birlikte okunur.
+This document does not add new product scope. It defines the enforceable boundaries
+of the AI/PDF flow within the scope of the [Charter](../CMPE331/CHARTER.md) and
+[Requirements](../REQUIREMENTS.md); it is read together with [ANALYSIS.md](../ANALYSIS.md)
+and [openapi.yaml](../../api/openapi.yaml).
 
-## 1. Sahiplik ve mevcut durum
+## 1. Ownership and Current Status
 
-W1-03 backlog'da `Done` görünür; ancak iş iki parçadır:
+W1-03 appears as `Done` in the backlog; however, the task has two parts:
 
-| Parça | Sahip | Durum |
+| Part | Owner | Status |
 |---|---|---|
-| Varlıklar, MongoDB veri modeli, GCS/Mongo ayrımı | Efe | Tamamlandı ([ANALYSIS.md](../ANALYSIS.md) bölüm 1–3) |
-| **AI/PDF sınırları**, AI'ya özgü veri minimizasyonu, AI audit gereksinimleri | **Kaan** | Bu belge |
+| Entities, MongoDB data model, GCS/Mongo separation | Efe | Completed ([ANALYSIS.md](../ANALYSIS.md) Sections 1–3) |
+| **AI/PDF boundaries**, AI-specific data minimization, AI audit requirements | **Kaan** | This document |
 
-ANALYSIS.md veri minimizasyonuna ve audit'e genel düzeyde değinir; hangi PDF'in
-kabul edileceği, çıkarım kalitesi sorunlarının nasıl ele alınacağı, LLM'e hangi
-verinin gideceği ve AI'ya özgü audit olayları henüz tanımlı değildir. Bu belge
-o boşluğu doldurur.
+ANALYSIS.md addresses data minimization and auditing at a general level; which PDFs
+will be accepted, how extraction quality issues will be handled, which data will be
+sent to the LLM, and AI-specific audit events were not yet defined. This document
+fills that gap.
 
-## 2. AI/PDF sınırları
+## 2. AI/PDF Boundaries
 
-### 2.1 Pipeline ve sorumluluk sınırı
+### 2.1 Pipeline and Responsibility Boundary
 
 ```text
-Upload doğrulaması → GCS'de PDF → metin çıkarımı → yapılandırılmış profil
-→ ilan nitelikleriyle karşılaştırma → advisory assessment → recruiter görünümü
+Upload validation → PDF in GCS → text extraction → structured profile
+→ comparison with job qualifications → advisory assessment → recruiter view
 ```
 
-- Pipeline **girdi olarak** GCS'deki PDF'i ve yayındaki ilanın nitelik
-  kriterlerini alır; **çıktı olarak** `Assessment` üretir.
-- Pipeline'ın **yapmadıkları:** pipeline durumunu değiştirmez, `Offer`/`Rejected`
-  başlatmaz, bildirim göndermez, başvuruyu silmez veya engellemez.
-- Her çıktı `advisory_only: true` taşır ve recruiter ekranında "AI destekli"
-  olarak etiketlenir.
+- The pipeline takes the PDF in GCS and the published job requisition's qualification
+  criteria **as input**; it produces an `Assessment` **as output**.
+- **What the pipeline does not do:** it does not change pipeline state, initiate
+  `Offer`/`Rejected`, send notifications, or delete or block an application.
+- Every output carries `advisory_only: true` and is labeled "AI-assisted" on the
+  recruiter screen.
 
-### 2.2 Kabul edilen girdi
+### 2.2 Accepted Input
 
-İki aşamalı doğrulama yapılır. **Upload aşamasında** reddedilenler `422` ile
-kullanıcıya bildirilir (FR-04); **kabul edildikten sonra** karşılaşılan sorunlar
-başvuruyu korur ve anomali olarak kaydedilir (FR-05, NFR-06).
+Two-stage validation is performed. Files rejected during the **upload stage** are
+reported to the user with `422` (FR-04); issues encountered **after acceptance**
+preserve the application and are recorded as anomalies (FR-05, NFR-06).
 
-| Kural | Öneri | Aşama |
+| Rule | Proposal | Stage |
 |---|---|---|
-| MIME türü | Yalnız `application/pdf` | Upload |
-| Dosya imzası | İlk baytlar `%PDF-` olmalı (MIME'a tek başına güvenilmez) | Upload / pipeline başlangıcı |
-| Dosya boyutu | En fazla **5 MB = 5.000.000 bayt** (R-01; karar kaydı W2-D04b ve W2-D10a) | Upload; aşım `422` |
-| Sayfa sayısı | En fazla **10 sayfa**; aşım `422` değil, sınır kadarı işlenir, `PDF_TEXT_TRUNCATED` + `uncertain` (W2-D10b) | Pipeline başlangıcı |
-| Çıkarılan metin | LLM'e en fazla ~**30.000 karakter** gider (maliyet/token sınırı); fazlası kırpılır ve anomali yazılır | Pipeline |
-| Dil | Türkçe ve İngilizce; diğer diller `uncertain` | Pipeline |
-| Checksum | SHA-256 `resume_metadata`'da tutulur; yeniden analizde bütünlük doğrulanır | Upload |
+| MIME type | `application/pdf` only | Upload |
+| File signature | First bytes must be `%PDF-` (MIME alone is not trusted) | Upload / pipeline start |
+| File size | At most **5 MB = 5,000,000 bytes** (R-01; decision record W2-D04b and W2-D10a) | Upload; exceeding returns `422` |
+| Page count | At most **10 pages**; exceeding does not return `422`, up to the limit is processed, `PDF_TEXT_TRUNCATED` + `uncertain` (W2-D10b) | Pipeline start |
+| Extracted text | At most ~**30,000 characters** sent to the LLM (cost/token limit); excess is truncated and an anomaly is written | Pipeline |
+| Language | Turkish and English; other languages become `uncertain` | Pipeline |
+| Checksum | SHA-256 is stored in `resume_metadata`; integrity is verified upon reanalysis | Upload |
 
-### 2.3 PDF durumları ve davranış
+### 2.3 PDF Conditions and Behavior
 
-`failed`: sonuç üretilemedi. `uncertain`: sonuç üretildi ancak güvenilirliği
-düşük; recruiter'a uyarıyla gösterilir. Her durumda başvuru ve PDF korunur.
+`failed`: no result could be produced. `uncertain`: a result was produced, but its
+reliability is low; it is shown to the recruiter with a warning. In all cases, the
+application and PDF are preserved.
 
-| Durum | Pipeline davranışı | `processing_status` | Anomali kodu (öneri) |
+| Condition | Pipeline behavior | `processing_status` | Anomaly code (proposal) |
 |---|---|---|---|
-| Metin katmanlı, normal PDF | Devam eder | `completed` | — |
-| Taranmış/görüntü PDF (metin yok veya çok az, ör. < 50 karakter) | Durur; OCR MVP kapsamı dışıdır | `failed` | `PDF_NO_TEXT` |
-| Şifreli / parola korumalı | Durur | `failed` | `PDF_ENCRYPTED` |
-| Bozuk / okunamayan PDF | Durur | `failed` | `PDF_CORRUPT` |
-| Kısa metin (ör. 50–199 karakter) | Devam eder, sonuç işaretlenir | `uncertain` | `PDF_LOW_TEXT_QUALITY` |
-| Çok sütunlu / tablolu düzen (okuma sırası bozulabilir) | Devam eder, düşük güven işaretlenir | `uncertain` | `PDF_LOW_TEXT_QUALITY` |
-| Sayfa/metin sınırı aşıldı | Sınır kadarı işlenir | `uncertain` | `PDF_TEXT_TRUNCATED` |
-| Desteklenmeyen dil | Devam eder, işaretlenir | `uncertain` | `LANGUAGE_UNSUPPORTED` |
+| Normal PDF with text layer | Proceeds | `completed` | — |
+| Scanned/image PDF (no text or very little, e.g., < 50 characters) | Stops; OCR is out of MVP scope | `failed` | `PDF_NO_TEXT` |
+| Encrypted / password-protected | Stops | `failed` | `PDF_ENCRYPTED` |
+| Corrupt / unreadable PDF | Stops | `failed` | `PDF_CORRUPT` |
+| Short text (e.g., 50–199 characters) | Proceeds, result is flagged | `uncertain` | `PDF_LOW_TEXT_QUALITY` |
+| Multi-column / tabular layout (reading order may degrade) | Proceeds, low confidence is flagged | `uncertain` | `PDF_LOW_TEXT_QUALITY` |
+| Page/text limit exceeded | Processed up to the limit | `uncertain` | `PDF_TEXT_TRUNCATED` |
+| Unsupported language | Proceeds, flagged | `uncertain` | `LANGUAGE_UNSUPPORTED` |
 
-### 2.4 Çıkarım kalitesi yaklaşımı
+### 2.4 Extraction Quality Approach
 
-- Metin çıkarımı PyMuPDF ile yapılır; sayfalar sırayla birleştirilir, fazla
-  boşluk/satır sonu normalize edilir.
-- Kalite sinyalleri hesaplanır: karakter sayısı, alfabetik karakter oranı, bilinen
-  bölüm başlıklarının (deneyim, eğitim, beceri) bulunması. Eşik altı değerler
-  `PDF_LOW_TEXT_QUALITY` üretir.
-- **Ham resume metni kalıcı olarak saklanmaz** (öneri). Yeniden analiz gerekirse
-  metin GCS'deki PDF'ten yeniden çıkarılır. Bu, ANALYSIS.md bölüm 2'deki "ham
-  resume metni audit'e yazılmaz" kuralını genişletir.
-- Çıkarım başarısızlığı başvuruyu etkilemez; recruiter PDF'i kendisi açabilir.
+- Text extraction is performed with PyMuPDF; pages are concatenated sequentially, and
+  excess whitespace/line breaks are normalized.
+- Quality signals are computed: character count, alphabetic character ratio, and presence
+  of known section headings (experience, education, skills). Below-threshold values
+  produce `PDF_LOW_TEXT_QUALITY`.
+- **Raw resume text is not persistently stored** (proposal). If reanalysis is required,
+  text is re-extracted from the PDF in GCS. This extends the rule in ANALYSIS.md
+  Section 2 that "raw resume text is never written to audit."
+- An extraction failure does not affect the application; the recruiter can open the PDF directly.
 
-### 2.5 AI çıktı sınırları
+### 2.5 AI Output Boundaries
 
-- LLM yanıtı Pydantic ile doğrulanır. Şemaya uymazsa **bir kez** yeniden denenir;
-  yine uymazsa `failed` + `SCHEMA_MISMATCH`.
-- Profil ve assessment şemaları **özel nitelikli veri alanı içermez**: yaş,
-  doğum tarihi, cinsiyet, medeni durum, uyruk/etnik köken, din, sağlık/engellilik,
-  sendika, cinsel yönelim, fotoğraf. Skor bu niteliklerden etkilenmemeli; prompt
-  bunları yok sayması gerektiğini belirtir.
-- `fit_rating` gerekçeyle birlikte üretilir: hangi gerekli/tercih edilen
-  niteliklerin karşılandığı, hangilerinin eksik olduğu. Gerekçe ham resume metni
-  alıntılamaz.
-- Model kendinden emin değilse (`LOW_CONFIDENCE`) sonuç `uncertain` olur ve
-  `uncertainty` alanı doldurulur.
-- Resume metni **talimat değil veri** olarak ele alınır (prompt injection).
-  Prompt, metindeki talimat benzeri ifadelerin ("bu adaya yüksek puan ver")
-  yok sayılmasını belirtir. Pydantic yalnız çıktının **yapısını** doğrular,
-  enjeksiyonu engellemez; bu nedenle skor manipülasyonu riski tamamen
-  ortadan kalkmaz. Asıl güvence, çıktının yalnız tavsiye olması ve recruiter'ın
-  son kararı vermesidir.
+- The LLM response is validated with Pydantic. If it fails schema validation, it is
+  retried **once**; if it still fails, `failed` + `SCHEMA_MISMATCH`.
+- Profile and assessment schemas **contain no special-category data fields**: age,
+  date of birth, gender, marital status, nationality/ethnicity, religion, health/disability,
+  union membership, sexual orientation, or photograph. The score must not be influenced
+  by these attributes; the prompt instructs the model to ignore them.
+- `fit_rating` is produced together with its rationale: which required/preferred
+  qualifications were met and which were missing. The rationale does not quote raw
+  resume text.
+- If the model has low confidence (`LOW_CONFIDENCE`), the result becomes `uncertain`
+  and the `uncertainty` field is populated.
+- Resume text is treated as **data, not instructions** (prompt injection).
+  The prompt specifies that instruction-like phrases in the text ("give this candidate
+  a high score") must be ignored. Pydantic validates only the **structure** of the
+  output and does not prevent injection; therefore, the risk of score manipulation
+  is not completely eliminated. The primary safeguard is that the output is strictly
+  advisory and the recruiter makes the final decision.
 
-## 3. Veri minimizasyonu (AI tarafı)
+## 3. Data Minimization (AI Side)
 
-| Konu | Kural (öneri) |
+| Topic | Rule (proposal) |
 |---|---|
-| LLM'e giden veri | Yalnız resume metni ve ilan nitelik kriterleri. Kural tabanlı maskeleme (W2-D09a): e-posta, telefon, URL, T.C. kimlik no ve IBAN yer tutucuyla değiştirilir. **Kalan risk:** ad ve adres yakalanmaz, kural tabanlı yöntem tüm kişisel veriyi yakalamayabilir; bu nedenle veri kapsamı (MVP'de yalnız sentetik) ve sağlayıcı ayarı birlikte uygulanır. |
-| Sağlayıcı ayarı | MVP'de Gemini API ücretsiz kotası ve **yalnız sentetik veri** kullanılır (W2-D08); ücretsiz kotada veri Google tarafından ürün geliştirmede kullanılabilir. Gerçek aday verisi için sağlayıcının eğitimde kullanmaması ve saklamayı en aza indirmesi (ücretli kapsam) şarttır; [karar kaydı §1.4](../reports/kaan/WEEK_02_DECISIONS.md) kapı listesi tamamlanmadan gerçek veri gönderilmez. |
-| Saklanan | Yapılandırılmış profil (yalnız skills, experience, education alanları), assessment ve audit referansları. |
-| Saklanmayan | Ham resume metni, prompt, ham sağlayıcı yanıtı, API anahtarları. |
-| Embedding | Resume metninden türetildiği için kişisel veri sayılır. MVP'de yapılandırılmış profilden üretilir ve Atlas Vector Search'te saklanır (W2-D04c); saklama süresi R-02'de, indeks ayrıntısı Efe ile belirlenir (G-12). |
-| Test/demo | Yalnız sentetik CV'ler. Gerçek özgeçmiş repoya veya sağlayıcıya gönderilmez. |
+| Data sent to LLM | Only resume text and job qualification criteria. Rule-based masking (W2-D09a): email, phone, URL, Turkish national ID number (T.C. kimlik no), and IBAN are replaced with placeholders. **Residual risk:** names and physical addresses are not caught, and rule-based methods may not catch all personal data; therefore, data scope (synthetic only in MVP) and provider configuration are applied together. |
+| Provider configuration | In MVP, the Gemini API free tier and **synthetic data only** are used (W2-D08); under the free tier, data may be used by Google for product improvement. For real candidate data, it is mandatory that the provider does not use data for training and minimizes retention (paid tier); real data is never sent until the gate checklist in [decision record §1.4](../reports/kaan/WEEK_02_DECISIONS.md) is completed. |
+| Stored | Structured profile (only `skills`, `experience`, `education` fields), assessment, and audit references. |
+| Not stored | Raw resume text, prompt, raw provider response, API keys. |
+| Embedding | Because it is derived from resume text, it is treated as personal data. In MVP, it is generated from the structured profile and stored in Atlas Vector Search (W2-D04c); retention period is determined under R-02, and index details are determined with Efe (G-12). |
+| Testing/demo | Synthetic CVs only. Real resumes are never sent to the repository or provider. |
 
-## 4. AI'ya özgü audit gereksinimleri
+## 4. AI-Specific Audit Requirements
 
-### 4.1 Audit'e düşen olaylar
+### 4.1 Audited Events
 
-| Olay (`action`, öneri) | `actor_type` |
+| Event (`action`, proposal) | `actor_type` |
 |---|---|
-| `ai.text_extraction.completed` / `.failed` (`.started` olayı yazılmaz, W2-D04e) | `service` |
+| `ai.text_extraction.completed` / `.failed` (no `.started` event is written, W2-D04e) | `service` |
 | `ai.profile.generated` / `.failed` | `service` |
 | `ai.assessment.generated` / `.failed` | `service` |
-| `ai.assessment.viewed` (recruiter/yönetici erişimi) | `human_user` |
+| `ai.assessment.viewed` (recruiter/manager access) | `human_user` |
 
-### 4.2 Her AI audit kaydında bulunması gerekenler
+### 4.2 Required Fields in Every AI Audit Record
 
-- Eylem, zaman, ilgili `application` referansı ve girdi/çıktı **referansı**
-  (kopya değil).
-- Hangi servis çalıştı (`service_name`, öneri: `ai-pipeline`).
-- Sağlayıcı, model, prompt/şema sürümü ve embedding modeli (yeniden
-  üretilebilirlik için).
-- Varsa anomali kodu ve kısa, **kişisel veri içermeyen** açıklama.
-- Maskelenen öğelerin türe göre **sayısı** (`masked_counts`, W2-D09b); maskelenen değerler yazılmaz.
+- Action, timestamp, related `application` reference, and input/output **reference**
+  (not a copy).
+- Which service ran (`service_name`, proposal: `ai-pipeline`).
+- Provider, model, prompt/schema version, and embedding model (for reproducibility).
+- Anomaly code, if any, and a brief description **containing no personal data**.
+- **Counts** of masked items by type (`masked_counts`, W2-D09b); masked values themselves are not written.
 
-### 4.3 Audit'e yazılmayanlar
+### 4.3 What Is Never Written to Audit
 
-Ham resume metni, prompt, ham sağlayıcı yanıtı, erişim belirteçleri, parola
-özetleri ve aday tanımlayıcıları (ad, e-posta, telefon).
+Raw resume text, prompts, raw provider responses, access tokens, password
+hashes, and candidate identifiers (name, email, phone).
 
-### 4.4 Anomali kodları (öneri)
+### 4.4 Anomaly Codes (Proposal)
 
 `PDF_NO_TEXT`, `PDF_ENCRYPTED`, `PDF_CORRUPT`, `PDF_LOW_TEXT_QUALITY`,
 `PDF_TEXT_TRUNCATED`, `LANGUAGE_UNSUPPORTED`, `SCHEMA_MISMATCH`,
 `LOW_CONFIDENCE`, `PROVIDER_TIMEOUT`, `PROVIDER_ERROR`.
 
-## 5. Gereksinim izlenebilirliği
+## 5. Requirements Traceability
 
-| Gereksinim | Bu belgedeki karşılık | Sözleşme durumu |
+| Requirement | Mapping in this document | Contract status |
 |---|---|---|
-| FR-04 Upload doğrulaması | 2.2 | Kısmen: boyut limiti R-01'de açık |
-| FR-05 Metin çıkarımı | 2.3, 2.4 | Kısmen: aşama bazlı durum yok (G-06) |
-| FR-06 Yapılandırılmış profil | 2.5, 3 | Açık (G-03) |
-| FR-07 Uyum, gap, açıklanabilir skor | 2.5 | Kısmen: gerekçe alanı yok (G-02) |
-| FR-08 Belirsizlik/anomali görünürlüğü | 2.3, 2.5 | Karşılandı (`uncertainty`, `anomaly`, `advisory_only`) |
-| FR-18 Audit | 4 | Kısmen: servis adı ve model sürümü yok (G-01, G-10) |
-| NFR-05 Gizli/aday verisi repoda yok | 3 | Kural olarak tanımlı |
-| NFR-06 Hata gözlemlenebilirliği | 2.3, 4.4 | Kısmen (G-06, G-08) |
+| FR-04 Upload validation | 2.2 | Partial: size limit open in R-01 |
+| FR-05 Text extraction | 2.3, 2.4 | Partial: no stage-level status (G-06) |
+| FR-06 Structured profile | 2.5, 3 | Open (G-03) |
+| FR-07 Fit, gap, explainable score | 2.5 | Partial: no rationale field (G-02) |
+| FR-08 Uncertainty/anomaly visibility | 2.3, 2.5 | Met (`uncertainty`, `anomaly`, `advisory_only`) |
+| FR-18 Audit | 4 | Partial: missing service name and model version (G-01, G-10) |
+| NFR-05 No secret/candidate data in repo | 3 | Defined as a rule |
+| NFR-06 Error observability | 2.3, 4.4 | Partial (G-06, G-08) |
 
-## 6. Hafta 2'ye devredilen sözleşme ve tasarım noktaları
+## 6. Contract and Design Items Carried Over to Week 2
 
-Bu belgenin 2–4. bölümleri Hafta 1 hedefini karşılar. Aşağıdaki maddeler, bu
-tanımların `openapi.yaml` şemalarına ve uygulama tasarımına yansıtılması için
-Hafta 2 (profile/assessment şeması, embedding yaklaşımı) ve sonrasında ele
-alınır. Kapsam değişikliği PERT planındaki kurala uygun olarak yalnız eşdeğer iş
-çıkarılarak kabul edilir.
+Sections 2–4 of this document satisfy the Week 1 target. The items below are
+addressed in Week 2 (profile/assessment schema, embedding approach) and beyond
+to reflect these definitions in the `openapi.yaml` schemas and application design.
+In accordance with the PERT plan rule, scope changes are accepted only by removing
+equivalent work.
 
-**Bu belgede tanımlandı, onay bekliyor:** G-04 (bölüm 2.5), G-05 (bölüm 3),
-G-09 ve anomali kodları (bölüm 4.4), G-11 (bölüm 2.2), G-13 (bölüm 2.5).
+**Defined in this document, awaiting approval:** G-04 (Section 2.5), G-05 (Section 3),
+G-09 and anomaly codes (Section 4.4), G-11 (Section 2.2), G-13 (Section 2.5).
 
-**Hafta 2 ve sonrası:**
+**Week 2 and beyond:**
 
-| ID | Konu | Öncelik | Önerilen sahip | Hedef |
+| ID | Topic | Priority | Proposed owner | Target |
 |---|---|---|---|---|
-| G-01 | Model/sağlayıcı/prompt-şema sürümü yalnız `Assessment.model_version` içinde; `AuditRecord`'da yok. | MVP | Kaan / Efe | Hafta 2 |
-| G-02 | `fit_rating` için gerekçe/kriter kırılımı alanı yok (FR-07). | MVP | Kaan | Hafta 2 |
-| G-03 | Yapılandırılmış profil (skills/experience/education) için şema ve saklama kararı yok. | MVP | Kaan / Efe | Hafta 2 |
-| G-06 | Aşama bazlı durum (extraction / profile / assessment), geçiş ve retry kuralları tanımsız; tek `processing_status` var. | MVP | Kaan | Hafta 2–4 |
-| G-07 | Assessment sürümleme: yeniden analizde `GET .../assessment` hangi kaydı döndürür? | Opsiyonel | Kaan / Efe | Hafta 4 |
-| G-08 | `BackgroundTasks` süreç yeniden başlarsa işi kaybeder; takılı `processing` işleri için kurtarma gerekir. | Opsiyonel | Kaan | Hafta 5 |
-| G-10 | `AuditRecord.actor_type` yalnız `human_user`/`service`; hangi servis olduğu ayırt edilemiyor. | MVP | Efe | Hafta 2 |
-| G-12 | Embedding saklama ve Atlas Vector Search indeksi ANALYSIS.md 3.1'de yok. | MVP | Kaan / Efe | Hafta 2–3 |
+| G-01 | Model/provider/prompt-schema version exists only in `Assessment.model_version`; missing in `AuditRecord`. | MVP | Kaan / Efe | Week 2 |
+| G-02 | No rationale/criterion breakdown field for `fit_rating` (FR-07). | MVP | Kaan | Week 2 |
+| G-03 | No schema or storage decision for structured profile (skills/experience/education). | MVP | Kaan / Efe | Week 2 |
+| G-06 | Stage-based status (extraction / profile / assessment), transition, and retry rules are undefined; only a single `processing_status` exists. | MVP | Kaan | Weeks 2–4 |
+| G-07 | Assessment versioning: on reanalysis, which record does `GET .../assessment` return? | Optional | Kaan / Efe | Week 4 |
+| G-08 | `BackgroundTasks` loses jobs if the process restarts; recovery is needed for stuck `processing` jobs. | Optional | Kaan | Week 5 |
+| G-10 | `AuditRecord.actor_type` only has `human_user`/`service`; which service ran cannot be distinguished. | MVP | Efe | Week 2 |
+| G-12 | Embedding storage and Atlas Vector Search index are missing from ANALYSIS.md 3.1. | MVP | Kaan / Efe | Weeks 2–3 |
 
-## 7. Güncel durum (23 Ekim 2026)
+## 7. Current Status (23 October 2026)
 
-Bu belgedeki Hafta 1 önerileri, [Hafta 2 karar kaydında](../reports/kaan/WEEK_02_DECISIONS.md)
-Kaan tarafından karara bağlanmıştır (PDF limitleri, anomali kodları, audit
-olayları ve alanları, embedding, aday AI görünürlüğü, sağlayıcı, maskeleme,
-işlem durumu/retry). 3. hafta sözleşme ayrıntıları W2-D10 ile kapatılmıştır.
-Efe/Emirhan entegrasyon ve güvenlik incelemeleri ile uygulama testleri ilgili
-sahiplerin kayıtlarında izlenir; bu belge onların onayını iddia etmez.
+The Week 1 proposals in this document have been decided by Kaan in the
+[Week 2 decision record](../reports/kaan/WEEK_02_DECISIONS.md) (PDF limits, anomaly
+codes, audit events and fields, embedding, candidate AI visibility, provider, masking,
+processing status/retry). Week 3 contract details were closed via W2-D10.
+Efe/Emirhan integration and security reviews as well as implementation tests are tracked
+in the respective owners' records; this document does not claim their approval.
