@@ -1,260 +1,257 @@
-# HireTrack — Pazar kontrolü ve gelecek hafta planlama promptu
+# HireTrack — Sunday Control and Next-Week Planning Prompt
 
-## Kullanım ve yetki
+## Usage and Authority
 
-Bu dosya, PM Efe Emin Uzundemir'in tekrar kullanılabilir çalışma talimatıdır.
-**“KONTROL.md'yi uygula”** denildiğinde aşağıdaki süreci yürüt. Yalnız bu
-promptun veya şablonların düzenlenmesi istendiğinde süreci başlatma.
-İsteğe bağlı bir tarih veya hafta verilirse onu kullan; aksi halde
-Europe/Istanbul saatine göre bugünün içinde bulunduğu pazartesi–pazar dönemini
-değerlendir. Proje hafta numarasını [personel planından](docs/PERSONEL_PLAN.md)
-doğrula; ISO hafta numarasıyla karıştırma. Tarih plan dönemi dışındaysa PM'ye sor.
+This file is the reusable operational instruction for PM Efe Emin Uzundemir.
+Execute the process below when told **“Apply KONTROL.md”** (**“KONTROL.md'yi uygula”**).
+Do not start the process if asked only to edit this prompt or the templates.
+If an optional date or week is provided, use it; otherwise, evaluate the
+Monday–Sunday period containing today according to `Europe/Istanbul` time.
+Verify the project week number from the [personnel plan](docs/PERSONEL_PLAN.md);
+do not confuse it with the ISO week number. If the date falls outside the plan period, ask the PM.
 
-Entegrasyon dalı: **`docs/weekly-pm-control`**. Bu dalı koru; kişi işleri,
-PM belgeleri ve bütünleşik kontroller önce burada toplanır. Kişi PR'larını
-veya dallarını doğrudan `main`e birleştirme. `main` yalnız son bölümdeki
-toplu inceleme ve PM'nin açık son onayından sonra güncellenir.
+Integration branch: **`docs/weekly-pm-control`**. Preserve this branch; member work,
+PM documents, and integrated checks are collected here first. Do not merge member PRs
+or branches directly into `main`. `main` is updated only after the batch review
+in the final section and the PM's explicit final approval.
 
-Sıra: **güncel bağlam → açık PR'ları entegrasyon dalına alma → kalan kişi
-dalları → entegrasyon dalında kontroller → haftalık kapanış ve yeni plan/backlog
-→ GitHub takibi → PM'nin son onayı → entegrasyon PR'ını main'e alma.**
-Merge öncesi inceleme değişikliğin alınabilirliğini, merge sonrası inceleme ise
-haftalık hedeflerin karşılanmasını değerlendirir.
+Sequence: **establish current context → merge open PRs into integration branch → remaining member
+branches → checks on integration branch → weekly closure and new plan/backlog
+→ GitHub tracking → PM's final approval → merge integration PR into `main`.**
+Pre-merge review evaluates whether a change can be accepted into integration, while post-merge
+review evaluates whether weekly targets were met.
 
-PM bu akış için dal birleştirme ve push, issue oluşturma/güncelleme,
-kanıtlanan işleri kapatma, ilgili Project alanlarını güncelleme ve ekip içinden
-reviewer isteme yetkisi vermiştir. Açık PR'ların merge'i için aşağıdaki
-PR bazlı PM onayını al. PR'sız kişi dallarının inceleme sonrası doğrudan
-merge'i, PM'nin [AGENTS.md](AGENTS.md) içindeki normal PR kuralına verdiği
-bu akışa özgü istisnadır. Bu istisna eksik test veya ortak ürün kararını
-onaylamaz. Ekip mesajı/e-posta, canlı dağıtım, PDF dönüşümü ve dış ders teslimi
-bu akışa dahil değildir. Başka biri adına review veya onay üretme.
+For this workflow, the PM has authorized merging and pushing branches, creating/updating issues,
+closing evidenced items, updating relevant Project fields, and requesting reviewers from within
+the team. Obtain per-PR PM approval as described below before merging open PRs. Directly merging
+member branches without PRs after review is a workflow-specific exception granted by the PM
+to the normal PR rule in [AGENTS.md](AGENTS.md). This exception does not approve missing tests
+or shared product decisions. Team messaging/email, live deployment, PDF conversion, and external
+course submissions are not included in this workflow. Never fabricate a review or approval on
+behalf of someone else.
 
-## 1. Güncel bağlamı kur
+## 1. Establish Current Context
 
-1. `AGENTS.md`, çalışma ağacı, mevcut dal ve uzak depo adresini kontrol et.
-   Kullanıcının değişikliklerini koru; bunları commit veya merge kapsamına
-   katma. Bu akışta hazırlanan dosyaları önce yalnız bu dosyalardan oluşan
-   commit ile koru; başka değişiklikler varsa temiz, ayrı worktree kullan.
-   Otomatik stash, reset, force push veya dal silme yapma.
-2. `origin` verilerini fetch et; yerel/uzak `main`, entegrasyon dalı ve ilgili
-   yakın geçmişi karşılaştır. Mevcut entegrasyon dalını yeniden oluşturma veya
-   sıfırlama; birikmiş işleri koru. Uzak dal varsa ayrışmayı normal merge ile
-   uzlaştır; yoksa mevcut yerel dalı açık hedefle uzak aynı ada push et.
-   Güncel `origin/main`i entegrasyon dalına alıp etkilenen kontrolleri çalıştır.
-   Başlangıç `main` ve entegrasyon SHA'larını kaydet. Uzak erişim yoksa yerel
-   bazla geçici inceleme yapabilirsin, ancak uzak entegrasyon tamamlandı deme.
-3. [Belge indeksinden](docs/README.md) mevcut haftanın ekip planını, kişisel
-   raporlarını, backlog'unu ve önceki kapanışı bul. Eski adlandırmalı
-   raporları da incele; kırık bağlantıda taşınmış dosyayı araştır.
-4. [Personel planı](docs/PERSONEL_PLAN.md), [ortak kararlar](docs/decisions.md),
+1. Check `AGENTS.md`, the working tree, the current branch, and the remote repository URL.
+   Preserve the user's changes; do not include them in commits or merges. First protect
+   any files prepared during this workflow with a commit containing only those files; if
+   other changes exist, use a clean, separate worktree. Do not run automatic stash, reset,
+   force push, or branch deletion.
+2. Fetch `origin`; compare local/remote `main`, the integration branch, and relevant
+   recent history. Do not recreate or reset the existing integration branch; preserve
+   accumulated work. If a remote branch exists, reconcile divergence with a normal merge;
+   otherwise, push the existing local branch to the same remote name with an explicit target.
+   Merge current `origin/main` into the integration branch and run affected checks.
+   Record the starting `main` and integration SHAs. If remote access is unavailable, you may
+   perform a provisional review against the local baseline, but do not claim remote integration is complete.
+3. From the [documentation index](docs/README.md), locate the current week's team plan, personal
+   reports, backlog, and previous closure. Also inspect legacy-named reports; investigate
+   relocated files if links are broken.
+4. Derive owners, acceptance criteria, deliverables, and dependencies from the
+   [personnel plan](docs/PERSONEL_PLAN.md), [shared decisions](docs/decisions.md),
    [syllabus](docs/CMPE331/syllabus.md), [charter](docs/CMPE331/CHARTER.md),
-   [PERT](docs/CMPE331/pert_chart.plantuml) ve
-   [Gantt](docs/CMPE331/gantt_chart.plantuml) üzerinden sahipleri, kabul
-   ölçütlerini, teslimleri ve bağımlılıkları çıkar. Belge çatışmasında varsa
-   tarihli yetkili kararı kullan; çözülmemiş çatışmayı sorumlusuna/PM'ye getir.
-5. Altı üyenin `efe_feat`, `oguzhan_feat`, `barkin_feat`, `kaan_feat`,
-   `umut_feat`, `emirhan_feat` uzak dallarını, `main` ve entegrasyon dalı
-   hedefli PR'larını listele. Eksik dalı yok sayma; erişim/yokluk durumunu belirt. Diğer dalları
-   yalnız haftalık teslim veya PR referansı varsa incele. Önceden birleşmiş,
-   kapalı fakat birleşmemiş ve hâlâ açık işleri birbirinden ayır.
+   [PERT](docs/CMPE331/pert_chart.plantuml), and
+   [Gantt](docs/CMPE331/gantt_chart.plantuml). If documents conflict, use the dated
+   authoritative decision if one exists; escalate unresolved conflicts to the responsible owner/PM.
+5. List the remote branches `efe_feat`, `oguzhan_feat`, `barkin_feat`, `kaan_feat`,
+   `umut_feat`, and `emirhan_feat` of the six members, as well as PRs targeting `main`
+   and the integration branch. Do not ignore a missing branch; state its access/absence status.
+   Inspect other branches only if referenced by a weekly deliverable or PR. Distinguish between
+   previously merged work, closed-but-unmerged work, and still-open work.
 
-## 2. Önce açık PR'ları değerlendir ve birleştir
+## 2. Evaluate and Merge Open PRs First
 
-1. Bağımlılık sırasını belirle; bağımsız işlerde kritik yol, blokaj açma etkisi
-   ve bekleyen incelemelere öncelik ver. Draft PR'ı hazır kabul etme.
-2. `main` hedefli kişi PR'ının önce özgün hedefini ve diff'ini kaydet; aynı
-   PR'ın hedefini `docs/weekly-pm-control` yap ve GitHub sonucunu doğrula.
-   Yeni PR açarak mevcut tartışmayı kaybetme. Hedef değiştirme yetkisi yoksa
-   PR'ı beklet; `main`e merge ederek veya PR'sız dal yolu ile engeli aşma.
-   Hedef değişiminden sonra diff'i ve review/check durumunu yeniden oku;
-   kapanan/eski tartışmaları yeni hedef için onay sayma.
-3. Her PR'ın güncel head SHA'sı ve hedef entegrasyon SHA'sı için diff'i, ilgili
-   gereksinim/use case/API sözleşmesini, test kapsamını, CI sonuçlarını,
-   insan review'larını ve açık tartışmaları kontrol et. Uygunsa mevcut kod
-   inceleme skill'ini kullan. Gereksinimle ilgisiz kapsamı ve önemli bulguları
-   dosya/satır ve beklenen davranışla belirt.
-4. Değişen alanın ilgili kontrollerini çalıştır. Önceden var olan başarısız
-   kabul senaryolarını yeni regresyondan ayır; gerekli kontroller başarısız
-   veya belirsizse merge önerme. CI'nin mevcut head'e ait olduğunu doğrula.
-   CI tetikleyicilerinin entegrasyon hedefini kapsadığını kontrol et; eski
-   `main` hedefinin yeşil sonucunu yeni birleşimin kanıtı sayma. Eksik tetikleme
-   için uygun CI düzenlemesini incelemeye hazırla; zorunlu check'i atlama.
-5. İlgili ekip üyelerinden reviewer iste; doğrulanmış hesap eşleşmesi kullan.
-   Kendi PR'ına review istenemeyeceğini ve GitHub'ın yazarın kendi PR'ını
-   onaylamasına izin vermeyebileceğini gözet. Hesap veya yetki belirsizse
-   kaydet, tahminle başka hesaba istek gönderme.
-6. PM'ye PR numarası, kapsam, güncel head ve hedef, bulgular, test/CI sonucu, eksik
-   review/karar ve merge önerisini kısa bir tabloyla sun. **Her PR için açık
-   PM kararı bekle; sessizlik onay değildir.** PM'nin aynı çalıştırmada o
-   commit için verdiği kararı tekrar isteme. Bağımsız incelemelerle devam et.
-7. Onay kaynağını tarih ve commit ile kaydet. GitHub review kaydını yalnız
-   mevcut kimlik ve yetkiyle yap; sohbet onayını mevcut GitHub review'u diye
-   gösterme. Platform onayı/branch protection eksikse bunları aşma; engeli
-   raporla. Ortak karar için gerekli diğer sahiplerin onayı ayrıca aranır.
-8. Merge öncesi head ve hedefi yeniden oku. Değişmişlerse etkilenen diff ve
-   kontrolleri yenile; yeni head için PM kararını yenile. Hazır PR'ı GitHub
-   üzerinden yalnız entegrasyon dalına merge commit ile birleştir. Bu yöntem
-   kapalıysa ayarları değiştirmeden blokajı kaydet. PR URL'si, özgün/son hedef,
-   kaynak SHA ve merge SHA'yı kaydet. Bu kayıt henüz `main`e alınma kanıtı değildir.
+1. Determine dependency order; for independent tasks, prioritize the critical path, blocker-unblocking
+   impact, and pending reviews. Do not treat a Draft PR as ready.
+2. For a member PR targeting `main`, first record its original target and diff; change the
+   target of that same PR to `docs/weekly-pm-control` and verify the GitHub result.
+   Do not lose existing discussions by opening a new PR. If you lack permission to retarget,
+   hold the PR; do not bypass the restriction by merging into `main` or taking the PR-less branch path.
+   After retargeting, re-read the diff and review/check status; do not count closed/outdated
+   discussions as approval for the new target.
+3. For each PR's current head SHA and target integration SHA, inspect the diff, relevant
+   requirement/use case/API contract, test coverage, CI results, human reviews, and open
+   discussions. Use the available code review skill when applicable. Report out-of-scope changes
+   unrelated to requirements and significant findings with file/line references and expected behavior.
+4. Run relevant checks for the modified area. Separate pre-existing failing acceptance
+   scenarios from new regressions; do not recommend merging if required checks fail or are
+   inconclusive. Verify that CI belongs to the current head. Check that CI triggers cover the
+   integration target; do not treat a green result from the old `main` target as evidence for the
+   new merge. Prepare an appropriate CI adjustment for review if triggers are missing; do not skip required checks.
+5. Request reviewers from relevant team members using verified account mappings.
+   Keep in mind that you cannot request a review on your own PR and GitHub may not allow
+   authors to approve their own PRs. If an account or permission is uncertain, record it;
+   do not send requests to guessed accounts.
+6. Present the PR number, scope, current head and target, findings, test/CI results, missing
+   reviews/decisions, and merge recommendation to the PM in a concise table. **Wait for an explicit
+   PM decision for each PR; silence is not approval.** Do not re-request a decision the PM has
+   already given for that commit in the same run. Proceed with independent reviews in the meantime.
+7. Record the approval source with date and commit. Record a GitHub review only with the
+   current identity and authority; do not misrepresent chat approval as an existing GitHub review.
+   If platform approval or branch protection is missing, do not bypass it; report the blocker.
+   Approval from other required owners is sought separately for shared decisions.
+8. Re-read head and target before merging. If they changed, refresh the affected diff and
+   checks, and refresh the PM decision for the new head. Merge a ready PR via GitHub into
+   the integration branch only, using a merge commit. If this method is disabled, record the
+   blocker without changing repository settings. Record the PR URL, original/final target,
+   source SHA, and merge SHA. This record is not yet evidence of promotion to `main`.
 
-## 3. PR'sız kişi dallarını entegre et
+## 3. Integrate Member Branches Without PRs
 
-- Açık PR'lardan sonra uzak dalları yeniden karşılaştır. Entegrasyon dalında zaten
-  bulunan değişiklikleri tekrar alma; yalnız geride olan dalı merge etme.
-  Squash/cherry-pick nedeniyle eşdeğer farklar varsa içerik eşdeğerliğini doğrula.
-- Kalan her dalı aynı gereksinim, diff ve ilgili test incelemesinden geçir.
-  Kapalı ve birleşmemiş PR, terk edilmiş iş veya hazır olmadığı belirtilen
-  içerik varsa doğrudan merge için hazır sayma; PM'nin kapsam kararını iste.
-- Uygun, açık PR'ı olmayan kişi dalını temiz entegrasyon dalında
-  `git merge --no-ff` ile birleştir; bu akış için yeniden PR izni isteme.
-  Sonucu test et ve yalnız doğrulanan birleşmeyi uzak `docs/weekly-pm-control`
-  dalına açık hedef belirterek normal push et; bu aşamada `main`e push etme.
-  Uzak hedef ilerlemişse fetch edip yeni baz üzerinde tekrar doğrula.
-- Çatışmada yalnız bu akışın temiz worktree'sindeki aktif merge'i
-  `git merge --abort` ile iptal et. Merge sonrası kontrol başarısızsa sonucu
-  push etme; denemeyi ayrı dalda bırakıp doğrulanmış son entegrasyon SHA'sından temiz
-  entegrasyon dalıyla devam et. Kullanıcı dosyalarını etkileme, ürün tercihi
-  yaparak çatışma çözme. Dalı gerekçe, sahip ve sonraki adımla beklet.
-- Kişi dallarını silme veya otomatik olarak `main`le yeniden yazma. Haftalık
-  dal eşitlemesi üyenin sorumluluğudur; kontrol sonucunda eksikleri belirt.
+- After processing open PRs, compare remote branches again. Do not re-import changes already
+  present on the integration branch; do not merge a branch that is strictly behind.
+  If equivalent diffs exist due to squash/cherry-pick, verify content equivalence.
+- Put each remaining branch through the same requirement, diff, and relevant test review.
+  If there is a closed-and-unmerged PR, abandoned work, or content marked not ready, do not
+  treat it as ready for direct merge; ask the PM for a scope decision.
+- Merge an eligible member branch without an open PR into the clean integration branch using
+  `git merge --no-ff`; do not ask for separate PR permission in this workflow.
+  Test the result and push only a verified merge to the remote `docs/weekly-pm-control`
+  branch with an explicit target; do not push to `main` at this stage.
+  If the remote target has advanced, fetch and re-verify on the new base.
+- On conflict, abort only the active merge in this workflow's clean worktree using
+  `git merge --abort`. If post-merge checks fail, do not push the result; leave the attempt on a
+  separate branch and continue on a clean integration branch from the last verified integration SHA.
+  Do not affect user files or resolve conflicts by making product choices. Hold the branch with
+  its rationale, owner, and next step.
+- Do not delete member branches or automatically rewrite them with `main`. Weekly
+  branch synchronization is the member's responsibility; note any gaps in the review output.
 
-## 4. Entegrasyon dalında kabul ve kanıt kontrolü
+## 4. Acceptance and Evidence Verification on the Integration Branch
 
-Entegrasyon bittiğinde fetch et; incelenen entegrasyon SHA'sını ve o sıradaki
-uzak `main` SHA'sını ayrı kaydet. Kontrolleri entegrasyon commit'inde çalıştır.
-Bekletilen dallar varsa rapor kapsamını açıkça sınırla. Mevcut CI dosyasındaki
-komut ve sürümleri esas al; şu anki temel kontrol kümesi şöyledir:
+When integration finishes, fetch; separately record the reviewed integration SHA and the
+remote `main` SHA at that moment. Run checks on the integration commit.
+If any branches were held back, explicitly bound the scope of the report. Use the commands
+and versions in the current CI configuration as the baseline; the current core check suite is:
 
-- Backend, Python 3.12: `cd backend` ardından
+- Backend, Python 3.12: `cd backend` followed by
   `python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py -q`.
-- Frontend: `cd frontend` ardından ayrı ayrı `pnpm test`, `pnpm lint`, `pnpm build`.
-- Belge bağlantıları ve `git diff --check`; commit edilmiş farklar için de
-  başlangıç `main` SHA'sı ile incelenen entegrasyon SHA'sı arasını kontrol et.
+- Frontend: `cd frontend` followed separately by `pnpm test`, `pnpm lint`, `pnpm build`.
+- Document links and `git diff --check`; also check committed diffs between the starting
+  `main` SHA and the reviewed integration SHA.
 
-Daha geniş pytest/Behave, API/RBAC, AI/PDF veya performans kontrollerini haftanın
-kabul ölçütü ya da kanıt boşluğu gerektiriyorsa çalıştır. Zaman aşımı kullan;
-eksik araç, bağımlılık veya ortam durumunu `BLOCKED`/`TIMEOUT` olarak kaydet.
-Komut, tarih, commit, ortam, gerçek sonuç ve sınırı raporla. Önceki CI sonucu
-yerel yeniden çalıştırma değildir. Entegrasyonda regresyon çıkarsa sonucu
-hazır gösterme; ilgili birleşimi ve düzeltme önerisini PM'ye sun.
+Run broader pytest/Behave, API/RBAC, AI/PDF, or performance checks if required by the week's
+acceptance criteria or an evidence gap. Use timeouts; record missing tools, dependencies,
+or environment state as `BLOCKED`/`TIMEOUT`. Report the command, date, commit, environment,
+actual outcome, and limitations. A previous CI result is not a local re-run. If a regression
+appears during integration, do not present the result as ready; present the offending merge
+and a remediation proposal to the PM.
 
-Altı kişinin her haftalık hedefini şu zincirle değerlendir:
+Evaluate each weekly target of the six members using this chain:
 
-| Sahip / görev | Planlanan hedef | Gerçek çıktı | Kanıt ve commit | Kabul durumu | Eksik / blokaj | Sonraki adım |
+| Owner / task | Planned target | Actual deliverable | Evidence and commit | Acceptance status | Missing / blocker | Next step |
 |---|---|---|---|---|---|---|
 
-- Kabul durumları: **tamamlandı, kısmi, blokeli, doğrulanamadı, başlanmadı**.
-  Kanıt bulunamaması tek başına başlanmadı demek değildir.
-- Dosya veya commit varlığı, merge ve yeşil CI tek başına kabul değildir.
-  Entegrasyon dalına alınan iş ile `main`e teslim edilmiş işi ayır; `main`
-  koşulu olan hedefi son birleşmeden önce tamamlandı sayma.
-  Fixture/şema başarısı çalışan endpoint veya RBAC kanıtı değildir; frontend
-  mock'u canlı entegrasyon değildir. Tasarım işi için test yerine gerekli
-  insan incelemesi ve onay kanıtını değerlendir.
-- Bilinen FAIL/PENDING/undefined step sayılarını koru; eksik endpointteki
-  `404` yanıtını beklenen `401` başarısı sayma. Sahip beyanını bağımsız
-  doğrulamadan ayrı etiketle. Erişilemeyen Project veya staging bilgisi yokluk kanıtı değildir.
-- İnsan karar sınırı, aday AI görünürlüğü, RBAC, veri minimizasyonu ve audit
-  gereksinimlerini ilgili işte kontrol et. Sır, tam bağlantı URI'si, gerçek CV,
-  aday verisi veya ham sağlayıcı yanıtı rapora/issue'ya girmez. AI hiçbir
-  `Offer` veya `Rejected` geçişini başlatamaz.
+- Acceptance statuses: **completed, partial, blocked, unverified, not started**.
+  Absence of evidence alone does not mean not started.
+- File or commit existence, a merge, and green CI alone do not constitute acceptance.
+  Distinguish work merged into the integration branch from work delivered to `main`; do not
+  mark a target requiring `main` delivery as completed before the final merge.
+  Fixture/schema passing is not evidence of a working endpoint or RBAC; a frontend
+  mock is not live integration. For design tasks, evaluate required human review and approval
+  evidence instead of tests.
+- Preserve known FAIL/PENDING/undefined step counts; do not count a `404` response on a
+  missing endpoint as an expected `401` pass. Label owner assertions separately from
+  independent verification. Inaccessible Project or staging information is not proof of absence.
+- Check the human decision boundary, candidate AI visibility, RBAC, data minimization, and
+  audit requirements on the relevant work. Secrets, full connection URIs, real CVs,
+  candidate data, or raw provider responses never enter reports or issues. AI must never
+  initiate any `Offer` or `Rejected` transition.
 
-## 5. Kapanış, yeni plan ve backlog oluştur
+## 5. Create Closure, New Plan, and Backlog
 
-PM olarak aşağıdaki belgeleri üret. Mevcut dosyayı keşfet; aynı hafta için
-ikinci bir kanonik belge açma. Tekrar çalıştırmada tarihli yeni kanıt ekle,
-önceki sonucu veya geçmiş raporları silerek değiştirme. Diğer üyelerin
-kişisel planlarını/başarılarını onların adına yazma. Şablondan oluşturulan
-belgelerde göreli bağlantıları hedef klasöre göre yeniden hesapla.
+As PM, produce the documents below. Discover any existing file first; do not open a
+second canonical document for the same week. On re-runs, append dated new evidence rather
+than deleting or overwriting previous outcomes or historical reports. Do not write other
+members' personal plans or accomplishments on their behalf. In documents created from templates,
+recompute relative links for the target directory.
 
-| Çıktı | Konum | Asgari içerik |
+| Deliverable | Location | Minimum content |
 |---|---|---|
-| Kapanan haftanın ekip raporu | `docs/reports/closure/WEEK_XX_CLOSURE_YYYY-MM-DD.md` | Dönem/baz SHA; altı kişi için hedef ve kanıt tablosu; merge/review kaydı; gerçek test sonuçları; kararlar, teslimler ve devreden işler |
-| Gelecek haftanın PM ekip planı | `docs/reports/weekly_plan/WEEK_YY_PLAN.md` | Haftalık amaç; kişi bazlı çıktılar; öncelik ve iş sırası; bağımlılıklar, kritik yol ve teslim kapıları; backlog görev ID'leri |
-| Gelecek haftanın backlog'u | `docs/reports/backlog/WEEK_YY_BACKLOG.md` | [Backlog şablonunun](docs/reports/WEEKLY_BACKLOG_TEMPLATE.md) doldurulmuş hali; kabul/test ayrıntıları, efor, devreden işler ve GitHub bağlantıları |
+| Closing week's team report | `docs/reports/closure/WEEK_XX_CLOSURE_YYYY-MM-DD.md` | Period/baseline SHA; target and evidence table for all six members; merge/review record; actual test results; decisions, deliverables, and carried-over tasks |
+| Next week's PM team plan | `docs/reports/weekly_plan/WEEK_YY_PLAN.md` | Weekly objective; per-member deliverables; priority and execution order; dependencies, critical path, and delivery gates; backlog task IDs |
+| Next week's backlog | `docs/reports/backlog/WEEK_YY_BACKLOG.md` | Completed [backlog template](docs/reports/WEEKLY_BACKLOG_TEMPLATE.md); acceptance/test details, effort, carried-over tasks, and GitHub links |
 
-Bu belgeleri önce entegrasyon dalında hazırla. Başlangıç `main` SHA'sı,
-incelenen entegrasyon SHA'sı ve **main'e aktarım bekliyor** durumunu belirt.
-Son birleşme gerçekleştiğinde gerçek PR ve `main` kanıtını tarihli olarak ekle;
-bu kanıt için gereken sonraki belge commit'ini de doğrula ve PR ile incelemeye
-sun. Henüz gerçekleşmemiş merge SHA'sını belgeye önceden yazma.
+Prepare these documents on the integration branch first. State the starting `main` SHA,
+the reviewed integration SHA, and the **awaiting promotion to `main`** status.
+Once the final merge occurs, add the actual PR and `main` evidence with a date;
+verify the subsequent documentation commit needed for this evidence and submit it via PR
+for review. Never pre-populate a merge SHA before the merge actually takes place.
 
-Önce açık kararları, bekleyen review'ları ve bağımlılıkları açan işleri planla.
-Personel planındaki sonraki hafta hedeflerini devreden işlerle birleştir;
-tamamlanmış temeli yeniden görev diye yazma. Kişi başı 15–20 saat kapasiteyi
-koru; test ve inceleme eforunu da hesaba kat. Sığmayan işleri gerekçeli erteleme
-önerisi olarak göster. Her işe tek sorumlu, somut çıktı, ölçülebilir kabul,
-bağımlılık, hedef tarih ve doğrulama ata. Eforların tahmin olduğunu belirt.
+First plan tasks that unblock open decisions, pending reviews, and dependencies.
+Combine next-week targets from the personnel plan with carried-over tasks;
+do not re-list completed foundations as new tasks. Maintain the 15–20 hours per person
+capacity, accounting for testing and review effort. Present tasks that do not fit as a
+justified deferral proposal. Assign a single owner, concrete deliverable, measurable acceptance,
+dependency, target date, and verification method to every task. Note that effort values are estimates.
 
-Mevcut sahiplik ve takvim içinde planı netleştir. Kapsam, sahiplik, kapasite
-veya takvim değişikliği gerekiyorsa seçenek ve öneriyle PM'ye sor; gerekli
-karar gelmeden öneriyi kesinleşmiş sayma. Ortak kararı ilgili sahiplerin
-kanıtı olmadan kapatma. Onaylı kararların gereksinim/sözleşme/test hizalamasını
-izle. [Karar kuyruğunu](docs/decisions.md) ve [belge indeksini](docs/README.md)
-güncelle; plan hedefleri ile backlog ayrıntılarını ortak ID'lerle bağla.
-Proje son haftasında takvim dışına yeni hafta uydurmak yerine kapanış ve açık
-iş listesini hazırla.
+Clarify the plan within existing ownership and schedule boundaries. If a scope, ownership,
+capacity, or schedule change is needed, ask the PM with options and a recommendation; do not
+treat a proposal as finalized before the required decision arrives. Do not close a shared
+decision without evidence from the relevant owners. Track requirement/contract/test alignment
+for approved decisions. Update the [decision queue](docs/decisions.md) and
+[documentation index](docs/README.md); link plan targets and backlog details with shared IDs.
+In the final week of the project, prepare a closure and open-items list rather than inventing
+a new week outside the schedule.
 
-## 6. Issue, Project ve reviewer takibi
+## 6. Issue, Project, and Reviewer Tracking
 
-- Önce mevcut issue/Project öğelerini bul. Özgün görev ID'sini, issue'yu ve
-  devir geçmişini koru; tekrar çalıştırmada aynı işe yeni issue açma.
-  Yeni işlerde mevcut numaralama düzenindeki kullanılmamış ID'yi seç.
-- Kesinleşmiş backlog işleri için eksik issue'ları oluştur; mevcutların
-  sahip, kabul, bağımlılık, hedef hafta, kanıt ve blokaj bilgilerini güncelle.
-  Başkalarının yazdıklarını veya tarihsel kanıtlarını silme. Karar bekleyen
-  öneriyi öneri olarak etiketle; taahhüt edilmiş görev gibi atama yapma.
-- Project durumlarını `Backlog`, `Ready`, `In Progress`, `In Review`,
-  `Blocked`, `Done` sözlüğüyle eşleştir. Yeni iş `Backlog` ile başlar;
-  önkoşullar karşılanınca `Ready`, kabul kanıtı tamamlanınca `Done` olur.
-  Issue'yu yalnız kabul ölçütleri karşılandığında kapat; merge tek başına yeterli değildir.
-  `main` teslimi gereken iş entegrasyon dalında hazırsa `In Review` olarak
-  kalsın; issue'yu son `main` birleşmesinden önce kapatma.
-- Project yönetim sahibi Emirhan'dır; PM adına yapılan güncellemeleri URL ve
-  tarihle kaydet. Alanları/iş akışını yeniden yapılandırma. Erişim yoksa
-  yerel backlog'u tamamla; Project güncellendi deme, Emirhan için engeli ve
-  aktarılacak değişiklikleri kaydet.
-- Reviewer olarak yalnız Efe, Oğuzhan, Barkın, Kaan, Umut ve Emirhan içinden
-  değişiklikten etkilenen, doğrulanmış hesaba sahip üyeleri seç. Mevcut review
-  isteklerini tekrar gönderme. İsteği, review sonucunu ve ürün kabulünü ayrı tut.
-- PM belgelerini entegrasyon dalında, yalnız bu akışa ait dosyaları içeren
-  commit'lerle koru; son entegrasyon PR'ının kapsamına dahil et. Yetki veya
-  hesap engelinde hazır yerel çıktıyı ve eksik handoff adımını belirt.
+- Find existing issue/Project items first. Preserve the original task ID, issue, and
+  carry-over history; do not open a duplicate issue for the same task on re-runs.
+  For new tasks, select an unused ID following the existing numbering scheme.
+- Create missing issues for finalized backlog tasks; update owner, acceptance, dependency,
+  target week, evidence, and blocker fields on existing issues. Do not delete what others
+  wrote or historical evidence. Label proposals awaiting a decision as proposals; do not
+  assign them as committed tasks.
+- Map Project statuses using the vocabulary `Backlog`, `Ready`, `In Progress`, `In Review`,
+  `Blocked`, `Done`. New work starts in `Backlog`, moves to `Ready` once prerequisites are
+  satisfied, and becomes `Done` once acceptance evidence is complete.
+  Close an issue only when acceptance criteria are met; a merge alone is insufficient.
+  If a task requiring `main` delivery is ready on the integration branch, keep it in `In Review`;
+  do not close the issue before the final merge into `main`.
+- The Project management owner is Emirhan; record updates made on behalf of the PM with URL
+  and date. Do not reconfigure fields or workflows. If access is unavailable, complete the
+  local backlog, do not claim the Project was updated, and record the blocker and changes to
+  be synced for Emirhan.
+- Select reviewers only from Efe, Oğuzhan, Barkın, Kaan, Umut, and Emirhan who have verified
+  accounts and are affected by the change. Do not resend existing review requests. Keep the
+  request, the review outcome, and product acceptance separate.
+- Protect PM documents on the integration branch with commits containing only files from this
+  workflow, and include them in the final integration PR scope. On a permission or account
+  blocker, report the ready local output and the missing handoff step.
 
-## 7. Son PM onayı ve main'e aktarım
+## 7. Final PM Approval and Promotion to `main`
 
-1. `docs/weekly-pm-control` → `main` için mevcut açık entegrasyon PR'ını
-   güncelle veya yoksa oluştur. Özgün kişi PR'larını, doğrudan alınan dalları,
-   bekletilen işleri, haftalık belgeleri, test/CI kanıtını, risk ve geçiş
-   etkisini açıklamaya ekle; ilgili ekip üyelerinden review iste.
-2. PM'ye toplam diff'i, incelenen entegrasyon head'ini, hedef `main` SHA'sını
-   ve kontrol sonuçlarını sun. **“Bu sonucu main'e al” anlamında açık son
-   onay bekle.** Kişi PR'larına verilen onay bu toplu onayın yerine geçmez.
-   Bu onay gelmeden `main`e push/merge etme veya auto-merge etkinleştirme.
-3. Son merge öncesi hedef ve head'i yeniden doğrula. `main` ilerlemişse
-   entegrasyon dalına al, kontrolleri yenile ve yeni head için son onayı al.
-   Zorunlu CI ve insan review koşulları sağlanınca GitHub PR'ını merge commit
-   ile birleştir. Entegrasyon dalını silme; otomatik dal silme ayarı bu dalı
-   korumuyorsa silinmeden merge yöntemini sağla veya engeli PM'ye bildir.
-4. Gerçek `main` merge SHA'sını ve o commit'e ait CI sonuçlarını doğrula;
-   gerekirse temel kontrolleri o commit'te çalıştır. Regresyonda haftayı
-   başarılı kapatma; düzeltme/geri alma önerisini PM'ye sun. Kanıtları tarihli
-   kayda bağla; ancak bu aşamada `main` teslimi bekleyen issue/Project
-   öğelerini diğer kabul koşulları da sağlanmışsa kapat.
-5. Sonraki kontrolde aynı entegrasyon dalını koruyarak güncel `origin/main`i
-   içine al; eski PR veya görevleri tekrar açma.
+1. Update the existing open integration PR for `docs/weekly-pm-control` → `main`, or create
+   one if none exists. Include the original member PRs, directly merged branches, held tasks,
+   weekly documents, test/CI evidence, risks, and transition impact in the description; request
+   reviews from relevant team members.
+2. Present the total diff, reviewed integration head, target `main` SHA, and check outcomes
+   to the PM. **Wait for explicit final approval meaning “merge this result into `main`.”**
+   Approvals given for individual member PRs do not substitute for this batch approval.
+   Do not push/merge into `main` or enable auto-merge before this approval arrives.
+3. Re-verify target and head before the final merge. If `main` has advanced, merge it into
+   the integration branch, refresh checks, and obtain final approval for the new head.
+   Once mandatory CI and human review conditions are met, merge the GitHub PR with a merge
+   commit. Do not delete the integration branch; if automatic branch deletion does not spare
+   this branch, ensure a merge method that preserves it or report the blocker to the PM.
+4. Verify the actual `main` merge SHA and CI results for that commit; run core checks on that
+   commit if necessary. On regression, do not close the week as successful; present a fix/revert
+   proposal to the PM. Link evidence to the dated record; only at this stage close issue/Project
+   items awaiting `main` delivery if all other acceptance conditions are also satisfied.
+5. In the next review cycle, preserve the same integration branch and merge current `origin/main`
+   into it; do not reopen old PRs or completed tasks.
 
-## Son kontrol ve kullanıcıya teslim
+## Final Check and Handoff to the User
 
-Yeni/değişen belgelerin göreli bağlantılarını ve `git diff --check` sonucunu
-kontrol et. Aynı görevin plan, backlog, issue ve Project durumlarının uyumunu
-doğrula; gerçekleşmeyen işlemi başarı sayma. Uzak işlemleri sonuçtan sonra
-yeniden okuyarak doğrula ve ilgili bağlantıları yerel kayda ekle.
+Verify relative links in new/modified documents and the `git diff --check` outcome.
+Verify consistency across plan, backlog, issue, and Project statuses for the same task;
+never report an unexecuted operation as a success. Verify remote operations by reading them
+back after execution and add relevant links to the local record.
 
-Kullanıcıya kısa olarak entegrasyon SHA'sını, `main` SHA'sını, main'e aktarımın
-beklediğini veya gerçekleştiğini, birleşen/bekleyen işleri, altı
-kişinin kabul durumunu, önemli test sonuçlarını, gelecek haftanın önceliklerini,
-üretilen dosyaları, issue/review güncellemelerini ve kalan PM kararlarını sun.
-Güvenli ve bağımsız işleri tamamlamadan yalnız plan önerisiyle durma; izin veya
-karar gerektiğinde nedenini ve engellenen somut işlemi açıkça belirt.
+Present a concise summary to the user covering the integration SHA, `main` SHA, whether
+promotion to `main` is pending or completed, merged/held items, acceptance status for all six
+members, key test outcomes, next week's priorities, generated files, issue/review updates, and
+remaining PM decisions. Do not stop with a mere plan proposal before completing safe and
+independent tasks; when permission or a decision is required, state the reason and the specific
+blocked action clearly.

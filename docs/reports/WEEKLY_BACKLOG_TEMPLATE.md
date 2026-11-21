@@ -1,113 +1,118 @@
-# HireTrack — <hafta numarası>. hafta backlog'u
+# HireTrack — Week <week number> Backlog
 
-**PM / hazırlayan:** Efe Emin Uzundemir<br/>
-**Hafta / dönem:** <proje haftası; pazartesi–pazar tarihleri><br/>
-**Oluşturma / son güncelleme:** <gerçek tarihler><br/>
-**Plan durumu:** <taslak / PM tarafından kesinleştirildi; tarihli karar kaynağı><br/>
-**Başlangıç / güncel main:** <uzak commit SHA ve kontrol tarihi><br/>
-**İncelenen entegrasyon:** <dal adı, commit SHA ve kontrol tarihi><br/>
-**Main'e aktarım:** <onay bekliyor / gerçekleşti; gerçek PR ve merge SHA><br/>
-**Ekip planı:** <ilgili haftanın plan bağlantısı><br/>
-**Önceki kapanış / backlog:** <kaynak bağlantıları><br/>
-**GitHub Project:** <doğrulanmış URL veya erişim engeli>
+**PM / prepared by:** Efe Emin Uzundemir<br/>
+**Week / period:** <project week; Monday–Sunday dates><br/>
+**Created / last updated:** <actual dates><br/>
+**Plan status:** <draft / finalized by PM; dated decision source><br/>
+**Baseline / current main:** <remote commit SHA and verification date><br/>
+**Reviewed integration:** <branch name, commit SHA, and verification date><br/>
+**Promotion to main:** <awaiting approval / completed; actual PR and merge SHA><br/>
+**Team plan:** <link to the relevant week's plan><br/>
+**Previous closure / backlog:** <source links><br/>
+**GitHub Project:** <verified URL or access blocker>
 
-## Kullanım ve durum kuralları
+## Usage and Status Rules
 
-Bu şablondan `docs/reports/backlog/WEEK_XX_BACKLOG.md` oluşturun; göreli
-bağlantıları hedef klasöre göre yeniden hesaplayın. Şablon yer tutucularını
-gerçek bilgilerle değiştirin; bilinmeyeni uydurmak yerine
-belirsizliği, sahibini ve çözüm adımını yazın. Şablondaki altı kişi kapasite
-satırları örnektir, atanmış görev veya çalışma beyanı değildir.
+Create `docs/reports/backlog/WEEK_XX_BACKLOG.md` from this template; recalculate
+relative links for the target directory. Replace template placeholders with
+actual information; instead of fabricating unknowns, record the uncertainty, its
+owner, and the resolution step. The six-person capacity rows in the template are
+examples, not assigned tasks or work declarations.
 
-- PM ekip planı haftanın amacı, önceliği ve iş sırasını; bu backlog görevlerin
-  ayrıntısını tutar. Aynı görev ID'leriyle bağlayın. Kişisel raporun yerine geçmez;
-  üyeler kendi [haftalık raporlarını](WEEKLY_REPORT_TEMPLATE.md) günceller.
-- Yeni görevler için mevcut düzende kullanılmamış ID seçin (`W<hafta>-<sıra>`).
-  Devreden görevlerin özgün ID ve issue bağlantısını koruyun; alt görevlere
-  ayrı ID verirseniz üst görevle ilişkisini belirtin. Gereksinim ve karar
-  ID'lerini görev ID'siyle karıştırmayın.
-- Her işin tek sorumlusu olsun; katkı ve inceleme sahiplerini ayrıca yazın.
-  Öncelik: `P0` teslimi/kritik yolu bloke eden, `P1` haftanın ana hedefi,
-  `P2` kapasite kalırsa yapılacak iş. Efor tahmindir ve test/review'u içerir.
-- Durum: `Backlog`, `Ready`, `In Progress`, `In Review`, `Blocked`, `Done`.
-  Yeni iş `Backlog` olarak başlar; önkoşulları karşılanan planlı iş `Ready`
-  olur. `Done` için kabul ve gerekli inceleme/test kanıtı gerekir. Merge,
-  fixture başarısı veya sahibin beyanı tek başına tamamlanma değildir.
-  `main` teslimi gereken iş yalnız entegrasyon dalına alındıysa `In Review`
-  olarak kalır; son PM onayı ve `main` birleşmesinden önce kapatılmaz.
-- GitHub güncellemesi yapılamadıysa yerel durum ile uzaktaki son doğrulanmış
-  durumu ayrı kaydedin. Kayıt yokluğundan Project/issue yokluğu sonucu çıkarmayın.
+- The PM team plan holds the week's objective, priorities, and sequence of work;
+  this backlog holds task details. Link them using the same task IDs. It does
+  not replace personal reports; members update their own [weekly reports](WEEKLY_REPORT_TEMPLATE.md).
+- For new tasks, choose an unused ID in the current scheme (`W<week>-<sequence>`).
+  Preserve the original ID and issue link for carry-over tasks; if you assign
+  separate IDs to subtasks, specify their relationship to the parent task. Do
+  not confuse requirement and decision IDs with task IDs.
+- Each task must have a single owner; list contributors and review owners
+  separately. Priority: `P0` blocks delivery/critical path, `P1` main goal of
+  the week, `P2` work to do if capacity remains. Effort is an estimate and
+  includes testing/review.
+- Status: `Backlog`, `Ready`, `In Progress`, `In Review`, `Blocked`, `Done`.
+  New work starts as `Backlog`; planned work whose prerequisites are met becomes
+  `Ready`. `Done` requires acceptance and necessary review/test evidence. A
+  merge, fixture pass, or owner statement alone is not completion. Work
+  requiring `main` delivery remains `In Review` if only merged into the
+  integration branch; it is not closed before final PM approval and merge into
+  `main`.
+- If a GitHub update could not be performed, record the local status and the
+  last verified remote status separately. Do not infer the absence of a
+  Project/issue from the absence of a local record.
 
-## 1. Haftanın görev listesi
+## 1. Weekly Task List
 
-| Görev ID / başlık | Gereksinim / UC | PERT paketi | Sorumlu | Katkı / inceleme | Öncelik | Tahmini efor (saat) | Hedef tarih | Bağımlılık / karar ID | Durum | Issue / Project |
+| Task ID / Title | Requirement / UC | PERT Package | Owner | Contribution / Review | Priority | Estimated Effort (h) | Target Date | Dependency / Decision ID | Status | Issue / Project |
 |---|---|---|---|---|---|---|---|---|---|---|
-| <ID — somut iş> | <FR/NFR/UC veya PM/ders işi ve kaynağı> | <A–I veya gerekçeli uygulanamaz> | <tek kişi> | <ilgili üyeler> | <P0/P1/P2> | <tahmin> | <tarih> | <ID veya yok> | Backlog | <URL veya engel> |
+| <ID — concrete work> | <FR/NFR/UC or PM/course work and source> | <A–I or justified N/A> | <single person> | <relevant members> | <P0/P1/P2> | <estimate> | <date> | <ID or none> | Backlog | <URL or blocker> |
 
-## 2. Görev kartları
+## 2. Task Cards
 
-Her görev için aşağıdaki kartı çoğaltın; listeyle ortak ID kullanın.
+Duplicate the card below for each task; use the same ID as in the list.
 
-### <Görev ID> — <başlık>
+### <Task ID> — <Title>
 
-**Kaynak ve amaç:** <haftalık hedef / gereksinim bağlantısı ve çözülen ihtiyaç><br/>
-**Beklenen çıktı:** <somut kod, belge, karar, test veya ortam kanıtı><br/>
-**İş adımları:** <uygulanabilir adımlar ve kapsam sınırı><br/>
-**Katılım:** <sorumlu; katkı ve gerekli inceleme sahipleri><br/>
-**Başlama koşulu:** <bağımlılık / karar ve kapanış kanıtı; yoksa yok>
+**Source and objective:** <weekly goal / requirement link and need addressed><br/>
+**Expected output:** <concrete code, document, decision, test, or environment evidence><br/>
+**Work steps:** <actionable steps and scope boundary><br/>
+**Participation:** <owner; contributors and required review owners><br/>
+**Entry condition:** <dependency / decision and closure evidence; or none>
 
-**Kabul kriterleri:**
+**Acceptance criteria:**
 
-- <Gözlenebilir sonuç; gerekiyorsa başarı ve hata/yetki davranışı.>
-- <İlgili insan incelemesi, sözleşme uyumu veya teslim kanıtı.>
+- <Observable outcome; success and error/authorization behavior where applicable.>
+- <Relevant human review, contract alignment, or delivery evidence.>
 
-| Planlanan kontrol | Ortam / önkoşul | Beklenen sonuç | Gerçek tarih / commit | Gerçek sonuç / kanıt | Doğrulama sınırı |
+| Planned Check | Environment / Prerequisite | Expected Outcome | Actual Date / Commit | Actual Outcome / Evidence | Verification Boundary |
 |---|---|---|---|---|---|
-| <test komutu / belge veya insan incelemesi> | <sürüm / bağımlılık> | <ölçülebilir kabul> | Henüz çalıştırılmadı | Kanıt bekleniyor | <API, fixture, mock veya canlı ortam ayrımı> |
+| <test command / document or human review> | <version / dependency> | <measurable acceptance> | Not run yet | Awaiting evidence | <API, fixture, mock, or live environment distinction> |
 
-**Entegrasyon PR / review / merge:** <gerçek URL, hedef dal, head/merge SHA ve review kanıtı><br/>
-**Main teslimi:** <bekliyor veya son entegrasyon PR'ı, gerçek merge SHA ve tarih><br/>
-**Project senkronizasyonu:** <öğe URL'si; doğrulanan durum ve tarih veya erişim engeli><br/>
-**Açık risk / blokaj:** <ID, sahibi ve sonraki adım; yoksa yok><br/>
-**Kabul sonucu:** <bekliyor / kısmi / kabul; karar sahibi, tarih ve kanıt>
+**Integration PR / review / merge:** <actual URL, target branch, head/merge SHA, and review evidence><br/>
+**Main delivery:** <pending or final integration PR, actual merge SHA, and date><br/>
+**Project synchronization:** <item URL; verified status and date or access blocker><br/>
+**Open risk / blocker:** <ID, owner, and next step; or none><br/>
+**Acceptance result:** <pending / partial / accepted; decision owner, date, and evidence>
 
-## 3. Devreden ve ertelenen işler
+## 3. Carry-Over and Deferred Work
 
-| Özgün görev / issue | Geldiği hafta | Devir / erteleme nedeni | Sorumlu | Kalan çıktı | Bu haftaya alındı mı? | Sonraki adım / hedef tarih | Kaynak kanıt |
+| Original Task / Issue | Origin Week | Carry-Over / Deferral Reason | Owner | Remaining Output | Included This Week? | Next Step / Target Date | Source Evidence |
 |---|---|---|---|---|---|---|---|
-| <özgün ID / URL> | <hafta> | <eksik kabul, blokaj veya kapasite> | <kişi> | <tamamlanmamış bölüm> | <evet / hayır; gerekçe> | <adım ve tarih> | <önceki kapanış / karar> |
+| <original ID / URL> | <week> | <missing acceptance, blocker, or capacity> | <person> | <unfinished portion> | <yes / no; rationale> | <step and date> | <previous closure / decision> |
 
-## 4. Blokaj ve ortak kararlar
+## 4. Blockers and Shared Decisions
 
-| Blokaj / karar ID | Soru ve mevcut öneri | Etkilenen görevler | Çözüm sahibi | Gerekli onay sahipleri | Hedef tarih | Durum / karar kanıtı |
+| Blocker / Decision ID | Question and Current Proposal | Affected Tasks | Resolution Owner | Required Approval Owners | Target Date | Status / Decision Evidence |
 |---|---|---|---|---|---|---|
-| <özgün ID> | <sorun; öneri onay değildir> | <görev ID'leri> | <kişi> | <ilgili üyeler> | <tarih> | <açık / tarihli onay bağlantısı> |
+| <original ID> | <issue; proposal is not approval> | <task IDs> | <person> | <relevant members> | <date> | <open / dated approval link> |
 
-Ortak kararın ana kaydı [karar kuyruğudur](../decisions.md); burada ilgili
-kayda bağlayın. Onay bekleyen seçimi kesinleşmiş uygulama şartı yapmayın.
+The primary record for shared decisions is the [decision queue](../decisions.md);
+link to the relevant entry here. Do not treat an unapproved option as a
+finalized implementation requirement.
 
-## 5. Kişi bazlı kapasite
+## 5. Per-Person Capacity
 
-| Üye | Haftalık kapasite (saat) | Görev ID'leri | Planlanan toplam efor | Kalan / aşım | Kapasite kararı / erteleme |
+| Member | Weekly Capacity (h) | Task IDs | Total Planned Effort | Remaining / Overage | Capacity Decision / Deferral |
 |---|---|---|---|---|---|
-| Efe | 15–20; net kapasite teyit edilecek | <ID'ler> | <saat> | <saat> | <PM, test ve review dahil> |
-| Oğuzhan | 15–20; net kapasite teyit edilecek | <ID'ler> | <saat> | <saat> | <gerekçe> |
-| Barkın | 15–20; net kapasite teyit edilecek | <ID'ler> | <saat> | <saat> | <gerekçe> |
-| Kaan | 15–20; net kapasite teyit edilecek | <ID'ler> | <saat> | <saat> | <gerekçe> |
-| Umut | 15–20; net kapasite teyit edilecek | <ID'ler> | <saat> | <saat> | <gerekçe> |
-| Emirhan | 15–20; net kapasite teyit edilecek | <ID'ler> | <saat> | <saat> | <gerekçe> |
+| Efe | 15–20; net capacity to be confirmed | <IDs> | <hours> | <hours> | <including PM, testing, and review> |
+| Oğuzhan | 15–20; net capacity to be confirmed | <IDs> | <hours> | <hours> | <rationale> |
+| Barkın | 15–20; net capacity to be confirmed | <IDs> | <hours> | <hours> | <rationale> |
+| Kaan | 15–20; net capacity to be confirmed | <IDs> | <hours> | <hours> | <rationale> |
+| Umut | 15–20; net capacity to be confirmed | <IDs> | <hours> | <hours> | <rationale> |
+| Emirhan | 15–20; net capacity to be confirmed | <IDs> | <hours> | <hours> | <rationale> |
 
-Net kapasite bilinmiyorsa 15 saat üzerinden temkinli planlayın; ek 5 saati
-kesin kapasite saymayın. Katkı/review eforunu ilgili kişiye de paylaştırın,
-aynı eforu iki kez toplamayın. Aşımı PM kararı olmadan kesinleştirmeyin.
+If net capacity is unknown, plan conservatively against 15 hours; do not count
+the additional 5 hours as guaranteed capacity. Allocate contribution/review
+effort to the relevant person as well, and do not double-count the same effort.
+Do not finalize an overage without a PM decision.
 
-## 6. Tarihli değişiklik ve GitHub takip kaydı
+## 6. Dated Change and GitHub Tracking Log
 
-| Tarih | Görev / PR | Yerel değişiklik | Issue / Project işlemi ve doğrulanan sonuç | Reviewer isteği / sonucu | Erişim engeli / sonraki adım |
+| Date | Task / PR | Local Change | Issue / Project Action and Verified Outcome | Reviewer Request / Outcome | Access Blocker / Next Step |
 |---|---|---|---|---|---|
-| <gerçek tarih> | <ID / URL> | <önceki → yeni durum; gerekçe> | <URL, gerçek sonuç veya yapılmadı> | <doğrulanmış hesap ve tarih / uygulanamaz> | <sahip / adım> |
+| <actual date> | <ID / URL> | <previous → new status; rationale> | <URL, actual outcome, or not performed> | <verified account and date / N/A> | <owner / step> |
 
-Project yönetim sahibi Emirhan'dır; PM adına yapılan işlemleri bu kayıtta
-izleyin. Reviewer isteği, review sonucu ve kabul aynı şey değildir. Yeniden
-çalıştırmada aynı issue veya isteği çoğaltmayın. Sır, gerçek aday verisi ve
-ham AI yanıtı hiçbir alana yazılmaz.
+The Project management owner is Emirhan; track actions taken on behalf of the PM
+in this log. A reviewer request, a review result, and acceptance are not the
+same thing. Do not duplicate the same issue or request on re-runs. Secrets, real
+candidate data, and raw AI responses must never be written into any field.

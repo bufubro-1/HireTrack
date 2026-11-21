@@ -8,13 +8,13 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.main import create_app
-from app.config import Settings
+from tests.bdd_support import bdd_settings
 from tests.fixture_data import make_job_payload
 
 
 @given("the HireTrack API is available")
 def step_api_available(context):
-    context.app = create_app(Settings(mongodb_uri=None))
+    context.app = create_app(bdd_settings(mongodb_uri=None))
     context.client_manager = TestClient(context.app)
     context.client = context.client_manager.__enter__()
     context.response = None
@@ -31,13 +31,14 @@ def step_create_requisition(context):
 def authenticated_user(context, role):
     mongo = mongomock.MongoClient()
     password = "synthetic-password-123"
-    mongo.hiretrack_test.internal_users.insert_one({
+    context.db = mongo.hiretrack_test
+    context.actor_id = context.db.internal_users.insert_one({
         "email": "recruiter@example.com", "active": True, "roles": [role],
         "password_hash": bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=4)).decode(),
-    })
+    }).inserted_id
     context.mongo_patcher = patch("app.main.MongoClient", return_value=mongo)
     context.mongo_patcher.start()
-    settings = Settings(mongodb_uri=SecretStr("mongodb://localhost"), mongodb_database="hiretrack_test", jwt_secret=SecretStr("synthetic-only-signing-key-for-bdd-tests"))
+    settings = bdd_settings(mongodb_uri=SecretStr("mongodb://localhost"), mongodb_database="hiretrack_test", jwt_secret=SecretStr("synthetic-only-signing-key-for-bdd-tests"))
     context.client_manager = TestClient(create_app(settings))
     context.client = context.client_manager.__enter__()
     login = context.client.post("/v1/auth/login", json={"email": "recruiter@example.com", "password": password})
@@ -47,6 +48,8 @@ def authenticated_user(context, role):
 
 @given("an authenticated recruiter exists")
 def step_recruiter(context):
+    if getattr(context, "acceptance_workflow", False):
+        return
     authenticated_user(context, "recruiter")
 
 

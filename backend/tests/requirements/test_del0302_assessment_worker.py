@@ -4,6 +4,8 @@ Deterministic mongomock interleavings with the mock provider and synthetic data 
 are not a demonstration against a real MongoDB server or a hosted model.
 """
 
+import os
+import signal
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -15,6 +17,7 @@ from app.ai.schemas import CandidateProfile
 from app.application_workflow import StoredAssessment
 from app.ai.gemini import GeminiProvider
 from app.assessment_worker import process_one_assessment
+from app.attempt_watchdog import AttemptWatchdog
 from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 from app.resume_processing import claim_resume_job
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
@@ -57,6 +60,39 @@ def prepared(client, store, db, job_id, *, qualifications=True):
             {}, {"$set": {"qualifications": {"required": REQUIRED, "preferred": PREFERRED}}}
         )
     return app_id, target
+
+
+def test_committed_ai_events_carry_deterministic_stage_provenance(monkeypatch):
+    from json import loads
+
+    from app.audit_materializer import materialize_batch
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        application_id, _ = prepared(client, store, db, job_id)
+        assert work(db, store)["committed"]
+    application = db.applications.find_one()
+    run_id = application["resume"]["run_id"]
+    application_id = str(application_id)
+    events = [event for event in application["_audit"] if event["actor_type"] == "service"]
+    identities = [loads(event["source_event_key"]) for event in events]
+    assert identities == [
+        [1, application_id, run_id, 1, "text_extraction", 1, "completed"],
+        [1, application_id, run_id, 1, "profile_extraction", 1, "completed"],
+        [1, application_id, run_id, 1, "assessment", 1, "completed"],
+    ]
+    first = materialize_batch(db, max_batch=20)
+    second = materialize_batch(db, max_batch=20)
+    assert first.failures == [] and second.failures == []
+    assert second.replayed == first.inserted >= 3
+    assert set(db.audit_records.distinct("source_event_key")) == {
+        event["source_event_key"] for event in events
+    }
+    resume = application["resume"]
+    assert {event["input_reference"] for event in events} == {
+        f"{resume['object_key']}#{resume['object_version']}",
+    }
+    published, = [event for event in events if event["action"] == "ai.assessment.generated"]
+    assert published["output_reference"] == str(resume["assessment_id"])
 
 
 def work(db, store, provider=None, clock=None, **overrides):
@@ -634,3 +670,228 @@ def test_the_policy_ceiling_limits_renewal(monkeypatch):
         )
         work(db, store, provider, clock, policy=capped)
         assert seen["expires"].replace(tzinfo=UTC) == NOW + timedelta(seconds=60)  # the ceiling holds
+
+
+# --- the attempt watchdog hook (#142 / KAA-02) ----------------------------------------------
+
+
+class Mono:
+    """A monotonic clock that never moves, and a recorder of what the watchdog asks the timer to do."""
+
+    def __init__(self):
+        self.now = 5000.0
+        self.timer = []
+
+    def __call__(self):
+        return self.now
+
+
+class SpyWatchdog(AttemptWatchdog):
+    def __init__(self, mono):
+        super().__init__(monotonic=mono, set_timer=mono.timer.append)
+        self.events = []
+
+    def ensure_ready(self):
+        self.events.append(("ready", None))
+        super().ensure_ready()
+
+    def arm(self, **times):
+        self.events.append(("arm", times))
+        super().arm(**times)
+
+    def extend(self, **times):
+        self.events.append(("extend", times))
+        super().extend(**times)
+
+    def disarm(self):
+        self.events.append(("disarm", None))
+        super().disarm()
+
+    def kinds(self):
+        return [kind for kind, _ in self.events]
+
+
+class SlowResponses:
+    """The applications collection, whose answers reach the worker late (the #167 review case).
+
+    The write has happened when the clock moves: the database persisted the claim or the renewal
+    first, and the response arrived `delay` seconds later.
+    """
+
+    def __init__(self, collection, clock, *, claim_delay, renew_delay):
+        self.collection, self.clock = collection, clock
+        self.claim_delay, self.renew_delay = claim_delay, renew_delay
+
+    def find_one_and_update(self, *args, **kwargs):
+        result = self.collection.find_one_and_update(*args, **kwargs)
+        if result is not None:
+            self.clock.advance(self.claim_delay)
+        return result
+
+    def update_one(self, query, update, *args, **kwargs):
+        result = self.collection.update_one(query, update, *args, **kwargs)
+        fields = update.get("$set", {})
+        if "resume.lease_expires_at" in fields and "resume.processing_status" not in fields:
+            self.clock.advance(self.renew_delay)  # a renewal, not a commit
+        return result
+
+    def __getattr__(self, name):
+        return getattr(self.collection, name)
+
+
+def slow(db, clock, **delays):
+    return SimpleNamespace(
+        applications=SlowResponses(db.applications, clock, **delays),
+        ai_assessments=db.ai_assessments,
+        job_requisitions=db.job_requisitions,
+    )
+
+
+def test_the_watchdog_is_checked_then_armed_from_the_persisted_lease_extended_and_disarmed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock, mono = Clock(), Mono()
+        dog = SpyWatchdog(mono)
+        assert work(db, store, clock=clock, watchdog=dog)["committed"] is True
+        assert dog.kinds() == ["ready", "arm", "extend", "extend", "extend", "disarm"]  # three stages
+        arm = dog.events[1][1]
+        assert arm["lease_expires_at"] == NOW + timedelta(seconds=60) and arm["now"] == NOW
+        assert mono.timer == [65.0, 65.0, 65.0, 65.0, 0]  # lease 60 s + the 5 s grace, then cancelled
+        assert dog.armed is False
+
+
+def test_a_slow_claim_response_shortens_the_timer_and_a_slow_renewal_response_too(monkeypatch):
+    """The timer follows the persisted expiry, not the moment each response arrived (PR #167 review)."""
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock, mono = Clock(), Mono()
+        dog = SpyWatchdog(mono)
+        work(slow(db, clock, claim_delay=12, renew_delay=3), store, clock=clock, watchdog=dog)
+        # claim: expiry NOW+60, response at NOW+12 -> 48 s left + 5 s grace
+        assert mono.timer[0] == 53.0
+        # each renewal was granted 60 s after it started (at NOW+12, +15, +18...), the response 3 s later
+        assert mono.timer[1:4] == [62.0, 62.0, 62.0]
+        assert mono.timer[-1] == 0
+
+
+def test_the_ceiling_keeps_the_timer_anchored_to_the_claim_start_whatever_the_delays(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock, mono = Clock(), Mono()
+        dog = SpyWatchdog(mono)
+        capped = WorkerPolicy(lease_seconds=60, max_lease_seconds=60, max_attempts=3, provider_timeout_seconds=5.0)
+        work(slow(db, clock, claim_delay=12, renew_delay=3), store, clock=clock, policy=capped, watchdog=dog)
+        # the persisted expiry stops at the ceiling, NOW+60, so every timer is 48 s + 5 s from NOW+12
+        assert mono.timer[:4] == [53.0, 53.0, 53.0, 53.0]
+
+
+def test_a_lost_lease_disarms_the_watchdog_without_extending_it(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        clock, dog = Clock(), SpyWatchdog(Mono())
+
+        def take_over():
+            clock.advance(61)
+            work(db, store, clock=clock)
+
+        outcome = work(db, store, HookedProvider(on_profile=take_over), clock, watchdog=dog)
+        assert outcome["committed"] is False
+        kinds = dog.kinds()
+        assert kinds[:2] == ["ready", "arm"] and kinds[-1] == "disarm"
+        assert kinds.count("extend") == 2  # the heartbeat that found the lease lost did not extend
+        assert dog.armed is False
+
+
+def test_a_crash_during_publication_still_disarms_the_watchdog(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        with pytest.raises(Crash):
+            work(wrapped(db, on_update=crash_on_publication), store, watchdog=dog)
+        assert dog.kinds()[-1] == "disarm" and dog.armed is False
+
+
+def test_an_unexpected_pipeline_error_disarms_the_watchdog(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        outcome = work(wrapped(db, jobs=FailingJobs()), store, watchdog=dog)
+        assert outcome["processing_status"] == "failed"
+        assert dog.kinds() == ["ready", "arm", "disarm"]  # failed before the first stage
+        assert dog.armed is False
+
+
+def test_the_watchdog_is_checked_but_never_armed_when_nothing_is_claimed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        dog = SpyWatchdog(Mono())
+        assert work(db, store, watchdog=dog) is None
+        assert dog.kinds() == ["ready"]
+
+
+def test_the_watchdog_is_not_armed_when_real_data_is_refused(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        with pytest.raises(RealDataNotAllowed):
+            work(db, store, real_data=True, watchdog=dog)
+        assert "arm" not in dog.kinds() and resume_of(db)["attempt"] == 0
+
+
+def test_something_that_is_not_a_watchdog_is_refused_before_claiming(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        with pytest.raises(ValueError):
+            work(db, store, watchdog=object())
+        assert resume_of(db)["attempt"] == 0
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGALRM"), reason="needs SIGALRM")
+def test_an_ignored_sigalrm_is_refused_before_a_claim_is_consumed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog, previous = SpyWatchdog(Mono()), signal.getsignal(signal.SIGALRM)
+        signal.signal(signal.SIGALRM, signal.SIG_IGN)
+        try:
+            with pytest.raises(RuntimeError):
+                work(db, store, watchdog=dog)
+        finally:
+            signal.signal(signal.SIGALRM, previous)
+        resume = resume_of(db)
+        assert resume["processing_status"] == "pending" and resume["attempt"] == 0  # no claim was spent
+        assert dog.kinds() == ["ready"]
+
+
+@pytest.mark.skipif(
+    not (hasattr(signal, "pthread_sigmask") and hasattr(signal, "SIGALRM")), reason="needs signal masks"
+)
+def test_a_blocked_sigalrm_is_refused_before_a_claim_is_consumed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
+        try:
+            with pytest.raises(RuntimeError, match="blocked"):
+                work(db, store, watchdog=dog)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+        resume = resume_of(db)
+        assert resume["processing_status"] == "pending" and resume["attempt"] == 0  # no claim was spent
+        assert dog.kinds() == ["ready"] and dog.armed is False
+
+
+def test_running_as_process_id_one_is_refused_before_a_claim_is_consumed(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        dog = SpyWatchdog(Mono())
+        monkeypatch.setattr(os, "getpid", lambda: 1)
+        with pytest.raises(RuntimeError, match="init"):
+            work(db, store, watchdog=dog)
+        resume = resume_of(db)
+        assert resume["processing_status"] == "pending" and resume["attempt"] == 0
+
+
+def test_without_a_watchdog_the_worker_behaves_as_before(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        assert work(db, store)["committed"] is True

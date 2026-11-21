@@ -8,7 +8,7 @@ vi.mock('./jobs', async importOriginal => ({ ...await importOriginal<typeof impo
 import App from './App';
 import { useAuth } from './auth';
 import { useLanguage } from './i18n';
-import { listRequisitions } from './requisitions';
+import { createRequisition, listRequisitions, publishRequisition } from './requisitions';
 const draft = { id: 'synthetic-1', title: 'Synthetic opening', status: 'draft', location: 'Remote' };
 const httpError = (status: number) => ({ isAxiosError: true, response: { status } });
 beforeEach(() => {
@@ -26,6 +26,20 @@ async function fillDraft() {
   await user.type(screen.getByLabelText('Employment type'), 'Full-time');
   return user;
 }
+it('navigates a live dual-role session from staff to assigned interviews without signing in again', async () => {
+  const original = useAuth.getState().session!;
+  const session = { ...original, user: { ...original.user, roles: ['recruiter', 'interviewer'] as const } };
+  useAuth.setState({ session: { ...session, user: { ...session.user, roles: [...session.user.roles] } } });
+  const authenticated = useAuth.getState().session;
+  open('/staff');
+  const link = await screen.findByRole('link', { name: 'Assigned interviews' });
+  expect(link.getAttribute('href')).toBe('/interviews');
+  await userEvent.setup().click(link);
+  expect(await screen.findByRole('navigation', { name: 'Interview workspace' })).toBeTruthy();
+  expect(useAuth.getState().session).toBe(authenticated);
+  expect(screen.queryByRole('heading', { name: 'Welcome back' })).toBeNull();
+  expect(client.post).not.toHaveBeenCalled();
+});
 it('loads protected paginated records without exposing demo candidates', async () => {
   client.get.mockResolvedValueOnce({ data: { items: [draft], next_cursor: 'cursor-1' } }).mockResolvedValueOnce({ data: { items: [{ ...draft, id: '2', title: 'Second opening' }], next_cursor: null } });
   open(); expect(await screen.findByText('Second opening')).toBeTruthy();
@@ -45,6 +59,20 @@ it('denies a manager locally and shows a server 403 without mutation controls', 
   useAuth.setState({ session }); client.get.mockRejectedValue(httpError(403)); open();
   expect(await screen.findByText('You do not have permission to manage job openings.')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Create job' })).toBeNull();
+});
+it('allows hiring managers to read requisitions without sending create or publish requests', async () => {
+  const session = useAuth.getState().session!;
+  useAuth.setState({ session: { ...session, user: { ...session.user, roles: ['hiring_manager'] } } });
+  client.get.mockResolvedValueOnce({ data: { items: [draft], next_cursor: null } });
+  const signal = new AbortController().signal;
+
+  await expect(listRequisitions(signal)).resolves.toEqual([draft]);
+  await expect(createRequisition({
+    title: draft.title, description: 'Synthetic requisition', location: draft.location,
+    employment_type: 'Full-time', qualifications: {},
+  }, signal)).rejects.toMatchObject({ kind: 'denied' });
+  await expect(publishRequisition(draft.id, signal)).rejects.toMatchObject({ kind: 'denied' });
+  expect(client.post).not.toHaveBeenCalled();
 });
 it('retries a failed list and shows a Turkish empty state', async () => {
   useLanguage.setState({ language: 'tr' });

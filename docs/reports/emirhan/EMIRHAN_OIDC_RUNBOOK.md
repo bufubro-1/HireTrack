@@ -1,41 +1,49 @@
-# HireTrack staging — GitHub Actions OIDC kurulum kaydı
+# HireTrack Staging — GitHub Actions OIDC Setup Runbook
 
-**Sahip:** Emirhan Sandal  
-**Hedef ortam:** `hiretrack-staging`  
-**Durum:** 16 Ekim 2026'da GCP kimliği ve en az yetkili rol bağlantıları
-oluşturuldu; GitHub Actions deploy workflow'u inceleme için PR'dadır.
+**Owner:** Emirhan Sandal
+**Target environment:** `hiretrack-staging`
+**Status:** On 16 October 2026, the GCP identity and least-privilege role
+bindings were created; the GitHub Actions deployment workflow is in a PR for
+review.
 
-> **6 Kasım 2026 — AWS-DOC-01:** Bu, tarihsel GCP WIF kurulum kaydıdır;
-> AWS IAM/STS kurulum yönergesi değildir. Güncel [AWS geçiş kaydı](../../architecture/AWS_TRANSITION.md)
-> kısa ömürlü OIDC, repo/environment güven sınırı ve ayrı deploy/runtime
-> rollerinin inceleme gereksinimlerini tanımlar; AWS izinleri **UNVERIFIED**.
-> Aşağıdaki workflow tetikleme açıklaması tarihsel kalır: mevcut
-> [deploy-staging.yml](../../../.github/workflows/deploy-staging.yml) yalnız
-> `workflow_dispatch` ile manuel çalışır ve hâlâ GCP'ye yöneliktir. Bu görev
-> workflow'u/kimlikleri değiştirmez veya dağıtım başlatmaz.
+> **6 November 2026 — AWS-DOC-01:** This is the historical GCP Workload Identity
+> Federation (WIF) setup record, not an AWS IAM/STS setup guide. The current
+> [AWS transition record](../../architecture/AWS_TRANSITION.md) defines the
+> review requirements for short-lived OIDC credentials, repository/environment
+> trust boundaries, and separate deploy/runtime roles; AWS permissions remain
+> **UNVERIFIED**. The workflow trigger description below is historical: the
+> [deploy-staging.yml](https://github.com/bufubro-1/HireTrack/blob/61b1a27689e12109374e1534d6d1969d09278d00/.github/workflows/deploy-staging.yml)
+> workflow ran only manually via `workflow_dispatch` and targeted GCP. This
+> documentation note does not modify workflows/identities or trigger deployments.
+>
+> **18 November 2026 correction:** `deploy-staging.yml` was removed from `main`
+> by PR #175; the link above is pinned to `61b1a27`, the last `main` commit
+> containing it.
 
-## Amaç ve sınır
+## Purpose and scope
 
-GitHub Actions, GCP service-account JSON anahtarı kullanmadan Workload Identity
-Federation (WIF) ile kimlik doğrular. Bu kayıt yalnız
-`bufubro-1/HireTrack` deposunun incelenmiş `main` dalından staging dağıtımına
-yetki vermeyi hedefler. PR CI workflow'u bulut yetkisi kullanmaz.
+GitHub Actions authenticates to GCP via Workload Identity Federation (WIF)
+without using exported service-account JSON keys. This runbook authorizes
+staging deployments exclusively from the reviewed `main` branch of the
+`bufubro-1/HireTrack` repository. The PR CI workflow does not use cloud
+credentials.
 
-## Oluşturulacak kaynaklar
+## Resources to provision
 
-| Kaynak | Önerilen ad | Amaç |
+| Resource | Recommended name | Purpose |
 |---|---|---|
-| Deploy service account | `hiretrack-staging-deployer` | Runtime hesabından ayrı CI/CD kimliği |
-| Workload Identity Pool | `github-actions-pool` | GitHub OIDC tokenlarının güven sınırı |
-| OIDC provider | `github-actions-provider` | `token.actions.githubusercontent.com` issuer doğrulaması |
+| Deploy service account | `hiretrack-staging-deployer` | CI/CD identity separate from the runtime service account |
+| Workload Identity Pool | `github-actions-pool` | Trust boundary for GitHub OIDC tokens |
+| OIDC provider | `github-actions-provider` | Issuer verification for `token.actions.githubusercontent.com` |
 
-Provider attribute condition yalnız şu deposu ve dalı kabul eder:
+The provider attribute condition accepts only the designated repository and
+branch:
 
 ```text
 assertion.repository == 'bufubro-1/HireTrack' && assertion.ref == 'refs/heads/main'
 ```
 
-Gerekli attribute mapping:
+Required attribute mapping:
 
 ```text
 google.subject=assertion.sub
@@ -44,51 +52,52 @@ attribute.ref=assertion.ref
 attribute.repository_owner=assertion.repository_owner
 ```
 
-## En az yetki matrisi
+## Least-privilege matrix
 
-| Principal | Kaynak | Rol | Neden |
+| Principal | Resource | Role | Rationale |
 |---|---|---|---|
-| GitHub WIF principal set | Deploy service account | `roles/iam.workloadIdentityUser` | GitHub tokenının yalnız deploy kimliğini kullanabilmesi |
-| Deploy service account | Artifact Registry `hiretrack` | `roles/artifactregistry.writer` | Container image push |
-| Deploy service account | Cloud Run projesi/servisi | `roles/run.admin` | Yeni revision dağıtımı |
-| Deploy service account | `hiretrack-api-staging` runtime hesabı | `roles/iam.serviceAccountUser` | Cloud Run servisini runtime kimliğiyle çalıştırmak |
-| Deploy service account | Gerekli secretların her biri | `roles/secretmanager.secretAccessor` | Yalnız runtime deploy aşamasında secret referansı eklemek |
+| GitHub WIF principal set | Deploy service account | `roles/iam.workloadIdentityUser` | Allows the GitHub OIDC token to impersonate only the deploy identity |
+| Deploy service account | Artifact Registry `hiretrack` | `roles/artifactregistry.writer` | Push container images |
+| Deploy service account | Cloud Run project/service | `roles/run.admin` | Deploy new Cloud Run revisions |
+| Deploy service account | `hiretrack-api-staging` runtime account | `roles/iam.serviceAccountUser` | Attach the runtime service account to the Cloud Run service |
+| Deploy service account | Each required secret | `roles/secretmanager.secretAccessor` | Reference secrets only during runtime service deployment |
 
-`Owner`, `Editor`, service-account JSON anahtarı ve proje geneli Secret Manager
-erişimi verilmez. Runtime hesabının bucket üzerindeki mevcut sınırlı erişimi
-değiştirilmez.
+`Owner`, `Editor`, service-account JSON keys, and project-wide Secret Manager
+access are never granted. Existing least-privilege bucket permissions on the
+runtime service account remain unchanged.
 
-## Uygulanan erişim sınırı
+## Applied access configuration
 
 - Workload Identity Pool: `github-actions-pool`
 - OIDC provider: `github-actions-provider`
 - Project number: `977524579543`
-- Bağlı GitHub attribute: `repository=bufubro-1/HireTrack`
+- Bound GitHub attribute: `repository=bufubro-1/HireTrack`
 - Deploy service account:
   `hiretrack-staging-deployer@hiretrack-staging.iam.gserviceaccount.com`
 - Runtime service account:
   `hiretrack-api-staging@hiretrack-staging.iam.gserviceaccount.com`
 
-Deploy hesabına Artifact Registry `hiretrack` deposunda `Artifact Registry
-Writer`, projede `Cloud Run Admin` ve runtime hesabında `Service Account User`
-verildi. WIF principal seti aynı deploy hesabında `Workload Identity User`
-rolüne sahiptir.
+The deploy service account was granted `Artifact Registry Writer` on the
+Artifact Registry `hiretrack` repository, `Cloud Run Admin` on the project, and
+`Service Account User` on the runtime service account. The WIF principal set
+holds the `Workload Identity User` role on the deploy service account.
 
-## GitHub workflow sınırı
+## GitHub workflow boundary
 
-`.github/workflows/deploy-staging.yml` yalnız `main` dalında backend veya
-workflow değiştiğinde ya da elle çalıştırıldığında devreye girer. Deploy job'ı
-`id-token: write` iznini alır; PR CI workflow'u bulut yetkisi kullanmaz. İmaj
-etiketi commit SHA'dır; deploy sonunda Cloud Run revision adı ve URL'si
-kaydedilir.
+`.github/workflows/deploy-staging.yml` triggers only on `main` when backend or
+workflow files change, or via manual dispatch. Only the deploy job requests
+`id-token: write`; the PR CI workflow uses no cloud permissions. Container
+images are tagged with the commit SHA, and the resulting Cloud Run revision name
+and URL are recorded at the end of deployment.
 
-## Doğrulama ve geri alma
+## Verification and rollback
 
-1. GitHub Actions deploy job'ı WIF ile token alır; JSON key kullanılmadığı
-   doğrulanır.
-2. Artifact Registry'ye test image push edilir; Cloud Run revision deploy
-   edilmez, Atlas/secret sözleşmesi hazır değilse işlem burada biter.
-3. Provider condition'ın feature branch ve başka repo tokenlarını reddettiği
-   kontrol edilir.
-4. Sorunda provider'ın `roles/iam.workloadIdentityUser` binding'i kaldırılır;
-   runtime service account ve uygulama revision'ları etkilenmez.
+1. Verify that the GitHub Actions deploy job exchanges an OIDC token via WIF and
+   that no JSON key is used.
+2. Push a test image to Artifact Registry; if the Atlas/secret contract is not
+   yet ready, the workflow stops before deploying a Cloud Run revision.
+3. Verify that the provider attribute condition rejects tokens from feature
+   branches and other repositories.
+4. On incident or rollback, remove the provider's
+   `roles/iam.workloadIdentityUser` binding; the runtime service account and
+   active application revisions remain unaffected.

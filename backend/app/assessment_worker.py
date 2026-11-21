@@ -23,12 +23,13 @@ import time
 from collections.abc import Callable
 
 from app.ai.anomalies import AnomalyCode, StageStatus
-from app.ai.audit import build_ai_audit_event
+from app.ai.audit import ai_source_fields, build_ai_audit_event, resume_audit_reference
 from app.ai.pdf_extraction import PdfRejected
 from app.ai.pipeline import Embedder, LeaseLost, run_assessment_pipeline
 from app.ai.provider import AiProvider, ensure_provider_allowed
 from app.applications import utcnow
-from app.resume_processing import claim_resume_job, read_verified_object, renew_lease
+from app.attempt_watchdog import AttemptWatchdog
+from app.resume_processing import claim_resume_job, read_verified_object, renew_lease_until
 from app.resume_storage import StorageUnavailable
 from app.worker_policy import WorkerPolicy
 
@@ -77,6 +78,8 @@ def process_one_assessment(
     embedder: Embedder | None = None,
     clock: Callable = utcnow,
     sleep: Callable[[float], None] = time.sleep,
+    should_stop: Callable[[], bool] | None = None,
+    watchdog: AttemptWatchdog | None = None,
 ):
     """Claim one job, run the pipeline on the verified object and publish by pointer.
 
@@ -87,11 +90,20 @@ def process_one_assessment(
     checked, together with the declared call timeouts of the provider and of the optional
     embedder and the real-data guard, before any state changes: a timeout above the policy is
     refused.
+
+    An optional ``watchdog`` (``app.attempt_watchdog``) is checked before anything is claimed
+    (a rejected prerequisite consumes no claim), armed from the persisted lease once the claim
+    succeeds, postponed to the expiry every successful renewal holds and disarmed when the
+    attempt ends, however it ends. Without one nothing changes.
     """
     if not isinstance(policy, WorkerPolicy):
         raise TypeError("policy must be a WorkerPolicy")
     if any(value > policy.provider_timeout_seconds for value in _declared_timeouts(provider, embedder)):
         raise ValueError("provider timeout exceeds the worker policy")
+    if watchdog is not None:
+        if not isinstance(watchdog, AttemptWatchdog):
+            raise ValueError("watchdog must be an AttemptWatchdog")
+        watchdog.ensure_ready()
     ensure_provider_allowed(provider, real_data=real_data)
     claimed = claim_resume_job(
         db,
@@ -99,15 +111,27 @@ def process_one_assessment(
         max_attempts=policy.max_attempts,
         application_id=application_id,
         clock=clock,
+        should_stop=should_stop,
     )
     if claimed is None:
         return None
     doc, lease_id = claimed
     resume = doc["resume"]
+    if watchdog is not None:
+        watchdog.arm(lease_expires_at=resume["lease_expires_at"], now=clock())
+    try:
+        return _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep, watchdog, doc, lease_id)
+    finally:
+        if watchdog is not None:
+            watchdog.disarm()
+
+
+def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep, watchdog, doc, lease_id):
+    resume = doc["resume"]
     identity = {"application_id": str(doc["_id"]), "run_id": resume["run_id"]}
 
     def heartbeat() -> bool:
-        return renew_lease(
+        expiry = renew_lease_until(
             db,
             doc["_id"],
             lease_id,
@@ -115,6 +139,9 @@ def process_one_assessment(
             max_lease_seconds=policy.max_lease_seconds,
             clock=clock,
         )
+        if expiry is not None and watchdog is not None:
+            watchdog.extend(lease_expires_at=expiry, now=clock())  # now: after the response arrived
+        return expiry is not None
 
     result = None
     try:
@@ -129,7 +156,7 @@ def process_one_assessment(
             provider=provider,
             embedder=embedder,
             real_data=real_data,
-            input_reference=resume["object_key"],
+            input_reference=resume_audit_reference(resume),
             sleep=sleep,
             clock=clock,
             heartbeat=heartbeat,
@@ -148,17 +175,26 @@ def process_one_assessment(
     if result is not None:
         status, anomaly = result.processing_status, result.anomaly_code
         events, stages = result.audit_events, result.stages()
+        for event, stage_attempt in zip(events, result.attempts, strict=True):
+            event.update(ai_source_fields(
+                identity["application_id"], resume["run_id"], resume["attempt"],
+                stage_attempt.stage, stage_attempt.attempt, stage_attempt.status,
+            ))
     else:
         status, stages = StageStatus.FAILED.value, None
         events = [
             build_ai_audit_event(
                 action="ai.text_extraction.failed",
                 entity_id=identity["application_id"],
-                input_reference=resume["object_key"],
+                input_reference=resume_audit_reference(resume),
                 anomaly_code=anomaly,
                 occurred_at=finished,
             )
         ]
+        events[0].update(ai_source_fields(
+            identity["application_id"], resume["run_id"], resume["attempt"],
+            "text_extraction", 1, status,
+        ))
 
     assessment_id = None
     if result is not None and status in _PUBLISHED:
@@ -166,6 +202,10 @@ def process_one_assessment(
         document = result.to_persistence(attempt=resume["attempt"])
         db.ai_assessments.insert_one(document)
         assessment_id = document["_id"]
+        for event in reversed(events):
+            if event["action"] == "ai.assessment.generated":
+                event["output_reference"] = str(assessment_id)
+                break
 
     # Write-time clock: read after the document is stored and immediately before the fenced
     # update, so time spent in storage counts against the lease. Everything the commit records

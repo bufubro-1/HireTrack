@@ -1,85 +1,84 @@
-# HireTrack — Personel Bazlı Haftalık Hedef Planı
+# HireTrack — Personnel-Based Weekly Target Plan
 
-**Plan dönemi:** 5 Ekim 2026 – 30 Kasım 2026  
-**Haftalık çalışma kapasitesi:** Her ekip üyesi için 15–20 saat  
-**Çalışma ritmi:** İşler pazartesi başlar; hedef, kanıt ve blokajlar pazar günü kontrol edilir.
+**Plan period:** 5 October 2026 – 30 November 2026
+**Weekly work capacity:** 15–20 hours per team member
+**Work rhythm:** Tasks start on Monday; targets, evidence, and blockers are reviewed on Sunday.
 
-## Ekip ve sorumluluklar
+## Team and Responsibilities
 
-| Ekip üyesi         | Rol                       | Ana sorumluluk                                                                          |
-| --------------------| ---------------------------| -----------------------------------------------------------------------------------------|
-| Efe Emin Uzundemir | PM ve Backend/Data        | Proje koordinasyonu, FastAPI API'leri, MongoDB veri modeli ve RBAC      |
-| Oğuzhan Yıldırtan  | Workflow Engineer         | Aday iş akışı, pipeline durum geçişleri, scorecard atama kuralları ve bildirim olayları |
-| Barkın Yılmaz      | Frontend                  | Aday başvuru portalı, işe alım panosu, değerlendirme arayüzleri ve istemci durumu       |
-| Kaan Efe Taş       | AI Pipeline               | PDF işleme, AI destekli değerlendirme, embedding eşleştirme ve audit kayıtları          |
-| Umut Ergin Kaya    | QA ve Test Otomasyonu     | Unit/integration/BDD testleri, test kanıtları ve mock altyapısı                         |
-| Emirhan Sandal     | DevOps, Cloud ve Security | GitHub Project yönetimi, AWS servis/dağıtım tasarımı, CI/CD, depolama, güvenlik yapılandırması, maliyet önerisi, SonarCloud ve k6 |
+| Team member         | Role                      | Primary responsibility                                                                  |
+| --------------------| --------------------------| ----------------------------------------------------------------------------------------|
+| Efe Emin Uzundemir | PM and Backend/Data       | Project coordination, FastAPI APIs, MongoDB data model, and RBAC                        |
+| Oğuzhan Yıldırtan  | Workflow Engineer         | Candidate workflow, pipeline state transitions, scorecard assignment rules, and notification events |
+| Barkın Yılmaz      | Frontend                  | Candidate application portal, recruiting dashboard, evaluation UIs, and client state    |
+| Kaan Efe Taş       | AI Pipeline               | PDF processing, AI-assisted assessment, embedding matching, and audit records           |
+| Umut Ergin Kaya    | QA and Test Automation    | Unit/integration/BDD tests, test evidence, and mock infrastructure                      |
+| Emirhan Sandal     | DevOps, Cloud and Security | GitHub Project management, AWS service/deployment design, CI/CD, storage, security configuration, cost proposal, SonarCloud, and k6 |
 
-## Teknoloji tabanı
+## Technology Baseline
 
-| Alan | Seçim |
+| Area | Selection |
 |---|---|
 | Backend | Python, FastAPI, Pydantic |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, Zustand, Axios, Lucide Icons, `@hello-pangea/dnd` |
-| NoSQL veritabanı | MongoDB Atlas korunur; AWS bölgesine bağlantı/ağ uygunluğu doğrulanacak, cluster taşıma kararı yok |
-| Dosya depolama | AWS'de özel nesne depolama; S3 önerisi açık. PDF baytları nesne deposunda, metadata MongoDB'de; mevcut upload taslağı GCS'ye özgü |
-| Barındırma | AWS; FastAPI için EC2/ECS Fargate ve frontend servisi henüz seçilmedi |
-| Gizli bilgiler | AWS secret yönetimi; Secrets Manager/Parameter Store seçenekleri ve runtime erişimi açık |
-| PDF ve asenkron işlem | PyMuPDF ve FastAPI `BackgroundTasks`; işlem durumu, hata ve audit kaydı MongoDB'de |
-| AI ve embedding | Sağlayıcı adapter katmanı, ilk geçerli sağlayıcı olarak OpenAI veya Gemini; MongoDB Atlas Vector Search ile semantik eşleştirme |
-| Bildirim | SendGrid |
-| Kalite ve teslimat | Pytest, Behave, SonarCloud, k6 ve GitHub Actions |
+| NoSQL database | MongoDB Atlas is retained; connectivity/network suitability to the AWS region will be verified, no cluster migration decision |
+| File storage | Private object storage on AWS; S3 proposal is open. PDF bytes in object store, metadata in MongoDB; current upload draft is GCS-specific |
+| Hosting | AWS; EC2/ECS Fargate for FastAPI and frontend hosting service are not yet selected |
+| Secrets | AWS secret management; Secrets Manager/Parameter Store options and runtime access are open |
+| PDF and async processing | PyMuPDF and FastAPI `BackgroundTasks`; processing status, errors, and audit records in MongoDB |
+| AI and embedding | Provider adapter layer, OpenAI or Gemini as first valid provider; semantic matching with MongoDB Atlas Vector Search |
+| Notifications | SendGrid |
+| Quality and delivery | Pytest, Behave, SonarCloud, k6, and GitHub Actions |
 
-## Haftalık hedefler
+## Weekly Targets
 
-**6 Kasım 2026 — AWS-DOC-01:** Aşağıdaki 1–4. hafta satırları özgün tarihsel hedeflerdir; GCP ifadeleri o dönemin bazını gösterir. Güncel yön AWS'dir ve servisler açık karardır. [Geçiş kaydı](architecture/AWS_TRANSITION.md) güncel kabul kapılarını tanımlar; eski hedefler tamamlandı veya AWS'de doğrulandı sayılmaz.
+**6 November 2026 — AWS-DOC-01:** The Week 1–4 rows below are original historical targets; GCP references reflect the baseline of that period. The current direction is AWS and service choices remain an open decision. The [transition record](architecture/AWS_TRANSITION.md) defines the current acceptance gates; historical targets are not considered completed or verified on AWS.
 
-| Hafta | PM + Backend/Data - Efe | Workflow Engineer — Oğuzhan | Frontend — Barkın | AI Pipeline — Kaan | QA — Umut | DevOps & Security — Emirhan |
+| Week | PM + Backend/Data - Efe | Workflow Engineer — Oğuzhan | Frontend — Barkın | AI Pipeline — Kaan | QA — Umut | DevOps & Security — Emirhan |
 |---|---|---|---|---|---|---|
-| **1 — 5–11 Ekim** | Backlog/GitHub Project'i kurar; gereksinim onayı, veri varlıkları, RBAC ve API taslaklarını tamamlar. | Workflow kapsamını, aday durumlarını ve olay envanterini çıkarır. | Kullanıcı akışları ve ekran envanterini çıkarır. | AI/PDF sınırlarını, veri minimizasyonunu ve audit gereksinimlerini tanımlar. | Kabul kriterleri ve BDD senaryo taslağını hazırlar. | GCP proje erişimi, kalite kontrolleri ve CI planını hazırlar. |
-| **2 — 12–18 Ekim** | Risk kaydı, MongoDB koleksiyon/indeks tasarımı ve izin matrisini tamamlar. **1. haftadan:** Gereksinim baz onayı için izlenebilir kanıt kaydeder. | Pipeline durum/geçiş kuralları, scorecard atama kuralları ve bildirim olaylarını netleştirir. **1. haftadan:** Belgelenmiş aday durumları ve insan kontrolünü temel alıp workflow kapsamını ve olay envanterini tamamlar; katkı veya inceleme kanıtını kaydeder. | Aday, recruiter ve interviewer ekran akışlarını tasarıma dönüştürür. **1. haftadan:** Kullanıcı akışları ile aday/recruiter/interviewer ekran envanterini açık bir çıktıda tamamlar. | Profile/assessment şeması ve embedding yaklaşımını belirler. **1. haftadan:** AI/PDF sınırları, veri minimizasyonu ve audit önerilerini Efe'nin onayına sunar; kararları belgeye işler. | Kritik yolculuklar için BDD senaryolarını yazar. **1. haftadan:** Kabul kriterlerine bağlı BDD senaryo taslağını çıkarır; 1. hafta QA raporundaki gözlemlerin sahiplerini kaydeder. | Cloud Run, Firebase, GCS ve Secret Manager mimarisini tasarlar. **1. haftadan:** GitHub Project'i kurup W1-02 backlog'unu aktarır, `BLK-01` erişim blokajını çözer; GCP proje erişimini doğrular, kalite kontrol ve CI planını kanıt bağlantılarıyla belgeler. |
-| **3 — 19–25 Ekim** | Sprint kontrolünü yürütür; FastAPI iskeleti, MongoDB bağlantısı ve OpenAPI sözleşmesini oluşturur. | Transition sözleşmesini ve geçiş kabul kriterlerini hazırlar. | Vite iskeleti, ortak bileşenler ve yönlendirmeyi kurar. | Sağlayıcı adapter arayüzü ve PyMuPDF prototipini oluşturur. | Pytest/Behave altyapısı ve sentetik mock veriyi kurar. | GitHub Actions, staging ortamı ve secret yönetimini kurar. |
-| **4 — 26 Ekim–1 Kasım** | JWT, parola hashleme, rol yetkileri, kullanıcı ve ilan API'lerini tamamlar. | Workflow kurallarını auth/RBAC ve ilan akışlarıyla uyum açısından doğrular. | Giriş, yetki bazlı ekranlar ve ilan oluşturma/yayınlama akışlarını geliştirir. | AI iş kaydı modeli ve hata durumlarını uygular. | Auth/RBAC ve ilan yönetimi testlerini ekler. | Cloud Run API ve Firebase Hosting staging dağıtımını gerçekleştirir. |
-| **5 — 2–8 Kasım** | Başvuru API'lerini, resume metadata ve sağlayıcıdan bağımsız upload doğrulamasını geliştirir; bugün AWS-01 için mevcut API/Atlas sürümünü doğrular, AWS-02 sözleşme ve entegrasyonunu başlatır. | Başvuru başlangıç durumu ve hata akışlarını doğrular; yeni altyapının insan kontrollü geçiş kurallarını değiştirmediğini inceler. | İlan listesi, başvuru formu ve PDF yükleme ekranlarını geliştirir; AWS-01 frontend build/API origin ve SPA rotalarını doğrular, AWS-02 upload istemcisini incelenmiş sözleşmeye bağlar. | PyMuPDF metin çıkarımı ile `BackgroundTasks` durum/hata kaydını uygular; AWS-02 için doğrulanmış nesne okuma ve kesinti toparlanmasını geliştirir. | Yerel/sentetik başvuru ve upload doğrulama başarı-hata/tekrar testlerini ekler; bugün AWS-01 sağlık/erişim kontrolüne katılır. | Sağlayıcıdan bağımsız CI kalite kapılarını uygular; AWS servis/bölge/bütçe kararını Efe ile kaydedip **AWS-01 kurulumunu 6 Kasım bugün bitirmeyi hedefler**: IAM/OIDC, özel depolama, secret/ağ/log ve mevcut API/frontend sürümünün manuel staging dağıtımı. |
-| **6 — 9–15 Kasım** | Tasarım raporu teslimini koordine eder; assessment/audit API'leri ve filtrelemeyi geliştirir; AWS-02 upload sözleşmesi/gerçek nesne entegrasyonunu **13 Kasım** ara teslimine bağlar. | İnsan kontrollü pipeline kurallarını ve AI sonucunun görünürlüğünü doğrular; AWS-02 başvuru/hata kapsamını inceler. | Recruiter aday detayı ve AI değerlendirme ekranlarını geliştirir; AWS-02 imzalı upload/completion, CORS ve hata davranışlarını canlı API ile doğrular. | Embedding eşleştirmesi, yapılandırılmış assessment ve anomali kaydını uygular; AWS-02 aynı doğrulanmış nesneden çıkarım, kesinti/hata ve tekrar güvenliğini doğrular. | AI/PDF başarısızlık ve audit testlerini ekler; AWS-02 canlı upload yetki/byte/tekrar testlerini **13 Kasım** staging ara tesliminde doğrular. | AWS izleme, yapılandırma ve staging güvenlik incelemesini tamamlar; AWS-02 nesne/secret/IAM/retention kararlarını ve aynı commit'in deploy kanıtını sağlar; güncel AWS mimari görsellerini **15 Kasım** tasarım teslimine hazırlar. |
-| **7 — 16–22 Kasım** | Pipeline, scorecard ve bildirim API'lerini tamamlar; AWS-03 canlı entegrasyon hatalarını giderir. | Pipeline geçişleri, scorecard atama ve bildirim olaylarını uçtan uca kabul eder. | Kanban pipeline, interviewer scorecard ve recruiter inceleme ekranlarını geliştirir; AWS-03 canlı akış testlerine katılır. | AI çıktılarındaki belirsizlik/açıklama kurallarını ve AWS kesinti toparlanmasını doğrular. | **AWS-03 / 16–20 Kasım:** AWS staging üzerinde uçtan uca BDD, entegrasyon, yetki/regresyon testlerini tamamlar; gerçek sonuçlarla test raporunu **22 Kasım** hazırlar. | AWS-03 için SonarCloud, gizli bilgi taraması ve k6 ölçümünü tamamlar; ortam/SHA, izin/log ve ölçüm kanıtını sağlar. |
-| **8 — 23–29 Kasım** | Demo, hata önceliklendirme, kritik düzeltmeler ve **27 Kasım code-freeze** kontrolünü yürütür; AWS-04 kabulünü **29 Kasım** değerlendirir. | Workflow uçtan uca kontrolü ve demo senaryosunu tamamlar. | Kullanılabilirlik düzeltmeleri ve demo hazırlığını tamamlar. | AI hata/fallback doğrulaması ve sentetik demo verisini tamamlar. | AWS-04 tam regresyon, kabul testi ve test kanıtlarını tamamlar. | **AWS-04 / 23–27 Kasım:** AWS demo dağıtımı, önceki çalışan uygulama sürümüne geri dönüş yönergesi/provası ve performans kanıtını tamamlar. |
-| **9 — 30 Kasım** | **AWS-05:** Kod teslimi, sürüm etiketi ve kapanış kaydını tamamlar; dağıtım/test/karar kanıtlarını son sürüme bağlar. | Workflow/audit kanıtlarını teslim eder. | Son frontend sürümünü doğrular. | AI/audit doğrulama kaydını teslim eder. | Son test özetini teslim eder. | AWS-05 son AWS dağıtım/erişim ve Atlas sağlık doğrulamasını, sürüm/rollback referanslarını tamamlar. |
+| **1 — 5–11 October** | Sets up backlog/GitHub Project; completes requirements approval, data entities, RBAC, and API drafts. | Defines workflow scope, candidate states, and event inventory. | Defines user flows and screen inventory. | Defines AI/PDF boundaries, data minimization, and audit requirements. | Prepares acceptance criteria and BDD scenario draft. | Prepares GCP project access, quality checks, and CI plan. |
+| **2 — 12–18 October** | Completes risk register, MongoDB collection/index design, and permission matrix. **From Week 1:** Records traceable evidence for requirements baseline approval. | Clarifies pipeline state/transition rules, scorecard assignment rules, and notification events. **From Week 1:** Completes workflow scope and event inventory based on documented candidate states and human control; records contribution or review evidence. | Translates candidate, recruiter, and interviewer screen flows into designs. **From Week 1:** Completes user flows and candidate/recruiter/interviewer screen inventory in a clear deliverable. | Defines profile/assessment schema and embedding approach. **From Week 1:** Submits AI/PDF boundaries, data minimization, and audit proposals for Efe's approval; documents decisions. | Writes BDD scenarios for critical journeys. **From Week 1:** Produces BDD scenario draft linked to acceptance criteria; records owners for observations in the Week 1 QA report. | Designs Cloud Run, Firebase, GCS, and Secret Manager architecture. **From Week 1:** Sets up GitHub Project and imports W1-02 backlog, resolves `BLK-01` access blocker; verifies GCP project access, documents quality checks and CI plan with evidence links. |
+| **3 — 19–25 October** | Conducts sprint check; builds FastAPI skeleton, MongoDB connection, and OpenAPI contract. | Prepares transition contract and transition acceptance criteria. | Sets up Vite skeleton, shared components, and routing. | Builds provider adapter interface and PyMuPDF prototype. | Sets up Pytest/Behave infrastructure and synthetic mock data. | Sets up GitHub Actions, staging environment, and secret management. |
+| **4 — 26 October–1 November** | Completes JWT, password hashing, role permissions, user APIs, and job requisition APIs. | Verifies workflow rules for alignment with auth/RBAC and job requisition flows. | Develops login, role-based screens, and job requisition creation/publishing flows. | Implements AI job record model and error states. | Adds Auth/RBAC and job requisition management tests. | Performs Cloud Run API and Firebase Hosting staging deployment. |
+| **5 — 2–8 November** | Develops application APIs, resume metadata, and provider-independent upload validation; verifies current API/Atlas version for AWS-01 today, starts AWS-02 contract and integration. | Verifies initial application state and error flows; reviews that new infrastructure does not alter human-controlled transition rules. | Develops job list, application form, and PDF upload screens; verifies AWS-01 frontend build/API origin and SPA routes, binds AWS-02 upload client to reviewed contract. | Implements PyMuPDF text extraction and `BackgroundTasks` status/error recording; develops verified object reading and interruption recovery for AWS-02. | Adds local/synthetic application and upload validation success/error/retry tests; participates in AWS-01 health/access checks today. | Implements provider-independent CI quality gates; records AWS service/region/budget decision with Efe and **targets completing AWS-01 setup today on 6 November**: IAM/OIDC, private storage, secrets/network/logs, and manual staging deployment of current API/frontend version. |
+| **6 — 9–15 November** | Coordinates design report submission; develops assessment/audit APIs and filtering; ties AWS-02 upload contract/real object integration to the **13 November** interim delivery. | Verifies human-controlled pipeline rules and AI output visibility; reviews AWS-02 application/error scope. | Develops recruiter candidate detail and AI assessment screens; verifies AWS-02 signed upload/completion, CORS, and error behaviors against live API. | Implements embedding matching, structured assessment, and anomaly recording; verifies AWS-02 extraction from the exact verified object, interruption/failure recovery, and retry safety. | Adds AI/PDF failure and audit tests; verifies AWS-02 live upload auth/byte/retry tests at the **13 November** staging interim delivery. | Completes AWS monitoring, configuration, and staging security review; provides AWS-02 object/secret/IAM/retention decisions and same-commit deploy evidence; prepares current AWS architecture diagrams for the **15 November** design submission. |
+| **7 — 16–22 November** | Completes pipeline, scorecard, and notification APIs; fixes AWS-03 live integration defects. | Accepts pipeline transitions, scorecard assignment, and notification events end-to-end. | Develops Kanban pipeline, interviewer scorecard, and recruiter review screens; participates in AWS-03 live flow testing. | Verifies uncertainty/explanation rules in AI outputs and AWS interruption recovery. | **AWS-03 / 16–20 November:** Completes end-to-end BDD, integration, authorization/regression tests on AWS staging; prepares test report with actual results on **22 November**. | Completes SonarCloud, secret scanning, and k6 measurement for AWS-03; provides environment/SHA, permission/log, and measurement evidence. |
+| **8 — 23–29 November** | Leads demo, bug prioritization, critical fixes, and **27 November code-freeze** check; evaluates AWS-04 acceptance on **29 November**. | Completes end-to-end workflow check and demo scenario. | Completes usability fixes and demo preparation. | Completes AI error/fallback verification and synthetic demo data. | Completes AWS-04 full regression, acceptance testing, and test evidence. | **AWS-04 / 23–27 November:** Completes AWS demo deployment, rollback runbook/rehearsal to previous working application version, and performance evidence. |
+| **9 — 30 November** | **AWS-05:** Completes code delivery, release tag, and closure record; links deployment/test/decision evidence to the final release. | Delivers workflow/audit evidence. | Verifies final frontend release. | Delivers AI/audit verification record. | Delivers final test summary. | Completes AWS-05 final AWS deployment/access and Atlas health verification, and release/rollback references. |
 
-**6 Kasım 2026 — PR #52 P2 review düzeltmesi:** [Review bulgusu](https://github.com/bufubro-1/HireTrack/pull/52#discussion_r4491494918) doğrultusunda 5. haftanın sağlayıcıdan bağımsız teslimleri korunur: Efe başvuru API'leri/metadata/doğrulama geliştirmesini, Umut yerel/sentetik başvuru ve upload doğrulama testlerini, Emirhan CI kalite kapılarını AWS servis seçimini beklemeden ilerletir. Bunlar ertelenmiş veya tamamlanmış sayılmaz; PR/test ve kabul kanıtları ilgili sahibin aynı haftalık raporunda izlenir. Yerel veya mock sonuçlar canlı upload/staging kabulü değildir; AWS'ye özgü upload sözleşmesi, gerçek nesne doğrulaması ve staging dağıtımı [geçiş kaydındaki](architecture/AWS_TRANSITION.md) ayrı karar/uygulama/kabul kapılarını bekler.
+**6 November 2026 — PR #52 P2 review fix:** In accordance with the [review finding](https://github.com/bufubro-1/HireTrack/pull/52#discussion_r4491494918), Week 5's provider-independent deliverables are preserved: Efe advances application API/metadata/validation development, Umut advances local/synthetic application and upload validation tests, and Emirhan advances CI quality gates without waiting for AWS service selection. These are not treated as deferred or completed; PR/test and acceptance evidence are tracked in each owner's weekly report for the same week. Local or mock results do not constitute live upload/staging acceptance; the AWS-specific upload contract, real object verification, and staging deployment await separate decision/implementation/acceptance gates in the [transition record](architecture/AWS_TRANSITION.md).
 
-**AWS-PLAN-02 — bugün kurulum ve haftalar arası takip:** Kullanıcı kurulumun **6 Kasım bugün** tamamlanmasını hedeflediklerini, implementasyonun sürdüğünü bildirdi. AWS-01–05 görevlerinin tek sorumlusu, önkoşulu, tarihi ve kabul kanıtı [güncel proje planındadır](PROJECT_PLAN.md). Hafta 5'in API geliştirme, yerel/sentetik test ve CI teslimleri korunur; AWS'ye özgü canlı upload entegrasyonu AWS-02 ile 6–13 Kasım, tüm ürünün canlı kalite kabulü AWS-03 ile 16–20 Kasım izlenir. Hedefler tamamlanma beyanı değildir; kurulum/13 Kasım ara teslimi kaçarsa Emirhan/Efe aynı gün blokaj ve sonraki haftaya etkiyi kaydeder.
+**AWS-PLAN-02 — setup today and cross-week tracking:** The user reported that they aim to complete setup **today on 6 November** and that implementation is underway. The single owner, prerequisite, date, and acceptance evidence for tasks AWS-01–05 are in the [current project plan](PROJECT_PLAN.md). Week 5's API development, local/synthetic testing, and CI deliverables are preserved; AWS-specific live upload integration is tracked under AWS-02 for 6–13 November, and live quality acceptance of the full product is tracked under AWS-03 for 16–20 November. Targets are not completion claims; if setup or the 13 November interim delivery slips, Emirhan/Efe record the blocker and impact on the following week on the same day.
 
-## Kontrol ve teslim kuralları
+## Control and Delivery Rules
 
-**AWS geçiş sorumlulukları (6 Kasım):** Efe servis kararları ve takvim etkisini koordine eder; Emirhan bulut/güvenlik kurulumunu, Barkın frontend/API origin ve SPA yönlendirmesini, Kaan PDF/AI sürekliliğini, Umut yerel ve canlı kabul testlerini yürütür. Servis/bölge/bütçe ve erişim kararları bugün AWS-01 kurulumu öncesinde kaydedilir. Veri taşıma ihtiyacı ve GCP kaynaklarının geleceği ayrı karar/yetkilendirme konusudur. Gerçek durum ve efor raporlanmadan hedefler tamamlandı veya kapasite doğrulandı sayılmaz.
+**AWS transition responsibilities (6 November):** Efe coordinates service decisions and schedule impact; Emirhan executes cloud/security setup, Barkın executes frontend/API origin and SPA routing, Kaan executes PDF/AI continuity, and Umut executes local and live acceptance tests. Service/region/budget and access decisions are recorded today prior to AWS-01 setup. Data migration needs and the future of GCP resources are subjects for separate decisions/authorizations. Targets are not considered completed and capacity is not considered verified until actual status and effort are reported.
 
-Efe'nin 2. hafta görevleri, riskleri, karar bekleyen konuları ve kabul kanıtı
-[2. hafta çalışma kaydında](reports/efe/WEEK_02_EFE.md) izlenir.
+Efe's Week 2 tasks, risks, items awaiting decision, and acceptance evidence
+are tracked in the [Week 2 work record](reports/efe/WEEK_02_EFE.md).
 
-- Her pazartesi PM haftanın iş paketlerini belirler; Emirhan bunları GitHub Project'te `Ready` durumuna taşır. Her pazar ilgili PR, test sonucu, kabul kanıtı ve blokaj kaydı kontrol edilir.
+- Every Monday, the PM defines the week's work packages; Emirhan moves them to `Ready` status in the GitHub Project. Every Sunday, the relevant PRs, test results, acceptance evidence, and blocker records are reviewed.
 
-**Sahiplik değişikliği (11 Ekim 2026):** GitHub Project kurulumu ve yönetimi Efe'den Emirhan'a devredildi. Yukarıdaki 1. hafta satırı kapanışta değerlendirilen özgün hedefi gösterir; açık W1-02 işi ve `BLK-01` blokajının güncel sahibi Emirhan'dır.
+**Ownership change (11 October 2026):** GitHub Project setup and management were transferred from Efe to Emirhan. The Week 1 row above reflects the original target evaluated at closure; the current owner of open task W1-02 and blocker `BLK-01` is Emirhan.
 
-**AI/PDF karar sahipliği (14 Ekim 2026):** Yukarıdaki 2. hafta satırındaki “Efe'nin onayına sunar” ifadesi ilk planın kaydıdır. PDF sayısal sınırları, AI veri minimizasyonunun uygulama ayrıntıları, AI audit alan/olayları ve embedding kararı Kaan'a aittir; henüz onaylanmış sayılmaz. Efe API/veri entegrasyonu, Emirhan güvenlik ve saklama sınırları açısından inceleme yapar. Açık kararlar [Efe 2. hafta kaydında](reports/efe/WEEK_02_EFE.md) izlenir.
-- Her geliştirme işi feature branch üzerinde yürütülür. Kod, inceleme ve ilgili otomatik testler olmadan `main` dalına alınmaz.
-- Resmî teslim tarihleri: Gereksinim Tanımı **11 Ekim**, Analiz Raporu **18 Ekim**, Tasarım Raporu **15 Kasım**, Test Raporu **22 Kasım**, kod tabanı **30 Kasım**.
-- AI değerlendirmeleri yalnızca karar desteğidir. `Offer` ve `Rejected` geçişleri sadece yetkili insan kullanıcı tarafından yapılabilir.
-- Gerçek aday verisi, özgeçmiş, erişim anahtarı, token veya `.env` dosyası kaynak depoya eklenmez. Demo ve testlerde sentetik veri kullanılır.
+**AI/PDF decision ownership (14 October 2026):** The phrase "Submits ... for Efe's approval" in the Week 2 row above is a record of the initial plan. PDF numerical limits, AI data minimization implementation details, AI audit fields/events, and the embedding decision belong to Kaan; they are not yet considered approved. Efe reviews for API/data integration, and Emirhan reviews for security and storage boundaries. Open decisions are tracked in [Efe's Week 2 record](reports/efe/WEEK_02_EFE.md).
+- Every development task is carried out on a feature branch. Code is not merged into `main` without review and relevant automated tests.
+- Official submission dates: Requirements Definition **11 October**, Analysis Report **18 October**, Design Report **15 November**, Test Report **29 November** *(updated 19 November 2026 from 22 November)*, codebase **30 November**.
+- AI assessments are decision support only. `Offer` and `Rejected` transitions can only be performed by an authorized human user.
+- Real candidate data, resumes, access keys, tokens, or `.env` files are never added to the source repository. Synthetic data is used in demos and tests.
 
-## Haftalık tamamlanma ölçütü
+## Weekly Completion Criteria
 
-Bir hedef ancak aşağıdaki koşullar sağlandığında tamamlanmış kabul edilir:
+A target is considered complete only when the following conditions are met:
 
-1. İlgili GitHub Project işi ve kabul kriteri güncellenmiştir.
-2. Gerekli kod PR üzerinden incelenmiş ve `main` dalına alınmıştır veya doküman çıktısı onaylanmıştır.
-3. İlgili otomatik testler başarılıdır; test uygulanamayan tasarım işlerinde karar/kanıt dokümante edilmiştir.
-4. Bilinen risk, bağımlılık veya blokaj proje kaydında görünür durumdadır.
+1. The relevant GitHub Project item and acceptance criteria have been updated.
+2. Required code has been reviewed via PR and merged into `main`, or the documentation deliverable has been approved.
+3. Relevant automated tests pass; for design work where tests are not applicable, the decision/evidence is documented.
+4. Any known risk, dependency, or blocker is visible in the project record.
 
-## PERT ve Gantt bağlantısı
+## PERT and Gantt Link
 
-Bu dosyadaki haftalık iş paketlerinin beklenen süreleri, bağımlılıkları ve
-kritik yolu [PERT ağında](CMPE331/pert_chart.plantuml); tarihleri ve kilometre
-taşları [Gantt çizelgesinde](CMPE331/gantt_chart.plantuml) gösterilir. Kritik
-yoldaki kapsam değişikliği, aynı süre içinde eşdeğer bir iş çıkarılarak PM
-tarafından değerlendirilir.
+The expected durations, dependencies, and critical path of the weekly work packages in this file
+are shown in the [PERT network](CMPE331/pert_chart.plantuml); their dates and milestones
+are shown in the [Gantt chart](CMPE331/gantt_chart.plantuml). Any scope change on the critical
+path is evaluated by the PM by removing an equivalent task within the same duration.

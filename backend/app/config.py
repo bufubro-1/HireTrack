@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # chain (runtime instance profile), never from application settings.
     ses_region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
     ses_sender_email: EmailStr | None = None
+    notification_dispatch_enabled: bool = False
+    notification_synthetic_recipients: str | None = Field(default=None, repr=False)
     # AI provider for the durable worker (#99). Nothing is selected by default and there is no mock
     # fallback: the worker refuses to start unless all four are set. The key comes from the reviewed
     # runtime secret channel, free tier with billing off, synthetic data only (W2-D08). These are
@@ -51,6 +53,9 @@ class Settings(BaseSettings):
     # Bucket names exclude dots, which break TLS for virtual-hosted URLs.
     s3_region: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[a-z]+)+-\d$")
     s3_resume_bucket: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
+    # #142 worker entrypoint. Off by default: enabling it is the PM's separate decision (#98).
+    worker_enabled: bool = False
+    worker_poll_seconds: float = Field(default=5.0, gt=0, le=60)
 
     @property
     def cors_origin_list(self) -> list[str]:

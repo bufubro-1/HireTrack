@@ -1,160 +1,162 @@
-# HireTrack — AI Pipeline: Aday Profili ve Assessment Şeması (Hafta 2)
+# HireTrack — AI Pipeline: Candidate Profile and Assessment Schema (Week 2)
 
-**Hafta:** 2 (12–18 Ekim 2026)
-**Sahip:** Kaan Efe Taş (AI Pipeline)
-**Hedef ([PERSONEL_PLAN.md](../PERSONEL_PLAN.md)):** Profile/assessment şeması ve
-embedding yaklaşımını belirler.
-**Durum:** Taslak, 15 Ekim 2026. Kaan'ın [karar kaydındaki](../reports/kaan/WEEK_02_DECISIONS.md)
-W2-D07 kararlarına dayanır; Efe'nin API/veri incelemesi ve OpenAPI'ye işlenmesi
-bekliyor.
+**Week:** 2 (12–18 October 2026)
+**Owner:** Kaan Efe Taş (AI Pipeline)
+**Target ([PERSONEL_PLAN.md](../PERSONEL_PLAN.md)):** Defines the profile/assessment schema
+and embedding approach.
+**Status:** Draft, 15 October 2026. Based on the W2-D07 decisions in Kaan's
+[decision record](../reports/kaan/WEEK_02_DECISIONS.md); awaiting Efe's API/data review
+and incorporation into OpenAPI.
 
-Bu belge, [AI/PDF sınırları](AI_PDF_BOUNDARIES.md) ve
-[`api/openapi.yaml`](../../api/openapi.yaml) ile birlikte okunur. OpenAPI'de ilan
-nitelikleri `QualificationSet` altında **serbest metin listeleri** (`required`,
-`preferred`; her biri en çok 30 öğe, öğe başına en çok 200 karakter) olduğu için
-assessment her niteliği tek tek değerlendirir.
+This document is read together with [AI/PDF boundaries](AI_PDF_BOUNDARIES.md) and
+[`api/openapi.yaml`](../../api/openapi.yaml). Because job qualifications in OpenAPI
+are **free-text lists** under `QualificationSet` (`required`, `preferred`; up to 30
+items each, up to 200 characters per item), the assessment evaluates each qualification
+individually.
 
-## 1. Tasarım ilkeleri
+## 1. Design Principles
 
-- Çıktı yalnız **tavsiyedir** (`advisory_only: true`); karar veya geçiş üretmez.
-- Profil **asgari** veri taşır. Ad, e-posta, telefon, adres, fotoğraf ve özel
-  nitelikli veri profilde **bulunmaz** (bkz. AI/PDF sınırları 2.5).
-- Delil, ham metin alıntısı değil, **profil öğesine referanstır**.
-- `fit_rating`, LLM'in verdiği tek bir sayı değil, kriter sonuçlarından **kodla
-  hesaplanan** açıklanabilir bir değerdir.
+- The output is strictly **advisory** (`advisory_only: true`); it does not produce a decision or transition.
+- The profile carries **minimal** data. Name, email, phone, address, photograph, and
+  special-category data are **excluded** from the profile (see AI/PDF boundaries 2.5).
+- Evidence is a **reference to a profile item**, not a raw text quote.
+- `fit_rating` is not a single number assigned by the LLM, but an explainable value
+  **calculated in code** from criterion results.
 
 ## 2. CandidateProfile
 
-LLM yanıtından Pydantic ile doğrulanır; şemaya uymazsa `SCHEMA_MISMATCH` kuralı
-(1 yeniden deneme) geçerlidir.
+Validated from the LLM response using Pydantic; if it fails schema validation, the
+`SCHEMA_MISMATCH` rule (1 retry) applies.
 
-| Alan | Tür / sınır | Not |
+| Field | Type / limit | Note |
 |---|---|---|
-| `skills` | `list[str]`, en çok 50 öğe, öğe ≤ 80 karakter | Beceri/teknoloji adları |
-| `experience` | `list[Experience]`, en çok 20 öğe | Aşağıda |
-| `education` | `list[Education]`, en çok 10 öğe | Aşağıda |
-| `total_experience_years` | `number`, ≥ 0 | **Türetilir**; çakışan yıllar tek sayılır |
+| `skills` | `list[str]`, up to 50 items, item ≤ 80 characters | Skill/technology names |
+| `experience` | `list[Experience]`, up to 20 items | Below |
+| `education` | `list[Education]`, up to 10 items | Below |
+| `total_experience_years` | `number`, ≥ 0 | **Derived**; overlapping years are counted once |
 
 **Experience**
 
-| Alan | Tür / sınır | Not |
+| Field | Type / limit | Note |
 |---|---|---|
-| `title` | `str`, ≤ 120 | Pozisyon unvanı |
-| `start_year` | `int`, 1970 … içinde bulunulan yıl | Yalnız yıl; ay/gün yok |
-| `end_year` | `int` veya `null` | `null` = hâlâ devam ediyor |
-| `skills_used` | `list[str]`, en çok 15, öğe ≤ 80 | |
-| `summary` | `str`, ≤ 300 | Kişisel tanımlayıcı ve ham alıntı içermez |
+| `title` | `str`, ≤ 120 | Job title |
+| `start_year` | `int`, 1970 … current year | Year only; no month/day |
+| `end_year` | `int` or `null` | `null` = currently ongoing |
+| `skills_used` | `list[str]`, up to 15, item ≤ 80 | |
+| `summary` | `str`, ≤ 300 | Contains no personal identifiers or raw quotes |
 
 **Education**
 
-| Alan | Tür / sınır | Not |
+| Field | Type / limit | Note |
 |---|---|---|
 | `degree_level` | enum: `high_school`, `associate`, `bachelor`, `master`, `doctorate`, `other` | |
 | `field_of_study` | `str`, ≤ 120 | |
 
-### 2.1 Bilinçli olarak profilde olmayanlar
+### 2.1 Intentionally Excluded from the Profile
 
-Ad, e-posta, telefon, adres, doğum tarihi/yaşı, cinsiyet, medeni durum, uyruk,
-fotoğraf, din, sağlık/engellilik, sendika, cinsel yönelim; ayrıca işveren
-adı, kurum adı ve **mezuniyet yılı**. İşveren ve kurum adı eşleştirme için
-gerekli olmadığından minimizasyon gereği tutulmaz; recruiter gerektiğinde
-özel nesne deposundaki PDF'i yetkili erişimle açabilir. AWS depolama servisi
-henüz seçilmedi; mevcut API'nin GCS upload sözleşmesi ayrı uyarlama bekler
-([AWS-DOC-01](../architecture/AWS_TRANSITION.md)). Profil/assessment şeması ve
-AI sağlayıcı kararı bu bulut geçişiyle değişmez.
+Name, email, phone, address, date of birth/age, gender, marital status, nationality,
+photograph, religion, health/disability, union membership, sexual orientation; as well
+as employer name, institution name, and **graduation year**. Because employer and
+institution names are not required for qualification matching, they are omitted for
+data minimization; when necessary, the recruiter can open the PDF in the private object
+store via authorized access. The AWS storage service has not yet been selected; the
+current API's GCS upload contract awaits separate adaptation
+([AWS-DOC-01](../architecture/AWS_TRANSITION.md)). The profile/assessment schema and
+AI provider decision do not change with this cloud transition.
 
-### 2.2 Yıl bilgisi ve yaş çıkarımı riski
+### 2.2 Year Information and Age Inference Risk
 
-Karar (W2-D07a) deneyim için yıl aralıklarının saklanmasıdır. Yıl aralıkları
-dolaylı olarak yaş çıkarımına izin verebilir. Bu nedenle:
+The decision (W2-D07a) is to retain year ranges for experience. Year ranges can
+indirectly allow age inference. Therefore:
 
-- Yıl bilgisi **yalnız deneyim süresi ve güncellik** için kullanılır; skor
-  yaşa veya kıdem yılına bağlı bir ceza/ödül içermez.
-- Mezuniyet yılı ve eğitim tarihleri saklanmaz (bu, Kaan'ın kararının dar bir
-  yorumudur; farklı isteniyorsa kayıt güncellenir).
-- Prompt yaş/kuşak çıkarımı yapmamayı ve bunları dikkate almamayı belirtir.
-- **Kalan risk:** Veri tabanında yıl aralıkları durduğu sürece dolaylı çıkarım
-  teknik olarak mümkündür; erişim RBAC ve audit ile sınırlanır.
+- Year information is used **only for experience duration and recency**; the score
+  contains no penalty/reward tied to age or seniority year.
+- Graduation year and education dates are not stored (this is a narrow interpretation
+  of Kaan's decision; if a different approach is desired, the record will be updated).
+- The prompt instructs the model not to infer or consider age/generation.
+- **Residual risk:** As long as year ranges exist in the database, indirect inference
+  remains technically possible; access is restricted via RBAC and auditing.
 
 ## 3. Assessment
 
-`Assessment`, bir çalıştırmanın aşama özetinden ve kriter sonuçlarından oluşur.
+An `Assessment` consists of a run's stage summary and criterion results.
 
-| Alan | Tür / sınır | Not |
+| Field | Type / limit | Note |
 |---|---|---|
 | `application_id` | `EntityId` | |
-| `processing_status` | `pending \| processing \| completed \| failed \| uncertain` | [Karar kaydı §1.3](../reports/kaan/WEEK_02_DECISIONS.md) kuralıyla türetilir |
-| `advisory_only` | `true` (sabit) | |
-| `profile_summary` | `str`, ≤ 5000 | Kişisel tanımlayıcı içermez |
-| `criteria` | `list[CriterionResult]`, en çok 60 | Aşağıda |
-| `qualification_gaps` | `list[str]`, en çok 30 | `criteria` içinden **türetilir** (`not_met`, `partially_met`) |
-| `fit_rating` | `number` 0–100 veya yok | §4'teki formülle hesaplanır; tüm kriterler `unknown` ise **yoktur** |
-| `rating_basis` | `str`, ör. `score_v1` | Formül sürümü |
+| `processing_status` | `pending \| processing \| completed \| failed \| uncertain` | Derived using the rule in [decision record §1.3](../reports/kaan/WEEK_02_DECISIONS.md) |
+| `advisory_only` | `true` (constant) | |
+| `profile_summary` | `str`, ≤ 5000 | Contains no personal identifiers |
+| `criteria` | `list[CriterionResult]`, up to 60 | Below |
+| `qualification_gaps` | `list[str]`, up to 30 | **Derived** from `criteria` (`not_met`, `partially_met`) |
+| `fit_rating` | `number` 0–100 or absent | Calculated with the formula in §4; **absent** if all criteria are `unknown` |
+| `rating_basis` | `str`, e.g., `score_v1` | Formula version |
 | `uncertainty` | `str`, ≤ 2000 | |
-| `anomaly_code` | 12 kodluk enum veya yok | |
-| `anomaly` | `str`, ≤ 2000 | Kişisel veri içermez |
+| `anomaly_code` | 12-code enum or absent | |
+| `anomaly` | `str`, ≤ 2000 | Contains no personal data |
 | `stages` | `list[StageSummary]` | `stage`, `status`, `attempt`, `anomaly_code` |
 | `service_name`, `model_version`, `prompt_version`, `schema_version` | `str` | W2-D05 |
 | `created_at` | `date-time` | |
 
 **CriterionResult**
 
-| Alan | Tür / sınır | Not |
+| Field | Type / limit | Note |
 |---|---|---|
-| `criterion` | `str`, ≤ 200 | İlandaki niteliğin aynısı |
+| `criterion` | `str`, ≤ 200 | Exact qualification text from the job requisition |
 | `type` | `required \| preferred` | |
-| `result` | `met \| partially_met \| not_met \| unknown` | `unknown`: yeterli kanıt yok |
-| `evidence_refs` | `list[str]`, en çok 5 | Desen: `^(skills\|experience\|education)\[\d+\]$`; ham alıntı değil |
-| `note` | `str`, ≤ 300 | Kısa gerekçe; alıntı veya tanımlayıcı içermez |
+| `result` | `met \| partially_met \| not_met \| unknown` | `unknown`: insufficient evidence |
+| `evidence_refs` | `list[str]`, up to 5 | Pattern: `^(skills\|experience\|education)\[\d+\]$`; not a raw quote |
+| `note` | `str`, ≤ 300 | Brief rationale; contains no quotes or identifiers |
 
-## 4. fit_rating hesabı (`score_v1`)
+## 4. `fit_rating` Calculation (`score_v1`)
 
-LLM yalnız her kriter için `result` ve `evidence_refs` üretir; skoru **kod**
-hesaplar.
+The LLM produces only `result` and `evidence_refs` for each criterion; **code**
+calculates the score.
 
-1. Puan eşlemesi: `met = 1`, `partially_met = 0.5`, `not_met = 0`.
-2. `unknown` kriterler skor hesabına **katılmaz**.
-3. `required_score` = bilinen zorunlu kriterlerin ortalaması; `preferred_score`
-   = bilinen tercih edilen kriterlerin ortalaması.
-4. `fit_rating = round(100 × (0,7 × required_score + 0,3 × preferred_score))`.
-   Bir türde bilinen kriter yoksa ağırlık diğer türe aktarılır; hiç bilinen
-   kriter yoksa `fit_rating` üretilmez.
-5. Skorun nasıl çıktığı `criteria` listesinden izlenebilir; bu, FR-07'nin
-   "açıklanabilir skor" ölçütünü karşılar.
+1. Score mapping: `met = 1`, `partially_met = 0.5`, `not_met = 0`.
+2. `unknown` criteria are **excluded** from the score calculation.
+3. `required_score` = average of known required criteria; `preferred_score`
+   = average of known preferred criteria.
+4. `fit_rating = round(100 × (0.7 × required_score + 0.3 × preferred_score))`.
+   If there are no known criteria of one type, its weight is transferred to the other type;
+   if there are no known criteria at all, `fit_rating` is not produced.
+5. How the score was derived is traceable from the `criteria` list; this satisfies
+   the "explainable score" criterion of FR-07.
 
-Ağırlıklar (0,7 / 0,3) ve eşlemeler Hafta 3 prototipinde sentetik CV'lerle
-sınanır; değişirse `rating_basis` sürümü artar.
+The weights (0.7 / 0.3) and mappings are tested with synthetic CVs in the Week 3
+prototype; if changed, the `rating_basis` version is incremented.
 
-## 5. Belirsizlik kuralı
+## 5. Uncertainty Rule
 
-Zorunlu kriterlerin **en az %50'si `unknown`** ise sonuç `uncertain` olur,
-`anomaly_code = LOW_CONFIDENCE` yazılır ve `uncertainty` alanı hangi kriterlerin
-kanıtsız kaldığını belirtir. İlanda zorunlu kriter yoksa eşik tüm kriterlere
-uygulanır. Skor yine üretilebilir ama recruiter'a uyarıyla gösterilir.
+If **at least 50% of required criteria are `unknown`**, the result becomes `uncertain`,
+`anomaly_code = LOW_CONFIDENCE` is recorded, and the `uncertainty` field specifies which
+criteria lacked evidence. If the requisition has no required criteria, the threshold is
+applied across all criteria. A score may still be produced, but it is displayed to the
+recruiter with a warning.
 
 ## 6. Embedding (W2-D04c)
 
-- Embedding **CandidateProfile'dan** üretilir (ham resume metninden değil); girdi
-  yalnız `skills`, `experience.title/skills_used/summary` ve `education`.
-- İlan tarafı, `QualificationSet` metinlerinden ayrıca üretilir.
-- Embedding'ler Atlas Vector Search'te saklanır; model sürümü
-  `embedding_model_version` olarak kaydedilir. Başvuru silinince embedding de
-  silinir (R-02 süresi belirlenene kadar).
-- Embedding yalnız **eşleştirmeyi iyileştirir** (ör. bir kriterin profil
-  öğeleriyle ön eşleşmesi); nihai `result` kriter bazlı değerlendirmeden gelir.
-  `EMBEDDING_FAILED` assessment'ı bozmaz.
+- The embedding is generated from **`CandidateProfile`** (not from raw resume text); the
+  input consists only of `skills`, `experience.title/skills_used/summary`, and `education`.
+- The job requisition side is generated separately from `QualificationSet` texts.
+- Embeddings are stored in Atlas Vector Search; the model version is recorded as
+  `embedding_model_version`. When an application is deleted, its embedding is also
+  deleted (until the R-02 retention period is determined).
+- Embeddings only **assist matching** (e.g., pre-matching a criterion with profile
+  items); the final `result` comes from criterion-based evaluation.
+  `EMBEDDING_FAILED` does not invalidate the assessment.
 
-## 7. Efe'ye aktarılacaklar (OpenAPI / veri)
+## 7. Handoff to Efe (OpenAPI / Data)
 
-- `Assessment` şemasının §3'e göre güncellenmesi (`criteria`, `stages`,
-  `rating_basis`, `anomaly_code`, sürüm alanları).
-- CandidateProfile için ayrı koleksiyon (`candidate_profiles`, `processing_id`
-  ile bağlı) veya `ai_assessments` içinde gömülü saklama kararı (Efe/veri).
-- Atlas Vector Search indeksi ve `application_id` odaklı sorgu indeksleri.
+- Updating the `Assessment` schema according to §3 (`criteria`, `stages`,
+  `rating_basis`, `anomaly_code`, version fields).
+- Decision between a separate collection for `CandidateProfile` (`candidate_profiles`,
+  linked via `processing_id`) or embedded storage within `ai_assessments` (Efe/data).
+- Atlas Vector Search index and `application_id`-focused query indexes.
 
-## 8. Açık noktalar
+## 8. Open Points
 
-- Profil için ayrı koleksiyon mu, gömülü mü (Efe).
-- Ağırlıkların (0,7 / 0,3) ve %50 eşiğinin sentetik veriyle sınanması (Hafta 3).
-- Dil tespiti yöntemi (`LANGUAGE_UNSUPPORTED`).
-- Çok kısa/uzun ilan niteliklerinde kriter sayısı üst sınırı (60) yeterli mi?
+- Separate collection vs. embedded storage for the profile (Efe).
+- Testing the weights (0.7 / 0.3) and 50% threshold with synthetic data (Week 3).
+- Language detection method (`LANGUAGE_UNSUPPORTED`).
+- Is the upper limit on criterion count (60) sufficient for very short/long job qualifications?

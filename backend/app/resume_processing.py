@@ -13,7 +13,7 @@ from datetime import UTC, timedelta
 from pymongo import ReturnDocument
 
 from app.ai.anomalies import AnomalyCode, StageStatus
-from app.ai.audit import build_ai_audit_event
+from app.ai.audit import ai_source_fields, build_ai_audit_event, resume_audit_reference
 from app.ai.pdf_extraction import PdfRejected, extract_text, validate_pdf_bytes
 from app.applications import utcnow
 from app.resume_storage import StorageUnavailable
@@ -23,7 +23,13 @@ def _aware(value):
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
-def renew_lease(
+def renew_lease(db, application_id, lease_id, **options) -> bool:
+    """``renew_lease_until`` reduced to whether the lease is still held."""
+
+    return renew_lease_until(db, application_id, lease_id, **options) is not None
+
+
+def renew_lease_until(
     db,
     application_id,
     lease_id,
@@ -31,15 +37,14 @@ def renew_lease(
     lease_seconds: int,
     max_lease_seconds: int,
     clock=utcnow,
-) -> bool:
+):
     """Extend a live claim, never beyond ``started_at + max_lease_seconds``.
 
-    Returns True while the caller still holds a live lease (including when the
-    ceiling leaves nothing more to grant) and False once it has been lost: the
-    lease expired, another worker took the job, or the job is finished. An
-    expired lease is never revived, so a worker that was reclaimed cannot
-    resurrect its claim; the fenced commit in ``process_one_resume`` stays the
-    final guard.
+    Returns the lease expiry the caller now holds (the persisted value, including when the
+    ceiling leaves nothing more to grant or another renewal already granted more) and None once
+    the lease has been lost: it expired, another worker took the job, or the job is finished. An
+    expired lease is never revived, so a worker that was reclaimed cannot resurrect its claim;
+    the fenced commit in ``process_one_resume`` stays the final guard.
     """
     if lease_seconds < 1 or max_lease_seconds < lease_seconds:
         raise ValueError("Positive lease and a maximum runtime of at least one lease are required")
@@ -52,12 +57,12 @@ def renew_lease(
     }
     doc = db.applications.find_one(held)
     if doc is None:
-        return False
+        return None
     resume = doc["resume"]
     ceiling = _aware(resume["started_at"]) + timedelta(seconds=max_lease_seconds)
     wanted = min(_aware(now) + timedelta(seconds=lease_seconds), ceiling)
     if wanted <= _aware(resume["lease_expires_at"]):
-        return True
+        return _aware(resume["lease_expires_at"])
     # Monotonic: write only while the stored expiry is still live and earlier than the
     # grant, so an older renewal cannot shorten a newer one.
     extend = {**held, "resume.lease_expires_at": {"$gt": now, "$lt": wanted}}
@@ -65,17 +70,22 @@ def renew_lease(
         extend, {"$set": {"resume.lease_expires_at": wanted}}
     )
     if renewed.matched_count:
-        return True
+        return wanted
     # Not written: either another renewal already granted at least as much (still held),
     # or the lease was lost between the read and the write.
-    return db.applications.find_one(held) is not None
+    current = db.applications.find_one(held)
+    return None if current is None else _aware(current["resume"]["lease_expires_at"])
 
 
-def claim_resume_job(db, *, lease_seconds: int, max_attempts: int, application_id=None, clock=utcnow):
+def claim_resume_job(
+    db, *, lease_seconds: int, max_attempts: int, application_id=None, clock=utcnow, should_stop=None
+):
     """Close expired claims, then claim one pending or interrupted job.
 
     Returns ``(document, lease_id)`` for the claimed job (attempt already incremented)
     or None when nothing is claimable. Shared by the extraction and assessment workers.
+    ``should_stop()`` is checked after the expired-claim scan, just before the new claim, so a
+    stop requested during the scan writes no lease and spends no attempt.
     """
     if lease_seconds < 1 or max_attempts < 1:
         raise ValueError("Explicit positive worker policy is required")
@@ -92,10 +102,14 @@ def claim_resume_job(db, *, lease_seconds: int, max_attempts: int, application_i
         event = build_ai_audit_event(
             action="ai.text_extraction.failed",
             entity_id=str(expired["_id"]),
-            input_reference=expired["resume"]["object_key"],
+            input_reference=resume_audit_reference(expired["resume"]),
             anomaly_code=AnomalyCode.PROCESSING_INTERRUPTED,
             occurred_at=now,
         )
+        event.update(ai_source_fields(
+            str(expired["_id"]), expired["resume"].get("run_id"), expired["resume"]["attempt"],
+            "text_extraction", 1, "interrupted",
+        ))
         db.applications.update_one(
             {
                 "_id": expired["_id"],
@@ -139,6 +153,9 @@ def claim_resume_job(db, *, lease_seconds: int, max_attempts: int, application_i
     if application_id is not None:
         query["_id"] = application_id
     lease_id = secrets.token_hex(16)
+    # Last check before the claim write: a stop during the scan or the claim preparation spends no attempt.
+    if should_stop is not None and should_stop():
+        return None
     doc = db.applications.find_one_and_update(
         query,
         {
@@ -162,12 +179,17 @@ def read_verified_object(store, resume) -> bytes:
     """Read exactly the verified object version and check it against the accepted upload.
 
     Raises StorageUnavailable when the store cannot serve it and PdfRejected when the
-    bytes are not the verified PDF (type, version, size or digest differ).
+    bytes are not the verified PDF (type, version, size or digest differ), or when the record
+    carries no usable version: the store is then never asked, because a missing version would
+    mean "the current one" to the storage adapter.
     """
-    stored = store.read(resume["object_key"], resume["object_version"])
+    version = resume.get("object_version")
+    if not isinstance(version, str) or not version:
+        raise PdfRejected()
+    stored = store.read(resume["object_key"], version)
     validate_pdf_bytes(stored.data)
     if (
-        stored.version != resume["object_version"]
+        stored.version != version
         or stored.content_type != "application/pdf"
         or len(stored.data) != resume["size_bytes"]
         or not hmac.compare_digest(hashlib.sha256(stored.data).hexdigest(), resume["sha256"])
@@ -218,10 +240,13 @@ def process_one_resume(
         if status == StageStatus.FAILED
         else "ai.text_extraction.completed",
         entity_id=str(doc["_id"]),
-        input_reference=resume["object_key"],
+        input_reference=resume_audit_reference(resume),
         anomaly_code=anomaly,
         occurred_at=finished,
     )
+    event.update(ai_source_fields(
+        str(doc["_id"]), resume.get("run_id"), resume["attempt"], "text_extraction", 1, status,
+    ))
     fields = {
         "resume.processing_status": str(status),
         "resume.finished_at": finished,

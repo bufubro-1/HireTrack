@@ -28,17 +28,43 @@ jobs:
       - run: python -m pip install --require-hashes -r requirements.lock
       - name: Backend syntax and undefined-name checks
         run: python -m ruff check --select E9,F63,F7,F82 app tests
-      - run: python -m pytest tests/test_health.py tests/test_schema_validation.py tests/test_fixtures.py tests/test_recruitment_read.py tests/test_ses_client.py -q
-      - name: Implemented requirements
-        run: python -m pytest tests/requirements/test_uc01_requisitions.py tests/requirements/test_nfr02_input_validation.py tests/requirements/test_nfr03_authentication.py tests/requirements/test_uc07_administration.py -q
-      - name: AI/PDF prototype tests
-        run: python -m pytest tests/ai -q
-      - name: Application and verified resume intake
-        run: python -m pytest tests/requirements/test_uc02_applications.py tests/requirements/test_nfr06_processing_resilience.py tests/requirements/test_uc06_application_filters.py tests/test_resume_storage.py tests/test_s3_client.py tests/test_s3_runtime_wiring.py -q
-      - name: Assessment and human workflow requirements
-        run: python -m pytest tests/requirements/test_uc03_assessments.py tests/requirements/test_uc04_pipeline.py tests/requirements/test_uc05_scorecards.py tests/requirements/test_uc08_notifications.py tests/test_application_workflow.py -q
+      # Run the whole suite so new test files cannot be omitted silently.
+      # Opt-in real-MongoDB and browser tests skip here; -rs lists the reasons.
+      - name: Backend test suite (offline)
+        run: python -m pytest tests -q -rs
       - name: Implemented BDD scenarios (pending scenarios tracked separately)
         run: python -m behave tests/bdd/features --tags @automated --format progress --no-snippets
+
+  backend-mongodb:
+    name: Backend real-MongoDB integration tests
+    runs-on: ubuntu-24.04
+    services:
+      mongo:
+        # Isolated, credential-free loopback MongoDB, as the opt-in tests require.
+        image: mongo:7.0@sha256:9896df581dfd0718b7abe112f4c37598d0986c54060e4ec1384997e6503c8c71
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping: 1}).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install --require-hashes -r requirements.lock
+      - name: Backend test suite with real MongoDB
+        env:
+          HIRETRACK_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+        run: python -m pytest tests -q -rs
 
   frontend-quality:
     name: Frontend test, lint and build
@@ -60,3 +86,21 @@ jobs:
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm build
+
+  infra-static:
+    name: Infrastructure and workflow static checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      # PyYAML comes from the hash-locked backend dependencies; nothing new is installed.
+      - run: python -m pip install --require-hashes -r backend/requirements.lock
+      - name: Offline IAM, SSM and workflow regressions
+        run: python -m pytest infra/aws/tests -q
+      # actionlint 1.7.12 with its bundled shellcheck, pinned by image digest.
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -no-color

@@ -1,0 +1,51 @@
+# Policy-as-code checks for notification-sender.yml (#90, DEL-06-02).
+# cfn-guard validate --rules infra/aws/notification-sender.guard --data infra/aws/notification-sender.yml
+
+rule stockholm_only {
+    Rules.StockholmOnly.Assertions[*].Assert == {"Fn::Equals": [{"Ref": "AWS::Region"}, "eu-north-1"]}
+}
+
+# The role and sender come from the #156 stack output and the approved channel;
+# neither is defaulted, so no name or address is stored in Git.
+rule inputs_are_parameters_without_defaults {
+    Parameters.RuntimeRoleName.Type == 'String'
+    Parameters.RuntimeRoleName.Default not exists
+    Parameters.SenderEmail.Type == 'String'
+    Parameters.SenderEmail.Default not exists
+}
+
+# Exactly one resource: the managed policy. No role, user, group, inline
+# policy, SES identity, configuration set or key is created here.
+let all_resources = Resources.*
+let policies = Resources.*[ Type == 'AWS::IAM::ManagedPolicy' ]
+rule single_managed_policy_only {
+    let resource_count = count(%all_resources)
+    %resource_count == 1
+    let policy_count = count(%policies)
+    %policy_count == 1
+}
+
+rule attached_to_one_runtime_role when %policies !empty {
+    %policies.Properties {
+        Roles == [ {"Ref": "RuntimeRoleName"} ]
+        Users not exists
+        Groups not exists
+    }
+}
+
+# One Allow statement: SendEmail only, from the one sender identity ARN, with
+# the From address and SES v1 API pinned. No wildcard action or resource.
+rule send_email_from_one_identity when %policies !empty {
+    let statements = %policies.Properties.PolicyDocument.Statement[*]
+    let statement_count = count(%statements)
+    %statement_count == 1
+    %statements {
+        Effect == 'Allow'
+        Action == 'ses:SendEmail'
+        NotAction not exists
+        NotResource not exists
+        Resource == {"Fn::Sub": "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SenderEmail}"}
+        Condition.StringEquals.'ses:FromAddress' == {"Ref": "SenderEmail"}
+        Condition.StringEquals.'ses:ApiVersion' == '1'
+    }
+}

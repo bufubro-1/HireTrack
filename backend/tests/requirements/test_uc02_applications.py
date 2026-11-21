@@ -128,7 +128,7 @@ def test_staff_role_and_assignment_scoping(monkeypatch, role):
         assert client.get(path, headers=headers).status_code == 403
 
 
-def test_list_limit_and_unsupported_filters(monkeypatch):
+def test_list_limit_supported_filters_and_unknown_parameters(monkeypatch):
     with application_environment(monkeypatch) as (client, db, _, job_id, _):
         submit(client, job_id)
         submit(client, job_id)
@@ -140,8 +140,12 @@ def test_list_limit_and_unsupported_filters(monkeypatch):
         assert (
             client.get("/v1/applications?limit=101", headers=headers).status_code == 422
         )
+        filtered = client.get("/v1/applications?state=Applied", headers=headers)
+        assert filtered.status_code == 200
+        assert filtered.json()["filters"] == {"state": "Applied"}
+        assert len(filtered.json()["items"]) == 2
         assert (
-            client.get("/v1/applications?state=Applied", headers=headers).status_code
+            client.get("/v1/applications?status=Applied", headers=headers).status_code
             == 422
         )
 
@@ -1011,6 +1015,48 @@ def test_candidate_rate_counter_ttl_recreation_cannot_erase_new_reservations(mon
     permitted = reserve_limit(collection, "synthetic-counter", now, 20)
     assert not permitted
     assert not reserve_limit(collection, "synthetic-counter", now, 20)
+
+
+def test_del0902_candidate_session_scope_fixed_expiry_and_persisted_privacy(
+    monkeypatch, caplog
+):
+    """Independent acceptance probe: existing resource denial and fixed expiry."""
+    from app import candidate_access
+    from tests.candidate_access_support import (
+        candidate_environment, candidate_view, exchange_code, request_code,
+    )
+
+    now = datetime(2026, 11, 13, tzinfo=UTC)
+    monkeypatch.setattr(candidate_access, "utcnow", lambda: now)
+    with candidate_environment(monkeypatch) as (client, db, sender, application_id, _):
+        before = db.applications.find_one({"_id": ObjectId(application_id)})
+        other = {**before, "_id": ObjectId()}
+        db.applications.insert_one(other)
+        assert request_code(client, application_id).status_code == 202
+        code = sender.messages[-1][1]
+        exchanged = exchange_code(client, application_id, code)
+        assert exchanged.status_code == 200
+        assert exchanged.json()["expires_in"] == 900
+        token = exchanged.json()["access_token"]
+        assert candidate_view(client, str(other["_id"]), token).status_code == 404
+        assert exchange_code(client, application_id, code).status_code == 401
+
+        now += timedelta(seconds=899)
+        view = candidate_view(client, application_id, token)
+        assert view.status_code == 200
+        assert set(view.json()) == {"id", "job_id", "state", "created_at", "updated_at"}
+        assert view.headers["cache-control"] == "no-store"
+        now += timedelta(seconds=1)
+        # Reading at 899 seconds must not refresh the fixed session lifetime.
+        assert candidate_view(client, application_id, token).status_code == 401
+        assert db.applications.find_one({"_id": ObjectId(application_id)}) == before
+        assert db.applications.find_one({"_id": other["_id"]}) == other
+
+        persisted = repr(
+            {name: list(db[name].find()) for name in db.list_collection_names()}
+        )
+        assert bool(code not in persisted and token not in persisted)
+        assert bool(code not in caplog.text and token not in caplog.text)
 
 
 def test_prepared_submission_needs_no_runtime_index_creation(monkeypatch):
