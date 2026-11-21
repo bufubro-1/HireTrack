@@ -1,6 +1,7 @@
 """DEL-09-02: synthetic HTTP acceptance steps; no live service claims."""
 
-from datetime import UTC, datetime
+import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from behave import given, then, when
@@ -8,16 +9,22 @@ from bson import ObjectId
 
 from tests.application_support import staff_headers
 from tests.bdd_support import bdd_settings
+from tests.candidate_access_support import SyntheticSesClient
 from tests.workflow_support import operation, ratings, workflow_environment
 
 
 PRIVATE_TRANSITION_REASON = "Synthetic private rationale"
+PRIVATE_AI_DETAILS = {
+    "raw_prompt": "Synthetic confidential prompt",
+    "raw_ai_output": "Synthetic confidential provider output",
+    "internal_rationale": "Synthetic confidential scoring rationale",
+}
 
 
-def workflow(context, state="Applied"):
+def workflow(context, state="Applied", *, settings=None):
     patcher = pytest.MonkeyPatch()
     context.add_cleanup(patcher.undo)
-    manager = workflow_environment(patcher, settings=bdd_settings())
+    manager = workflow_environment(patcher, settings=settings or bdd_settings())
     context.client, context.db, context.application_id = manager.__enter__()
     context.add_cleanup(manager.__exit__, None, None, None)
     context.acceptance_workflow = True
@@ -195,6 +202,142 @@ def notification_trace(context):
     assert event["created_at"] == decision["occurred_at"]
     assert audit["input_reference"] == str(decision["id"])
     assert audit["entity_id"] == str(doc["_id"])
+
+
+@given("a pending status notification from a recruiter transition")
+def pending_status_notification(context):
+    # Import when selected so unrelated scenarios can run before the dispatcher ships.
+    from app.status_notifications import SesStatusSender
+
+    workflow(context, settings=bdd_settings(notification_dispatch_enabled=True))
+    transition(context)
+    notification_created(context)
+    context.notification_id = ObjectId(context.notification["id"])
+    context.application_before = context.db.applications.find_one(
+        {"_id": context.application_id}
+    )
+    (intent,) = context.application_before["_notification_events"]
+    context.dispatch_time = intent["created_at"]
+    context.ses = SyntheticSesClient()
+    context.status_sender = SesStatusSender(
+        context.ses,
+        "notifications@example.com",
+        allowed_recipients=["synthetic@example.com"],
+    )
+
+
+@given("a pending status notification with private AI details")
+def pending_private_status_notification(context):
+    pending_status_notification(context)
+    updated = context.db.applications.update_one(
+        {"_id": context.application_id},
+        {
+            "$set": {
+                f"_notification_events.0.{field}": value
+                for field, value in PRIVATE_AI_DETAILS.items()
+            }
+        },
+    )
+    assert updated.modified_count == 1
+
+
+def dispatch_initial_notification(context):
+    from app.status_notifications import materialize
+
+    batch = materialize(context.db, max_batch=1)
+    assert batch.inserted == 1 and not batch.failures
+    return dispatch_notification_at(context, context.dispatch_time)
+
+
+def dispatch_notification_at(context, when_due):
+    from app.status_notifications import dispatch_one
+
+    return dispatch_one(context.db, context.status_sender, clock=lambda: when_due)
+
+
+def canonical_notification(context):
+    event = context.db.notification_events.find_one(
+        {"_id": context.notification_id, "application_id": context.application_id}
+    )
+    assert event is not None
+    return event
+
+
+@when("the status dispatcher sends the notification")
+def send_status_notification(context):
+    assert dispatch_initial_notification(context) == "accepted"
+
+
+@then("the outbound message should contain the candidate's status and application reference")
+def status_message_content(context):
+    (request,) = context.ses.payloads
+    assert request["Destination"] == {"ToAddresses": ["synthetic@example.com"]}
+    text = request["Message"]["Body"]["Text"]["Data"]
+    assert "Screened" in text
+    assert str(context.application_id) in text
+
+
+@then("the outbound request should exclude private AI and transition details")
+def status_message_confidentiality(context):
+    (payload,) = context.ses.payloads
+    request = json.dumps(payload).casefold()
+    for private_text in (*PRIVATE_AI_DETAILS.values(), PRIVATE_TRANSITION_REASON):
+        assert private_text.casefold() not in request
+
+
+@when("the provider rejects the first notification attempt with throttling")
+def throttle_status_notification(context):
+    context.ses.outcome = "Throttling"
+    assert dispatch_initial_notification(context) == "pending"
+
+
+@then("the same notification should have a retry scheduled after one minute")
+def status_notification_retry_scheduled(context):
+    assert len(context.ses.payloads) == 1
+    event = canonical_notification(context)
+    (attempt,) = event["attempts"]
+    assert event["delivery_status"] == "pending"
+    assert event["attempt_count"] == 1
+    assert attempt["outcome"] == "retryable"
+    context.retry_due_at = context.dispatch_time + timedelta(minutes=1)
+    assert event["available_at"] == context.retry_due_at
+
+
+@when("the dispatcher tries before and at the scheduled retry time")
+def retry_status_notification(context):
+    context.ses.outcome = "accepted"
+    early = context.retry_due_at - timedelta(seconds=1)
+    assert dispatch_notification_at(context, early) is None
+    assert len(context.ses.payloads) == 1
+    assert dispatch_notification_at(context, context.retry_due_at) == "accepted"
+
+
+@then("only the due retry should be accepted by the provider")
+def status_notification_retry_accepted(context):
+    first_request, retry_request = context.ses.payloads
+    assert first_request == retry_request
+    event = canonical_notification(context)
+    assert event["delivery_status"] == "accepted"
+    assert event["attempt_count"] == 2
+    first, retry = event["attempts"]
+    assert first["outcome"] == "retryable"
+    assert retry["outcome"] == "accepted"
+    assert retry["message_id"] == "synthetic-message-id"
+
+    response = context.client.get(
+        path(context, "notification-events"), headers=context.headers
+    )
+    assert response.status_code == 200
+    (item,) = response.json()
+    assert item["id"] == str(context.notification_id)
+    assert item["delivery_status"] == "accepted"
+
+
+@then("the completed application transition should remain unchanged")
+def status_notification_leaves_transition_unchanged(context):
+    application = context.db.applications.find_one({"_id": context.application_id})
+    assert application["state"] == "Screened"
+    assert application == context.application_before
 
 
 @given("an application with completed AI processing exists")
