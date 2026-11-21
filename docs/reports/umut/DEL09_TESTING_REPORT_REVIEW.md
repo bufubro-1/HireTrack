@@ -143,3 +143,39 @@ The [candidate-access isolation finding](https://github.com/bufubro-1/HireTrack/
 **20 November upload recovery.** A separate Chromium, loopback FastAPI and isolated MongoDB 7.0 run on the #194 merge `2beed3f` verified distinct terminal messages for expired upload grants and exhausted initiation attempts. Each case kept the original application reference, made no repeat initiation, PUT or completion request and stored one matching application. The isolated harness returned two passes and zero skips. [Independent #85 verification](https://github.com/bufubro-1/HireTrack/issues/85#issuecomment-7037624943) · [#91 handoff](https://github.com/bufubro-1/HireTrack/issues/91#issuecomment-7037629988).
 
 **20 November UC-08 preparation.** A temporary integration of main `f200e7f` and #191 dispatcher head `39b81ca` exercised outbound confidentiality and retry with the new test-only changes and a fake SES client. The full Behave run and automated selection each returned 55 passes. Full Windows pytest in the temporary integration reported 1,363 passes, 49 skips and eight watchdog or Gemini transport failures reproduced on clean main. The final UC-08 rerun is pending on the exact merged dispatcher revision. Hosted SES and mailbox evidence remain in #106. [#105 evidence and commands](https://github.com/bufubro-1/HireTrack/issues/105#issuecomment-7037707130).
+
+<!-- page -->
+## 8. Integrated UC-08 verification and delivery status - 21 November 2026
+
+The checked application source is [main `c557814`](https://github.com/bufubro-1/HireTrack/commit/c557814dfe28d3dc97ba1d7af815d56a82c5551a), which includes the [dispatcher merge `234ee16`](https://github.com/bufubro-1/HireTrack/pull/191). The test candidate is [`93365bb`](https://github.com/bufubro-1/HireTrack/commit/93365bb36561f9b9dbba344c22447771e334dfd7), submitted in [PR #206](https://github.com/bufubro-1/HireTrack/pull/206). The test-only change adds both previously undefined UC-08 scenarios to the automated selection.
+
+The scenarios use a real recruiter transition, notification materializer, dispatcher and API projection with synthetic records and a fake SES client. They cover exclusion of private AI and transition data from the outbound request, throttling, the one-minute retry boundary, acceptance of the same event on retry and preservation of application state and transition history. SES acceptance in this test is simulated. Hosted provider and mailbox outcomes remain under #106.
+
+| Check | Actual result |
+| --- | --- |
+| `python -B -m behave tests/bdd/features/notifications.feature --format progress --no-snippets --logging-level ERROR` on clean main | 4 passed, 2 scenario errors, 8 undefined steps, exit 1. |
+| `python -B -m behave tests/bdd/features --format progress --no-snippets --logging-level ERROR` on the test candidate | 55 scenarios and 204 steps passed, zero failures or skips, exit 0. |
+| `python -B -m behave tests/bdd/features --tags @automated --format progress --no-snippets --logging-level ERROR` on the test candidate | 55 scenarios and 204 steps passed, zero failures or skips, exit 0. |
+| `python -B -m pytest tests/test_status_notifications.py tests/requirements/test_uc08_notifications.py -q -rs --tb=short -p no:cacheprovider` | Windows Python 3.14, 20 passed and 2 local MongoDB opt-in skips, exit 0. |
+| `python -B -m ruff check --no-cache --select E9,F63,F7,F82 tests/bdd/features/steps/acceptance_steps.py tests/candidate_access_support.py` and `git diff --check` | Both passed. |
+| `corepack.cmd pnpm@11.28.5 install --frozen-lockfile`, `corepack.cmd pnpm@11.28.5 test`, `corepack.cmd pnpm@11.28.5 lint`, and `corepack.cmd pnpm@11.28.5 build` | Node 24.19.0 on Windows. Frozen install, lint and build passed. Vitest passed 164 tests in 14 files. |
+
+### Local full backend rerun
+
+Linux Python 3.12.16 and standalone MongoDB 7.0.48 used a private loopback namespace with no published ports. The runner mounted `93365bb` read-only and set `HIRETRACK_TEST_MONGO_URI=mongodb://127.0.0.1:27017`, `AWS_EC2_METADATA_DISABLED=true` and `PYTHONDONTWRITEBYTECODE=1`. In `backend/` it ran `python -B -m pytest tests -q -rs --tb=short -p no:cacheprovider`.
+
+The initial runner invocation returned 1,397 passed, 26 failed and six skipped. The watchdog rejected running the test process as PID 1 in 25 cases. One loopback Gemini transport test timed out. A focused watchdog rerun with Docker `--init` passed all 40 cases. The full rerun with `--init` returned **1,423 passed, six skipped, zero failures**. The retained skips were one browser opt-in and five boto3 SDK cases in the local runner image. The GitHub MongoDB run below covered the SDK cases.
+
+### GitHub CI on the exact test candidate
+
+All four [PR #206 CI jobs](https://github.com/bufubro-1/HireTrack/actions/runs/44893118691) passed for `93365bb`. GitHub Actions ran `python -m pytest tests -q -rs` with 1,399 passed and 30 skipped offline, and 1,428 passed with one browser opt-in skipped in the isolated MongoDB job. The offline job also ran the CI Behave selection with 55 scenarios and 204 steps passed. The frontend test, lint and build job and infrastructure static checks passed.
+
+### Remaining delivery evidence
+
+| Gate | Status and accountable handoff |
+| --- | --- |
+| #105 UC-08 integration | Open pending Efe's independent review and merge of #206. [Evidence in #105](https://github.com/bufubro-1/HireTrack/issues/105#issuecomment-7061077647). |
+| #103 performance, security and code quality | Pending. Emirhan supplies pinned k6, security and SonarQube results or records the blocker and expected delivery. [Evidence request](https://github.com/bufubro-1/HireTrack/issues/103#issuecomment-7042423501). |
+| #106 base staging | **BLOCKED / NOT RUN.** Zero hosted cases. Emirhan has approval to build images. QA needs the approved running release, exact image digests, trusted HTTPS and synthetic access. Target handoff is 23 November, 17:00 Istanbul, with a 24-25 November QA window subject to readiness. [QA entry checkpoint](https://github.com/bufubro-1/HireTrack/issues/106#issuecomment-7061078085). |
+| #107 freeze and release acceptance | **NOT RUN.** The 27 November regression needs the frozen source and archive from #77. The 28-29 November deployed acceptance also needs the matching release and #104 rollback evidence. [Pre-freeze checkpoint](https://github.com/bufubro-1/HireTrack/issues/107#issuecomment-7061078664). |
+| #76 report review and submission | Efe's independent review and Learn receipt are pending. The confirmed submission deadline is **29 November 2026 at 23:59 Europe/Istanbul**. [PM decision](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-7014483387). |
