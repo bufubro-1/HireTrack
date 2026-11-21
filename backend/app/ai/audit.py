@@ -13,6 +13,7 @@ identifiers and versions only.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import UTC, datetime
@@ -34,7 +35,8 @@ _SERVICE_ACTIONS = frozenset({
 })
 _APPLICATION_ID = re.compile(r"[0-9a-f]{24}")
 _RUN_ID = re.compile(r"[0-9a-f]{32}")
-_OBJECT_VERSION = re.compile(r"[A-Za-z0-9._~+/=\-]{1,256}")
+_OBJECT_VERSION = re.compile(r"[A-Za-z0-9._~+/=\-]+")
+_VERSION_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 _STAGE_ACTION_PREFIX = {
     StageName.TEXT_EXTRACTION: "ai.text_extraction.",
     StageName.PROFILE_EXTRACTION: "ai.profile.",
@@ -46,11 +48,17 @@ _STAGE_ACTION_PREFIX = {
 def resume_audit_reference(resume) -> str:
     key = resume["object_key"]
     version = resume.get("object_version")
-    if isinstance(version, str) and _OBJECT_VERSION.fullmatch(version):
+    if not isinstance(version, str) or not version or version == "null":
+        return key
+    if _OBJECT_VERSION.fullmatch(version):
         reference = f"{key}#{quote(version, safe='')}"
         if _REFERENCE_PATTERN.fullmatch(reference):
             return reference
-    return key
+    digest = hashlib.sha256(version.encode("utf-8")).hexdigest()
+    reference = f"{key}#sha256:{digest}"
+    if _REFERENCE_PATTERN.fullmatch(reference):
+        return reference
+    raise ValueError("Invalid input_reference: object key exceeds audit reference budget")
 
 
 def ai_source_fields(application_id, run_id, worker_attempt, stage, stage_attempt, outcome):

@@ -18,7 +18,9 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 from pymongo.read_concern import ReadConcern
 from pymongo.write_concern import WriteConcern
 
-from app.ai.audit import SERVICE_NAME, build_ai_audit_event, resume_audit_reference, validate_ai_source_key
+from app.ai.audit import (
+    SERVICE_NAME, _VERSION_DIGEST, build_ai_audit_event, resume_audit_reference, validate_ai_source_key,
+)
 from app.ai.anomalies import AnomalyCode
 from app.config import Settings
 
@@ -151,10 +153,14 @@ def _normalise_service(event, source, record):
         key, separator, encoded_version = input_reference.partition("#")
         if not _RESUME_KEY.fullmatch(key) or key.split("/")[1] != str(source.document_id):
             raise ValueError()
-        if separator and resume_audit_reference({
-            "object_key": key, "object_version": unquote(encoded_version, errors="strict"),
-        }) != input_reference:
-            raise ValueError()
+        if separator:
+            if encoded_version.startswith("sha256:"):
+                if not _VERSION_DIGEST.fullmatch(encoded_version):
+                    raise ValueError()
+            elif resume_audit_reference({
+                "object_key": key, "object_version": unquote(encoded_version, errors="strict"),
+            }) != input_reference:
+                raise ValueError()
     options = {key: event[key] for key in _CANONICAL_OPTIONS if key in event}
     counts = event.get("masked_counts")
     if counts is not None and (
