@@ -131,9 +131,9 @@ class SyntheticSesClient:
         self.payloads.append(payload)
         if self.outcome == "timeout":
             raise TimeoutError("sensitive-provider-text")
-        if self.outcome == "MessageRejected":
+        if self.outcome in ("MessageRejected", "Throttling"):
             error = RuntimeError("sensitive-provider-text")
-            error.response = {"Error": {"Code": "MessageRejected"}}
+            error.response = {"Error": {"Code": self.outcome}}
             raise error
         return (
             {"MessageId": "synthetic-message-id"} if self.outcome == "accepted" else {}
