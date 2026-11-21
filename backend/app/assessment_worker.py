@@ -78,6 +78,7 @@ def process_one_assessment(
     embedder: Embedder | None = None,
     clock: Callable = utcnow,
     sleep: Callable[[float], None] = time.sleep,
+    should_stop: Callable[[], bool] | None = None,
     watchdog: AttemptWatchdog | None = None,
 ):
     """Claim one job, run the pipeline on the verified object and publish by pointer.
@@ -110,6 +111,7 @@ def process_one_assessment(
         max_attempts=policy.max_attempts,
         application_id=application_id,
         clock=clock,
+        should_stop=should_stop,
     )
     if claimed is None:
         return None
