@@ -224,7 +224,7 @@ This section adds the 21 November evidence. Earlier rows are kept as they were. 
 
 | Topic | Owner | Next step / target date | Source or evidence |
 |---|---|---|---|
-| #144 Gate 3 | Efe (authorization), Emirhan (execution) | Start the host only inside the PM's bounded window; then Compose install, `/opt/hiretrack` sync, `prepare_runtime_indexes --prepare`, `bootstrap_admin` with the Gate 2c digests | [#144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063296970) |
+| #144 Gate 3 | Efe (authorization), Emirhan (execution) | Authorization requested in [#212](https://github.com/bufubro-1/HireTrack/pull/212) (gate status, Gate 2c evidence, proposed window 22 Nov 10:00-13:00 Istanbul). Start the host only inside the PM's bounded window; then Compose install, `/opt/hiretrack` sync, `prepare_runtime_indexes --prepare`, `bootstrap_admin` with the Gate 2c digests | [#144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063296970) |
 | PR #177 (#142 worker) | Emirhan, Kaan | Approved by the PM and CI green; still draft. Mark ready, then merge only with explicit human merge authorization | [#177](https://github.com/bufubro-1/HireTrack/pull/177) |
 | NFR-09 scope | Efe | Decide on the #102 Free Plan proposal | [#102](https://github.com/bufubro-1/HireTrack/issues/102#issuecomment-7063297446) |
 | #103 evidence | Emirhan | SonarQube 25 Nov, security review 27 Nov, k6 after Gate 4; #76 freeze 29 Nov 23:59 | [#103](https://github.com/bufubro-1/HireTrack/issues/103#issuecomment-7063385369) |
