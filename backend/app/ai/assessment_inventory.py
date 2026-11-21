@@ -35,6 +35,7 @@ text, resume content or exception message.
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -173,8 +174,13 @@ def _load_applications(db) -> tuple[dict[ObjectId, dict], dict[ObjectId, set[Obj
     return loaded, holders
 
 
+# A run ID is ``secrets.token_hex(16)`` (app/applications.py). Anything else may hold free-form text and must
+# not reach the report or the saved operator evidence.
+_RUN_ID = re.compile(r"[0-9a-f]{32}")
+
+
 def _is_run_id(value) -> bool:
-    return isinstance(value, str) and 0 < len(value) <= 128
+    return isinstance(value, str) and _RUN_ID.fullmatch(value) is not None
 
 
 def _shape_problem(document: dict) -> str | None:

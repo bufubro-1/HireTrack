@@ -205,6 +205,21 @@ def test_a_document_that_does_not_have_the_expected_shape_is_unknown_never_a_can
         assert item.classification is C.UNKNOWN and report.candidates() == ()
 
 
+@pytest.mark.parametrize(
+    "run_id",
+    ["Synthetic Person, synthetic note", "F" * 32, "f" * 31, "f" * 33, "f" * 32 + "\n", "f" * 31 + "g"],
+)
+def test_a_run_id_outside_the_issued_format_never_reaches_the_report(monkeypatch, run_id):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        db.ai_assessments.update_one({}, {"$set": {"run_id": run_id}})
+        scan, recheck = both_entry_points(db, scenario)
+        for item in (scan, recheck):
+            assert item.classification is C.UNKNOWN
+            assert item.run_id is None
+            assert run_id not in repr(item)
+
+
 def test_an_application_without_a_run_record_leaves_its_documents_unknown(monkeypatch):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
