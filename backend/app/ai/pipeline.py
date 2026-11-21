@@ -23,6 +23,7 @@ from app.ai.audit import SERVICE_NAME
 from app.ai.masking import mask_identifiers
 from app.ai.pdf_extraction import extract_text, validate_pdf_bytes
 from app.ai.processing import ProcessingAttempt, aggregate_status, last_attempts
+from app.ai.provenance import validate_assessment_input
 from app.ai.provider import AiProvider, ensure_provider_allowed
 from app.ai.runner import SchemaMismatch, StageResult, run_stage
 from app.ai.schemas import CandidateProfile, CriterionResult
@@ -126,7 +127,11 @@ class PipelineResult:
         return doc
 
     def to_persistence(
-        self, *, assessment_id: ObjectId | None = None, attempt: int | None = None
+        self,
+        *,
+        assessment_id: ObjectId | None = None,
+        attempt: int | None = None,
+        input: dict[str, str] | None = None,  # noqa: A002 - the field's contract name
     ) -> dict[str, Any]:
         """Immutable ai_assessments document for one finished attempt.
 
@@ -136,9 +141,12 @@ class PipelineResult:
         reads. Only minimized structured fields are kept: no resume text, prompt,
         provider response, audit events, masked counts or embedding.
 
+        ``input`` (``{object_version, job_criteria_version}``, see ``app.ai.provenance``) records what the
+        result was produced from; it is stored as given once validated, and omitted when not supplied.
+
         Raises ValueError for an unfinished status, a malformed application id, an
-        invalid attempt number, or a missing or malformed model/prompt/schema version
-        (the reader would reject such a document).
+        invalid attempt number, a malformed input, or a missing or malformed model/prompt/schema
+        version (the reader would reject such a document).
         """
 
         if self.processing_status not in _TERMINAL_STATUSES:
@@ -159,6 +167,8 @@ class PipelineResult:
         doc["created_at"] = self.created_at
         if attempt is not None:
             doc["attempt"] = attempt
+        if input is not None:
+            doc["input"] = dict(validate_assessment_input(input))
         return doc
 
 
