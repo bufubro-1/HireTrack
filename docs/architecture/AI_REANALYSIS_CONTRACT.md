@@ -111,7 +111,9 @@ returns `202`.
 ### 3.1 Authorization (PM)
 
 Only an authenticated human **recruiter** may request reanalysis in this release. The relevant hiring manager,
-the assigned interviewer, the administrator and a candidate token get `403`. The check is server-side on every
+the assigned interviewer and the administrator get `403`; so does a user who holds the `administrator` role
+besides `recruiter`, as for the human pipeline transitions. A candidate session token is not a staff credential
+and gets `401`, as on every staff route. The check is server-side on every
 request, **including a replay**: a user who lost the role or the application scope gets `403` or `404`, not the
 stored response. The existing assessment read permissions are unchanged.
 
@@ -360,7 +362,7 @@ is a case for the independent acceptance of Umut and for the implementation test
 | 17 | **Legacy result.** A published result with no input metadata on the pointer or the assessment | `available`, both provenance flags `null`, the "not recorded" label; never `true` or `false` |
 | 18 | **Version isolation.** A result's verified reference and stored input agree, and both current input versions have since changed | the result remains `available` and both currentness flags are `false` |
 | 19 | **No result versus unusable result.** No published run; then a pointer whose document is missing; then one whose `run_id` or `application_id` differs | `none`; `unavailable` with `reference_missing`; `unavailable` with `reference_mismatch`; in each case `latest_run` keeps its own status; no fallback to another document |
-| 20 | **Roles and scope.** Hiring manager, interviewer, administrator, candidate token, out-of-scope recruiter | `403`, `403`, `403`, `403`, `404` |
+| 20 | **Roles and scope.** Hiring manager, interviewer, administrator, recruiter who is also an administrator, candidate session token, absent application | `403`, `403`, `403`, `403`, `401`, `404` |
 | 21 | **Canonical audit and repeat delivery.** Admit a request, replay it, then materialize twice | one source intent with an explicit ObjectId and one canonical human record with that ID and the validated `run_id`. Neither contains the raw key, key hash or candidate content |
 | 22 | **Inventory.** The #146 inventory with `ai_last_result` and the new `resume` fields | recognizes the published input fields and keeps all referenced assessments. An unknown field in `ai_last_result` stops the scan |
 | 23 | **Before resume verification.** Read a newly created application with no verified resume and no run | `200` with top-level `run_id: "not-started"` and `processing_status: "pending"`, `latest_run: null`, and `last_successful.state` set to `none` |

@@ -454,6 +454,37 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{application_id}/assessment/reanalysis:
+    post:
+      tags: [Assessments and audit]
+      summary: Request a new AI analysis of the current verified resume
+      description: >-
+        Proposed Phase A contract (docs/architecture/AI_REANALYSIS_CONTRACT.md, section 3). Required role: an
+        authenticated human recruiter; a hiring manager, interviewer or administrator gets 403, and the check is
+        repeated on every call including a replay. Requires an `Idempotency-Key` scoped to the actor and the
+        application; only a hash is stored. A new request is admitted only while the application is Applied,
+        Screened or Technical Interview, the verified resume exists and the current run is closed (completed,
+        uncertain, or failed with no retry left): it replaces the active run in one conditional write that archives
+        the closing run, resets the active-run fields and records one `ai.reanalysis.requested` audit intent. The same
+        key returns the original run with 200 while that run is active and for 24 hours after it reaches a terminal
+        state, even if a newer run exists. At most 20 new requests per application in any rolling 24 hours.
+        The request never changes the human pipeline state or notifications and never initiates Offer or Rejected;
+        results stay advisory.
+      operationId: requestAssessmentReanalysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '202': { description: A new run was admitted and is pending, content: { application/json: { schema: { $ref: '#/components/schemas/ReanalysisRun' } } } }
+        '200': { description: A valid replay of an earlier request; no run was created, content: { application/json: { schema: { $ref: '#/components/schemas/ReanalysisRun' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'A different key while a run is active or may still be retried, no verified resume, a pipeline state that no longer admits reanalysis (Offer or Rejected), or an admission that lost a race.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { description: More than 20 new reanalysis requests for this application in the trailing 24 hours., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '503': { description: Database unavailable. }
   /applications/{application_id}/audit-records:
     get:
       tags: [Assessments and audit]
@@ -692,6 +723,7 @@ components:
     RequisitionId: { name: requisition_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
     ScorecardId: { name: card_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
     ApplicationId: { name: application_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, description: 'Client-chosen key, 1 to 64 characters from A-Za-z0-9_.:-; scoped to the actor and the application.', schema: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,64}$' } }
   responses:
     Unauthorized:
       description: Missing, expired, or invalid JWT, candidate token, upload or completion secret, or emailed code, as applicable.
@@ -951,6 +983,15 @@ components:
         result: { type: string, enum: [met, partially_met, not_met, unknown] }
         evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\[\d+\]$', not: { pattern: '[\r\n]' } } }
         note: { type: string, maxLength: 300, description: Short rationale without raw resume excerpts or personal identifiers. }
+    ReanalysisRun:
+      type: object
+      additionalProperties: false
+      required: [run_id, run_kind, processing_status, requested_at]
+      properties:
+        run_id: { type: string, pattern: '^[0-9a-f]{32}$' }
+        run_kind: { type: string, enum: [reanalysis] }
+        processing_status: { type: string, enum: [pending, processing, failed, completed, uncertain], description: 'The run''s status when the request was admitted (202 is always pending) or, for a replay, its current or terminal status.' }
+        requested_at: { type: string, format: date-time, description: UTC RFC 3339 ending in Z. }
     Assessment:
       type: object
       required: [application_id, processing_status, advisory_only, created_at]
