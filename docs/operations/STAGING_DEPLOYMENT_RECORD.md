@@ -495,8 +495,8 @@ SSM parameters were marked "Blocked" on 18 November; they are now done (Gate 2a/
 | 2a | Atlas IP access list `13.51.244.223/32`; `hiretrack_api_role` / `hiretrack_setup_role` review | Done (PM-confirmed) | [role review](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7047403106) |
 | 2b | SecureString parameters `/hiretrack/runtime/api/mongodb-uri:1` and `/hiretrack/runtime/api/jwt-secret:1` (`alias/aws/ssm`) | Done (PM-confirmed); names and versions only | [role review](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7047403106) |
 | 2c | Immutable Arm64 `api` and `web` images from one green `main` SHA | **Done 21 November** | 11.2; [#144 record](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063296970), [provenance](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063502127) |
-| 3 | Host start in a bounded window; Compose plugin; `/opt/hiretrack` sync; `prepare_runtime_indexes --prepare`; `bootstrap_admin` | **Not started. Needs the PM's separate authorization with an explicit start/stop window** | 11.3 |
-| 4 | Let's Encrypt staging then production certificate; `openssl s_client`; #141 CORS change set | Not started; after Gate 3 | #144 |
+| 3 | Host start in a bounded window; Compose plugin; `/opt/hiretrack` sync; `prepare_runtime_indexes --prepare`; `bootstrap_admin` | **Done 21 November** | 11.4; [PM authorization](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063779354), [Gate 3 completion](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7064692594), [post-Gate 3 cleanup](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7064837931) |
+| 4 | Let's Encrypt staging then production certificate; `openssl s_client`; #141 CORS change set | **Gate 4a authorized for 22 November 10:00–14:00 Europe/Istanbul** | [#144 Gate 4a authorization](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7064913335) |
 
 ### 11.2 Gate 2c release images
 
@@ -531,3 +531,22 @@ Europe/Istanbul**, or any other window the PM sets. Each step follows
 
 After Gate 3 the PM removes the Atlas `hiretrack_setup` user, as stated on #144. Gate 4 keeps its
 own authorization.
+
+### 11.4 Gate 3 execution and post-Gate 3 cleanup (21 November 2026)
+
+Executed under the [PM Gate 3 authorization](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063779354)
+for the 21 November 2026, 17:15–20:15 Europe/Istanbul (14:15–17:15 UTC) window. Full operator and PM
+records are on #144 ([Gate 3 completion](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7064692594),
+[post-Gate 3 cleanup](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7064837931)). No
+secret values are included here.
+
+| Item | Verified outcome |
+|---|---|
+| Host & window | Region `eu-north-1`, instance `i-0fe57c4321877900b`, Elastic IP `13.51.244.223`. Started `14:15:06 UTC` (`running` `14:15:28 UTC`, SSM `Online` `14:15:30 UTC`); stopped `15:07:19 UTC` (`stopped` verified `15:07:41 UTC`). |
+| Docker Compose plugin | `v5.7.1` (`docker-compose-linux-aarch64`), SHA-256 `f2f49f903240895fa764c0dca3a14548b754ad9426f6b609ccaf55ec5a3aa2a5` verified (`OK`). Host Docker engine `25.0.18`. |
+| Clock synchronization | `chronyc tracking` synchronized (`169.254.169.123`, stratum 4, offset `< 1 µs`), `NTPSynchronized=yes`. |
+| Host files & `release.env` | `compose.staging.yaml`, `compose.https.yaml`, and `deploy/staging/` synced from `9813023` (`core.autocrlf=false`), manifest digest `d61f2771d1ebc77051f14b6059dc0a98a7df35179e37612d086bd62e9375a733`. `release.env` written under `/opt/hiretrack/.release.lock` with the Gate 2c API and web `sha256` digests. |
+| Runtime index preparation | `python -m app.prepare_runtime_indexes --prepare` exited `0`; `--check` exited `0` (all five manifest indexes verified on `Cluster0 > hiretrack`). |
+| Initial administrator bootstrap | `python -m app.bootstrap_admin` exited `0` (`"Initial administrator created."`) via private interactive SSM session using a `0400` tmpfs file under `/run/hiretrack-setup` (`shred`-removed after each run). |
+| Post-Gate 3 Atlas cleanup | PM deleted the temporary `hiretrack_setup` MongoDB Atlas database user on 21 November 2026 (~`15:19 UTC`) after confirming host stop. `internal_users` contains `1` document (the bootstrapped administrator); all other runtime collections contain `0` documents. |
+| Next authorized gate | **Gate 4a** (Let's Encrypt staging TLS certificate issuance & runbook section 7 verification) authorized for **22 November 2026, 10:00–14:00 Europe/Istanbul (`07:00–11:00 UTC`)** ([authorization](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7064913335)). |

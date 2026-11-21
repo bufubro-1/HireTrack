@@ -31,15 +31,15 @@ deployed.
 
 ## Prerequisites and dependencies
 
-| Item | Owner | State on 16 November | Update, 18 November |
-|---|---|---|---|
-| #158 runtime index command (`app.prepare_runtime_indexes`) merged | Efe | Approved, not merged. `index-check` requires it. | Merged on 17 November. |
-| #159 default backend image installs `requirements.lock` with hashes | Efe | Approved, not merged. The API image uses the default `standard` target. | Merged on 17 November. |
-| #141 storage stack, then #156 host stack, executed by authorized change sets | Emirhan; Efe authorizes | Not executed. Order and cost are in the #144 execution package. | Both stacks created on 18 November from the pinned PR heads (`dce93c8`, `4afa1b6`); record in #171. Pre-execution authorization is **UNVERIFIED** and waits for PM disposition on #144. |
-| Atlas setup and runtime users; Elastic IP on the Atlas allowlist | Efe | Users reported created; the allowlist depends on the #156 Elastic IP. | Elastic IP is `13.51.244.223`. The allowlist entry is not yet confirmed. |
-| SecureString parameters under `/hiretrack/runtime/` (names and versions only in Git) | Efe stores values; Emirhan supplies names | Not created. | Not created. Names: `/hiretrack/runtime/api/mongodb-uri`, `/hiretrack/runtime/api/jwt-secret`. |
-| Trusted-proxy decision (see blockers) | Efe (EFE-05) with Emirhan | Open. | Open. |
-| Docker Compose plugin on the host | Emirhan | Missing: the #156 user data installs only `docker`. | Still missing on the host (`docker compose version` failed on 18 November). A pinned, checksum-verified install is now in step 3.1. |
+| Item | Owner | State on 16 November | Update, 18 November | Update, 21 November |
+|---|---|---|---|---|
+| #158 runtime index command (`app.prepare_runtime_indexes`) merged | Efe | Approved, not merged. `index-check` requires it. | Merged on 17 November. | Verified on live Atlas in Gate 3 (`--prepare` and `--check` exit 0). |
+| #159 default backend image installs `requirements.lock` with hashes | Efe | Approved, not merged. The API image uses the default `standard` target. | Merged on 17 November. | Gate 2c Arm64 API (`sha256:266852...`) and web (`sha256:189539...`) images built from `9813023` and verified in ECR. |
+| #141 storage stack, then #156 host stack, executed by authorized change sets | Emirhan; Efe authorizes | Not executed. Order and cost are in the #144 execution package. | Both stacks created on 18 November from the pinned PR heads (`dce93c8`, `4afa1b6`); record in #171. Pre-execution authorization is **UNVERIFIED** and waits for PM disposition on #144. | Retained under #144 PM decision C; Gate 3 completed on `i-0fe57c4321877900b` (`14:15`–`15:07 UTC`) and host returned to `stopped`. |
+| Atlas setup and runtime users; Elastic IP on the Atlas allowlist | Efe | Users reported created; the allowlist depends on the #156 Elastic IP. | Elastic IP is `13.51.244.223`. The allowlist entry is not yet confirmed. | Gate 2a allowlist (`13.51.244.223/32`) and roles confirmed; initial admin bootstrapped in Gate 3; temporary `hiretrack_setup` user deleted by PM (~`15:19 UTC`). |
+| SecureString parameters under `/hiretrack/runtime/` (names and versions only in Git) | Efe stores values; Emirhan supplies names | Not created. | Not created. Names: `/hiretrack/runtime/api/mongodb-uri`, `/hiretrack/runtime/api/jwt-secret`. | Gate 2b done: `/hiretrack/runtime/api/mongodb-uri:1` and `/hiretrack/runtime/api/jwt-secret:1` created (`alias/aws/ssm`). |
+| Trusted-proxy decision (see blockers) | Efe (EFE-05) with Emirhan | Open. | Open. | Open (`CANDIDATE_ACCESS_ENABLED=false` remains in effect). |
+| Docker Compose plugin on the host | Emirhan | Missing: the #156 user data installs only `docker`. | Still missing on the host (`docker compose version` failed on 18 November). A pinned, checksum-verified install is now in step 3.1. | Gate 3 done: `docker/compose` `v5.7.1` installed and SHA-256 verified on host (`Docker engine 25.0.18`). |
 
 ## 1. Identify the source
 
@@ -290,3 +290,13 @@ In order, and stopping on the first failure:
    must be recorded by digest per release (step 2).
 4. Arm64 builds and container route checks are recorded only once they are
    actually run; see the #102 PR for the actual checks.
+5. **AWS Free Plan OIDC limitation (`NFR-09` disposition, 21 November 2026):**
+   Per the [PM decision on #102](https://github.com/bufubro-1/HireTrack/issues/102#issuecomment-7063720302),
+   automated GitHub Actions OIDC deployment (`NFR-09`, `.github/workflows/deploy-staging.yml`
+   from #197 and `infra/aws/deploy-role.yml`) remains **BLOCKED** by the AWS Free Plan
+   account restriction on creating IAM OIDC identity providers. To avoid introducing
+   long-lived static IAM access keys into GitHub, `.github/workflows/deploy-staging.yml`
+   stays inert (`STAGING_*` repository variables unset, verified offline in CI by
+   `infra/aws/tests/test_deploy_role_policy.py` and `test_release_scripts.py`), and
+   staging releases execute through this reviewed manual SSM runbook with pinned
+   source SHAs and immutable ECR `@sha256:` image digests.
