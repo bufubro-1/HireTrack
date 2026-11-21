@@ -13,19 +13,16 @@ identifiers and versions only.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import re
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote
 
-from app.ai.anomalies import AnomalyCode, StageName
+from app.ai.anomalies import AnomalyCode
 
 SERVICE_NAME = "ai-pipeline"
 _MASK_KEYS = {"email", "phone", "url", "national_id", "iban"}
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:\-]{1,128}$")
-_REFERENCE_PATTERN = re.compile(r"^[A-Za-z0-9_./:#%~\[\]\-]{1,512}$")
+_REFERENCE_PATTERN = re.compile(r"^[A-Za-z0-9_./:#\[\]\-]{1,512}$")
 _VERSION_PATTERN = re.compile(r"^[A-Za-z0-9_.:\-]{1,200}$")
 _SERVICE_ACTIONS = frozenset({
     "ai.text_extraction.completed", "ai.text_extraction.failed",
@@ -33,70 +30,6 @@ _SERVICE_ACTIONS = frozenset({
     "ai.assessment.generated", "ai.assessment.failed",
     "ai.embedding.generated", "ai.embedding.failed",
 })
-_APPLICATION_ID = re.compile(r"[0-9a-f]{24}")
-_RUN_ID = re.compile(r"[0-9a-f]{32}")
-_OBJECT_VERSION = re.compile(r"[A-Za-z0-9._~+/=\-]+")
-_VERSION_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-_STAGE_ACTION_PREFIX = {
-    StageName.TEXT_EXTRACTION: "ai.text_extraction.",
-    StageName.PROFILE_EXTRACTION: "ai.profile.",
-    StageName.ASSESSMENT: "ai.assessment.",
-    StageName.EMBEDDING: "ai.embedding.",
-}
-
-
-def resume_audit_reference(resume) -> str:
-    key = resume["object_key"]
-    version = resume.get("object_version")
-    if not isinstance(version, str) or not version or version == "null":
-        return key
-    if _OBJECT_VERSION.fullmatch(version):
-        reference = f"{key}#{quote(version, safe='')}"
-        if _REFERENCE_PATTERN.fullmatch(reference):
-            return reference
-    digest = hashlib.sha256(version.encode("utf-8")).hexdigest()
-    reference = f"{key}#sha256:{digest}"
-    if _REFERENCE_PATTERN.fullmatch(reference):
-        return reference
-    raise ValueError("Invalid input_reference: object key exceeds audit reference budget")
-
-
-def ai_source_fields(application_id, run_id, worker_attempt, stage, stage_attempt, outcome):
-    """Encode the committed attempt identity without including input or output content."""
-
-    if (
-        not isinstance(application_id, str) or not _APPLICATION_ID.fullmatch(application_id)
-        or not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id)
-        or type(worker_attempt) is not int or not 1 <= worker_attempt <= 2**31 - 1
-        or type(stage_attempt) is not int or not 1 <= stage_attempt <= 2**31 - 1
-        or stage not in _STAGE_ACTION_PREFIX
-        or outcome not in ("completed", "uncertain", "failed", "interrupted")
-    ):
-        # Older stored job records can lack the current identifier format.
-        return {}
-    return {"source_event_key": json.dumps(
-        [1, application_id, run_id, worker_attempt, stage, stage_attempt, outcome],
-        separators=(",", ":"),
-    )}
-
-
-def validate_ai_source_key(value, application_id: str, action: str) -> str:
-    """Require the versioned canonical encoding and correct action/entity scope."""
-
-    if not isinstance(value, str) or len(value) > 140:
-        raise ValueError()
-    fields = json.loads(value)
-    if not isinstance(fields, list) or len(fields) != 7:
-        raise ValueError()
-    _, owner, _, _, stage, _, outcome = fields
-    if (
-        owner != application_id
-        or ai_source_fields(*fields[1:]).get("source_event_key") != value
-        or not action.startswith(_STAGE_ACTION_PREFIX[stage])
-        or action.endswith(".failed") != (outcome in ("failed", "interrupted"))
-    ):
-        raise ValueError()
-    return value
 
 
 def _check(value: str | None, pattern: re.Pattern[str], field: str) -> None:

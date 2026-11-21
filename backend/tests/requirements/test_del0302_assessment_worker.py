@@ -62,39 +62,6 @@ def prepared(client, store, db, job_id, *, qualifications=True):
     return app_id, target
 
 
-def test_committed_ai_events_carry_deterministic_stage_provenance(monkeypatch):
-    from json import loads
-
-    from app.audit_materializer import materialize_batch
-
-    with application_environment(monkeypatch) as (client, db, store, job_id, _):
-        application_id, _ = prepared(client, store, db, job_id)
-        assert work(db, store)["committed"]
-    application = db.applications.find_one()
-    run_id = application["resume"]["run_id"]
-    application_id = str(application_id)
-    events = [event for event in application["_audit"] if event["actor_type"] == "service"]
-    identities = [loads(event["source_event_key"]) for event in events]
-    assert identities == [
-        [1, application_id, run_id, 1, "text_extraction", 1, "completed"],
-        [1, application_id, run_id, 1, "profile_extraction", 1, "completed"],
-        [1, application_id, run_id, 1, "assessment", 1, "completed"],
-    ]
-    first = materialize_batch(db, max_batch=20)
-    second = materialize_batch(db, max_batch=20)
-    assert first.failures == [] and second.failures == []
-    assert second.replayed == first.inserted >= 3
-    assert set(db.audit_records.distinct("source_event_key")) == {
-        event["source_event_key"] for event in events
-    }
-    resume = application["resume"]
-    assert {event["input_reference"] for event in events} == {
-        f"{resume['object_key']}#{resume['object_version']}",
-    }
-    published, = [event for event in events if event["action"] == "ai.assessment.generated"]
-    assert published["output_reference"] == str(resume["assessment_id"])
-
-
 def work(db, store, provider=None, clock=None, **overrides):
     return process_one_assessment(
         db,

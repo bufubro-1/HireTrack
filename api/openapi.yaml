@@ -1161,11 +1161,8 @@ components:
         created_at: { type: string, format: date-time }
     AuditRecord:
       type: object
-      additionalProperties: false
       required: [id, actor_type, action, entity_type, entity_id, occurred_at]
       allOf:
-        - if: { properties: { actor_type: { enum: [human_user, management_command] } }, required: [actor_type] }
-          then: { required: [actor_id] }
         - if: { properties: { actor_type: { const: service } }, required: [actor_type] }
           then: { required: [service_name] }
         - if: { required: [source_event_key] }
@@ -1180,8 +1177,7 @@ components:
                   - not: { const: ai.assessment.viewed }
       properties:
         id: { $ref: '#/components/schemas/EntityId' }
-        actor_type: { type: string, enum: [human_user, service, management_command] }
-        actor_id: { type: string, maxLength: 120, description: Human identity or controlled command name. }
+        actor_type: { type: string, enum: [human_user, service] }
         action: { type: string, minLength: 1, maxLength: 120, description: AI actions use the AiAuditAction enum; other human/system actions retain their own names. }
         entity_type: { type: string, minLength: 1, maxLength: 80 }
         entity_id: { $ref: '#/components/schemas/EntityId' }
@@ -1194,15 +1190,7 @@ components:
         schema_version: { type: string, maxLength: 200 }
         embedding_model_version: { type: string, maxLength: 200 }
         anomaly_code: { $ref: '#/components/schemas/AiAnomalyCode' }
-        source:
-          type: object
-          additionalProperties: false
-          required: [collection, document_id, position]
-          properties:
-            collection: { type: string, enum: [applications, job_requisitions, internal_users] }
-            document_id: { $ref: '#/components/schemas/EntityId' }
-            position: { type: integer, minimum: 0 }
-            operation_id: { $ref: '#/components/schemas/EntityId' }
+        anomaly: { type: string, maxLength: 2000 }
         masked_counts:
           type: object
           additionalProperties: false

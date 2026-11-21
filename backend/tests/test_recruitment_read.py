@@ -125,7 +125,6 @@ def test_create_requisition_requires_role_validates_and_records_actor(monkeypatc
         assert stored["_audit"][0]["actor_id"] == str(user_id)
         assert stored["_audit"][0]["action"] == "requisition.created"
         assert stored["_audit"][1]["action"] == "requisition.published"
-        assert len({event["id"] for event in stored["_audit"]}) == 2
         db.internal_users.update_one({"_id": user_id}, {"$set": {"roles": ["interviewer"]}})
         assert client.post("/v1/requisitions", headers=headers, json=payload).status_code == 403
         assert db.job_requisitions.count_documents({}) == 2

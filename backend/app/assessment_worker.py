@@ -23,7 +23,7 @@ import time
 from collections.abc import Callable
 
 from app.ai.anomalies import AnomalyCode, StageStatus
-from app.ai.audit import ai_source_fields, build_ai_audit_event, resume_audit_reference
+from app.ai.audit import build_ai_audit_event
 from app.ai.pdf_extraction import PdfRejected
 from app.ai.pipeline import Embedder, LeaseLost, run_assessment_pipeline
 from app.ai.provider import AiProvider, ensure_provider_allowed
@@ -154,7 +154,7 @@ def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep,
             provider=provider,
             embedder=embedder,
             real_data=real_data,
-            input_reference=resume_audit_reference(resume),
+            input_reference=resume["object_key"],
             sleep=sleep,
             clock=clock,
             heartbeat=heartbeat,
@@ -173,26 +173,17 @@ def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep,
     if result is not None:
         status, anomaly = result.processing_status, result.anomaly_code
         events, stages = result.audit_events, result.stages()
-        for event, stage_attempt in zip(events, result.attempts, strict=True):
-            event.update(ai_source_fields(
-                identity["application_id"], resume["run_id"], resume["attempt"],
-                stage_attempt.stage, stage_attempt.attempt, stage_attempt.status,
-            ))
     else:
         status, stages = StageStatus.FAILED.value, None
         events = [
             build_ai_audit_event(
                 action="ai.text_extraction.failed",
                 entity_id=identity["application_id"],
-                input_reference=resume_audit_reference(resume),
+                input_reference=resume["object_key"],
                 anomaly_code=anomaly,
                 occurred_at=finished,
             )
         ]
-        events[0].update(ai_source_fields(
-            identity["application_id"], resume["run_id"], resume["attempt"],
-            "text_extraction", 1, status,
-        ))
 
     assessment_id = None
     if result is not None and status in _PUBLISHED:
@@ -200,10 +191,6 @@ def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep,
         document = result.to_persistence(attempt=resume["attempt"])
         db.ai_assessments.insert_one(document)
         assessment_id = document["_id"]
-        for event in reversed(events):
-            if event["action"] == "ai.assessment.generated":
-                event["output_reference"] = str(assessment_id)
-                break
 
     # Write-time clock: read after the document is stored and immediately before the fenced
     # update, so time spent in storage counts against the lease. Everything the commit records

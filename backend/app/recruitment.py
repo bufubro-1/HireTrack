@@ -150,7 +150,7 @@ def create_user(body: UserCreate, request: Request, user: Annotated[dict, Depend
     doc = {"email": normalize_email(body.email), "display_name": body.display_name,
            "password_hash": bcrypt.hashpw(body.password.encode(), bcrypt.gensalt()).decode(),
            "roles": body.roles, "active": True, "created_at": now, "updated_at": now,
-           "_audit": [{"id": ObjectId(), "actor_type": "human_user", "actor_id": str(user["_id"]), "action": "user.created", "occurred_at": now}]}
+           "_audit": [{"actor_type": "human_user", "actor_id": str(user["_id"]), "action": "user.created", "occurred_at": now}]}
     collection = database(request).internal_users
     try:
         verify_user_indexes(collection)
@@ -175,7 +175,7 @@ def replace_user_roles(user_id: str, body: RoleAssignment, request: Request, use
     try:
         doc = database(request).internal_users.find_one_and_update(
             {"_id": object_id},
-            {"$set": {"roles": body.roles, "updated_at": now}, "$push": {"_audit": {"id": ObjectId(), "actor_type": "human_user", "actor_id": str(user["_id"]), "action": "user.roles_updated", "occurred_at": now}}},
+            {"$set": {"roles": body.roles, "updated_at": now}, "$push": {"_audit": {"actor_type": "human_user", "actor_id": str(user["_id"]), "action": "user.roles_updated", "occurred_at": now}}},
             return_document=ReturnDocument.AFTER,
         )
     except PyMongoError:
@@ -217,7 +217,7 @@ def create_requisition(body: RequisitionInput, request: Request, user: Annotated
     now = datetime.now(UTC)
     doc = {
         **body.model_dump(), "status": "draft", "created_at": now, "updated_at": now,
-        "_audit": [{"id": ObjectId(), "actor_type": "human_user", "actor_id": str(user["_id"]), "action": "requisition.created", "occurred_at": now}],
+        "_audit": [{"actor_type": "human_user", "actor_id": str(user["_id"]), "action": "requisition.created", "occurred_at": now}],
     }
     try:
         doc["_id"] = database(request).job_requisitions.insert_one(doc).inserted_id
@@ -246,7 +246,7 @@ def publish_requisition(requisition_id: str, request: Request, user: Annotated[d
             raise HTTPException(status_code=422, detail="Requisition cannot be published") from None
         doc = collection.find_one_and_update(
             {"_id": object_id, "status": "draft", "updated_at": existing["updated_at"]},
-            {"$set": {"status": "published", "updated_at": now}, "$push": {"_audit": {"id": ObjectId(), "actor_type": "human_user", "actor_id": str(user["_id"]), "action": "requisition.published", "occurred_at": now}}},
+            {"$set": {"status": "published", "updated_at": now}, "$push": {"_audit": {"actor_type": "human_user", "actor_id": str(user["_id"]), "action": "requisition.published", "occurred_at": now}}},
             return_document=ReturnDocument.AFTER,
         )
         if doc is None:
@@ -270,7 +270,7 @@ def update_requisition(requisition_id: str, body: RequisitionPatch, request: Req
         collection = database(request).job_requisitions
         doc = collection.find_one_and_update(
             {"_id": object_id, "status": "draft"},
-            {"$set": {**changes, "updated_at": now}, "$push": {"_audit": {"id": ObjectId(), "actor_type": "human_user", "actor_id": str(user["_id"]), "action": "requisition.updated", "occurred_at": now}}},
+            {"$set": {**changes, "updated_at": now}, "$push": {"_audit": {"actor_type": "human_user", "actor_id": str(user["_id"]), "action": "requisition.updated", "occurred_at": now}}},
             return_document=ReturnDocument.AFTER,
         )
         if doc is None:
@@ -298,7 +298,7 @@ def close_requisition(requisition_id: str, request: Request, user: Annotated[dic
         collection = database(request).job_requisitions
         doc = collection.find_one_and_update(
             {"_id": object_id, "status": "published"},
-            {"$set": {"status": "closed", "updated_at": now}, "$push": {"_audit": {"id": ObjectId(), "actor_type": "human_user", "actor_id": str(user["_id"]), "action": "requisition.closed", "occurred_at": now}}},
+            {"$set": {"status": "closed", "updated_at": now}, "$push": {"_audit": {"actor_type": "human_user", "actor_id": str(user["_id"]), "action": "requisition.closed", "occurred_at": now}}},
             return_document=ReturnDocument.AFTER,
         )
         if doc is None:

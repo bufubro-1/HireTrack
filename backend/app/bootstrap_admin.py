@@ -51,7 +51,7 @@ def provision_administrator(database, *, email: str, display_name: str, password
         "active": True,
         "created_at": now,
         "updated_at": now,
-        "_audit": [{"id": ObjectId(), "actor_type": "management_command", "actor_id": "bootstrap_admin", "action": "user.bootstrapped", "occurred_at": now}],
+        "_audit": [{"actor_type": "management_command", "actor_id": "bootstrap_admin", "action": "user.bootstrapped", "occurred_at": now}],
     }
     try:
         collection.insert_one(document)

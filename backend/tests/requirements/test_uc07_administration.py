@@ -5,7 +5,6 @@ from tests.test_recruitment_read import PASSWORD, make_client
 import pytest
 import mongomock
 import bcrypt
-from bson import ObjectId
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 from pymongo.errors import OperationFailure
@@ -115,12 +114,7 @@ def test_uc07_bootstrap_provisions_login_compatible_administrator(monkeypatch):
     assert user["roles"] == ["administrator"] and user["active"] is True
     assert bcrypt.checkpw(PASSWORD.encode(), user["password_hash"].encode())
     assert user["created_at"] == user["updated_at"]
-    event, = user["_audit"]
-    assert isinstance(event["id"], ObjectId)
-    assert {key: value for key, value in event.items() if key != "id"} == {
-        "actor_type": "management_command", "actor_id": "bootstrap_admin",
-        "action": "user.bootstrapped", "occurred_at": user["created_at"],
-    }
+    assert user["_audit"] == [{"actor_type": "management_command", "actor_id": "bootstrap_admin", "action": "user.bootstrapped", "occurred_at": user["created_at"]}]
     monkeypatch.setattr("app.main.MongoClient", lambda *args, **kwargs: mongo)
     settings = Settings(_env_file=None, mongodb_uri=SecretStr("mongodb://localhost"), mongodb_database=db.name, jwt_secret=SecretStr("synthetic-bootstrap-signing-key-0000000000000"))
     with TestClient(create_app(settings)) as client:

@@ -217,7 +217,6 @@ def audit_admin_read(db, user, documents):
                 {
                     "$push": {
                         "_audit": {
-                            "source_operation_id": ObjectId(),
                             "actor_type": "human_user",
                             "actor_id": str(user["_id"]),
                             "action": "application.viewed",
