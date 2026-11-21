@@ -465,3 +465,14 @@ in #123 after publication and request Efe's re-review.
 
 #105 remains partial. Hosted evidence in #106 and final freeze acceptance
 in #107 require their respective release handoffs.
+
+## 21 November - Integrated UC-08 and report handoff
+
+On verified main `c557814`, both pending UC-08 notification scenarios still had undefined steps. [PR #206](https://github.com/bufubro-1/HireTrack/pull/206) at `93365bb` activates both against the merged #191 dispatcher. Full Behave and the automated selection each passed **55 scenarios and 204 steps**. Windows notification pytest passed **20 tests**, with two real-MongoDB opt-ins skipped. The Windows frontend run passed **164 tests**, lint and build. The exact commands, CI outcomes and remaining environment limits are in the [testing report](DEL09_TESTING_REPORT_REVIEW.md#8-integrated-uc-08-verification-and-delivery-status---21-november-2026).
+
+- [#105 evidence](https://github.com/bufubro-1/HireTrack/issues/105#issuecomment-7061077647) records the candidate, verification and outstanding review.
+- [#106 readiness](https://github.com/bufubro-1/HireTrack/issues/106#issuecomment-7061078085) records zero hosted cases and the running-release handoff required before QA.
+- [#107 readiness](https://github.com/bufubro-1/HireTrack/issues/107#issuecomment-7061078664) records the frozen source, running release and rollback evidence needed for final acceptance.
+- #76 report handoff remains due **29 November, 23:59 Europe/Istanbul**. Efe owns independent report review and Learn submission. Emirhan's #103 evidence is pending.
+
+Prepared with Codex assistance under Umut's direction.
