@@ -3,7 +3,7 @@
 **Owner:** Kaan Efe Taş (`@kaant7`), AI Pipeline<br/>
 **Period:** 16-22 November 2026<br/>
 **First plan date:** 22 November 2026 (this record was written on the last day of the week, from the PRs, reviews and decisions on GitHub; earlier days are reconstructed from them, not from a contemporaneous plan)<br/>
-**Last update:** 22 November 2026<br/>
+**Last update:** 22 November 2026 (dated additions and corrections only; earlier entries are kept as written)<br/>
 **Working branches (all from `origin/main`):** `feature/99-httpx-transport` (#165), `feature/99-request-budget` (#166), `feature/142-attempt-watchdog` (#167), `feature/142-mongo-client-timeouts` (#168), `feature/98-real-mongodb-worker-tests` (#147), `feature/142-worker-version-check` (#185), `docs/100-reanalysis-contract` (#186), `feature/146-ai-inventory-fixtures` (#187), `feature/142-watchdog-subprocess-evidence` (#188), `feature/100-assessment-input-provenance` (#215), `feature/100-reanalysis-admission` (#216), `feature/100-assessment-history-view` (#217), `feature/99-bounded-live-smoke-harness` (#218), `feature/99-provider-factory` (local commit, no PR yet), `docs/70-kaan-week7-report` (this report)
 
 **Start-of-week branch state.** The team uses GitHub Flow, so no personal-branch
@@ -97,8 +97,28 @@ Commands run from `backend/` by the author's session on macOS aarch64 with CPyth
 Items requiring shared approval stay in [`docs/decisions.md`](../../decisions.md).
 Nobody else's work is recorded here as completed on their behalf: the merges, approvals and decisions above are the other owners' own.
 
+## Dated corrections and additions
+
+**22 November 2026.** These entries add to or correct the rows above; the rows themselves are kept as written.
+
+| Topic | Correction or addition | Source or evidence |
+|---|---|---|
+| Ownership of #100 | On 21 November (20:51 UTC) the PM added `@OuzhanYldrtan` as co-assignee on #100 and handed over the remaining slices: the canonical audit materializer support for `ai.reanalysis.requested` (slice 4a), the retention inventory field-list alignment (slice 4b, after #187 and #215), Phase B semantic matching and the acceptance evidence for Phase A and B. Kaan keeps #186 and #216 (merged) and the close-out of #215 and #217. This supersedes the carry-over rows "Reanalysis Phase A slice 4" and "Phase B: embeddings and matching", whose owner is now `@OuzhanYldrtan` (with Emirhan for the Atlas index and privileges and Kaan for the model access under #99). Kaan confirmed receipt on #100 (reported by Kaan; not checked on GitHub when written). | [#100 handoff](https://github.com/bufubro-1/HireTrack/issues/100) |
+| #217 | The PM approved #217 on `40ad2e0` on 21 November (22:02 UTC) and accepted option A for the top-level status of a finished run: the existing top-level behavior stays, `latest_run` mirrors it. The merge is held for the frontend hand-off review of `@magicontroll` and for #215. This supersedes the table row "CHANGES_REQUESTED, decision pending" and the carry-over row "#217 top-level status of a finished run". | [#217](https://github.com/bufubro-1/HireTrack/pull/217) |
+| This report | PR #219 was merged on 21 November (22:03 UTC, `495de91`). | [#219](https://github.com/bufubro-1/HireTrack/pull/219) |
+| Provider factory | The factory PR is open: head `10b7269`, CI green, review requested from `@Emoli22`. This supersedes "no PR yet". | [#220](https://github.com/bufubro-1/HireTrack/pull/220) |
+| Opt-in real-MongoDB evidence for the reanalysis | Opened as #221 (head `14dbc1c`, CI green, review requested from `@umuterginkaya`). It supersedes "the reanalysis operation on a real MongoDB as a committed opt-in test" in the NOT RUN list once it is merged; until then it is open, not accepted. | [#221](https://github.com/bufubro-1/HireTrack/pull/221) |
+| Worker entrypoint follow-ups | Posted on #142: a watchdog prerequisite error during an attempt should exit 78, the MongoDB timeout check is not called at start-up, the embedding stage never runs and there is no worker-level behavior after a 429. | [#142](https://github.com/bufubro-1/HireTrack/issues/142) |
+
+| Date | Command or check | Actual result | Limitation / open risk |
+|---|---|---|---|
+| 22 Nov | `python -m pytest tests/ai/test_provider_factory.py -q` and `python -m pytest tests -q` (#220, `main` merged in) | 49 passed; 1643 passed, 35 skipped; 15 of 16 mutations caught (the survivor is equivalent: `SecretStr` already masks the key) | No hosted request; the factory was not run inside a worker |
+| 22 Nov | `HIRETRACK_TEST_MONGO_URI=... python -m pytest tests/test_local_mongodb_reanalysis.py -q` (#221) | 13 passed, six consecutive runs; without the variable 1 passed and 12 skipped; 9 of 9 mutations of `app/reanalysis.py` caught against the real server | A local single-node MongoDB 7.0.48 on loopback; no Atlas, no EC2 timing. The CI result of the real-MongoDB job on this head was read as a job status, not test by test |
+
 ## End-of-week PR and main merge
 
 **PR:** this report's PR (open at the time of writing).<br/>
 **Human review and checks:** pending.<br/>
 **Commit merged to main:** not merged yet.
+
+**22 November 2026 addition:** the PR of this report, [#219](https://github.com/bufubro-1/HireTrack/pull/219), was merged on 21 November at 22:03 UTC (`495de91`). The correction above is in its own PR.
