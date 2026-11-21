@@ -258,6 +258,13 @@ all the effective values of the one existing serializer, not the stored run stat
 `uncertain` with `LOW_CONFIDENCE` for a stored `completed` result whose criteria are mostly unknown, and all of
 these fields carry that value, so a client may require them to agree.
 
+**The active run's own result.** The top-level fields keep the behavior of the pointer-only rule: no readable
+published document means no content, with the existing status and anomaly. One case is new: when the active run's
+published document is found and identified but its recorded input does not match the input recorded on the
+reference (missing on one side, malformed or different), the top level carries no assessment content and keeps the
+run's own stored status and anomaly, with a fixed `uncertainty` sentence. `last_successful` reports
+`reference_mismatch`, so an unverified result is never exposed at either level.
+
 ### 4.1 Three separate states for the selected result
 
 - `available`: the referenced document passes pointer identity, input identity and stored assessment

@@ -57,19 +57,28 @@ def latest_run(doc, top: dict):
     }
 
 
+def _active_candidate(doc):
+    """The active run's published reference, ``None`` when the run is not published, or ``"invalid"``."""
+
+    resume = doc.get("resume")
+    if not (_has_run(resume) and resume.get("processing_status") in _PUBLISHED and "assessment_id" in resume):
+        return None
+    if not isinstance(resume["assessment_id"], ObjectId):
+        return "invalid"
+    return {
+        "assessment_id": resume["assessment_id"],
+        "run_id": resume["run_id"],
+        "expected": resume.get("assessment_input", _MISSING),
+        "published_at": resume.get("finished_at"),
+    }
+
+
 def _candidate(doc):
     """The published reference to read, ``None`` when there is none, or the string ``"invalid"``."""
 
-    resume = doc.get("resume")
-    if _has_run(resume) and resume.get("processing_status") in _PUBLISHED and "assessment_id" in resume:
-        if not isinstance(resume["assessment_id"], ObjectId):
-            return "invalid"
-        return {
-            "assessment_id": resume["assessment_id"],
-            "run_id": resume["run_id"],
-            "expected": resume.get("assessment_input", _MISSING),
-            "published_at": resume.get("finished_at"),
-        }
+    active = _active_candidate(doc)
+    if active is not None:
+        return active
     if "ai_last_result" not in doc:
         return None
     last = doc["ai_last_result"]
@@ -120,6 +129,45 @@ def _flags(db, doc, recorded):
     return resume_flag, criteria_flag
 
 
+def _verify(doc, candidate, record, stored_model):
+    """``(reason, recorded_input)``: the reason is None when every read check passes."""
+
+    if record is None:
+        return "reference_missing", None
+    if record.get("application_id") != doc["_id"] or record.get("run_id") != candidate["run_id"]:
+        return "reference_mismatch", None
+    ok, recorded = _verified_input(candidate["expected"], record.get("input", _MISSING))
+    if not ok:
+        return "reference_mismatch", None
+    try:
+        stored = stored_model.model_validate(record)
+    except ValidationError:
+        return "schema_mismatch", None
+    if stored.processing_status.value not in _PUBLISHED:
+        return "reference_mismatch", None
+    if not isinstance(candidate["published_at"], datetime):
+        return "reference_mismatch", None
+    return None, recorded
+
+
+def active_input_unverified(db, doc) -> bool:
+    """True when the active run's published document is found and identified, but its recorded input does not
+    match the input recorded on the reference (missing on one side, malformed or different).
+
+    The top level of the response then shows no content: it must not expose a result that ``last_successful``
+    reports as unavailable. A missing document, another run's document or an invalid one keep their existing
+    top-level behavior (the pointer-only rule of DEL-03-02-D01).
+    """
+
+    candidate = _active_candidate(doc)
+    if candidate is None or candidate == "invalid":
+        return False
+    record = db.ai_assessments.find_one({"_id": candidate["assessment_id"]})
+    if record is None or record.get("application_id") != doc["_id"] or record.get("run_id") != candidate["run_id"]:
+        return False
+    return not _verified_input(candidate["expected"], record.get("input", _MISSING))[0]
+
+
 def last_successful(db, doc, *, view, stored_model) -> dict:
     """The last published result and its read state: ``available``, ``none`` or ``unavailable``."""
 
@@ -129,20 +177,10 @@ def last_successful(db, doc, *, view, stored_model) -> dict:
     if candidate == "invalid":
         return _unavailable("reference_mismatch")
     record = db.ai_assessments.find_one({"_id": candidate["assessment_id"]})
-    if record is None:
-        return _unavailable("reference_missing")
-    if record.get("application_id") != doc["_id"] or record.get("run_id") != candidate["run_id"]:
-        return _unavailable("reference_mismatch")
-    ok, recorded = _verified_input(candidate["expected"], record.get("input", _MISSING))
-    if not ok:
-        return _unavailable("reference_mismatch")
-    try:
-        stored = stored_model.model_validate(record)
-    except ValidationError:
-        return _unavailable("schema_mismatch")
+    reason, recorded = _verify(doc, candidate, record, stored_model)
+    if reason is not None:
+        return _unavailable(reason)
     published_at = candidate["published_at"]
-    if stored.processing_status.value not in _PUBLISHED or not isinstance(published_at, datetime):
-        return _unavailable("reference_mismatch")
     # The same serializer and allowlist as the existing response, applied to this run's own document.
     body = view({**doc, "resume": {"run_id": candidate["run_id"]}}, record)
     resume_flag, criteria_flag = _flags(db, doc, recorded)

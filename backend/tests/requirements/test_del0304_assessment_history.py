@@ -26,6 +26,28 @@ from tests.requirements.test_del0304_reanalysis_admission import (  # noqa: F401
 Z = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 NEW_KEYS = {"latest_run", "last_successful"}
 UNAVAILABLE = {"state": "unavailable", "unavailable_reason": "reference_mismatch"}
+BODY_KEYS = {"profile", "criteria", "fit_rating"}
+
+
+def assert_no_body(body):
+    """The top level exposes no unverified assessment content."""
+
+    assert not BODY_KEYS & set(body) and body["qualification_gaps"] == []
+
+
+def assert_mirrors_the_top_level(body):
+    """`latest_run` copies the top level's status and anomaly, which is what the #214 client requires."""
+
+    assert body["processing_status"] == body["latest_run"]["processing_status"]
+    assert body.get("anomaly_code") == body["latest_run"]["anomaly_code"]
+
+
+def assert_run_status_intact(body, status="completed", anomaly=None, finished=True):
+    """The latest run keeps its own status and anomaly, and the top level agrees with it (the #214 client checks)."""
+
+    assert body["processing_status"] == status == body["latest_run"]["processing_status"]
+    assert body.get("anomaly_code") == anomaly == body["latest_run"]["anomaly_code"]
+    assert (body["latest_run"]["finished_at"] is not None) is finished
 
 
 def z(value):
@@ -250,6 +272,8 @@ def test_an_input_that_differs_is_missing_on_one_side_or_malformed_makes_the_res
     body = read(env)
     assert body["last_successful"] == UNAVAILABLE  # no body, no flags
     assert body["latest_run"] == latest_before  # the run's own status is untouched
+    assert_no_body(body)  # the unverified content is not exposed at the top level either
+    assert_run_status_intact(body)
 
 
 def test_the_archived_reference_input_is_checked_for_the_previous_result_too(env):
@@ -306,6 +330,12 @@ def test_an_unusable_reference_names_its_reason_and_never_falls_back(env, change
     body = read(env)
     assert body["last_successful"] == {"state": "unavailable", "unavailable_reason": reason}
     assert "assessment" not in body["last_successful"] and "provenance" not in body["last_successful"]
+    assert_mirrors_the_top_level(body)
+    if change == "no-publication-date":
+        # Only the date for `result_date` is missing: the verified top-level content is still shown.
+        assert BODY_KEYS <= set(body) and body["latest_run"]["finished_at"] is None
+    else:
+        assert_no_body(body)
 
 
 def test_an_invalid_previous_result_does_not_change_the_status_of_a_newer_run(env):
@@ -392,7 +422,11 @@ def test_a_leftover_pointer_on_an_unpublished_active_run_is_not_selected(env):
 @pytest.mark.parametrize("pointer", ["text", 5, None, ["x"]], ids=repr)
 def test_a_malformed_pointer_on_a_published_run_is_unavailable_not_none(env, pointer):
     env.db.applications.update_one({"_id": env.app_id}, {"$set": {"resume.assessment_id": pointer}})
-    assert read(env)["last_successful"] == UNAVAILABLE
+    body = read(env)
+    assert body["last_successful"] == UNAVAILABLE
+    assert_no_body(body)
+    assert_mirrors_the_top_level(body)  # an invalid pointer keeps the existing top level (unpublished: pending)
+    assert body["processing_status"] == "pending" and body["uncertainty"] == "Assessment is not yet available."
 
 
 @pytest.mark.parametrize("status", ["failed", "pending", "processing"])
@@ -400,3 +434,84 @@ def test_a_published_document_whose_stored_status_is_not_completed_or_uncertain_
     record, _ = old_result(env)
     env.db.ai_assessments.update_one({"_id": record["_id"]}, {"$set": {"processing_status": status}})
     assert read(env)["last_successful"] == UNAVAILABLE
+
+
+# --- the active run's own published result is unavailable (review of #217) ---------------------------------------------
+
+
+def test_a_published_active_run_whose_document_is_gone_keeps_the_existing_top_level_and_latest_run_mirrors_it(env):
+    record, _ = old_result(env)
+    env.db.ai_assessments.delete_one({"_id": record["_id"]})
+    body = read(env)
+    assert_no_body(body)
+    assert body["last_successful"] == {"state": "unavailable", "unavailable_reason": "reference_missing"}
+    assert_mirrors_the_top_level(body)
+    assert body["processing_status"] == "pending"  # the pointer-only rule: no readable document, no published result
+
+
+def test_an_invalid_active_document_keeps_the_existing_schema_failure_and_latest_run_mirrors_it(env):
+    record, _ = old_result(env)
+    env.db.ai_assessments.update_one({"_id": record["_id"]}, {"$unset": {"created_at": ""}})
+    body = read(env)
+    assert_no_body(body)
+    assert body["last_successful"] == {"state": "unavailable", "unavailable_reason": "schema_mismatch"}
+    assert_mirrors_the_top_level(body)
+    assert (body["processing_status"], body["anomaly_code"]) == ("failed", "SCHEMA_MISMATCH")
+
+
+def test_an_active_input_mismatch_on_an_uncertain_run_keeps_its_status_and_its_own_anomaly(env):
+    reanalyze(env)
+    env.db.job_requisitions.update_one({}, {"$unset": {"qualifications": ""}})
+    assert work(env.db, env.store, clock=WorkerClock())["processing_status"] == "uncertain"
+    resume = resume_of(env.db)
+    assert resume["anomaly_code"] == "LOW_CONFIDENCE"
+    env.db.ai_assessments.update_one({"_id": resume["assessment_id"]}, {"$set": {"input.object_version": "other"}})
+    body = read(env)
+    assert_no_body(body)
+    assert_run_status_intact(body, status="uncertain", anomaly="LOW_CONFIDENCE")
+    assert body["last_successful"] == UNAVAILABLE
+
+
+def test_an_active_input_mismatch_exposes_no_content_at_the_top_level(env):
+    record, expected = input_of(env)
+    env.db.ai_assessments.update_one({"_id": record["_id"]}, {"$set": {"input.object_version": "someone-else"}})
+    body = read(env)
+    assert_no_body(body)
+    assert "FastAPI" not in repr(body) and "python" not in repr(body["last_successful"])
+    assert_run_status_intact(body)
+    assert body["uncertainty"] == "The published assessment could not be verified."  # a fixed sentence, no content
+
+
+def test_a_verified_active_run_still_exposes_its_content_at_the_top_level(env):
+    body = read(env)
+    assert BODY_KEYS <= set(body) and body["fit_rating"] == 65
+    assert_run_status_intact(body)
+
+
+def test_a_legacy_active_run_without_recorded_input_still_exposes_its_content(env):
+    record, _ = old_result(env)
+    env.db.ai_assessments.update_one({"_id": record["_id"]}, {"$unset": {"input": ""}})
+    env.db.applications.update_one({"_id": env.app_id}, {"$unset": {"resume.assessment_input": ""}})
+    body = read(env)
+    assert BODY_KEYS <= set(body)
+    assert_run_status_intact(body)
+
+
+def test_the_previous_results_problem_never_changes_a_newer_runs_top_level(env):
+    record, _ = old_result(env)
+    reanalyze(env)
+    env.db.ai_assessments.delete_one({"_id": record["_id"]})
+    body = read(env)
+    assert body["last_successful"]["unavailable_reason"] == "reference_missing"
+    assert body["processing_status"] == "pending" == body["latest_run"]["processing_status"]
+    assert body["latest_run"]["finished_at"] is None
+
+
+def test_a_document_of_another_run_keeps_the_existing_top_level_even_when_its_input_differs(env):
+    record, _ = old_result(env)
+    env.db.ai_assessments.update_one({"_id": record["_id"]}, {"$set": {"run_id": "f" * 32, "input.object_version": "other"}})
+    body = read(env)
+    assert_no_body(body)
+    assert body["processing_status"] == "pending" and body["uncertainty"] == "Assessment is not yet available."
+    assert_mirrors_the_top_level(body)
+    assert body["last_successful"] == UNAVAILABLE
