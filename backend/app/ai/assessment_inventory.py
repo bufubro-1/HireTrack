@@ -20,8 +20,7 @@ never to be deleted on that ground alone:
 - ``RECENT``: created within the settle window; writes may still be arriving. Hold.
 - ``UNKNOWN``: the document or its application does not have the expected shape, only another
   application points at it, its creation time is missing or not a date (so the settle window cannot be
-  judged), or the current claim is ``processing`` and its lease expiry is missing or not a date (so
-  "in flight" cannot be judged). Report, never delete.
+  judged), or the run, claim, lease or publication state cannot be verified. Report, never delete.
 - ``ORPHAN_*``: unreferenced and not in flight; deletion candidates, each to be re-verified with
   ``classify_assessment`` immediately before it is acted on.
 
@@ -43,6 +42,8 @@ from enum import StrEnum
 
 from bson import ObjectId
 
+from app.ai.anomalies import StageStatus
+
 # Every key the application code writes under `resume` (intake, worker, lease renewal and recovery).
 KNOWN_RESUME_FIELDS = frozenset(
     {
@@ -60,6 +61,7 @@ KNOWN_HISTORY_FIELDS = frozenset(
 # contract). Its `assessment_id` keeps a document alive even after the history window has dropped the run.
 KNOWN_LAST_RESULT_FIELDS = frozenset({"run_id", "assessment_id", "processing_status", "finished_at"})
 DEFAULT_SETTLE_SECONDS = 60.0
+_ASSESSMENT_FIELDS = {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}
 
 
 class Classification(StrEnum):
@@ -171,19 +173,25 @@ def _load_applications(db) -> tuple[dict[ObjectId, dict], dict[ObjectId, set[Obj
     return loaded, holders
 
 
+def _is_run_id(value) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= 128
+
+
 def _shape_problem(document: dict) -> str | None:
     attempt = document.get("attempt")
     run_id = document.get("run_id")
+    if not _is_id(document.get("_id")):
+        return "_id is not an assessment identifier"
     if not _is_id(document.get("application_id")):
         return "application_id is not an identifier"
-    if not isinstance(run_id, str) or not 0 < len(run_id) <= 128:
+    if not _is_run_id(run_id):
         return "run_id is missing or malformed"
     if type(attempt) is not int or attempt < 1:
         return "attempt is missing or malformed"
     return None
 
 
-def _classify(document: dict, applications: dict[ObjectId, dict], holders, now: datetime, settle: float):
+def _classify(document: dict, applications: dict[ObjectId, dict], holders, find_assessment, now: datetime, settle: float):
     problem = _shape_problem(document)
     if problem is not None:
         return Classification.UNKNOWN, "document shape: " + problem
@@ -204,10 +212,13 @@ def _classify(document: dict, applications: dict[ObjectId, dict], holders, now: 
             return Classification.RECENT, "created within the settle window"
         return Classification.ORPHAN_APPLICATION_MISSING, "the application no longer exists"
     resume = application["resume"]
-    if not resume or not isinstance(resume.get("run_id"), str):
-        return Classification.UNKNOWN, "the application has no run record"
+    if not resume or not _is_run_id(resume.get("run_id")):
+        return Classification.UNKNOWN, "the application has no valid run identifier"
     if recent:
         return Classification.RECENT, "created within the settle window"
+    status = resume.get("processing_status")
+    if not isinstance(status, str) or status not in StageStatus:
+        return Classification.UNKNOWN, "the application's processing status cannot be verified"
     run_id, attempt = document["run_id"], document["attempt"]
     if run_id != resume["run_id"]:
         return Classification.ORPHAN_REPLACED_RUN, "the application moved on to another run"
@@ -215,12 +226,24 @@ def _classify(document: dict, applications: dict[ObjectId, dict], holders, now: 
     if type(current) is not int or attempt > current:
         return Classification.UNKNOWN, "the attempt is ahead of the application's claim counter"
     expires = resume.get("lease_expires_at")
-    if attempt == current and resume.get("processing_status") == "processing":
+    if attempt == current and status == StageStatus.PROCESSING:
         if not isinstance(expires, datetime):
             return Classification.UNKNOWN, "the lease of the current claim cannot be verified"
         if _aware(expires) > now:
             return Classification.IN_FLIGHT, "the claim for this attempt holds a live lease"
-    if resume.get("assessment_id") is not None:
+    pointer = resume.get("assessment_id")
+    published_status = status in (StageStatus.COMPLETED, StageStatus.UNCERTAIN)
+    if pointer is not None or published_status:
+        published = find_assessment(pointer) if pointer is not None else None
+        if (
+            not published_status
+            or published is None
+            or published.get("application_id") != document["application_id"]
+            or published.get("run_id") != run_id
+            or type(published.get("attempt")) is not int
+            or not attempt < published["attempt"] <= current
+        ):
+            return Classification.UNKNOWN, "the published attempt cannot be verified"
         return Classification.ORPHAN_SUPERSEDED, "another attempt of this run is published"
     return Classification.ORPHAN_UNPUBLISHED, "this attempt ended without a published result"
 
@@ -243,7 +266,7 @@ def _item(document: dict, classification: Classification, reason: str) -> Invent
     return InventoryItem(
         assessment_id=str(document["_id"]),
         application_id=str(application_id) if _is_id(application_id) else None,
-        run_id=run_id if isinstance(run_id, str) and 0 < len(run_id) <= 128 else None,
+        run_id=run_id if _is_run_id(run_id) else None,
         attempt=attempt if type(attempt) is int and attempt >= 1 else None,
         classification=classification,
         reason=reason,
@@ -256,41 +279,49 @@ def inventory_assessments(db, *, now: datetime | None = None, settle_seconds: fl
     _check_settle(settle_seconds)
     now = _aware(now or datetime.now(UTC))
     applications, holders = _load_applications(db)
-    items = []
-    existing: set[ObjectId] = set()
-    owners_by_document: dict[ObjectId, object] = {}
-    for document in db.ai_assessments.find({}, {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}):
-        existing.add(document["_id"])
-        owners_by_document[document["_id"]] = document.get("application_id")
-        items.append(_item(document, *_classify(document, applications, holders, now, settle_seconds)))
+    documents = {document["_id"]: document for document in db.ai_assessments.find({}, _ASSESSMENT_FIELDS)}
+    items = [
+        _item(document, *_classify(document, applications, holders, documents.get, now, settle_seconds))
+        for document in documents.values()
+    ]
     dangling = sorted(
         (str(app_id), str(ref))
         for app_id, application in applications.items()
         for ref in application["refs"]
-        if ref not in existing
+        if ref not in documents
     )
     cross = sorted(
         (str(holder), str(document_id))
         for document_id, named_by in holders.items()
-        if document_id in owners_by_document
+        if document_id in documents
         for holder in named_by
-        if holder != owners_by_document[document_id]
+        if holder != documents[document_id].get("application_id")
     )
     return InventoryReport(tuple(sorted(items, key=lambda item: item.assessment_id)), tuple(dangling), tuple(cross))
 
 
-def classify_assessment(db, assessment_id, *, now: datetime | None = None, settle_seconds: float = DEFAULT_SETTLE_SECONDS):
-    """Re-verify one document with fresh reads, immediately before any action on it.
+def classify_assessment(
+    db,
+    assessment_id: ObjectId | str,
+    *,
+    now: datetime | None = None,
+    settle_seconds: float = DEFAULT_SETTLE_SECONDS,
+):
+    """Re-verify an ObjectId or the hex assessment ID from the report with fresh reads.
 
-    Returns None when the document is gone. The same fail-closed rules apply.
+    Returns None when the document is gone. Invalid strings raise bson.errors.InvalidId.
     """
 
     _check_settle(settle_seconds)
     now = _aware(now or datetime.now(UTC))
-    document = db.ai_assessments.find_one(
-        {"_id": assessment_id}, {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}
-    )
+    if isinstance(assessment_id, str):
+        assessment_id = ObjectId(assessment_id)
+
+    def find_assessment(identifier):
+        return db.ai_assessments.find_one({"_id": identifier}, _ASSESSMENT_FIELDS)
+
+    document = find_assessment(assessment_id)
     if document is None:
         return None
     applications, holders = _load_applications(db)
-    return _item(document, *_classify(document, applications, holders, now, settle_seconds))
+    return _item(document, *_classify(document, applications, holders, find_assessment, now, settle_seconds))

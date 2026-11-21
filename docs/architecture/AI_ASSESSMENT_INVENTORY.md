@@ -43,23 +43,25 @@ newest published result as unreferenced when the fields land. The new `resume` f
 
 | Class | Rule | Action |
 |---|---|---|
-| `unknown` | `application_id`, `run_id` (1 to 128 characters) or `attempt` (an integer of at least 1) missing or malformed; the application has no run record; the attempt is ahead of the application's claim counter; only another application points at the document; the creation time is missing or not a date, so the settle window cannot be judged; the current claim is `processing` and its `lease_expires_at` is missing or not a date, so "in flight" cannot be judged | report only, never delete |
+| `unknown` | invalid assessment identity, unreadable creation time, unverifiable application run, claim or publication, or a pointer held only by another application | report only, preserve |
 | `referenced` | an application pointer, `ai_last_result` or a history entry names the document | keep |
 | `recent` | created within the settle window (60 s by default), whether or not its application exists | hold |
 | `orphan_replaced_run` | the document's run is not the application's current run | candidate |
 | `in_flight` | same run, the application's claim counter equals the attempt, status `processing`, the lease still live | hold |
-| `orphan_superseded` | same run, and another attempt of the run is published | candidate |
+| `orphan_superseded` | the current run's published pointer resolves to a later attempt of the same application and run | candidate |
 | `orphan_unpublished` | same run, the attempt is over and nothing is published yet | candidate |
 | `orphan_application_missing` | the application no longer exists | candidate |
 
-The rules are applied in this order: the document's shape; whether a pointer of its own application names
-it; whether only another application points at it; whether its age can be determined; whether the application
-exists; whether the application has a run record; the settle window; whether the run is the
-current one; the attempt against the claim counter; the lease (an unverifiable lease of the current claim
-is `unknown`); whether the run already has a published
-document. A dead attempt stays an orphan while a *newer* claim of the same run holds a live lease: only the
-attempt that owns the lease is in flight. Pointers to a document that does not exist are listed
-separately as dangling (an integrity finding, not a deletion candidate).
+The inventory first validates the assessment identity (an ObjectId, an application ObjectId, a run ID of
+1 to 128 characters and a positive integer attempt). It then checks references, creation time, application
+existence and the active run ID. Outside the settle window, it verifies the application's processing status
+before classifying a replaced run. For the same run, it checks the claim counter and the current lease.
+Only the attempt that holds a live lease is in flight.
+
+For a same-run assessment, a published result must have an existing pointer target for the same
+application and run, with an attempt later than the assessment under review and within the claim counter.
+A missing or unverifiable publication is held as `unknown`. Pointers to missing documents are also
+reported as dangling so the operator can reconcile them.
 
 ## Before any action
 
@@ -86,9 +88,9 @@ separately as dangling (an integrity finding, not a deletion candidate).
 3. **Record the scope** (application, run, attempt and assessment identifiers) from the report, which holds
    identifiers, attempt numbers and class names only: no profile, criterion, version text, resume content
    or exception message.
-4. **Re-verify each candidate** with `classify_assessment` immediately before acting on it, with fresh
-   reads. It must still be a candidate; a document that became referenced, in flight or recent, or that
-   disappeared, is left alone. The re-check fails closed like the scan.
+4. **Re-verify each candidate** immediately before acting on it. Pass the report's hex
+   `assessment_id` directly to `classify_assessment`. Proceed only if the fresh result is still a candidate.
+   Stop on a malformed ID or unreadable references.
 5. **Candidates only.** Only the `orphan_*` classes are candidates. A deletion tool, its operator
    privileges and its authorization are not part of this change.
 

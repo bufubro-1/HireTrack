@@ -9,6 +9,7 @@ from datetime import timedelta
 
 import pytest
 from bson import ObjectId
+from bson.errors import InvalidId
 
 from app.ai.assessment_inventory import (
     DEFAULT_SETTLE_SECONDS,
@@ -257,14 +258,71 @@ def test_a_malformed_pointer_stops_the_scan(monkeypatch):
             inventory_assessments(db, now=scenario.now, settle_seconds=0)
 
 
-def test_a_pointer_to_a_missing_document_is_reported_and_nothing_else_is_judged_by_it(monkeypatch):
+def test_a_dangling_published_pointer_holds_the_remaining_assessment(monkeypatch):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         scenario = fixtures.published(client, db, store, job_id)
         missing = ObjectId()
         db.applications.update_one({"_id": scenario.application_id}, {"$set": {"resume.assessment_id": missing}})
+        scan, recheck = both_entry_points(db, scenario)
         report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
         assert report.dangling == ((str(scenario.application_id), str(missing)),)
-        assert classes(report, scenario.application_id) == {1: C.ORPHAN_SUPERSEDED}  # the real document is unreferenced
+        assert scan.classification is recheck.classification is C.UNKNOWN
+        assert not report.candidates()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"$unset": {"resume.assessment_id": ""}},
+        {"$set": {"resume.processing_status": "uncertain", "resume.assessment_id": None}},
+    ],
+)
+def test_a_published_run_with_no_pointer_holds_the_assessment(monkeypatch, changes):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        db.applications.update_one({"_id": scenario.application_id}, changes)
+        scan, recheck = both_entry_points(db, scenario)
+        assert scan.classification is recheck.classification is C.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"run_id": "f" * 32},
+        {"application_id": ObjectId("000000000000000000000001")},
+        {"attempt": 1},
+        {"attempt": 3},
+        {"attempt": None},
+    ],
+)
+def test_a_published_pointer_must_name_a_matching_later_attempt(monkeypatch, changes):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_then_retried(client, db, store, job_id)
+        active = fixtures.resume_of(db, scenario.application_id)
+        db.ai_assessments.update_one({"_id": active["assessment_id"]}, {"$set": changes})
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        earlier = next(item for item in report.items if item.assessment_id != str(active["assessment_id"]))
+        recheck = classify_assessment(db, ObjectId(earlier.assessment_id), now=scenario.now, settle_seconds=0)
+        assert earlier.classification is recheck.classification is C.UNKNOWN
+        assert not report.candidates()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"$set": {"resume.run_id": ""}},
+        {"$set": {"resume.run_id": "r" * 129}},
+        {"$unset": {"resume.processing_status": ""}},
+        {"$set": {"resume.processing_status": "invalid"}},
+        {"$set": {"resume.processing_status": ["processing"]}},
+    ],
+)
+def test_unverified_run_or_claim_metadata_holds_the_assessment(monkeypatch, changes):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_while_the_lease_is_live(client, db, store, job_id)
+        db.applications.update_one({"_id": scenario.application_id}, changes)
+        scan, recheck = both_entry_points(db, scenario)
+        assert scan.classification is recheck.classification is C.UNKNOWN
 
 
 # --- the re-check immediately before an action ----------------------------------------------------------
@@ -275,8 +333,24 @@ def test_the_recheck_agrees_with_the_inventory(monkeypatch):
         scenario = fixtures.crashed_then_retried(client, db, store, job_id)
         report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
         for item in report.items:
-            again = classify_assessment(db, ObjectId(item.assessment_id), now=scenario.now, settle_seconds=0)
+            again = classify_assessment(db, item.assessment_id, now=scenario.now, settle_seconds=0)
             assert again == item
+
+
+def test_the_recheck_rejects_an_invalid_assessment_id(monkeypatch):
+    with application_environment(monkeypatch) as (_, db, _, _, _):
+        with pytest.raises(InvalidId):
+            classify_assessment(db, "not-an-assessment-id", now=NOW)
+
+
+def test_a_string_document_id_is_not_a_cleanup_candidate(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        document = db.ai_assessments.find_one({"application_id": scenario.application_id})
+        db.ai_assessments.insert_one({**document, "_id": str(document["_id"])})
+        report = inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        assert {item.classification for item in report.items} == {C.UNKNOWN, C.ORPHAN_UNPUBLISHED}
+        assert len(report.candidates()) == 1
 
 
 def test_the_recheck_notices_that_a_candidate_became_referenced(monkeypatch):
