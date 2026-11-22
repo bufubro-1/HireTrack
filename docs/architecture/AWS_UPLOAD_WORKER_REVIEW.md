@@ -1,170 +1,172 @@
-# AWS-02 — Emirhan upload, secret ve worker incelemesi
+# AWS-02 — Emirhan Upload, Secret, and Worker Review
 
-**Takip:** AWS-02; AWS-SHARED-02/04/05/06/08; W5-E04/05<br/>
-**Teknik inceleme sahibi:** Emirhan Sandal (`Emoli22`)<br/>
-**API/veri:** Efe · **PDF/AI:** Kaan · **İstemci:** Barkın · **QA:** Umut<br/>
-**Durum:** İnceleme/karar paketi; bu belge altyapı kurmaz veya canlı kabul vermez.
+**Tracking:** AWS-02; AWS-SHARED-02/04/05/06/08; W5-E04/05<br/>
+**Technical review owner:** Emirhan Sandal (`Emoli22`)<br/>
+**API/data:** Efe · **PDF/AI:** Kaan · **Client:** Barkın · **QA:** Umut<br/>
+**Status:** Review/decision package; this document does not provision infrastructure or grant live acceptance.
 
-Kullanıcı AWS'ye bağlı konuların Emirhan'a ayrı PR ile sunulmasını istedi.
-Bu dar kapsamlı paket [ortak karar PR #55](https://github.com/bufubro-1/HireTrack/pull/55)
-ile koordineli ilerler; o PR'nin tüm ekip kararlarını tekrar onaylatmaz.
-Kod girdisi [W5 taslak PR #57](https://github.com/bufubro-1/HireTrack/pull/57),
-dağıtım girdisi [Emirhan'ın PR #54'üdür](https://github.com/bufubro-1/HireTrack/pull/54).
-**9 Kasım 2026 statik inceleme bazı:** PR #57
-`aa0401a9602f96b2e9bcbd3ebf1c14709052df59`. Aşağıdaki mevcut davranış
-bu commit'e aittir; sonraki uygulama ve canlı test sonuçları ayrı kaydedilir.
-Kanonik takvim [proje planı](../PROJECT_PLAN.md), sağlayıcı/kabul bazı
-[AWS geçiş kaydıdır](AWS_TRANSITION.md).
+The user requested that AWS-dependent topics be presented to Emirhan in a separate PR.
+This narrowly scoped package proceeds in coordination with [shared decision PR #55](https://github.com/bufubro-1/HireTrack/pull/55);
+it does not re-request approval for all team decisions in that PR.
+The code input is [W5 draft PR #57](https://github.com/bufubro-1/HireTrack/pull/57),
+and the deployment input is [Emirhan's PR #54](https://github.com/bufubro-1/HireTrack/pull/54).
+**9 November 2026 static review baseline:** PR #57
+`aa0401a9602f96b2e9bcbd3ebf1c14709052df59`. The current behavior described below
+belongs to this commit; subsequent implementation and live test results are recorded separately.
+The canonical schedule is the [project plan](../PROJECT_PLAN.md), and the provider/acceptance baseline
+is the [AWS transition record](AWS_TRANSITION.md).
 
-## İncelenecek mevcut davranış
+## Current Behavior to Review
 
-- W5 intake, ayarsız ortamda `503` döner. `S3ResumeStore` enjekte edilen
-  SDK istemcisi ister; SDK bağımlılığı ve production composition root
-  henüz seçilmedi/etkinleştirilmedi.
-- Taslak PUT, `Content-Type`, `If-None-Match: *` ve
-  `x-amz-checksum-sha256` imzalar. API girişi hex SHA-256, imzalı başlık
-  Base64'dür; istemci tüm dönen başlıkları iletir.
-- Completion nesnenin tam sürümünden MIME, boyut, PDF imzası ve SHA-256
-  doğrular. Metadata ve tek mantıksal çıkarım işi aynı Mongo belgesine
-  atomik yazılır; geçersiz dosya bağlanmaz.
-- Worker onaylı süre/deneme sınırıyla kalıcı işi claim eder. Kesintide
-  aynı run yeniden hesaplanabilir. Sonuç yazma filtresi `lease_id` ve
-  `processing` durumunu denetler; `lease_expires_at` denetlenmez.
-  Başka worker devralıp lease ID değişince eski worker yazamaz; süre
-  dolduğu halde devralma henüz yoksa eski worker hâlâ yazabilir.
-  Web süreci worker başlatmaz; Lambda yaşam döngüsü için dayanıklılık
-  henüz canlı olarak kanıtlanmadı.
-- Ham PDF/metin, token ve imzalı URL log/audit kaydına yazılmaz.
-  Önceki upload intent'lerinin nesne referansları cleanup takibi için korunur.
-- Geçersiz PDF completion'ında reddedilen tam S3 sürümü hemen silinir.
-  Aynı key altında güncel nesne kalmazsa geçerli koşullu PUT URL'si yeniden
-  kullanılabilir. Intent `rejected` olduğunda completion reddedilir;
-  bu davranış S3 replay'ini veya yetim nesne oluşmasını tek başına önlemez.
+- W5 intake returns `503` in an unconfigured environment. `S3ResumeStore` requires an
+  injected SDK client; the SDK dependency and production composition root have not yet
+  been selected/enabled.
+- Draft PUT signs `Content-Type`, `If-None-Match: *`, and
+  `x-amz-checksum-sha256`. The API input is hex SHA-256 while the signed header is
+  Base64; the client forwards all returned headers.
+- Completion verifies MIME, size, PDF signature, and SHA-256 from the exact object version.
+  Metadata and the single logical extraction job are written atomically to the same Mongo
+  document; an invalid file is never bound.
+- The worker claims durable work with an approved timeout/attempt limit. On interruption,
+  the same run can be recomputed. The result write filter checks `lease_id` and
+  `processing` status; `lease_expires_at` is not checked.
+  Once another worker takes over and the lease ID changes, the old worker cannot write;
+  if the lease has expired but no takeover has occurred yet, the old worker can still write.
+  The web process does not start a worker; durability for a Lambda lifecycle has not yet
+  been proven live.
+- Raw PDF/text, tokens, and signed URLs are never written to logs/audit records.
+  Object references of previous upload intents are retained for cleanup tracking.
+- On an invalid PDF completion, the rejected exact S3 version is deleted immediately.
+  If no current object remains under the same key, a still-valid conditional PUT URL could
+  be reused. Once an intent is `rejected`, completion is refused; however, this behavior
+  alone does not prevent S3 replay or orphan object creation.
 
-Bu maddeler kod önerisinin davranışıdır; bucket/IAM veya worker'ın
-AWS'de kurulmuş olduğu anlamına gelmez.
+These points describe the behavior of the code proposal; they do not mean the bucket/IAM
+or worker has been provisioned in AWS.
 
-## Emirhan'dan beklenen karar ve kanıt
+## Decisions and Evidence Expected from Emirhan
 
-| Başlık | Somut inceleme / yanıt | Gerekli diğer katılım |
+| Topic | Concrete review / response | Other required participation |
 |---|---|---|
-| AWS-SHARED-02 — Atlas | Lambda/API → Atlas ağ yolu, TLS ve secret aktarımı; scoped DB kullanıcısı; indeks hazırlama/runtime yetki ayrımı. Global allowlist varsayılmayacak. | Efe veri/API; Umut negatif erişim |
-| AWS-SHARED-04 — nesne güvenliği | Özel/versioned bucket, koşullu PUT zorunluluğu ve tam VersionId ile okuma. Aşağıdaki replay karar önerisine göre reddedilen sürümün silinme zamanı, PUT URL expiry kaydı ve yetim sürüm cleanup'ı; runtime/deploy kimliklerinin sınırları. | Efe API; Kaan aynı nesneden çıkarım; Umut replay/cleanup |
-| AWS-SHARED-04 — süre/abuse | `APPLICATION_UPLOAD_SECRET_TTL_SECONDS`, `RESUME_UPLOAD_URL_TTL_SECONDS`, `RESUME_COMPLETION_TTL_SECONDS`, `RESUME_UPLOAD_MAX_ATTEMPTS` için gerekçeli değerler ve yenileme davranışı. Public başvuru/gateway abuse sınırı ayrıca belirlenecek. | Efe ürün/API; Umut expiry/tamper/retry |
-| AWS-SHARED-04 — istemci/CORS | API origin ve iki credential başlığı; S3 PUT'taki tüm imzalı başlıklar; expired URL ve kaybolan PUT yanıtı sonrasında tekrar davranışı. | Barkın; Efe; Umut tarayıcı kabulü |
-| AWS-SHARED-05 — retention | PDF/tüm sürümler, terk edilmiş intent nesneleri, metadata, deneme/audit ve erişim logları için veri türü bazlı süre, silme sahibi ve doğrulama. Bu belge varsayılan süre atamaz. | Efe, Kaan, veri sahibi; Umut silme kanıtı |
-| AWS-SHARED-06 — worker | Runtime/tetikleyici, timeout, lease ve retry değerleri; aşağıdaki lease bitişi politikasının kararı ve devralmadan önce/sonra sonuç yazma testleri; shutdown/yeniden başlatmada kayıp iş/ikinci mantıksal run oluşmaması. Seçim ve maliyet açıkça kaydedilecek. | Kaan tasarım; Efe veri/API; Umut kesinti |
-| SDK/deploy | Signer SDK/sürüm ve lockfile önerisi, kontrollü runtime bileşimi, gizli değerlerin frontend'e/loga ulaşmaması, seçilen SHA'nın deploy ve geri dönüş kaydı. | Efe/Kaan; Barkın; Umut |
-| AWS-SHARED-08 — kapasite/takvim | Bütçe/uyarı önerisi, kalan AWS-01 maddeleri ve 13 Kasım AWS-02 ara teslimine etki. Free plan/kredi beyanı bütçe onayı sayılmaz. | Efe koordinasyon; ilgili sahipler |
+| AWS-SHARED-02 — Atlas | Lambda/API → Atlas network path, TLS, and secret injection; scoped DB user; index preparation/runtime privilege separation. A global allowlist will not be assumed. | Efe data/API; Umut negative access |
+| AWS-SHARED-04 — object security | Private/versioned bucket, conditional PUT enforcement, and reading by exact VersionId. Per the replay decision proposal below: deletion timing of rejected versions, PUT URL expiry recording, and orphan version cleanup; boundaries of runtime/deploy identities. | Efe API; Kaan extraction from exact object; Umut replay/cleanup |
+| AWS-SHARED-04 — TTL/abuse | Justified values and renewal behavior for `APPLICATION_UPLOAD_SECRET_TTL_SECONDS`, `RESUME_UPLOAD_URL_TTL_SECONDS`, `RESUME_COMPLETION_TTL_SECONDS`, and `RESUME_UPLOAD_MAX_ATTEMPTS`. Public application/gateway abuse limits will be determined separately. | Efe product/API; Umut expiry/tamper/retry |
+| AWS-SHARED-04 — client/CORS | API origin and two credential headers; all signed headers on S3 PUT; retry behavior after expired URL and lost PUT response. | Barkın; Efe; Umut browser acceptance |
+| AWS-SHARED-05 — retention | Per-data-type retention period, deletion owner, and verification for PDF/all versions, abandoned intent objects, metadata, attempt/audit records, and access logs. This document assigns no default retention period. | Efe, Kaan, data owner; Umut deletion evidence |
+| AWS-SHARED-06 — worker | Runtime/trigger, timeout, lease, and retry values; decision on the lease expiration policy below and result-write tests before/after takeover; ensuring no lost job or second logical run on shutdown/restart. Choice and cost will be recorded explicitly. | Kaan design; Efe data/API; Umut interruption |
+| SDK/deploy | Signer SDK/version and lockfile proposal, controlled runtime composition, ensuring secrets never reach frontend/logs, deploy and rollback record of selected SHA. | Efe/Kaan; Barkın; Umut |
+| AWS-SHARED-08 — capacity/schedule | Budget/alert proposal, remaining AWS-01 items, and impact on the 13 November AWS-02 interim delivery. Free tier/credit statement does not count as budget approval. | Efe coordination; relevant owners |
 
-**Yanıt biçimi:** karar ID'si; seçilen değer/yaklaşım ve gerekçe;
-etkilenen API/kod/altyapı; sorumlu/tarih; gerekli diğer sahiplerin görüşü;
-karar/review/test bağlantısı. Bir satırda Emirhan'ın teknik görüşü,
-diğer karar sahiplerinin kabulü yerine geçmez.
+**Response format:** decision ID; selected value/approach and rationale;
+affected API/code/infrastructure; owner/date; input from other required owners;
+decision/review/test link. Emirhan's technical opinion on a row does not substitute
+for acceptance by the other decision owners.
 
-## PR #58 review düzeltmesi — 9 Kasım 2026
+## PR #58 Review Fix — 9 November 2026
 
-Bu bölüm iki kararı incelemeye sunar; ortak onay veya #57'de uygulanmış
-davranış beyanı değildir. **Hedef:** AWS-02 canlı kabulü öncesi, 13 Kasım.
-Kaynak gereksinimler: FR-04/05/18, NFR-04/05/06.
+This section presents two decisions for review; it is not a statement of shared approval
+or implemented behavior in #57. **Target:** Before AWS-02 live acceptance, 13 November.
+Source requirements: FR-04/05/18, NFR-04/05/06.
 
-### AWS-SHARED-06 — Süresi dolmuş lease ile sonuç yazma
+### AWS-SHARED-06 — Result Write with an Expired Lease
 
-[Review yorumu](https://github.com/bufubro-1/HireTrack/pull/58#discussion_r4515050055).
-Mevcut #57 `backend/app/resume_processing.py` sonuç yazma filtresi süre
-bitişini denetlemez. Devralma sonrası koruma, devralmadan önceki süre
-aşımında koruma olduğu anlamına gelmez.
+[Review comment](https://github.com/bufubro-1/HireTrack/pull/58#discussion_r4515050055).
+The current #57 `backend/app/resume_processing.py` result write filter does not check
+lease expiration. Protection after takeover does not imply protection after expiration
+prior to takeover.
 
-**Karar önerisi:** Başka worker devralmasa da süresi dolmuş lease sonuç
-yazamaz. Atomik sonuç yazma filtresi uygulama ID, geçerli lease ID ve
-`processing` durumuyla birlikte yazma anında `lease_expires_at > now`
-koşulunu sağlamalıdır; eşitlik süresi dolmuş sayılır. Reddedilen yazma
-başvuruyu, sonucu, audit'i veya deneme geçmişini değiştirmez. İş, mevcut
-lease/retry sınırları içinde aynı mantıksal run ile toparlanabilir kalır.
+**Decision proposal:** Even if another worker has not taken over, an expired lease cannot
+write results. The atomic result write filter must enforce `lease_expires_at > now` at
+write time alongside application ID, valid lease ID, and `processing` status; equality
+counts as expired. A rejected write does not alter the application, result, audit, or
+attempt history. Within existing lease/retry bounds, the job remains recoverable under
+the same logical run.
 
-**Gerekçe / alternatif:** Yalnız devralma olduğunda eski yazmayı kesmek
-mevcut davranıştır; süreyi gerçek bir yazma sınırı olarak uygulamaz.
-Bu alternatif ancak sahiplerin gerekçeli kararı ve buna uygun sözleşme/test
-ile seçilebilir. Önerilen katı süre kontrolü henüz uygulanmış sayılmaz.
-**Karar/uygulama:** Kaan tasarım, Efe veri/API; Emirhan runtime/saat ve
-maliyet incelemesi; Umut test. Lease/retry sayısal değerleri açık kalır.
+**Rationale / alternative:** Blocking stale writes only upon takeover is the current
+behavior; it does not enforce the lease duration as a true write boundary.
+That alternative could only be selected through a justified decision by the owners and
+corresponding contract/test coverage. The proposed strict expiration check is not yet
+considered implemented.
+**Decision/implementation:** Kaan design, Efe data/API; Emirhan runtime/clock and
+cost review; Umut testing. Numerical lease/retry values remain open.
 
-| Kabul vakası | Sentetik kurulum ve eylem | Önerilen politika için beklenen sonuç | #57 bazındaki statik durum |
+| Acceptance case | Synthetic setup and action | Expected outcome under proposed policy | Static status at #57 baseline |
 |---|---|---|---|
-| LEASE-01 — devralmadan önce expiry | Worker A'nın lease'iyle işi başlat; kontrollü saati tam expiry'ye ve ayrı bir vakada sonrasına ilerlet; B'yi çalıştırmadan A'yı bitir. | Her iki sınırda `committed=false`; resume sonucu/audit/deneme geçmişi değişmez, başvuru korunur; sonraki toparlanma aynı run ile mümkündür. | Süre filtresi yok; A'nın yazması mümkün. Uygulama/test açığı. |
-| LEASE-02 — devralmadan sonra eski sonuç | A'yı beklet; expiry sonrası B aynı işi yeni lease ID ile devralsın; sonra A'yı bitir, B'yi kendi süresi içinde tamamla. | A `committed=false`; B'nin lease/durumu korunur; yalnız B bir sonuç yazar, mantıksal run ID değişmez. | Lease ID/durum filtresi mevcut; güncel yerel test ve canlı kanıt ayrıca gerekir. |
+| LEASE-01 — expiry before takeover | Start job with Worker A's lease; advance controlled clock to exact expiry and, in a separate case, past expiry; finish A without running B. | `committed=false` at both boundaries; resume outcome/audit/attempt history unchanged, application preserved; subsequent recovery possible under the same run. | No expiration filter; A's write is possible. Implementation/test gap. |
+| LEASE-02 — stale result after takeover | Hold A; after expiry, let B claim the same job with a new lease ID; then finish A, and complete B within its own lease. | A gets `committed=false`; B's lease/state is preserved; only B writes a result, logical run ID is unchanged. | Lease ID/state filter exists; updated local test and live evidence still required separately. |
 
-Süre dolmadan geçerli lease ile normal sonuç yazma da pozitif kontrol olarak
-çalıştırılır. Yerel test kontrollü saat ve eşzamanlılık bariyeriyle yapılır;
-canlı worker kesinti/devralma kanıtı aynı kaynak SHA için ayrıca kaydedilir.
+A normal result write with a valid lease before expiration is also run as a positive
+check. Local testing is performed with a controlled clock and concurrency barrier;
+live worker interruption/takeover evidence is recorded separately for the same source SHA.
 
-### AWS-SHARED-04/05 — Reddedilen S3 sürümü ve PUT replay
+### AWS-SHARED-04/05 — Rejected S3 Version and PUT Replay
 
-[Review yorumu](https://github.com/bufubro-1/HireTrack/pull/58#discussion_r4515050071).
-[S3 koşullu yazma belgesi](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)
-`If-None-Match: *` kontrolünün güncel nesne sürümüne uygulandığını açıklar;
-key boşsa veya güncel sürüm delete marker ise yazma mümkün olabilir.
-[Presigned URL belgesi](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)
-URL'nin geçerlilik süresince tekrar kullanılabildiğini belirtir. Bu nedenle
-tam VersionId ile hemen silme tek başına replay koruması değildir.
+[Review comment](https://github.com/bufubro-1/HireTrack/pull/58#discussion_r4515050071).
+The [S3 conditional writes documentation](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)
+explains that `If-None-Match: *` is evaluated against the current object version;
+if the key is empty or the current version is a delete marker, a write may succeed.
+The [Presigned URL documentation](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)
+states that a URL can be reused throughout its validity period. Therefore, immediate
+deletion by exact VersionId alone is not replay protection.
 
-**Karar önerisi:** Reddedilen intent kalıcı olarak terminal işaretlenir;
-PUT URL'si geçerliyken key'i yeniden yazılabilir yapan sürüm silme veya
-delete marker oluşturma yapılmaz. Reddedilen güncel sürüm özel bucket'ta
-kalır; completion'a bağlanmaz ve worker'a verilmez. Son imzalı PUT'nin
-gerçek expiry'si kalıcı cleanup kaydında tutulur; completion token expiry'si
-bu zamanın yerine kullanılmaz. Süre dolmadan başlamış PUT'ların bitişi ve
-eşzamanlı cleanup/replay riski de ele alındıktan sonra tam sürüm temizliği
-yapılır; eşdeğer erken silme önlemi ancak yazmayı engellediği kanıtlanırsa
-seçilebilir. Lifecycle kuralları da bu bekleme sınırını korumalıdır.
+**Decision proposal:** A rejected intent is permanently marked terminal; while the PUT
+URL remains valid, no version deletion or delete-marker creation is performed that would
+make the key writable again. The rejected current version remains in the private bucket;
+it is never bound to completion or handed to the worker. The actual expiry of the last
+signed PUT is stored in a durable cleanup record; the completion token expiry is not used
+as a substitute for this timestamp. Exact version cleanup is performed only after the
+completion of any PUTs started before expiration and concurrent cleanup/replay risks are
+addressed; an equivalent early-deletion measure may be chosen only if proven to block writes.
+Lifecycle rules must also preserve this grace boundary.
 
-**Uygulama açığı / takip:** #57 PUT expiry'sini yanıtta döndürür ancak
-intent'te kalıcı saklamaz; reddedilen sürümü hemen siler. Terminal durumun
-silmeden önce güvenle yazılması, key/VersionId/expiry içeren asgari cleanup
-kaydı, deneme/tekrar ve yetim sürüm taraması ayrı uygulama/test ister.
-İmzalı URL, token, PDF veya aday içeriği cleanup/log kanıtına alınmaz.
-**Karar:** Efe API/veri ve Emirhan depolama/güvenlik; Kaan çıkarım sınırı,
-Umut negatif kabul ve veri sahibi retention incelemesi. Saklama, cleanup
-takvimi ve devam eden PUT'lar için sayısal sınırlar onay bekler.
+**Implementation gap / follow-up:** #57 returns PUT expiry in the response but does not
+persistently store it in the intent, and it deletes the rejected version immediately.
+Safely persisting terminal state before deletion, a minimal cleanup record containing
+key/VersionId/expiry, retry/repeat handling, and orphan version scanning require separate
+implementation/testing. Signed URLs, tokens, PDFs, or candidate content are never included
+in cleanup/log evidence.
+**Decision:** Efe API/data and Emirhan storage/security; Kaan extraction boundary,
+Umut negative acceptance, and data-owner retention review. Numerical bounds for retention,
+cleanup schedule, and in-flight PUTs await approval.
 
-| Kabul vakası | Sentetik kurulum ve eylem | Beklenen sonuç / kanıt |
+| Acceptance case | Synthetic setup and action | Expected outcome / evidence |
 |---|---|---|
-| REPLAY-01 — URL geçerliyken tekrar | İmzalı checksum'u eşleşen fakat PDF imzası geçersiz sentetik nesneyi yükle, completion ile reddet; aynı URL/başlık/gövde ile PUT'yi tekrar et. | Önerilen korunan güncel sürümle koşullu PUT `412` döner. Eski hemen-silme davranışı ayrıca regresyon vakası olarak çalıştırılır: yeniden PUT başarılı olsa bile terminal intent completion'ı reddeder; resume bağı kurulmaz, worker claim'i/run oluşmaz. Başvuru korunur. |
-| REPLAY-02 — expiry ve yetim cleanup | Reddedilmiş/terk edilmiş key'in tüm sürümlerini izle; expiry sınırında başlamış PUT ile cleanup yarışını da çalıştır. URL artık geçersiz ve devam eden yazmalar ele alınmışken cleanup'ı tekrar çalıştır. | Expiry sonrası yeni PUT reddedilir; replay'den kalan yetim sürümler dahil tüm hedef sürümler onaylı politikaya göre temizlenir. Sürüm listeleme ile silme doğrulanır, cleanup tekrarı güvenlidir. Hiçbir aşamada resume bağı veya worker işi oluşmaz. |
+| REPLAY-01 — replay while URL is valid | Upload a synthetic object whose signed checksum matches but whose PDF signature is invalid, reject it via completion; repeat PUT with the same URL/headers/body. | With the proposed retained current version, conditional PUT returns `412`. The old immediate-delete behavior is also run as a regression case: even if a re-PUT succeeds, the terminal intent rejects completion; no resume link is established and no worker claim/run is created. The application is preserved. |
+| REPLAY-02 — expiry and orphan cleanup | Track all versions of a rejected/abandoned key; also exercise a race between cleanup and a PUT started at the expiry boundary. Re-run cleanup once the URL is invalid and in-flight writes are settled. | After expiry, a new PUT is rejected; all target versions, including orphan versions left by replay, are cleaned up according to the approved policy. Deletion is verified via version listing, and repeating cleanup is idempotent. At no stage is a resume link or worker job created. |
 
-**Kanıt ayrımı:** Yukarıdaki vakalar **PENDING**. Bu belge düzeltmesinde
-yerel runtime testi veya canlı AWS testi çalıştırılmadı. #57'deki uygulama
-değişikliği ve sentetik yerel testler kendi commit/komut/sonuçlarıyla;
-gerçek versioned bucket/IAM ve worker testleri ortam/SHA/komut/sonuçlarıyla
-ayrı kaydedilecek. Belge kontrolleri bu kabul vakalarını PASS yapmaz.
-Karar, uygulama ve canlı kabul kanıtları PR #58'e ve ilgili sahiplerin
-güncel haftalık raporlarına bağlanacak; AWS-02 kapısı açık kalır.
+**Evidence distinction:** The cases above are **PENDING**. No local runtime test or live
+AWS test was executed in this documentation revision. Implementation changes and synthetic
+local tests in #57 will be recorded separately with their own commits/commands/results;
+real versioned bucket/IAM and worker tests will be recorded separately with their
+environment/SHA/commands/results. Documentation checks do not mark these acceptance cases
+as PASS. Decision, implementation, and live acceptance evidence will be linked to PR #58
+and the respective owners' current weekly reports; the AWS-02 gate remains open.
 
-## Canlı kabul için sentetik senaryolar
+## Synthetic Scenarios for Live Acceptance
 
-1. Aynı kaynak SHA'da API/frontend; TLS, SPA rota ve CORS;
-   `/v1/health` için `ok/connected`.
-2. Geçerli PDF'nin başvuru → initiation → imzalı PUT → completion →
-   doğrulanan sürümden çıkarım akışı.
-3. Missing/expired/tampered ve cross-application grant; private object
-   erişim reddi; overwrite, MIME/imza/byte/checksum uyuşmazlığı.
-4. Kaybolan PUT yanıtı, koşullu yazma `412`, süresi dolmuş URL,
-   yinelenen/eşzamanlı completion: doğrulama ve tek mantıksal run.
-5. Storage/DB/worker kesintisi ve yeniden başlatma; başvurunun korunması,
-   görünür güvenli hata, lease/deneme sınırı; LEASE-01 ve LEASE-02 ile
-   devralmadan önce/sonra eski worker yazma politikası ayrı doğrulanır.
-6. Reddedilen ve terk edilmiş nesneler ile tüm sürümlerin onaylı politika
-   doğrultusunda cleanup'ı; REPLAY-01 ve REPLAY-02 ile geçerli URL replay'i,
-   başvuru/worker izolasyonu ve yetim sürüm silinmesi; sır ve aday içeriği
-   sızdırmayan log incelemesi.
+1. API/frontend at the same source SHA; TLS, SPA routing, and CORS;
+   `ok/connected` for `/v1/health`.
+2. Valid PDF flow: application → initiation → signed PUT → completion →
+   extraction from the verified version.
+3. Missing/expired/tampered and cross-application grant; private object
+   access denial; overwrite, MIME/signature/byte/checksum mismatch.
+4. Lost PUT response, conditional write `412`, expired URL,
+   duplicate/concurrent completion: verification and single logical run.
+5. Storage/DB/worker interruption and restart; preservation of application,
+   visible safe error, lease/attempt limit; stale worker write policy before/after
+   takeover verified separately via LEASE-01 and LEASE-02.
+6. Cleanup of rejected and abandoned objects and all versions according to the
+   approved policy; valid URL replay, application/worker isolation, and orphan
+   version deletion via REPLAY-01 and REPLAY-02; log inspection confirming no
+   leaked secrets or candidate content.
 
-Ortam/SHA, tam komut ve gerçek PASS/FAIL/SKIP sonucu kaydedilir.
-Yerel mock testleri bu canlı senaryoların yerine geçmez.
+Environment/SHA, exact command, and actual PASS/FAIL/SKIP result are recorded.
+Local mock tests do not substitute for these live scenarios.
 
-## Bu PR'nin kabul sınırı
+## Acceptance Boundary of This PR
 
-Emirhan'ın ilgili başlıklara teknik önerisini ve kalan blokajları kayıt
-altına almak; gerekli ortak kararlar için sahip/tarih/kanıt bırakmak.
-Kararlar ve canlı sonuçlar gelmeden W5-E04/05 veya AWS-01/02 kapatılmaz.
-Kod, dependency lockfile, CI, kaynak, deployment, trafik veya veri
-değişikliği bu belge PR'ının kapsamına girmez.
+Recording Emirhan's technical recommendations and remaining blockers for the relevant
+topics, and leaving owner/date/evidence placeholders for required shared decisions.
+W5-E04/05 or AWS-01/02 are not closed until decisions and live results arrive.
+Code, dependency lockfile, CI, resource, deployment, traffic, or data
+changes are out of scope for this documentation PR.

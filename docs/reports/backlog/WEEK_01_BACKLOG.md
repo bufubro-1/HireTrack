@@ -1,56 +1,57 @@
-# HireTrack — MVP Delivery: Hafta 1 Backlog'u
+# HireTrack — MVP Delivery: Week 1 Backlog
 
-Bu dosya, GitHub Project erişimi kurulana kadar kanonik ve içe aktarılabilir
-backlog kaynağıdır. Project oluşturulduğunda aşağıdaki issue alanları, metni ve
-bağımlılıkları aynen taşınır. GitHub CLI kurulumu, oturum açma ve `project`
-yetkisi bu doküman değişikliğinin kapsamı dışındadır; erişim sağlanana kadar
-blokaj `BLK-01` olarak kayda alınır.
+This file is the canonical and importable backlog source until GitHub Project
+access is established. Once the Project is created, the issue fields, text, and
+dependencies below will be migrated as-is. GitHub CLI installation, login, and
+`project` scope authorization are outside the scope of this document change;
+until access is provided, the blocker is recorded as `BLK-01`.
 
-## Project yapılandırması
+## Project Configuration
 
-- **Ad:** `HireTrack — MVP Delivery`
-- **Alanlar:** `Status` (`Backlog`, `Ready`, `In Progress`, `In Review`,
+- **Name:** `HireTrack — MVP Delivery`
+- **Fields:** `Status` (`Backlog`, `Ready`, `In Progress`, `In Review`,
   `Blocked`, `Done`), `Owner`, `Week`, `Work Package`, `Priority`,
   `Evidence/PR`, `Blocker`.
-- **Görünümler:** Status'a göre Kanban; `Week = 1` filtreli tablo; yalnız
-  kritik-yol paketlerini gösteren görünüm (`A`, `B`, `C`, `D`, `F`, `H`, `I`).
-- **Başlangıç blokajı:** `BLK-01 — GitHub Project yönetici erişimi / CLI
-  project kapsamı doğrulaması bekleniyor.` Sahip: Emirhan (11 Ekim'de Efe'den devraldı). Kanıt: proje URL'si ve
-  Project ayarları ekranı. Durum: `Blocked` yalnızca Project kurulumu işi için.
+- **Views:** Kanban by Status; table filtered by `Week = 1`; view showing only
+  critical-path packages (`A`, `B`, `C`, `D`, `F`, `H`, `I`).
+- **Initial blocker:** `BLK-01 — Awaiting GitHub Project admin access / CLI
+  project scope verification.` Owner: Emirhan (handed over from Efe on October 11). Evidence: project URL and
+  Project settings screenshot. Status: `Blocked` only for the Project setup task.
 
-## Epic'ler (PERT A–H)
+## Epics (PERT A–H)
 
-| Epic | İş paketi | Sahip | Bağımlılık | Öncelik | Hafta |
+| Epic | Work Package | Owner | Dependency | Priority | Week |
 |---|---|---|---|---|---|
-| A | Gereksinim tanımı, backlog ve kabul kriterleri | Efe / Oğuzhan / Umut | — | P0 | 1 |
-| B | Veri modeli, RBAC, workflow ve BDD analizi | Efe / Oğuzhan / Umut | A | P0 | 2 |
-| C | Mimari tasarım ve geliştirme/CI temeli | Efe / Barkın / Kaan / Emirhan | B | P0 | 3 |
-| D | Core ATS: auth, RBAC, ilan ve başvuru | Efe / Barkın / Umut | C | P0 | 4–5 |
-| E | PDF, AI değerlendirme, embedding ve audit | Kaan / Efe / Umut | C; D başvuru sözleşmesi | P0 | 5–6 |
-| F | Workflow, pipeline, scorecard ve bildirim | Oğuzhan / Efe / Barkın | D | P0 | 6–7 |
-| G | Entegrasyon, BDD, güvenlik ve performans | Umut / Emirhan / ekip | E; F başlangıcından +5 iş günü | P0 | 7 |
-| H | Stabilizasyon, demo dağıtımı ve code freeze | Oğuzhan / Efe / ekip | F, G | P0 | 8 |
+| A | Requirement definition, backlog, and acceptance criteria | Efe / Oğuzhan / Umut | — | P0 | 1 |
+| B | Data model, RBAC, workflow, and BDD analysis | Efe / Oğuzhan / Umut | A | P0 | 2 |
+| C | Architecture design and development/CI foundation | Efe / Barkın / Kaan / Emirhan | B | P0 | 3 |
+| D | Core ATS: auth, RBAC, requisition, and application | Efe / Barkın / Umut | C | P0 | 4–5 |
+| E | PDF, AI assessment, embedding, and audit | Kaan / Efe / Umut | C; D application contract | P0 | 5–6 |
+| F | Workflow, pipeline, scorecard, and notification | Oğuzhan / Efe / Barkın | D | P0 | 6–7 |
+| G | Integration, BDD, security, and performance | Umut / Emirhan / team | E; +5 business days after F start | P0 | 7 |
+| H | Stabilization, demo deployment, and code freeze | Oğuzhan / Efe / team | F, G | P0 | 8 |
 
-> PERT kapanış faaliyeti `I` ayrıca kilometre taşı olarak takip edilir; epic
-> değildir. Kritik yol için [PERT ağına](../../CMPE331/pert_chart.plantuml), tarihler
-> için [Gantt çizelgesine](../../CMPE331/gantt_chart.plantuml) bakın.
+> PERT closure activity `I` is tracked separately as a milestone; it is not an
+> epic. See the [PERT network](../../CMPE331/pert_chart.plantuml) for the critical
+> path and the [Gantt chart](../../CMPE331/gantt_chart.plantuml) for dates.
 
-## Hafta 1 alt issue'ları
+## Week 1 Sub-Issues
 
-| ID / Başlık | Epic | Sahip | Bağımlılık | Kabul kriteri | Kanıt alanı | İlk durum |
+| ID / Title | Epic | Owner | Dependency | Acceptance Criterion | Evidence Field | Initial Status |
 |---|---|---|---|---|---|---|
-| W1-01 — Baseline gereksinim ve kapsam teyidi | A | Efe | — | `REQUIREMENTS.md` v1.0 baz kabul edilir; Charter dışı kapsam eklenmez; insan karar kuralı görünürdür. | Baseline bağlantısı, inceleme notu/PR | Done |
-| W1-02 — Project backlog yapılandırması | A | Emirhan (Efe'den devraldı) | W1-01 | Project adı, yedi alan ve üç görünüm tanımlanır; A–H epic'leri ve alt issue'lar bağlanır. | Project URL'si, ekran görüntüsü veya bu dosya; `BLK-01` | Blocked |
-| W1-03 — Veri varlıkları ve minimizasyon analizi | B | Efe / Kaan | W1-01 | Dokuz çekirdek varlık, ilişkiler, GCS/Mongo ayrımı, saklanmayacak veri ve audit ilkeleri belgelenir. | `ANALYSIS.md` bölüm 1–3, PR | Done |
-| W1-04 — RBAC ve pipeline insan kontrolü | B | Efe / Oğuzhan | W1-01 | Beş rolün izin matrisi, atama kısıtları ve Offer/Rejected için yetkili insan kuralı belgelenir. | `ANALYSIS.md` bölüm 4–5, PR | Done |
-| W1-05 — OpenAPI sözleşmesi taslağı | C | Efe | W1-03, W1-04 | OpenAPI 3.x belgesi JWT, 401/403/422, şemalar ve belirtilen endpointleri içerir; AI karar endpointi yoktur. | `api/openapi.yaml`, validator çıktısı/PR | Done |
-| W1-06 — İzlenebilirlik ve risk kaydı | A / B | Efe / Umut / Emirhan | W1-01 | Her FR/NFR için analiz veya sözleşme referansı; açık parametreler için sahip, karar tarihi ve azaltım kaydı vardır. | `ANALYSIS.md` bölüm 6–7, PR | Done |
-| W1-07 — Hafta 1 kalite kontrolü | A | Umut | W1-03–W1-06 | Markdown bağlantıları, Mermaid ve OpenAPI doğrulanır; issue satırlarında sahip/kabul/kanıt alanları bulunur. | Doğrulama komut çıktısı/PR | Ready |
+| W1-01 — Baseline requirement and scope confirmation | A | Efe | — | `REQUIREMENTS.md` v1.0 is accepted as baseline; no out-of-Charter scope is added; human decision rule is visible. | Baseline link, review note/PR | Done |
+| W1-02 — Project backlog configuration | A | Emirhan (handed over from Efe) | W1-01 | Project name, seven fields, and three views are defined; epics A–H and sub-issues are linked. | Project URL, screenshot, or this file; `BLK-01` | Blocked |
+| W1-03 — Data entities and minimization analysis | B | Efe / Kaan | W1-01 | Nine core entities, relationships, GCS/Mongo separation, non-retained data, and audit principles are documented. | `ANALYSIS.md` sections 1–3, PR | Done |
+| W1-04 — RBAC and pipeline human control | B | Efe / Oğuzhan | W1-01 | Five-role permission matrix, assignment constraints, and authorized human rule for Offer/Rejected are documented. | `ANALYSIS.md` sections 4–5, PR | Done |
+| W1-05 — OpenAPI contract draft | C | Efe | W1-03, W1-04 | OpenAPI 3.x document includes JWT, 401/403/422, schemas, and specified endpoints; no AI decision endpoint exists. | `api/openapi.yaml`, validator output/PR | Done |
+| W1-06 — Traceability and risk register | A / B | Efe / Umut / Emirhan | W1-01 | Every FR/NFR has an analysis or contract reference; open parameters have an owner, decision date, and mitigation record. | `ANALYSIS.md` sections 6–7, PR | Done |
+| W1-07 — Week 1 quality check | A | Umut | W1-03–W1-06 | Markdown links, Mermaid, and OpenAPI are validated; issue rows contain owner/acceptance/evidence fields. | Validation command output/PR | Ready |
 
-## İçe aktarma ve işletim notu
+## Import and Operating Note
 
-Her satır GitHub issue'ya aktarılır; `Work Package` alanı epic harfi, `Week`
-alanı hedef hafta, `Evidence/PR` alanı yukarıdaki kanıtla doldurulur. Pazartesi
-günleri uygun işler `Ready`'ye, aktif işler `In Progress`'e alınır. Her pazar
-kabul kanıtı ve `Blocker` gözden geçirilir. `BLK-01` çözüldüğünde W1-02'nin
-durumu `Ready` olur; bu dosya Project ile eşitlenir.
+Each row is imported into a GitHub issue; the `Work Package` field is populated
+with the epic letter, the `Week` field with the target week, and the
+`Evidence/PR` field with the evidence above. On Mondays, eligible tasks are
+moved to `Ready` and active tasks to `In Progress`. Every Sunday, acceptance
+evidence and `Blocker` status are reviewed. When `BLK-01` is resolved, W1-02
+moves to `Ready` and this file is synchronized with the Project.

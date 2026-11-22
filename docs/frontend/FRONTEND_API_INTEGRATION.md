@@ -1,24 +1,24 @@
-# Frontend — FastAPI Entegrasyon Rehberi
+# Frontend — FastAPI Integration Guide
 
-Bu rehber, React/Vite istemcisinin HireTrack FastAPI backend'ine güvenli ve
-tutarlı biçimde bağlanması içindir. Frontend **MongoDB Atlas'a doğrudan
-bağlanmaz**; tüm veri erişimi FastAPI endpoint'leri üzerinden yapılır.
+This guide describes how to connect the React/Vite client to the HireTrack FastAPI
+backend securely and consistently. The frontend **never connects directly to
+MongoDB Atlas**; all data access goes through FastAPI endpoints.
 
-**6 Kasım 2026 — AWS-DOC-01:** Güncel bulut hedefi AWS; frontend/API
-barındırma servisleri ve origin'leri henüz seçilmedi. [Geçiş kaydı](../architecture/AWS_TRANSITION.md)
-ana kaynaktır. Gelecekte HTTPS, SPA deep-link yönlendirmesi ve açık CORS
-origin'leri aynı kaynak commit'iyle doğrulanacak. `VITE_API_BASE_URL` build
-ayarına seçilmiş API adresi girilir; `VITE_*` alanlarına AWS anahtarı veya
-sunucu sırrı konmaz. Yerel çalışma adımları değişmez; canlı AWS kabulü yoktur.
+**6 November 2026 — AWS-DOC-01:** The current cloud target is AWS; frontend/API
+hosting services and origins have not yet been selected. The [transition record](../architecture/AWS_TRANSITION.md)
+is the primary source. In the future, HTTPS, SPA deep-link routing, and explicit CORS
+origins will be verified against the same source commit. The selected API address is entered
+into the `VITE_API_BASE_URL` build setting; AWS keys or server secrets are never placed in
+`VITE_*` fields. Local development steps remain unchanged; there is no live AWS acceptance yet.
 
 ```text
 React / Vite → Axios → FastAPI (http://localhost:8000/v1) → MongoDB Atlas
 ```
 
-## 1. Backend'i başlatma
+## 1. Starting the Backend
 
-Backend sahibi, Atlas URI'si bulunan yerel `backend/.env` dosyasıyla şu komutu
-çalıştırır:
+With a local `backend/.env` file containing the Atlas URI, the backend owner runs
+the following command:
 
 ```bash
 cd backend
@@ -26,13 +26,13 @@ source .venv/bin/activate
 uvicorn app.main:app --reload
 ```
 
-Başarılı bağlantıyı doğrulamak için:
+To verify a successful connection:
 
 ```bash
 curl http://localhost:8000/v1/health
 ```
 
-Beklenen cevap:
+Expected response:
 
 ```json
 {
@@ -43,25 +43,25 @@ Beklenen cevap:
 }
 ```
 
-`degraded` durumu backend'in erişilebilir olduğunu ancak Atlas URI'sinin eksik
-olduğunu veya veritabanına ulaşılamadığını gösterir. URI, parola ve Atlas
-bağlantı ayrıntıları frontend'e verilmez.
+A `degraded` status indicates that the backend is reachable, but the Atlas URI is
+missing or the database cannot be reached. The URI, password, and Atlas connection
+details are never exposed to the frontend.
 
-## 2. Vite ortam değişkeni
+## 2. Vite Environment Variable
 
-Frontend projesinde `.env.local` oluşturun:
+Create `.env.local` in the frontend project:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000/v1
 ```
 
-Vite yalnız `VITE_` ile başlayan değişkenleri istemciye aktarır. Bu nedenle bu
-dosyaya MongoDB URI'si, Atlas database user parolası, JWT imzalama anahtarı
-veya başka bir gizli değer koymayın. `.env.local` kaynak kontrolüne eklenmez.
+Vite exposes only variables prefixed with `VITE_` to the client. Therefore, never put
+the MongoDB URI, Atlas database user password, JWT signing key, or any other secret value
+in this file. `.env.local` is not added to source control.
 
-## 3. Axios istemcisi
+## 3. Axios Client
 
-Önerilen dosya: `src/lib/api.ts`.
+Recommended file: `src/lib/api.ts`.
 
 ```ts
 import axios from "axios";
@@ -83,14 +83,14 @@ api.interceptors.request.use((config) => {
 });
 ```
 
-JWT yalnız `/auth/login` başarılı olduğunda bellek içi oturuma alınır; token
-yoksa `Authorization` başlığı gönderilmez. Token'ı kalıcı tarayıcı depolamasına,
-loga veya hata mesajına koymayın. Aday erişimi ve upload token'ları bu iç
-kullanıcı JWT interceptor'ından ayrı tutulur.
+A JWT is stored in the in-memory session only when `/auth/login` succeeds; if there
+is no token, the `Authorization` header is not sent. Never store the token in persistent
+browser storage, logs, or error messages. Candidate access and upload tokens are kept
+separate from this internal user JWT interceptor.
 
-## 4. İlk bağlantı testi
+## 4. Initial Connection Test
 
-Örnek React bileşeni:
+Example React component:
 
 ```tsx
 import { useEffect, useState } from "react";
@@ -114,98 +114,95 @@ export function ApiStatus() {
 }
 ```
 
-Tarayıcı ağ sekmesinde istek adresinin
-`http://localhost:8000/v1/health`, yanıtın da `200` ve `status: "ok"` olduğunu
-doğrulayın.
+In the browser network tab, verify that the request URL is
+`http://localhost:8000/v1/health` and the response is `200` with `status: "ok"`.
 
 ## 5. CORS
 
-Backend varsayılan olarak Vite geliştirme sunucusuna izin verir:
+By default, the backend allows the Vite development server:
 
 ```text
 http://localhost:5173
 ```
 
-Frontend başka bir portta çalışıyorsa backend'in `backend/.env` dosyasındaki
-`CORS_ORIGINS` değerine, virgülle ayrılmış biçimde eklenmelidir:
+If the frontend runs on a different port, add it as a comma-separated value to
+`CORS_ORIGINS` in the backend's `backend/.env` file:
 
 ```env
 CORS_ORIGINS=http://localhost:5173,http://localhost:4173
 ```
 
-Backend yeniden başlatılmadan CORS değişikliği uygulanmaz. Geliştirme için
-`*` kullanmayın; özellikle JWT kullanılan isteklerde yalnız güvenilen origin'ler
-tanımlanır.
+CORS changes do not take effect until the backend is restarted. Do not use `*` for
+development; especially for requests using JWTs, only trusted origins are configured.
 
-## 6. Sözleşme ve hata davranışı
+## 6. Contract and Error Behavior
 
-Makinece okunabilir API sözleşmesi [api/openapi.yaml](../../api/openapi.yaml)
-dosyasındadır. Frontend endpoint, istek gövdesi ve yanıt tiplerini bu dosyadan
-uygulamalıdır.
+The machine-readable API contract is in [api/openapi.yaml](../../api/openapi.yaml).
+The frontend must implement endpoints, request bodies, and response types from this file.
 
-| HTTP kodu | Frontend davranışı |
+| HTTP code | Frontend behavior |
 |---|---|
-| `200` / `201` | Başarılı sonucu ekranda göster. |
-| `202` | Upload doğrulandı ve işlem kabul edildi; AI sonucunun hazır olduğunu varsayma. |
-| `401` | Oturum geçersizdir; token'ı temizle ve giriş ekranına yönlendir. |
-| `403` | Yetki yoktur; erişim reddedildi mesajı göster. |
-| `404` | Kaynak bulunamadı mesajı göster. |
-| `422` | Kullanıcının düzeltebileceği alan doğrulama hatalarını göster. |
-| `5xx` / ağ hatası | Genel hata ve yeniden deneme seçeneği göster; gizli teknik ayrıntıları gösterme. |
+| `200` / `201` | Display the successful result on screen. |
+| `202` | Upload verified and processing accepted; do not assume the AI result is ready. |
+| `401` | Session is invalid; clear the token and redirect to the login screen. |
+| `403` | Unauthorized; display an access denied message. |
+| `404` | Display a resource not found message. |
+| `422` | Display user-correctable field validation errors. |
+| `5xx` / network error | Display a generic error and retry option; do not expose internal technical details. |
 
-Canlı PDF yükleme akışında istemci dosyanın SHA-256 değerini hesaplar, 5 MB
-(API taslağında 5.000.000 bayt) sınırını kontrol eder ve upload başlatma
-yanıtındaki imzalı URL ile **tüm** `upload_headers` değerlerini nesne deposuna PUT isteğine
-gönderir. Ardından `X-Upload-Completion-Token` ile tamamlama endpoint'ini
-çağırır. Backend gerçek nesne sürümünün baytlarını doğrulamadan çıkarım başlamaz;
-istemciye gelen `202` yalnız kabul edilen işlem durumudur. Upload sırrı,
-completion token ve imzalı URL kalıcı depolamaya veya loga yazılmaz.
-`candidate-view` yalnız başvuru durumunu gösterir; AI assessment yetkili iç
-kullanıcı ekranına aittir.
+In the live PDF upload flow, the client computes the file's SHA-256 digest, checks the
+5 MB (5,000,000 bytes in the API draft) limit, and sends a PUT request to the object store
+using the signed URL and **all** `upload_headers` values from the upload initiation
+response. Next, it calls the completion endpoint with `X-Upload-Completion-Token`.
+Extraction does not start until the backend verifies the actual object version's bytes;
+the `202` returned to the client indicates only accepted processing status. The upload secret,
+completion token, and signed URL are never written to persistent storage or logs.
+`candidate-view` shows only application status; the AI assessment belongs to the authorized
+internal user screen.
 
-**8 Kasım 2026 — W5-E01–04:** Yerel API ve AWS-02 S3 adaptör taslağı eklendi.
-S3 taslağı `Content-Type`, `If-None-Match: *` ve Base64
-`x-amz-checksum-sha256` başlıklarını imzalar. İstemci bunları değiştirmeden
-iletir; checksum girişindeki hex SHA-256 ile imzalı başlıktaki Base64 değeri
-aynı kodlama değildir. API CORS her iki upload credential başlığına izin verir;
-S3 bucket CORS ve API Gateway ayarları ayrıca doğrulanacaktır.
+**8 November 2026 — W5-E01–04:** Local API and AWS-02 S3 adapter draft were added.
+The S3 draft signs `Content-Type`, `If-None-Match: *`, and Base64
+`x-amz-checksum-sha256` headers. The client forwards them unmodified;
+the hex SHA-256 in the checksum input and the Base64 value in the signed header do not
+use the same encoding. API CORS allows both upload credential headers;
+S3 bucket CORS and API Gateway settings will be verified separately.
 
-Completion `202` yanıtının `processing_status` alanı tekrar çağrıda
-`completed`, `uncertain` veya `failed` de olabilir; aynı işlem tekrar
-başlatılmaz. Upload hatasında mevcut başvuru korunur; `401` veya `422`
-sonrasında yeni upload intent alınır. `409` kabul edilmiş resume/eşzamanlı
-değişim, `429` yapılandırılmış deneme sınırıdır. Başvuru tekrar oluşturulmaz.
-İmzalı PUT'tan `403` gelirse hedef yenilenebilir. Önceki PUT yanıtı
-kaybolup retry `412` döndürürse istemci completion'a geçer; mevcut
-nesneye ancak backend'in sürüm ve byte doğrulaması başarılı olursa kabul verilir.
+The `processing_status` field of a completion `202` response may also be
+`completed`, `uncertain`, or `failed` on repeated calls; the same job is not
+restarted. On an upload failure, the existing application is preserved; after `401` or `422`,
+a new upload intent is requested. `409` indicates an already accepted resume or concurrent
+modification, and `429` indicates the configured attempt limit. The application is not recreated.
+If the signed PUT returns `403`, the target can be refreshed. If a previous PUT response was
+lost and a retry returns `412`, the client proceeds to completion; the existing
+object is accepted only if the backend's version and byte verification succeeds.
 
-`frontend/src/applications.ts`, Barkın'ın önceden alınmış `d238d28` istemcisi
-temelinde bu sözleşmeye uyarlandı. Bu daldaki aday formu hâlâ demo akışını
-kullanır; Barkın'ın ayrı W5 UI dalıyla birleşme ve gerçek tarayıcı kabulü açık.
-Personel başvuru okumaları güvenli `processing_status` ve varsa
-`processing_anomaly_code` döndürür; token/nesne anahtarı döndürmez.
+`frontend/src/applications.ts` was adapted to this contract based on Barkın's previously
+merged `d238d28` client. The candidate form on this branch still uses the demo flow;
+merging with Barkın's separate W5 UI branch and real browser acceptance remain open.
+Staff application reads return a safe `processing_status` and, if present,
+`processing_anomaly_code`; they never return tokens or object keys.
 
-**Canlı açılış kapısı:** Efe/Emirhan güvenlik süreleri, saklama ve gerçek
-SDK/runtime bileşimini; Kaan iş yürütme/toparlanmasını; Barkın/Umut canlı
-başlık/CORS/tekrar akışını doğrular. Bu kararlar ve staging kanıtı gelmeden
-varsayılan backend upload için `503` döndürür. İstemci AWS kimliği almaz.
+**Live launch gate:** Efe/Emirhan verify security TTLs, retention, and actual
+SDK/runtime composition; Kaan verifies job execution/recovery; Barkın/Umut verify live
+header/CORS/retry flows. Until these decisions and staging evidence arrive, the default
+backend returns `503` for upload. The client never receives AWS credentials.
 
-## 7. İnsan kontrolü kuralı
+## 7. Human Control Rule
 
-Assessment endpoint'inden gelen AI sonucu tavsiyedir. Frontend, assessment'ı
-"AI destekli" olarak etiketlemeli; belirsizlik veya anomaly bilgisini görünür
-kılmalıdır. `Offer` ve `Rejected` pipeline geçişleri yalnız yetkili, oturum
-açmış insan kullanıcı tarafından başlatılabilir. AI sonucuna göre otomatik
-geçiş veya otomatik karar veren bir UI akışı oluşturulmaz.
+The AI result returned by the assessment endpoint is advisory. The frontend must label
+the assessment as "AI-assisted" and make any uncertainty or anomaly information visible.
+`Offer` and `Rejected` pipeline transitions can only be initiated by an authorized,
+logged-in human user. No UI flow may perform automatic transitions or automatic decisions
+based on AI output.
 
-## Bağlantı kontrol listesi
+## Connection Checklist
 
-- [ ] Backend `GET /v1/health` yanıtında `status: "ok"` döner.
-- [ ] Frontend `.env.local` içinde yalnız `VITE_API_BASE_URL` bulunur.
-- [ ] Vite URL'si `/v1` ile biter.
-- [ ] Tarayıcı isteğinde CORS hatası yoktur.
-- [ ] Atlas URI'si, database user parolası veya JWT anahtarı frontend kodunda
-      ya da Git'te yoktur.
+- [ ] Backend returns `status: "ok"` on `GET /v1/health`.
+- [ ] Frontend `.env.local` contains only `VITE_API_BASE_URL`.
+- [ ] Vite URL ends with `/v1`.
+- [ ] Browser requests produce no CORS errors.
+- [ ] No Atlas URI, database user password, or JWT key exists in frontend code
+      or in Git.
 
 ## DEL-04 contract handoff — 12 November 2026
 

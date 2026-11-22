@@ -1,28 +1,28 @@
 # HireTrack — Week 1 QA Report
 
-**Task:** W1-07 — Hafta 1 Kalite Kontrolü  
-**QA Owner:** Umut Ergin Kaya  
-**Date:** 07 October 2026  
-**Branch:** `umut_feat`  
+**Task:** W1-07 — Week 1 Quality Check
+**QA Owner:** Umut Ergin Kaya
+**Date:** 07 October 2026
+**Branch:** `umut_feat`
 **Result:** PASS
 
 ## 1. Scope
 
-W1-07 acceptance criteria kapsamında aşağıdaki kontroller gerçekleştirildi:
+Under the W1-07 acceptance criteria, the following checks were executed:
 
-- Markdown yerel bağlantılarının doğrulanması
-- Mermaid diyagramlarının syntax/render doğrulaması
-- OpenAPI sözleşmesinin YAML ve OpenAPI standardı açısından doğrulanması
-- Hafta 1 backlog issue satırlarında Owner, Acceptance Criteria ve Evidence alanlarının kontrolü
+- Validation of local Markdown links
+- Syntax and render validation of Mermaid diagrams
+- Validation of the OpenAPI contract against YAML and OpenAPI standards
+- Verification of Owner, Acceptance Criteria, and Evidence fields across Week 1 backlog issue rows
 
-Ek olarak mevcut backend testleri ve geliştirme ortamındaki health/docs endpointleri kontrol edildi.
+In addition, existing backend tests and the health/docs endpoints in the development environment were verified.
 
 ## 2. Test Results
 
 | Check | Result | Evidence |
 |---|---|---|
 | Local Markdown links | PASS | Broken local link: 0 |
-| Mermaid diagrams | PASS | 5/5 diagram successfully rendered with Mermaid CLI 12.0.0 |
+| Mermaid diagrams | PASS | 5/5 diagrams successfully rendered with Mermaid CLI 12.0.0 |
 | OpenAPI YAML syntax | PASS | YAML parsed successfully |
 | OpenAPI specification | PASS | Redocly CLI validation: valid, 0 errors, 2 warnings |
 | Week 1 backlog fields | PASS | 7/7 issues contain Owner, Acceptance Criteria and Evidence |
@@ -34,7 +34,7 @@ Ek olarak mevcut backend testleri ve geliştirme ortamındaki health/docs endpoi
 
 ### Markdown local links
 
-PowerShell ile `.venv`, `.pytest_cache`, `node_modules` ve `.git` dışarıda bırakılarak Markdown dosyalarındaki yerel bağlantılar `Test-Path` ile doğrulandı.
+Using PowerShell, local links in Markdown files were validated with `Test-Path`, excluding `.venv`, `.pytest_cache`, `node_modules`, and `.git`.
 
 Result:
 
@@ -44,7 +44,7 @@ PASS: Tum local Markdown linkleri gecerli.
 
 ### Mermaid
 
-Repository içinde toplam 5 Mermaid bloğu bulundu:
+A total of 5 Mermaid blocks were found in the repository:
 
 - `docs/ANALYSIS.md`: 1
 - `docs/PERT_GANTT_PLAN.md`: 2
@@ -62,7 +62,7 @@ Version:
 12.0.0
 ```
 
-Beş diyagram geçici `.mmd` dosyalarına çıkarıldı ve Mermaid CLI ile SVG render testi gerçekleştirildi.
+All five diagrams were extracted into temporary `.mmd` files and tested for SVG rendering with Mermaid CLI.
 
 Result:
 
@@ -118,41 +118,41 @@ Result:
 
 ## 4. Backlog Field Validation
 
-`docs/WEEK_01_BACKLOG.md` içindeki W1-01 — W1-07 satırları incelendi.
+Rows W1-01 through W1-07 in `docs/WEEK_01_BACKLOG.md` were inspected.
 
 | Field | Result |
 |---|---|
-| Owner / Sahip | PASS — 7/7 |
-| Acceptance Criteria / Kabul kriteri | PASS — 7/7 |
-| Evidence / Kanıt alanı | PASS — 7/7 |
+| Owner | PASS — 7/7 |
+| Acceptance Criteria | PASS — 7/7 |
+| Evidence | PASS — 7/7 |
 
 ## 5. QA Observations
 
 ### OBS-01 — OpenAPI lint warnings
 
-OpenAPI sözleşmesi geçerli olmakla birlikte Redocly iki warning bildirdi:
+While the OpenAPI contract is valid, Redocly reported two warnings:
 
-1. `info.license` nesnesinde `url` veya `identifier` alanı bulunmuyor.
-2. `/health` operasyonunda bir `4XX` response tanımı bulunmuyor.
+1. The `info.license` object does not contain a `url` or `identifier` field.
+2. The `/health` operation does not define a `4XX` response.
 
-**Severity:** Low  
+**Severity:** Low
 **W1-07 impact:** Non-blocking
 
 ### OBS-02 — Planning document inconsistency
 
-`docs/PERT_GANTT_PLAN.md` ve `docs/PROJECT_PLAN.md` arasında plan başlangıcı ve kritik yol açısından tutarsızlık gözlemlendi.
+An inconsistency was observed between `docs/PERT_GANTT_PLAN.md` and `docs/PROJECT_PLAN.md` regarding the plan start date and critical path.
 
-- `PERT_GANTT_PLAN.md`: plan başlangıcı 5 Ekim 2026; kritik yol `A → B → C → D → F → H → I`
-- `PROJECT_PLAN.md`: plan başlangıcı 6 Ekim 2026; kritik yol `A → B → C → D → E → G → H`
+- `PERT_GANTT_PLAN.md`: plan start date 5 October 2026; critical path `A → B → C → D → F → H → I`
+- `PROJECT_PLAN.md`: plan start date 6 October 2026; critical path `A → B → C → D → E → G → H`
 
-Dokümanların tek kanonik plan üzerinde hizalanması önerilir.
+Aligning the documents around a single canonical plan is recommended.
 
-**Severity:** Medium  
+**Severity:** Medium
 **W1-07 impact:** Non-blocking for syntax validation; documentation consistency follow-up recommended.
 
 ### OBS-03 — Development database health
 
-Development backend çalışırken `/v1/health` endpointi HTTP 200 döndürdü ancak response:
+While the development backend was running, the `/v1/health` endpoint returned HTTP 200 with the following response:
 
 ```json
 {
@@ -163,29 +163,29 @@ Development backend çalışırken `/v1/health` endpointi HTTP 200 döndürdü a
 }
 ```
 
-şeklindeydi. `/docs` ve `/openapi.json` HTTP 200 ile erişilebildi.
+`/docs` and `/openapi.json` were accessible with HTTP 200.
 
-Bu bulgu environment/database connectivity kontrolü için backend ekibine iletilmelidir. Health response içinde credential/connection string gibi secret bilgi gözlemlenmedi.
+This finding should be forwarded to the backend team for an environment/database connectivity check. No secret information such as credentials or connection strings was observed in the health response.
 
-**Severity:** Environment / integration observation  
+**Severity:** Environment / integration observation
 **W1-07 impact:** Non-blocking for documentation validation.
 
 ### OBS-04 — Test dependency deprecation warning
 
-Pytest çalıştırılırken FastAPI/Starlette TestClient tarafında `httpx` kullanımıyla ilgili bir deprecation warning gözlemlendi. Test sonucu etkilenmedi (`2 passed`).
+While running Pytest, a deprecation warning related to `httpx` usage in FastAPI/Starlette `TestClient` was observed. The test outcome was unaffected (`2 passed`).
 
-**Severity:** Low  
+**Severity:** Low
 **W1-07 impact:** Non-blocking
 
 ## 6. Acceptance Decision
 
-W1-07 acceptance criteria karşılanmıştır:
+W1-07 acceptance criteria have been satisfied:
 
-- Markdown bağlantıları doğrulandı — PASS
-- Mermaid diyagramları doğrulandı — PASS (5/5)
-- OpenAPI doğrulandı — PASS (0 errors, 2 non-blocking warnings)
-- Issue satırlarında Owner / Acceptance / Evidence alanları doğrulandı — PASS (7/7)
+- Markdown links validated — PASS
+- Mermaid diagrams validated — PASS (5/5)
+- OpenAPI validated — PASS (0 errors, 2 non-blocking warnings)
+- Owner / Acceptance / Evidence fields on issue rows validated — PASS (7/7)
 
 **Final QA Result: PASS**
 
-Takip gerektiren non-blocking observation'lar ilgili ekip üyelerine/issue'lara aktarılmalıdır.
+Non-blocking observations requiring follow-up should be forwarded to the respective team members and issues.

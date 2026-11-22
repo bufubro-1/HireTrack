@@ -15,6 +15,7 @@ import {
   SCORECARD_CRITERIA,
   StaffApplicationError,
   transitionApplication,
+  type AssessmentBody,
   type CriterionResult,
   type PipelineState,
   type ProcessingStatus,
@@ -60,6 +61,15 @@ export const liveApplicationCopy = {
     assessmentMissing: 'No assessment is available.',
     assessmentDenied: 'You do not have permission to view this assessment.',
     assessmentRetry: 'Retry assessment',
+    latestAnalysis: 'Latest analysis',
+    publishedAssessment: 'Last published assessment',
+    publishedNone: 'No published assessment is available.',
+    publishedUnavailable: 'The published assessment could not be verified.',
+    resumeVersion: 'Resume input',
+    criteriaVersion: 'Job criteria input',
+    inputCurrent: 'Current input version',
+    inputOlder: 'Older input version',
+    inputUnknown: 'Input version not recorded or current version unavailable.',
     refresh: 'Refresh applications',
     clearFilters: 'Clear filters',
     liveNotice: 'Connected API mode. Candidate profiles and AI-assisted assessments are loaded from your organization’s backend.',
@@ -139,6 +149,15 @@ export const liveApplicationCopy = {
     assessmentMissing: 'Değerlendirme bulunamadı.',
     assessmentDenied: 'Bu değerlendirmeyi görüntüleme yetkin yok.',
     assessmentRetry: 'Değerlendirmeyi yeniden dene',
+    latestAnalysis: 'En son analiz',
+    publishedAssessment: 'Son yayımlanan değerlendirme',
+    publishedNone: 'Yayımlanmış değerlendirme bulunmuyor.',
+    publishedUnavailable: 'Yayımlanan değerlendirme doğrulanamadı.',
+    resumeVersion: 'Özgeçmiş girdisi',
+    criteriaVersion: 'İş kriterleri girdisi',
+    inputCurrent: 'Güncel girdi sürümü',
+    inputOlder: 'Eski girdi sürümü',
+    inputUnknown: 'Girdi sürümü kaydedilmemiş veya güncel sürüm kullanılamıyor.',
     refresh: 'Başvuruları yenile',
     clearFilters: 'Filtreleri temizle',
     liveNotice: 'API bağlantı modu. Aday profilleri ve yapay zeka destekli değerlendirmeler kurumunun backend sisteminden yüklenir.',
@@ -1264,6 +1283,45 @@ function LiveCandidateAssessment({ id }: { id: string }) {
   }
 
   const { assessment } = result;
+  const last = assessment.last_successful;
+  if (!last) return <AssessmentDetails assessment={assessment} />;
+  const run = assessment.latest_run;
+  const provenanceLabel = (value: boolean | null) => value === null ? copy.inputUnknown : value ? copy.inputCurrent : copy.inputOlder;
+  return (
+    <div className="panel-stack">
+      {(!run || last.state !== 'available' || !last.is_latest) && (
+        <Panel>
+          <h2>{copy.latestAnalysis}</h2>
+          {run ? <>
+            <StatusBadge tone={processingTone(run.processing_status)}>{persona.processingStates[run.processing_status]}</StatusBadge>
+            <dl className="review-details"><div><dt>{copy.runId}</dt><dd>{run.run_id}</dd></div></dl>
+            {['pending', 'processing', 'failed'].includes(run.processing_status) && <p>{persona[run.processing_status as 'pending' | 'processing' | 'failed']}</p>}
+            {run.anomaly_code && <p>{copy.anomalyCode}: {run.anomaly_code}</p>}
+          </> : <p>{persona.pending}</p>}
+        </Panel>
+      )}
+      {last.state === 'available' ? <>
+        <Panel>
+          <h2>{copy.publishedAssessment}</h2>
+          <p><time dateTime={last.result_date}>{last.result_date}</time></p>
+          <dl className="review-details">
+            <div><dt>{copy.resumeVersion}</dt><dd>{provenanceLabel(last.provenance.resume_version_is_current)}</dd></div>
+            <div><dt>{copy.criteriaVersion}</dt><dd>{provenanceLabel(last.provenance.job_criteria_is_current)}</dd></div>
+          </dl>
+        </Panel>
+        <AssessmentDetails assessment={last.assessment} />
+      </> : <Panel>
+        <StatePanel kind={last.state === 'none' ? 'empty' : 'error'} message={last.state === 'none' ? copy.publishedNone : copy.publishedUnavailable} />
+        {last.state === 'unavailable' && <Button onClick={() => { setResult(null); setAttempt(value => value + 1); }}>{copy.assessmentRetry}</Button>}
+      </Panel>}
+    </div>
+  );
+}
+
+function AssessmentDetails({ assessment }: { assessment: AssessmentBody }) {
+  const language = useLanguage(state => state.language);
+  const copy = liveApplicationCopy[language];
+  const persona = personaCopy[language];
   const processing = assessment.processing_status;
   const profile = assessment.profile;
   const showFitRating = processing === 'completed' && typeof assessment.fit_rating === 'number';

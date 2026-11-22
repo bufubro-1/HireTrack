@@ -1,116 +1,134 @@
-# HireTrack — Bulut mimarisi önerisi
+# HireTrack — Cloud Architecture Proposal
 
-**Sahip:** Emirhan Sandal · **Tarih:** 14 Ekim 2026 · **Hedef:** 2. hafta
-**Durum:** 16 Ekimde temel staging kaynakları oluşturuldu; canlı servis ve
-secret/Atlas bağımlılıkları bekliyor.
+**Owner:** Emirhan Sandal · **Date:** 14 October 2026 · **Target:** Week 2
+**Status:** Foundational staging resources were created on 16 October; live service and
+secret/Atlas dependencies remain pending.
 
-> **6 Kasım 2026 — AWS-DOC-01 güncel yönlendirme:** Bu belge ve bağlı GCP
-> diyagramı Ekim ayının tarihsel tasarım/kurulum kaydıdır. Aşağıdaki sağlayıcı
-> uyuşmazlığı ve durum ifadeleri o tarihe aittir; güncel cloud hedefi AWS,
-> servis seçimi açıktır. Yeni mimari seçenekleri, IAM/ağ/bütçe kararları ve
-> kabul kapıları [AWS geçiş kaydındadır](../../architecture/AWS_TRANSITION.md).
-> GCP kaynak, billing ve izin kanıtı AWS'ye aktarılmış veya AWS'de doğrulanmış
-> sayılmaz. Bu ek önceki raporu ya da GCP kaynaklarını değiştirmez.
+> **6 November 2026 — AWS-DOC-01 current guidance:** This document and its linked
+> GCP diagram are the historical October design and setup record. The provider
+> discrepancy and status statements below belong to that date; the current cloud
+> target is AWS, with service selection open. New architecture options,
+> IAM/network/budget decisions, and acceptance gates are documented in the
+> [AWS transition record](../../architecture/AWS_TRANSITION.md). GCP resource,
+> billing, and permission evidence is not assumed to be transferred to or
+> verified in AWS. This note does not alter the historical report or GCP
+> resources.
 
-## Kaynak ve karar sınırı
+## Sources and decision boundaries
 
-[Personel planı](../../PERSONEL_PLAN.md) Cloud Run, Firebase Hosting, GCS ve
-Secret Manager tasarımını Emirhan'a atar. [Gereksinimler](../../REQUIREMENTS.md)
-NFR-04, NFR-05, NFR-06 ve NFR-09 güvenlik, toparlanabilirlik ve dağıtım sınırıdır.
-[Ders yönergesi](../../CMPE331/syllabus.md) mimari diyagram ve inceleme kanıtı ister.
+The [personnel plan](../../PERSONEL_PLAN.md) assigns Cloud Run, Firebase Hosting,
+GCS, and Secret Manager design to Emirhan. [Requirements](../../REQUIREMENTS.md)
+NFR-04, NFR-05, NFR-06, and NFR-09 define the security, recoverability, and
+deployment boundaries. The [course syllabus](../../CMPE331/syllabus.md) requires
+an architecture diagram and review evidence.
 
-**Karar bekleyen uyuşmazlık:** [Charter bölüm 4](../../CMPE331/CHARTER.md)
-S3/R2 ve Render/App Runner yazarken personel planı GCP seçer. Bu belge haftalık
-GCP görevini tasarlar; charter değişikliği onaylanmış sayılmaz. Efe'nin sağlayıcı
-kararı ve charter güncellemesi dağıtımdan önce kaydedilmelidir.
+**Discrepancy awaiting decision (at October baseline):** [Charter section 4](../../CMPE331/CHARTER.md)
+listed S3/R2 and Render/App Runner while the personnel plan selected GCP. This
+document designs the weekly GCP task; a charter change is not assumed to be
+approved by this proposal alone. Efe's provider decision and charter alignment
+must be recorded prior to deployment.
 
-## Bileşenler ve veri akışı
+## Components and data flow
 
-Kaynak diyagram: [PlantUML mimari şeması](EMIRHAN_CLOUD_ARCHITECTURE.puml).
+Source diagram: [PlantUML architecture diagram](EMIRHAN_CLOUD_ARCHITECTURE.puml).
 
-| Bileşen | Görevi | Sakladığı veri |
+| Component | Responsibility | Stored data |
 |---|---|---|
-| Firebase Hosting | React/Vite çıktısını HTTPS ile sunmak; SPA yollarını `index.html`e yönlendirmek | Statik dosyalar; aday verisi ve secret yok |
-| Cloud Run | FastAPI `/v1` API'si, JWT/RBAC, yükleme yetkilendirme ve iş durumu | Kalıcı veri yerine MongoDB/GCS referansları |
-| MongoDB Atlas | Kullanıcı, ilan, başvuru, assessment, iş durumu ve minimal audit | Yapılandırılmış kayıtlar; PDF'nin kendisi değil |
-| GCS | Özel PDF nesneleri | Özgeçmiş dosyaları; public bucket yok |
-| Secret Manager | Backend bağlantı ve sağlayıcı sırları | MongoDB URI; auth/AI/email uygulanınca ilgili secret'lar |
-| Artifact Registry | Cloud Run container image'ları | Commit ile ilişkilendirilmiş image digest'leri |
-| Cloud Logging | Operasyon hataları ve dağıtım izlenebilirliği | Request/iş ID, hata kodu; CV metni, token ve URL imzası yok |
+| Firebase Hosting | Serve React/Vite build over HTTPS; rewrite SPA routes to `index.html` | Static assets; no candidate data or secrets |
+| Cloud Run | FastAPI `/v1` API, JWT/RBAC, upload authorization, and job state | MongoDB/GCS references rather than local persistent state |
+| MongoDB Atlas | Users, job postings, applications, assessments, job state, and minimal audit logs | Structured records; not the raw PDF file itself |
+| GCS | Private PDF objects | Resume files; no public buckets |
+| Secret Manager | Backend connection and provider secrets | MongoDB URI; auth/AI/email secrets once implemented |
+| Artifact Registry | Cloud Run container images | Image digests associated with commit SHAs |
+| Cloud Logging | Operational errors and deployment observability | Request/job IDs, error codes; no CV text, tokens, or URL signatures |
 
-Önerilen akış:
+Proposed flow:
 
-1. Tarayıcı Firebase'den arayüzü yükler ve Cloud Run'a HTTPS isteği yapar.
-2. Backend uygulama yetkisini ve girdiyi doğrular. CORS yalnızca ilgili frontend
-   origin'lerini kabul eder; CORS bir yetkilendirme mekanizması değildir.
-3. Backend başvuruya bağlı, tahmin edilemeyen nesne anahtarı için kısa ömürlü,
-   yöntemi ve nesnesi kısıtlı yükleme URL'si üretir. Aday GCS'ye PDF yükler.
-4. Finalization API'si nesne sahibini, gerçekten yüklenmiş boyutu, PDF içeriğini
-   ve checksum'u doğrular; istemcinin MIME bildirimine tek başına güvenmez.
-   Doğrulanmamış dosya AI işlemine alınmaz.
-5. PDF/AI işinin durumu ve hataları MongoDB'ye yazılır. Yetkili insan sonuçları
-   inceler; `Offer`/`Rejected` kararı AI tarafından verilmez.
+1. The browser loads the UI from Firebase Hosting and makes HTTPS requests to Cloud Run.
+2. The backend validates application permissions and input payloads. CORS accepts
+   only the designated frontend origins; CORS is not an authorization boundary.
+3. The backend generates a short-lived, method- and object-restricted signed
+   upload URL for an unguessable object key bound to the application. The
+   candidate uploads the PDF directly to GCS.
+4. The finalization API verifies object ownership, actual uploaded byte size, PDF
+   signature/content, and checksum rather than trusting client-supplied MIME
+   metadata alone. Unverified files never enter AI processing.
+5. PDF/AI job status and anomaly codes are persisted to MongoDB. Authorized human
+   reviewers inspect the results; `Offer` and `Rejected` decisions are never
+   made by AI.
 
-[GCS signed URL](https://cloud.google.com/storage/docs/access-control/signed-urls)
-URL'yi bilen kişiye süre boyunca erişim verdiği için tam URL loglanmaz.
-URL ömrü ve PDF üst boyutu henüz onaylanmamıştır; değerler R-01/R-06 kararına bağlıdır.
+Because a [GCS signed URL](https://cloud.google.com/storage/docs/access-control/signed-urls)
+grants access to anyone possessing the link during its validity window, full
+signed URLs are never logged. URL TTL and maximum PDF byte size depend on the
+R-01/R-06 decisions.
 
-## Ortam ve erişim tasarımı
+## Environment and access design
 
-- Geliştirme: yerel backend/frontend, sentetik veri ve mocks.
-- Staging: ayrı bucket, secret, Atlas veritabanı ve runtime hesabı. Demo ortamı
-  ayrımı dağıtım haftasında kesinleştirilir; production aday verisi kullanılmaz.
-- Cloud Run bölgesi, GCS konumu ve Atlas bölgesi birlikte seçilir; veri konumu,
-  erişim, hizmet kullanılabilirliği ve bütçe doğrulanmadan bölge sabitlenmez.
-- Runtime hesabı yalnızca kendi ortam bucket'ındaki gereken nesne işlemlerine
-  ve gereken secret'lara erişir. Project-wide Owner/Editor yetkisi verilmez.
-- Signed URL üretiminde anahtar dosyası yerine servis hesabı imzalama yetkisi
-  değerlendirilir; imzalayan hesabın nesne erişimi ve `signBlob` yetkisi ayrıca
-  doğrulanır. Silme yetkisi ancak onaylanmış silme akışı gerektiriyorsa verilir.
-- Deployment hesabı runtime hesabından ayrıdır. GitHub Actions için
-  [Workload Identity Federation](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
-  önerilir; güven repo ve deployment branch/environment ile sınırlandırılır.
-- Atlas erişimi TLS ve sınırlı DB kullanıcısıyla sağlanır. Cloud Run çıkışının
-  Atlas allowlist'ine nasıl alınacağı açık karardır; `0.0.0.0/0` varsayılan çözüm değildir.
+- Development: local backend/frontend, synthetic fixtures, and mocks.
+- Staging: dedicated bucket, secrets, Atlas database, and runtime service
+  account. Demo environment separation is finalized during deployment week;
+  production/real candidate data is never used.
+- Cloud Run region, GCS location, and Atlas region are selected together; regions
+  are not locked before verifying data locality, access, service availability,
+  and budget.
+- The runtime service account accesses only the required object operations in its
+  environment bucket and the required secrets. Project-wide Owner/Editor roles
+  are never granted.
+- For signed URL generation, service account IAM signing is preferred over
+  exported JSON key files; object permissions and `signBlob` authority on the
+  signing identity are verified separately. Object deletion permission is granted
+  only if required by an approved deletion/cleanup flow.
+- The deployment identity is separate from the runtime identity. For GitHub
+  Actions, [Workload Identity Federation](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
+  is used with trust restricted to the repository and deployment
+  branch/environment.
+- Atlas connectivity uses TLS and a least-privilege database user. How Cloud Run
+  egress is added to the Atlas network allowlist remains an open decision;
+  `0.0.0.0/0` is not an accepted default solution.
 
-## Secret ve frontend yapılandırması
+## Secrets and frontend configuration
 
-Mevcut backend alanları `MONGODB_URI`, `MONGODB_DATABASE`, `CORS_ORIGINS`.
-`MONGODB_URI` Secret Manager'dan runtime'a verilir; diğerleri ortam ayarıdır.
-[Cloud Run secret dokümanı](https://cloud.google.com/run/docs/configuring/services/secrets)
-uyarınca environment olarak kullanılan secret sürümü belirli versiyona sabitlenir.
-Yeni JWT/AI/email ayarları ilgili kod eklendiğinde sözleşmeyle tanımlanır.
+Current backend settings are `MONGODB_URI`, `MONGODB_DATABASE`, and
+`CORS_ORIGINS`. `MONGODB_URI` is injected at runtime from Secret Manager; the
+others are environment configuration variables. Per the
+[Cloud Run secrets documentation](https://cloud.google.com/run/docs/configuring/services/secrets),
+secrets mounted as environment variables are pinned to a specific version. New
+JWT/AI/email settings are defined by contract as their corresponding code lands.
 
-Frontend `VITE_API_BASE_URL` ve `VITE_USE_MOCKS` build sırasında belirlenir.
-`VITE_*` içine secret konmaz. Mevcut backend iş/auth endpointlerini henüz
-uygulamadığı için mock kapalı bir arayüz tam ürün olarak sunulamaz.
+Frontend `VITE_API_BASE_URL` and `VITE_USE_MOCKS` are set at build time. No
+secrets are ever placed into `VITE_*` variables. While backend business/auth
+endpoints remain unimplemented, a mock-disabled UI cannot be presented as a
+complete live product.
 
-## İş sürekliliği, izleme ve geri dönüş
+## Continuity, observability, and rollback
 
-Personel planındaki `BackgroundTasks` kalıcı kuyruk değildir. Cloud Run
-[autoscaling](https://cloud.google.com/run/docs/about-instance-autoscaling)
-nedeniyle instance yaşam döngüsü arka plan işini kesebilir. Efe/Kaan ile
-kalıcı iş durumu, timeout, tekrar deneme ve idempotency tasarımı kararlaştırılır;
-minimum instance seçmek tek başına iş kaybını çözmez. Kabul testi: instance
-kesintisinde başvuru korunmalı ve iş tekrar işlenebilir/hata görünür olmalıdır.
+`BackgroundTasks` mentioned in the personnel plan is not a durable queue. Due to
+Cloud Run [autoscaling](https://cloud.google.com/run/docs/about-instance-autoscaling),
+instance lifecycle events can interrupt in-process background tasks. Persistent
+job state, timeouts, retries, and idempotency are designed with Efe and Kaan;
+setting a minimum instance count alone does not prevent job loss. Acceptance
+criterion: across an instance interruption, the application must be preserved
+and the job must be retryable or surface a visible error state.
 
-Staging doğrulaması yalnız HTTP 200'e bakmaz: mevcut `/v1/health` endpoint'i
-veritabanı yokken 200 ve `degraded` döner. DB bağlı kabulü `status=ok` ve
-`database.status=connected` gerektirir. Loglarda secret/adayı tanımlayan içerik
-olmaması ayrıca doğrulanır. Önceki Cloud Run revision ve frontend sürümü geri
-dönüş için kaydedilir; veri migrasyonu ayrı değerlendirilir.
+Staging verification checks more than an HTTP 200 status code: the `/v1/health`
+endpoint returns 200 with `degraded` when the database is unavailable. Connected
+DB acceptance requires `status=ok` and `database.status=connected`. Logs are
+separately verified to ensure no secrets or candidate-identifying content are
+emitted. The previous Cloud Run revision and frontend release are recorded for
+rollback; data migrations are evaluated separately.
 
-## Açık kararlar ve kabul
+## Open decisions and acceptance
 
-| Konu | Sahip | Gerekli kayıt |
+| Topic | Owner | Required record |
 |---|---|---|
-| GCP ile charter uyumu | Efe / Emirhan | Sağlayıcı kararı ve belge güncellemesi |
-| GCP erişimi, proje ID, billing ve bütçe | Emirhan | `hiretrack-staging`, Free Trial billing ve ₺500 aylık budget alert doğrulandı |
-| Bölge, GCS IAM, signed URL süresi (R-06) | Emirhan | Bölge ve izin matrisi; yükleme erişim testi |
-| PDF boyutu ve doğrulama (R-01) | Efe / Kaan | Backend sınırları ve testleri |
-| Saklama/silme (R-02) | Efe / Emirhan | GCS+MongoDB silme ve audit politikası |
-| Arka plan işi ve Atlas ağ erişimi | Efe / Kaan / Emirhan | Kesinti toparlanma ve bağlantı kanıtı |
+| GCP alignment with Charter | Efe / Emirhan | Provider decision and document update |
+| GCP access, project ID, billing, and budget | Emirhan | `hiretrack-staging`, Free Trial billing, and ₺500 monthly budget alert verified |
+| Region, GCS IAM, signed URL TTL (R-06) | Emirhan | Region and permission matrix; upload access test |
+| PDF size and verification (R-01) | Efe / Kaan | Backend limits and tests |
+| Retention/deletion (R-02) | Efe / Emirhan | GCS + MongoDB deletion and audit policy |
+| Background processing and Atlas network access | Efe / Kaan / Emirhan | Interruption recovery and connectivity evidence |
 
-2. hafta tasarımının kabulü: bileşen/akış diyagramı, ortam ve izin sınırları,
-secret planı, açık karar sahipleri ve insan inceleme kaydı. GCP erişimi ve
-gerçek dağıtım ayrıca kanıtlanır; bu belge onları tamamlandı yapmaz.
+Week 2 design acceptance criteria: component/flow diagram, environment and
+permission boundaries, secret management plan, open decision owners, and human
+review record. GCP runtime connectivity and live deployment are proven
+separately; this document does not mark them complete.

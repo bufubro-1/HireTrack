@@ -1,39 +1,39 @@
-# HireTrack — 1. Hafta Kapanış Raporu
+# HireTrack — Week 1 Closure Report
 
-**Dönem:** 5–11 Ekim 2026
-**Değerlendirme tarihi:** 11 Ekim 2026
-**Kaynak:** [Personel planı](../../PERSONEL_PLAN.md), birleşmiş `main` geçmişi ve depodaki çıktılar
+**Period:** October 5–11, 2026
+**Assessment date:** October 11, 2026
+**Source:** [Personnel plan](../../PERSONEL_PLAN.md), merged `main` history, and outputs in the repository
 
-## Değerlendirme ölçütü
+## Assessment Criterion
 
-Her kişinin [1. hafta hedefi](../../PERSONEL_PLAN.md) somut çıktılarla karşılaştırıldı. Plandaki haftalık tamamlanma ölçütleri ayrıca Project işi/kabul kriteri, PR veya belge onayı, ilgili test ya da karar kanıtı ve blokaj kaydını gerektirir. **Kısmen tamamlandı**, hedefin bir bölümüne dair çıktı bulunup kalan bölümün açık olmasıdır. **Kanıtla doğrulanamadı**, bu depoda kişiye ait hedef çıktısının bulunmamasıdır; kişinin hiç çalışmadığı anlamına gelmez.
+Each person's [Week 1 goal](../../PERSONEL_PLAN.md) was compared against concrete outputs. The weekly completion criteria in the plan also require a Project task/acceptance criterion, a PR or document approval, relevant test or decision evidence, and a blocker record. **Partially completed** means output exists for part of the goal while the remainder stays open. **Could not be verified with evidence** means no output for the person's goal was found in this repository; it does not mean the person did no work at all.
 
-GitHub Project kayıtları ve belge onayları bu çalışma kopyasından doğrulanamadı; depo adresinin web görünümü erişime açık değildi. Branchin `main`e alınması tek başına PR incelemesi, Project güncellemesi veya belge onayı kanıtı sayılmadı. Açık kalanlar [personel planının 2. haftasına](../../PERSONEL_PLAN.md) aktarıldı.
+GitHub Project records and document approvals could not be verified from this working copy; the web view of the repository URL was not accessible. Merging a branch into `main` alone was not counted as evidence of PR review, Project update, or document approval. Open items were carried over to [Week 2 of the personnel plan](../../PERSONEL_PLAN.md).
 
-## Kişi bazında gerçekleşme
+## Individual Accomplishment
 
-| Kişi | 1. hafta hedefi | Görülen kanıt | Sonuç ve açık kalan iş |
+| Person | Week 1 Goal | Observed Evidence | Outcome and Remaining Open Work |
 |---|---|---|---|
-| **Efe Emin Uzundemir** | Backlog/GitHub Project, gereksinim onayı, veri varlıkları, RBAC ve API taslakları | [W1 backlog](../backlog/WEEK_01_BACKLOG.md), [gereksinimler](../../REQUIREMENTS.md), [analiz](../../ANALYSIS.md), [OpenAPI](../../../api/openapi.yaml) ve [gereksinim paketi](../../planning/REQUIREMENTS_SPECIFICATION.md); `8333a04`, `70697ed` | **Kısmen tamamlandı.** Veri, RBAC, API ve belge bazlı backlog çıktıları var. W1-02 Project kurulumu `BLK-01` nedeniyle `Blocked`; Project URL'si ve gereksinim baz onayı kanıtı yok. |
-| **Oğuzhan Yıldırtan** | Workflow kapsamı, aday durumları ve olay envanteri | [Gereksinimler](../../REQUIREMENTS.md) ile [analiz](../../ANALYSIS.md) aday durumlarını, insan kontrolünü ve bildirim olayının temel alanlarını içeriyor. [W1-04](../backlog/WEEK_01_BACKLOG.md) ortak sahipli ve `Done` olarak işaretli. Bu dosyaları ekleyen `8333a04` commitinin yazarı Efe; `oguzhan_feat` ucunda başlangıç commitinden başka çıktı yok. | **Ekip çıktısı kısmen tamamlandı; kişisel katkı doğrulanamadı.** Durumlar ve temel kurallar var. Oğuzhan'a ait workflow kapsamı/olay envanteri ve inceleme kanıtı görünmüyor. |
-| **Barkın Yılmaz** | Kullanıcı akışları ve ekran envanteri | `425041e`, `d7a133a`, `f72ac21`; [frontend açıklaması](../../../frontend/README.md) ve aday/recruiter arayüzü ile testleri | **Kısmen tamamlandı.** Aday ve recruiter akışları uygulamada gösteriliyor. Ayrı kullanıcı akışı/ekran envanteri ve interviewer ekranlarının kapsam kaydı görünmüyor; canlı entegrasyon da açıklamada beklemede. |
-| **Kaan Efe Taş** | AI/PDF sınırları, veri minimizasyonu ve audit gereksinimleri | `410e3db`; [AI/PDF sınırları](../../ai/AI_PDF_BOUNDARIES.md) üç konuyu ayrıntılı tanımlıyor | **Kısmen tamamlandı.** 1. hafta tanım çıktısı var; belge açıkça taslak ve Efe onayı bekleyen kararlar içeriyor. Onay/karar kanıtı görünmüyor. |
-| **Umut Ergin Kaya** | Kabul kriterleri ve BDD senaryo taslağı | `89cdcee`; [1. hafta QA raporu](../umut/WeekOneReport.md) W1-07 kontrolünü `PASS` gösteriyor; [backlog](../backlog/WEEK_01_BACKLOG.md) ve [use case'ler](../../requirements/USE_CASES.md) kabul kriterleri içeriyor | **Kısmen tamamlandı.** Kabul kriteri ve QA kanıtı var; Umut'a ait BDD senaryo taslağı görünmüyor. QA raporundaki plan tutarsızlığı ve diğer gözlemler takip gerektiriyor. |
-| **Emirhan Sandal** | GCP proje erişimi, kalite kontrolleri ve CI planı | [Analiz risk kaydı](../../ANALYSIS.md) GCS erişimi, bildirim ve performans risklerinde Emirhan'ı sahip gösteriyor; [W1-06](../backlog/WEEK_01_BACKLOG.md) ortak sahipli ve `Done`. Bu kaydı ekleyen `8333a04` commitinin yazarı Efe; `emirhan_feat` ucunda başlangıç commitinden başka çıktı yok. Depoda `.github/workflows/` veya 1. hafta DevOps planı bulunmuyor. | **Kanıtla doğrulanamadı.** Ortak risk kaydı mevcut, ancak GCP erişimi, kalite kontrol ve CI planı için Emirhan'a ait çıktı/inceleme kanıtı yok; harici erişim durumu da bilinmiyor. |
+| **Efe Emin Uzundemir** | Backlog/GitHub Project, requirement approval, data entities, RBAC, and API drafts | [W1 backlog](../backlog/WEEK_01_BACKLOG.md), [requirements](../../REQUIREMENTS.md), [analysis](../../ANALYSIS.md), [OpenAPI](../../../api/openapi.yaml), and [requirements specification](../../planning/REQUIREMENTS_SPECIFICATION.md); `8333a04`, `70697ed` | **Partially completed.** Data, RBAC, API, and document-based backlog outputs exist. W1-02 Project setup is `Blocked` due to `BLK-01`; Project URL and requirement baseline approval evidence are missing. |
+| **Oğuzhan Yıldırtan** | Workflow scope, candidate states, and event inventory | [Requirements](../../REQUIREMENTS.md) and [analysis](../../ANALYSIS.md) include candidate states, human control, and core notification event fields. [W1-04](../backlog/WEEK_01_BACKLOG.md) is co-owned and marked `Done`. Commit `8333a04` adding these files was authored by Efe; there is no output beyond the initial commit on the tip of `oguzhan_feat`. | **Team output partially completed; individual contribution could not be verified.** States and baseline rules exist. Workflow scope/event inventory and review evidence attributable to Oğuzhan are not visible. |
+| **Barkın Yılmaz** | User flows and screen inventory | `425041e`, `d7a133a`, `f72ac21`; [frontend README](../../../frontend/README.md) and candidate/recruiter UI with tests | **Partially completed.** Candidate and recruiter flows are demonstrated in the application. A separate user flow/screen inventory and scope record for interviewer screens are not visible; live integration is also noted as pending in the README. |
+| **Kaan Efe Taş** | AI/PDF boundaries, data minimization, and audit requirements | `410e3db`; [AI/PDF boundaries](../../ai/AI_PDF_BOUNDARIES.md) defines all three topics in detail | **Partially completed.** Week 1 definition output exists; the document is explicitly a draft and contains decisions awaiting Efe's approval. Approval/decision evidence is not visible. |
+| **Umut Ergin Kaya** | Acceptance criteria and BDD scenario draft | `89cdcee`; [Week 1 QA report](../umut/WeekOneReport.md) shows the W1-07 check as `PASS`; [backlog](../backlog/WEEK_01_BACKLOG.md) and [use cases](../../requirements/USE_CASES.md) include acceptance criteria | **Partially completed.** Acceptance criteria and QA evidence exist; a BDD scenario draft attributable to Umut is not visible. The schedule discrepancy and other observations in the QA report require follow-up. |
+| **Emirhan Sandal** | GCP project access, quality checks, and CI plan | The [analysis risk register](../../ANALYSIS.md) lists Emirhan as owner for GCS access, notification, and performance risks; [W1-06](../backlog/WEEK_01_BACKLOG.md) is co-owned and `Done`. Commit `8333a04` adding this record was authored by Efe; there is no output beyond the initial commit on the tip of `emirhan_feat`. Neither `.github/workflows/` nor a Week 1 DevOps plan exists in the repository. | **Could not be verified with evidence.** The shared risk register exists, but there is no output/review evidence attributable to Emirhan for GCP access, quality checks, and the CI plan; external access status is also unknown. |
 
-## 2. haftaya aktarılan işler
+## Work Carried Over to Week 2
 
-- **Efe:** Gereksinim baz onayını belgelemek.
-- **Oğuzhan:** Mevcut aday durumları ve insan kontrolü kurallarını temel alarak workflow kapsamını ve olay envanterini tamamlamak; katkı veya inceleme kanıtını kaydetmek.
-- **Barkın:** Aday, recruiter ve interviewer kullanıcı akışları ile ekran envanterini açıkça listelemek.
-- **Kaan:** AI/PDF, veri minimizasyonu ve audit önerilerine ilişkin Efe kararını almak ve taslağı güncellemek.
-- **Umut:** Kabul kriterlerinden BDD senaryo taslağı üretmek; [QA gözlemlerini](../umut/WeekOneReport.md) sahiplerine bağlamak.
-- **Emirhan:** Efe'den devraldığı W1-02 GitHub Project kurulumunu ve `BLK-01` erişim blokajını çözmek, backlog'u Project'e aktarmak; GCP proje erişim kanıtını, kalite kontrol yaklaşımını ve CI planını kaydetmek.
+- **Efe:** Document the requirement baseline approval.
+- **Oğuzhan:** Complete the workflow scope and event inventory based on existing candidate states and human-control rules; record contribution or review evidence.
+- **Barkın:** Explicitly list candidate, recruiter, and interviewer user flows and the screen inventory.
+- **Kaan:** Obtain Efe's decision on AI/PDF, data minimization, and audit proposals and update the draft.
+- **Umut:** Produce a BDD scenario draft from the acceptance criteria; assign the [QA observations](../umut/WeekOneReport.md) to their owners.
+- **Emirhan:** Resolve the W1-02 GitHub Project setup handed over from Efe and the `BLK-01` access blocker, import the backlog into the Project; record GCP project access evidence, the quality check approach, and the CI plan.
 
-**Kapanış sonrası sahiplik kararı (11 Ekim 2026):** Yukarıdaki kişi bazındaki 1. hafta değerlendirmesi özgün plana göredir. Açık GitHub Project işi W1-02 ve erişim blokajı `BLK-01` artık Emirhan'ın sorumluluğundadır; Efe gereksinim içeriği ve baz onayından sorumludur.
+**Post-closure ownership decision (October 11, 2026):** The individual Week 1 assessment above reflects the original plan. Going forward, the open GitHub Project task W1-02 and access blocker `BLK-01` are Emirhan's responsibility; Efe is responsible for requirement content and baseline approval.
 
-## Açık doğrulama ve riskler
+## Open Verification and Risks
 
-- GitHub Project ve PR/onay kayıtları erişilebilir olduğunda kişi bazındaki durumlar bu kanıtlarla yeniden kontrol edilmelidir. Özellikle W1-02'nin `Blocked` kaydı ile [QA raporundaki](../umut/WeekOneReport.md) `PASS`, farklı işleri ölçer.
-- QA raporu [PERT/Gantt planı](../../CMPE331/pert_chart.plantuml) ile [Project Plan](../../PROJECT_PLAN.md) arasında takvim/kritik yol tutarsızlığı ve geliştirme veritabanında `degraded` health gözlemi bildiriyor. Bunlar 1. hafta çıktılarının tamamlandığına dair kanıt sayılmadı.
-- [Gereksinim paketi](../../planning/REQUIREMENTS_SPECIFICATION.md) içindeki başarısız kabul testleri sonraki uygulama işleri için bilinçli başlangıç durumudur; 1. hafta QA `PASS` sonucuyla karıştırılmamalıdır.
+- Once GitHub Project and PR/approval records are accessible, individual statuses must be re-verified against that evidence. In particular, the `Blocked` record on W1-02 and the `PASS` in the [QA report](../umut/WeekOneReport.md) measure different tasks.
+- The QA report notes a schedule/critical-path discrepancy between the [PERT/Gantt plan](../../CMPE331/pert_chart.plantuml) and the [Project Plan](../../PROJECT_PLAN.md), as well as a `degraded` health observation on the development database. These were not counted as evidence that Week 1 outputs are complete.
+- The failing acceptance tests inside the [requirements specification](../../planning/REQUIREMENTS_SPECIFICATION.md) are an intentional baseline state for subsequent implementation work; they should not be confused with the Week 1 QA `PASS` result.

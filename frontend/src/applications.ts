@@ -137,7 +137,7 @@ export type CriterionResult = {
   result: 'met' | 'partially_met' | 'not_met' | 'unknown';
   evidence_refs: string[];
 };
-export type StaffAssessment = {
+export type AssessmentBody = {
   application_id: string;
   job_id: string;
   advisory_only: true;
@@ -154,6 +154,37 @@ export type StaffAssessment = {
   uncertainty: string;
   fit_rating?: number;
   rating_basis?: string;
+};
+export type AssessmentRun = {
+  run_id: string;
+  run_kind: 'initial' | 'reanalysis';
+  processing_status: ProcessingStatus;
+  anomaly_code: string | null;
+  requested_at: string;
+  finished_at: string | null;
+};
+export type PublishedAssessment = {
+  state: 'available';
+  unavailable_reason: null;
+  run_id: string;
+  result_date: string;
+  processing_status: 'completed' | 'uncertain';
+  is_latest: boolean;
+  provenance: {
+    resume_version_is_current: boolean | null;
+    job_criteria_is_current: boolean | null;
+    model_version?: string;
+    prompt_version?: string;
+    schema_version?: string;
+  };
+  assessment: AssessmentBody;
+};
+export type AssessmentHistory = PublishedAssessment
+  | { state: 'none'; unavailable_reason: null }
+  | { state: 'unavailable'; unavailable_reason: 'reference_missing' | 'reference_mismatch' | 'schema_mismatch' };
+export type StaffAssessment = AssessmentBody & {
+  latest_run?: AssessmentRun | null;
+  last_successful?: AssessmentHistory;
 };
 export class ApplicationError extends Error {
   constructor(public kind: 'invalid' | 'missing' | 'uploadFailed' | 'uploadExpired' | 'uploadLimit' | 'unavailable') { super(kind); }
@@ -430,8 +461,7 @@ function hasCriterionFields(criterion: CriterionResult): boolean {
     && isTextList(criterion.evidence_refs);
 }
 
-export async function getApplicationAssessment(id: string, signal: AbortSignal): Promise<StaffAssessment> {
-  const assessment = await staffGet<StaffAssessment>(`/applications/${encodeURIComponent(id)}/assessment`, signal);
+function readAssessmentBody(assessment: AssessmentBody, id: string): AssessmentBody {
   if (!assessment || assessment.application_id !== id || assessment.advisory_only !== true
     || !PROCESSING_STATUSES.includes(assessment.processing_status)) {
     throw new StaffApplicationError('unavailable');
@@ -448,6 +478,51 @@ export async function getApplicationAssessment(id: string, signal: AbortSignal):
     throw new StaffApplicationError('unavailable');
   }
   return { ...assessment, qualification_gaps: gaps ?? [], uncertainty: uncertainty ?? '' };
+}
+
+function isUtcDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
+export async function getApplicationAssessment(id: string, signal: AbortSignal): Promise<StaffAssessment> {
+  const raw = await staffGet<StaffAssessment>(`/applications/${encodeURIComponent(id)}/assessment`, signal);
+  const body = readAssessmentBody(raw, id);
+  // Existing API responses have neither extension. Never fall back on malformed history.
+  if (!('latest_run' in raw) && !('last_successful' in raw)) return body;
+  const run = raw.latest_run;
+  const last = raw.last_successful;
+  const invalid = (): never => { throw new StaffApplicationError('unavailable'); };
+  if (run === null) {
+    if (body.run_id !== 'not-started' || body.processing_status !== 'pending') invalid();
+  } else if (!run || typeof run !== 'object' || typeof run.run_id !== 'string' || !run.run_id.length
+    || run.run_id !== body.run_id
+    || !['initial', 'reanalysis'].includes(run.run_kind)
+    || run.processing_status !== body.processing_status || !isUtcDate(run.requested_at)
+    || !(run.finished_at === null || isUtcDate(run.finished_at))
+    || !(run.anomaly_code === null || typeof run.anomaly_code === 'string')) invalid();
+  if (!last || typeof last !== 'object') return invalid();
+  if (last.state === 'none') {
+    if (last.unavailable_reason !== null) invalid();
+  } else if (last.state === 'unavailable') {
+    if (!['reference_missing', 'reference_mismatch', 'schema_mismatch'].includes(last.unavailable_reason)) invalid();
+  } else if (last.state === 'available') {
+    const published = readAssessmentBody(last.assessment, id);
+    const provenance = last.provenance;
+    if (!run || last.unavailable_reason !== null || !isUtcDate(last.result_date)
+      || !['completed', 'uncertain'].includes(last.processing_status)
+      || last.processing_status !== published.processing_status || last.run_id !== published.run_id
+      || published.job_id !== body.job_id || typeof last.is_latest !== 'boolean'
+      || last.is_latest !== (last.run_id === run.run_id)
+      || (last.is_latest && last.processing_status !== run.processing_status)
+      || !provenance || typeof provenance !== 'object'
+      || ![provenance.resume_version_is_current, provenance.job_criteria_is_current]
+        .every(value => value === null || typeof value === 'boolean')
+      || ![provenance.model_version, provenance.prompt_version, provenance.schema_version]
+        .every(value => value === undefined || typeof value === 'string')) invalid();
+    return { ...body, latest_run: run, last_successful: { ...last, assessment: published } };
+  } else return invalid();
+  return { ...body, latest_run: run, last_successful: last };
 }
 
 export async function transitionApplication(

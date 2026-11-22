@@ -454,6 +454,37 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /applications/{application_id}/assessment/reanalysis:
+    post:
+      tags: [Assessments and audit]
+      summary: Request a new AI analysis of the current verified resume
+      description: >-
+        Proposed Phase A contract (docs/architecture/AI_REANALYSIS_CONTRACT.md, section 3). Required role: an
+        authenticated human recruiter; a hiring manager, interviewer or administrator gets 403, and the check is
+        repeated on every call including a replay. Requires an `Idempotency-Key` scoped to the actor and the
+        application; only a hash is stored. A new request is admitted only while the application is Applied,
+        Screened or Technical Interview, the verified resume exists and the current run is closed (completed,
+        uncertain, or failed with no retry left): it replaces the active run in one conditional write that archives
+        the closing run, resets the active-run fields and records one `ai.reanalysis.requested` audit intent. The same
+        key returns the original run with 200 while that run is active and for 24 hours after it reaches a terminal
+        state, even if a newer run exists. At most 20 new requests per application in any rolling 24 hours.
+        The request never changes the human pipeline state or notifications and never initiates Offer or Rejected;
+        results stay advisory.
+      operationId: requestAssessmentReanalysis
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/ApplicationId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '202': { description: A new run was admitted and is pending, content: { application/json: { schema: { $ref: '#/components/schemas/ReanalysisRun' } } } }
+        '200': { description: A valid replay of an earlier request; no run was created, content: { application/json: { schema: { $ref: '#/components/schemas/ReanalysisRun' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'A different key while a run is active or may still be retried, no verified resume, a pipeline state that no longer admits reanalysis (Offer or Rejected), or an admission that lost a race.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { description: More than 20 new reanalysis requests for this application in the trailing 24 hours., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '503': { description: Database unavailable. }
   /applications/{application_id}/audit-records:
     get:
       tags: [Assessments and audit]
@@ -692,6 +723,7 @@ components:
     RequisitionId: { name: requisition_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
     ScorecardId: { name: card_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
     ApplicationId: { name: application_id, in: path, required: true, schema: { $ref: '#/components/schemas/EntityId' } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, description: 'Client-chosen key, 1 to 64 characters from A-Za-z0-9_.:-; scoped to the actor and the application.', schema: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,64}$' } }
   responses:
     Unauthorized:
       description: Missing, expired, or invalid JWT, candidate token, upload or completion secret, or emailed code, as applicable.
@@ -903,6 +935,14 @@ components:
       type: string
       description: AI result and authorized-view events; there is no .started event.
       enum: [ai.text_extraction.completed, ai.text_extraction.failed, ai.profile.generated, ai.profile.failed, ai.assessment.generated, ai.assessment.failed, ai.embedding.generated, ai.embedding.failed, ai.assessment.viewed]
+    AiAuditSourceEventKey:
+      type: string
+      readOnly: true
+      maxLength: 140
+      description: Compact ASCII JSON array encoding the version 1 application ID, logical run ID, worker attempt, stage, stage attempt and terminal outcome tuple.
+      pattern: '^\[1,"[0-9a-f]{24}","[0-9a-f]{32}",(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7]),"(text_extraction|profile_extraction|assessment|embedding)",(?:[1-9][0-9]{0,8}|1[0-9]{9}|20[0-9]{8}|21[0-3][0-9]{7}|214[0-6][0-9]{6}|2147[0-3][0-9]{5}|21474[0-7][0-9]{4}|214748[0-2][0-9]{3}|2147483[0-5][0-9]{2}|21474836[0-3][0-9]|214748364[0-7]),"(completed|uncertain|failed|interrupted)"\](?![\s\S])'
+      examples:
+        - '[1,"0123456789abcdef01234567","0123456789abcdef0123456789abcdef",2,"assessment",1,"completed"]'
     AiStageName: { type: string, enum: [text_extraction, profile_extraction, assessment, embedding] }
     AiStageStatus: { type: string, enum: [pending, processing, completed, uncertain, failed] }
     AiStageSummary:
@@ -951,6 +991,15 @@ components:
         result: { type: string, enum: [met, partially_met, not_met, unknown] }
         evidence_refs: { type: array, maxItems: 5, items: { type: string, pattern: '^(skills|experience|education)\[\d+\]$', not: { pattern: '[\r\n]' } } }
         note: { type: string, maxLength: 300, description: Short rationale without raw resume excerpts or personal identifiers. }
+    ReanalysisRun:
+      type: object
+      additionalProperties: false
+      required: [run_id, run_kind, processing_status, requested_at]
+      properties:
+        run_id: { type: string, pattern: '^[0-9a-f]{32}$' }
+        run_kind: { type: string, enum: [reanalysis] }
+        processing_status: { type: string, enum: [pending, processing, failed, completed, uncertain], description: 'The run''s status when the request was admitted (202 is always pending) or, for a replay, its current or terminal status.' }
+        requested_at: { type: string, format: date-time, description: UTC RFC 3339 ending in Z. }
     Assessment:
       type: object
       required: [application_id, processing_status, advisory_only, created_at]
@@ -1153,25 +1202,48 @@ components:
         created_at: { type: string, format: date-time }
     AuditRecord:
       type: object
+      additionalProperties: false
       required: [id, actor_type, action, entity_type, entity_id, occurred_at]
       allOf:
+        - if: { properties: { actor_type: { enum: [human_user, management_command] } }, required: [actor_type] }
+          then: { required: [actor_id] }
         - if: { properties: { actor_type: { const: service } }, required: [actor_type] }
           then: { required: [service_name] }
+        - if: { required: [source_event_key] }
+          then:
+            properties:
+              actor_type: { const: service }
+              service_name: { const: ai-pipeline }
+              entity_type: { const: application }
+              action:
+                allOf:
+                  - { $ref: '#/components/schemas/AiAuditAction' }
+                  - not: { const: ai.assessment.viewed }
       properties:
         id: { $ref: '#/components/schemas/EntityId' }
-        actor_type: { type: string, enum: [human_user, service] }
+        actor_type: { type: string, enum: [human_user, service, management_command] }
+        actor_id: { type: string, maxLength: 120, description: Human identity or controlled command name. }
         action: { type: string, minLength: 1, maxLength: 120, description: AI actions use the AiAuditAction enum; other human/system actions retain their own names. }
         entity_type: { type: string, minLength: 1, maxLength: 80 }
         entity_id: { $ref: '#/components/schemas/EntityId' }
         input_reference: { type: string, maxLength: 512 }
         output_reference: { type: string, maxLength: 512 }
         service_name: { type: string, maxLength: 120, description: Required for AI service events; omitted for human-user events such as ai.assessment.viewed. }
+        source_event_key: { $ref: '#/components/schemas/AiAuditSourceEventKey' }
         model_version: { type: string, maxLength: 200 }
         prompt_version: { type: string, maxLength: 200 }
         schema_version: { type: string, maxLength: 200 }
         embedding_model_version: { type: string, maxLength: 200 }
         anomaly_code: { $ref: '#/components/schemas/AiAnomalyCode' }
-        anomaly: { type: string, maxLength: 2000 }
+        source:
+          type: object
+          additionalProperties: false
+          required: [collection, document_id, position]
+          properties:
+            collection: { type: string, enum: [applications, job_requisitions, internal_users] }
+            document_id: { $ref: '#/components/schemas/EntityId' }
+            position: { type: integer, minimum: 0 }
+            operation_id: { $ref: '#/components/schemas/EntityId' }
         masked_counts:
           type: object
           additionalProperties: false

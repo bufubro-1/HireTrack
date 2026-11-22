@@ -1,38 +1,38 @@
-# HireTrack — 3. hafta işe başlama planı
+# HireTrack — Week 3 Kickoff Plan
 
-**Dönem:** 19–25 Ekim 2026
-**Koordinasyon sahibi:** Efe Emin Uzundemir
-**Baz:** [personel planı](PERSONEL_PLAN.md), [2. hafta kapanışı](reports/closure/WEEK_02_CLOSURE_2026-10-18.md), [PERT ağı](CMPE331/pert_chart.plantuml), [Gantt çizelgesi](CMPE331/gantt_chart.plantuml)
+**Period:** October 19–25, 2026
+**Coordination owner:** Efe Emin Uzundemir
+**Baseline:** [personnel plan](PERSONEL_PLAN.md), [Week 2 closure](reports/closure/WEEK_02_CLOSURE_2026-10-18.md), [PERT network](CMPE331/pert_chart.plantuml), [Gantt chart](CMPE331/gantt_chart.plantuml)
 
-Efe'nin bu haftaki gerçekleşen işleri, açık kararları ve test kanıtı
-[kişi bazlı 3. hafta raporunda](reports/efe/WEEK_03_REPORT.md) izlenir.
+Efe's actual completed tasks, open decisions, and test evidence for this week
+are tracked in the [individual Week 3 report](reports/efe/WEEK_03_REPORT.md).
 
-Mevcut Vite yönlendirmesi, sentetik QA fixture'ları, CI ve OIDC deploy iş akışları yeniden başlangıç işi sayılmaz. Her sahip PR, test/karar kanıtı ve blokajı Emirhan'ın yönettiği Project #2 maddesine bağlar; erişim yoksa bunu açık kaydeder.
+Existing Vite routing, synthetic QA fixtures, CI, and OIDC deploy workflows do not count as new kickoff work. Each owner links their PR, test/decision evidence, and blockers to the Project #2 item managed by Emirhan; if access is unavailable, they record that explicitly.
 
-## Sahip, çıktı ve kabul
+## Owner, Output, and Acceptance
 
-| Sahip | 25 Ekim'e kadar çıktı | Kabul kanıtı | Önkoşul / sınır |
+| Owner | Output by October 25 | Acceptance Evidence | Prerequisite / Boundary |
 |---|---|---|---|
-| **Efe — PM, Backend/Data** | Sprint kontrolü; mevcut FastAPI sağlık temelinden MongoDB bağlantı yaşam döngüsü ve OpenAPI uygulama sınırına ilerleme | Python 3.12 üzerinde bağlantısız/erişilemez/bağlı sağlık testleri; gizli URI'nin yanıt/logda olmaması; değişen sözleşme için PR/OpenAPI incelemesi | Atlas URI, ağ erişimi ve secret aktarımı `DEP-01` olarak Emirhan ile kararlaştırılmadan canlı `ok/connected` iddia edilmez. Auth/ilan API'leri 4. hafta işidir. |
-| **Oğuzhan — Workflow** | Altı insan geçişi ve rol/kaynak sınırını sözleşmeye dönüştürme; atama, scorecard ve bildirim kararlarını kapatma | 25 çiftlik matris, yetkili/ilgisiz manager ve AI ret örnekleri; Efe ile gereksinim–UC–analiz–OpenAPI uyumu; Umut QA incelemesi | `origin/oguzhan/week-two-closure-decisions` tercihleri ortak kabul ve PR incelemesine bağlanır. Kriter adları, atama yaşam döngüsü ve retry/outbox kararı açık. |
-| **Barkın — Frontend** | Var olan Vite/yönlendirme tabanında ortak bileşenleri ve persona ekran durumlarını onaylı tasarıma bağlama | Aday/recruiter/interviewer için bileşen/rota incelemesi, mevcut 36 testin regresyonu ve yeni davranış testleri, boş/hata/belirsizlik halleri | Canlı auth, başvuru ve scorecard entegrasyonu backend endpointlerine bağlı; mockup backend RBAC kanıtı değildir. Aday AI skoru görmez. |
-| **Kaan — AI Pipeline** | Adapter arayüzü ve PyMuPDF prototipi; yalnız sentetik TR/EN PDF ve mock sağlayıcı | PDF türü/imza, 5 MB, 10 sayfa, yaklaşık 30.000 karakter sınırı için başarı/hata testleri; anomali, belirsizlik ve güvenli audit örneği | Gemini ücretsiz kota `allows_real_data=false`; gerçek aday verisi aktarılmaz. Bayt yorumu ve truncation/`422` ayrımı Efe API incelemesinde kesinleşir. |
-| **Umut — QA** | Mevcut Pytest/Behave tabanını yetki/bağımlılık örnekleriyle genişletme; çalışır ve bekleyen senaryoları ayırma | Python 3.12 komut/CI sonucu, sentetik auth/rol fixture'ları, endpoint geldiğinde `QA-W2-001` tekrar kontrolü, gereksinim–UC–test izlenebilirliği | Başlangıç BDD kaydı 1 PASS, 1 FAIL, 40 PENDING; eksik endpointteki 404, beklenen 401 başarısı değildir. |
-| **Emirhan — DevOps/Security** | Mevcut CI/OIDC dağıtımını doğrulama; Efe ile staging secret/Atlas tasarımı ve Project kanıtları | Commit SHA'lı CI/deploy run, kimliği doğrulanmış staging health, Secret Manager yetki incelemesi; Project bağlantısı veya erişim blokajı | Workflow dosyası/private revision canlı Atlas kabulü değildir. Secret, `.env`, gerçek PDF ve token depoya girmez. |
+| **Efe — PM, Backend/Data** | Sprint control; progress from existing FastAPI health baseline to MongoDB connection lifecycle and OpenAPI implementation boundary | Unconfigured/unreachable/connected health tests on Python 3.12; secret URI absent from responses/logs; PR/OpenAPI review for contract changes | Live `ok/connected` is not claimed before Atlas URI, network access, and secret delivery are decided with Emirhan as `DEP-01`. Auth/requisition APIs are Week 4 work. |
+| **Oğuzhan — Workflow** | Turn the six human transitions and role/resource boundary into a contract; close assignment, scorecard, and notification decisions | 25-pair matrix, authorized/unrelated manager and AI rejection examples; requirement–UC–analysis–OpenAPI alignment with Efe; Umut QA review | Preferences on `origin/oguzhan/week-two-closure-decisions` are tied to shared acceptance and PR review. Criteria names, assignment lifecycle, and retry/outbox decision remain open. |
+| **Barkın — Frontend** | Bind shared components and persona screen states on the existing Vite/routing foundation to the approved design | Component/route review for candidate/recruiter/interviewer, regression of existing 36 tests plus new behavior tests, empty/error/uncertainty states | Live auth, application, and scorecard integration depend on backend endpoints; mockups are not backend RBAC evidence. Candidates never see AI scores. |
+| **Kaan — AI Pipeline** | Adapter interface and PyMuPDF prototype; synthetic TR/EN PDFs and mock provider only | Pass/fail tests for PDF type/signature, 5 MB, 10 pages, and ~30,000 character limit; anomaly, uncertainty, and safe audit example | Gemini free tier `allows_real_data=false`; real candidate data is never transmitted. Byte interpretation and truncation/`422` distinction are finalized in Efe's API review. |
+| **Umut — QA** | Expand existing Pytest/Behave baseline with authorization/dependency examples; separate working and pending scenarios | Python 3.12 command/CI result, synthetic auth/role fixtures, `QA-W2-001` re-check when endpoint arrives, requirement–UC–test traceability | Baseline BDD record is 1 PASS, 1 FAIL, 40 PENDING; a 404 on a missing endpoint is not an expected 401 pass. |
+| **Emirhan — DevOps/Security** | Verify existing CI/OIDC deployment; staging secret/Atlas design with Efe and Project evidence | Commit-SHA CI/deploy run, authenticated staging health, Secret Manager permission review; Project link or access blocker | A workflow file/private revision is not live Atlas acceptance. Secrets, `.env`, real PDFs, and tokens never enter the repository. |
 
-## Ortak karar ve teslim sırası
+## Shared Decision and Delivery Sequence
 
-1. **18–19 Ekim:** Efe, analiz raporunun insan incelemesini ve PDF/Learn teslimini tamamladığını bildirdi; bu [kapanış ekinde](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) kayıtlıdır. Learn makbuzu bu ortamda görülmedi. Analiz dalının `main`e alınması ve Project kanıt bağlantısı ayrı takip edilir.
-2. **19–20 Ekim:** Efe/Emirhan Git geçmişinde kalan Atlas kimliğinin geçerliliğini özel kanalda doğrular; gerekiyorsa parolayı döndürür veya kullanıcıyı devre dışı bırakır ve erişim kayıtlarını inceler. Sır ve tam URI hiçbir rapora veya Project maddesine yazılmaz. Efe/Oğuzhan W2-D01 ve atama yetkisini; Efe/Emirhan W2-D02/D03 ile R-02 saklamayı; Kaan/Efe PDF/API ayrıntılarını uzlaştırır. Umut ve Barkın etkilenen test/UI sözleşmesini inceler.
-3. **20–23 Ekim:** Sahipler bağımsız çıktıları kendi dallarında PR'a hazırlar. Efe OpenAPI çakışmalarını koordine eder; kabul edilmemiş öneriler uygulama varsayımı yapılmaz.
-4. **23–25 Ekim:** Emirhan Project bağlantılarını ve CI/staging sonuçlarını toplar. Efe pazar kontrolünde PR, test, karar ve blokaj kanıtını değerlendirir.
+1. **October 18–19:** Efe reported completing the human review and PDF/Learn submission of the analysis report; this is recorded in the [closure addendum](reports/closure/WEEK_02_CLOSURE_2026-10-18.md). The Learn receipt was not observed in this environment. Merging the analysis branch into `main` and linking Project evidence are tracked separately.
+2. **October 19–20:** Efe/Emirhan verify the validity of the Atlas credential remaining in Git history via a private channel; if necessary, they rotate the password or disable the user and inspect access logs. Secrets and full URIs are never written into any report or Project item. Efe/Oğuzhan reconcile W2-D01 and assignment authorization; Efe/Emirhan reconcile W2-D02/D03 and R-02 retention; Kaan/Efe reconcile PDF/API details. Umut and Barkın review the affected test/UI contracts.
+3. **October 20–23:** Owners prepare independent outputs on their branches for PRs. Efe coordinates OpenAPI conflicts; unaccepted proposals are not assumed for implementation.
+4. **October 23–25:** Emirhan collects Project links and CI/staging results. Efe evaluates PR, test, decision, and blocker evidence during the Sunday check.
 
-## Takvim kararı ve açık riskler
+## Schedule Decision and Open Risks
 
-**18 Ekim 2026 — Efe Emin Uzundemir kararı:** Efe bu çalışma konuşmasında PERT/Gantt takvimini kanonik olarak onayladı. Güncel kaynaklar [PERT ağı](CMPE331/pert_chart.plantuml) ve [Gantt çizelgesidir](CMPE331/gantt_chart.plantuml). 18 Ekim analiz teslimi, 19–25 Ekim 3. hafta ve `A → B → C → D → F → H → I` kritik yolu esas alınır. [Project Plan](PROJECT_PLAN.md) içindeki 19 Ekim analiz bazı, 26 Ekim tasarım bazı ve farklı kritik yol güncel yönetim takvimi değildir. Bu karar analiz raporunun teslim veya PR'ların kabul edildiği anlamına gelmez.
+**October 18, 2026 — Efe Emin Uzundemir decision:** Efe approved the PERT/Gantt schedule as canonical in this working conversation. Current sources are the [PERT network](CMPE331/pert_chart.plantuml) and [Gantt chart](CMPE331/gantt_chart.plantuml). The October 18 analysis deadline, October 19–25 Week 3 period, and `A → B → C → D → F → H → I` critical path are authoritative. The October 19 analysis baseline, October 26 design baseline, and alternative critical path in the [Project Plan](PROJECT_PLAN.md) are not the active management schedule. This decision does not mean the analysis report has been submitted or PRs have been accepted.
 
-**18 Ekim 2026 — barındırma kararı:** Efe, [Charter §4](CMPE331/CHARTER.md) içindeki eski Render/AWS App Runner seçimini Cloud Run olarak hizalamayı onayladı. Bu, mevcut personel planı ve staging iş akışıyla uyumludur; Atlas bağlantısı ve canlı kabul ayrı kanıttır.
+**October 18, 2026 — hosting decision:** Efe approved aligning the earlier Render/AWS App Runner selection in [Charter §4](CMPE331/CHARTER.md) to Cloud Run. This matches the current personnel plan and staging workflow; Atlas connectivity and live acceptance require separate evidence.
 
-**Takvim bağımlılığı:** PERT'te E (AI/PDF) 2 Kasım'da başlar, D (core ATS) ise 6 Kasım'da biter. Bu örtüşme yalnız D'nin başvuru sözleşmesi E başlamadan teslim edilirse mümkündür; 2 Kasım'da bu ara teslim yoksa E/G ve kritik yol yeniden hesaplanır. Tam D bitişi E'nin başlangıç kapısı olarak yorumlanmaz.
+**Schedule dependency:** In PERT, E (AI/PDF) starts on November 2 while D (core ATS) finishes on November 6. This overlap is only possible if D's application contract is delivered before E starts; if that interim deliverable is absent on November 2, E/G and the critical path are recalculated. Full completion of D is not interpreted as the entry gate for E.
 
-**Devreden riskler:** Git geçmişindeki Atlas kimliğinin geçerliliği (Efe/Emirhan), R-02 saklama/silme, R-04 bildirim retry, W2-R07 upload sahipliği, W2-R08 geçiş kaynak yetkisi, W2-R11 Atlas sağlığı ve QA-W2-001 requisition endpointi. Sahip ve azaltımlar [Efe kaydında](reports/efe/WEEK_02_EFE.md), [workflow kaydında](reports/oguzhan/WEEK_02_WORKFLOW.md) ve [kapanış raporunda](reports/closure/WEEK_02_CLOSURE_2026-10-18.md) bulunur.
+**Carry-over risks:** Validity of the Atlas credential in Git history (Efe/Emirhan), R-02 retention/deletion, R-04 notification retry, W2-R07 upload ownership, W2-R08 transition resource authorization, W2-R11 Atlas health, and QA-W2-001 requisition endpoint. Owners and mitigations are located in [Efe's record](reports/efe/WEEK_02_EFE.md), the [workflow record](reports/oguzhan/WEEK_02_WORKFLOW.md), and the [closure report](reports/closure/WEEK_02_CLOSURE_2026-10-18.md).

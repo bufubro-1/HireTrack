@@ -196,3 +196,35 @@ This section adds the 20 November evidence. Earlier rows are kept as they were. 
 | PR re-reviews | Efe (Kaan for #177) | #161, #171, #172, #177, #181, #195; #191 waits for #195 | PR links above |
 | #186 Phase A audit mapping | Kaan (#186), Efe (#190) | Efe's open #186 P2: the #190 materializer rejects `ai.reanalysis.requested` for human actors, so #186 Phase A needs a #190 mapping change. My #190 approval covers index and privilege scope only | [#186](https://github.com/bufubro-1/HireTrack/pull/186), [#190](https://github.com/bufubro-1/HireTrack/pull/190) |
 | Replacement AWS deployment workflow (`DEPLOY-GAP-01`) | Emirhan | PR #197 open; target merge 25 November 2026. **Blocker:** an SCP explicit deny blocks `iam:ListOpenIDConnectProviders`/`iam:GetOpenIDConnectProvider`, so whether the GitHub OIDC provider exists or can be created is `UNVERIFIED`; the customised `sub` string is also `UNVERIFIED`. Account-owner confirmation is required before any change set. A first verified run needs #161 merged, host prerequisites (Compose plugin, SSM parameters, `/opt/hiretrack`), admin settings (sub template, `staging` protection, environment variables) and a PM-approved host start | [#175](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926), [#197](https://github.com/bufubro-1/HireTrack/pull/197) |
+
+## 21 November update
+
+This section adds the 21 November evidence. Earlier rows are kept as they were. Times are UTC.
+
+### Progress and completed work (21 Nov)
+
+| Date | Task | Output | PR / Project / decision link | Status |
+|---|---|---|---|---|
+| 21 Nov | #144 Gate 2c: immutable Arm64 release images | Built from a clean `git archive` of `main` `9813023` (CI `success` on that SHA) with `docker buildx build --platform linux/arm64 --provenance=false --push`. api `sha256:26685215d5d929ff81b3d8af75647474fffd58bd012e056962857a63433bf826`, web `sha256:189539d496537da026ec37ae4d87d0aa0df100ec51a2ffda9ba0ea038bc4fc79`, both `linux/arm64`, tag = full SHA. The host was not started. | [Gate 2c go-ahead](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7051103649), [#144 record](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063296970), [provenance addendum](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063502127) | Done; Gate 3 waits for the PM's bounded window |
+| 21 Nov | #199: remove `AWSEC2RoleforDefaultAWSServiceAccess` | Re-check: `RoleLastUsed` empty, 19 managed and 0 inline policies, no association in `eu-north-1`. Detached the 19 policies, removed the role from its instance profile, deleted the profile and the role. IAM roles 13 to 12; both staging stacks and the runtime host profile association unchanged. | [PM approval](https://github.com/bufubro-1/HireTrack/issues/199#issuecomment-7051255316), [#199 evidence](https://github.com/bufubro-1/HireTrack/issues/199#issuecomment-7063296500) | Done; Issue closure with the PM |
+| 21 Nov | `DEPLOY-GAP-01` Free Plan proposal (#102, NFR-09) | Recommended keeping NFR-09 documented as BLOCKED by the Free Plan OIDC restriction and releasing staging only through the #161 SSM runbook. Rejected a static-key IAM user for the course timeline. | [#102 proposal](https://github.com/bufubro-1/HireTrack/issues/102#issuecomment-7063297446) | Proposed; PM decision |
+| 21 Nov | #103 evidence status | SonarQube, k6 and security review: none complete. Targets: SonarQube 25 Nov, security review 27 Nov, k6 within one day of #144 Gate 4. | [#103 status](https://github.com/bufubro-1/HireTrack/issues/103#issuecomment-7063385369) | Posted |
+| 21 Nov | Re-reviews requested from me | #186 `47fb358`: approved for Phase A; Phase B embedding conditions are listed in the review. #187 `fa9b6ac`: changes requested on Umut's `run_id` sanitization P2. I then pushed the fix as `2b1fe61` (`_is_run_id` accepts only 32 lowercase hex characters), and CI passed on that head. I dismissed my own change request because I authored the fix; final approval is left to an independent reviewer. | [#186 review](https://github.com/bufubro-1/HireTrack/pull/186#pullrequestreview-6005342125), [#187 review](https://github.com/bufubro-1/HireTrack/pull/187#pullrequestreview-6005342212), [#187 fix note](https://github.com/bufubro-1/HireTrack/pull/187#issuecomment-7063174185) | Submitted; #187 waits for Umut |
+
+### Test and review evidence (21 Nov)
+
+| Date | Command or check | Actual result | Limit / open risk |
+|---|---|---|---|
+| 21 Nov | `aws ecr describe-images` for both tags; `docker image inspect` | Digests match the local image IDs; both `linux/arm64`; repositories `IMMUTABLE` | Not run on the Arm64 host (stopped) |
+| 21 Nov | `python --version` and `pip list --format=freeze` in the pushed api image, compared with `backend/requirements.lock` | `Python 3.12.16`; all 66 locked packages at the locked versions; only extra is `pip==25.0.1` | QEMU emulation on amd64; the lock still includes test tools |
+| 21 Nov | #199 before/after IAM, CloudFormation and EC2 inventory | Role and profile return `NoSuchEntity`; stacks `CREATE_COMPLETE` with unchanged last-update times; runtime association unchanged | An SCP denies association reads outside `eu-north-1`, so those Regions are `UNVERIFIED` |
+| 21 Nov | #187 CI on `2b1fe61` | [Run 44908167656](https://github.com/bufubro-1/HireTrack/actions/runs/44908167656) passed 4/4 | Fix written with AI assistance; independent review pending |
+
+### Carried-over work, blockers and decisions (21 Nov)
+
+| Topic | Owner | Next step / target date | Source or evidence |
+|---|---|---|---|
+| #144 Gate 3 | Efe (authorization), Emirhan (execution) | Authorization requested in [#212](https://github.com/bufubro-1/HireTrack/pull/212) (gate status, Gate 2c evidence, proposed window 22 Nov 10:00-13:00 Istanbul). Start the host only inside the PM's bounded window; then Compose install, `/opt/hiretrack` sync, `prepare_runtime_indexes --prepare`, `bootstrap_admin` with the Gate 2c digests | [#144](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7063296970) |
+| PR #177 (#142 worker) | Emirhan, Kaan | Approved by the PM and CI green; still draft. Mark ready, then merge only with explicit human merge authorization | [#177](https://github.com/bufubro-1/HireTrack/pull/177) |
+| NFR-09 scope | Efe | Decide on the #102 Free Plan proposal | [#102](https://github.com/bufubro-1/HireTrack/issues/102#issuecomment-7063297446) |
+| #103 evidence | Emirhan | SonarQube 25 Nov, security review 27 Nov, k6 after Gate 4; #76 freeze 29 Nov 23:59 | [#103](https://github.com/bufubro-1/HireTrack/issues/103#issuecomment-7063385369) |
