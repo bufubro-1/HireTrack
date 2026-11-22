@@ -156,11 +156,11 @@ def _references(application: dict) -> tuple[set[ObjectId], set[str]]:
     return refs, runs
 
 
-def _load_applications(db) -> tuple[dict[ObjectId, dict], dict[ObjectId, set[ObjectId]]]:
+def _load_applications(db) -> tuple[dict[object, dict], dict[ObjectId, set[object]]]:
     """Every application's record, and for each referenced assessment id the applications that name it."""
 
-    loaded: dict[ObjectId, dict] = {}
-    holders: dict[ObjectId, set[ObjectId]] = {}
+    loaded: dict[object, dict] = {}
+    holders: dict[ObjectId, set[object]] = {}
     unknown: set[str] = set()
     for application in db.applications.find({}, {"resume": 1, "ai_history": 1, "ai_last_result": 1}):
         resume = application.get("resume")
@@ -169,9 +169,13 @@ def _load_applications(db) -> tuple[dict[ObjectId, dict], dict[ObjectId, set[Obj
                 raise UnreadableReferences("malformed resume")
             unknown |= set(resume) - KNOWN_RESUME_FIELDS
         refs, closed_runs = _references(application)
-        loaded[application["_id"]] = {"resume": resume, "refs": refs, "closed_runs": closed_runs}
+        # A BSON _id may be an embedded document (not hashable) or free text: key the record by an opaque token, so
+        # one malformed application never stops the scan, its references still protect their documents, and its raw
+        # identifier is never kept or reported.
+        key = application["_id"] if _is_id(application["_id"]) else _MalformedApplicationKey()
+        loaded[key] = {"resume": resume, "refs": refs, "closed_runs": closed_runs}
         for ref in refs:
-            holders.setdefault(ref, set()).add(application["_id"])
+            holders.setdefault(ref, set()).add(key)
     if unknown:
         raise UnreadableReferences(f"unknown resume fields ({len(unknown)})")
     return loaded, holders
@@ -267,6 +271,12 @@ def _check_settle(settle_seconds) -> None:
         or settle_seconds < 0
     ):
         raise ValueError("settle_seconds must be a finite number of seconds, zero or more")
+
+
+class _MalformedApplicationKey:
+    """Stands for an application whose ``_id`` is not an ObjectId; compares by identity and holds no data."""
+
+    __slots__ = ()
 
 
 def _safe_application_id(value) -> str:

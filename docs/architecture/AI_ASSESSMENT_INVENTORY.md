@@ -34,7 +34,9 @@ implemented): `ai_last_result` holds the newest *published* result of a closed r
 independently of the bounded 20-entry history, so a result survives history eviction. The keep set is the union over all applications, not
 only the document's owner: a retained application's pointer protects the document, and a pointer held only by
 an application other than the document's owner is reported in `cross_references` as an integrity finding and
-the document is held (`unknown`), never offered as a candidate. The inventory reads both fields
+the document is held (`unknown`), never offered as a candidate. An application whose `_id` is not an ObjectId (MongoDB allows
+embedded documents and text) never stops the scan: its references still protect their documents, and it is
+reported only by a fixed marker. The inventory reads both fields
 now and fails closed on a malformed one or one with an unknown field, so the cleanup cannot treat the
 newest published result as unreferenced when the fields land. The fields the merged reanalysis admission writes
 (`run_kind`, `requested_by`, `requested_at` on `resume`) and the recorded input of a published result
@@ -55,7 +57,7 @@ reanalysis does not stop the scan; any other field still does.
 | `orphan_application_missing` | the application no longer exists | candidate |
 
 The inventory first validates the assessment identity (an ObjectId, an application ObjectId, a run ID of
-1 to 128 characters and a positive integer attempt). It then checks references, creation time, application
+exactly 32 lowercase hexadecimal characters (the format the API issues) and a positive integer attempt). It then checks references, creation time, application
 existence and the active run ID. Outside the settle window, it verifies the application's processing status
 before classifying a replaced run. For the same run, it checks the claim counter and the current lease.
 Only the attempt that holds a live lease is in flight.

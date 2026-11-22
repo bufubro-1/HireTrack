@@ -755,3 +755,51 @@ def test_a_well_formed_holder_is_still_reported_by_its_identifier(monkeypatch):
         db.applications.update_one({"_id": holder.application_id}, {"$set": {"resume.assessment_id": document["_id"]}})
         report = inventory_assessments(db, now=owner.now, settle_seconds=0)
         assert (str(holder.application_id), str(document["_id"])) in report.cross_references
+
+
+# --- fourth review of #187: an application whose _id is not an ObjectId ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "malformed_id",
+    [{"private": PRIVATE}, {"nested": {"k": [PRIVATE]}}, PRIVATE, 7, b"synthetic-private-bytes"],
+    ids=["embedded document", "deeply embedded document", "text", "integer", "bytes"],
+)
+def test_an_application_with_a_malformed_id_keeps_its_references_and_never_stops_the_inventory(monkeypatch, malformed_id):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        owner = fixtures.replaced_run_without_history(client, db, store, job_id)  # a candidate before the malformed record
+        (document,) = list(db.ai_assessments.find({"application_id": owner.application_id}))
+        db.applications.insert_one(
+            {
+                "_id": malformed_id,
+                "resume": {"assessment_id": document["_id"]},  # keeps another application's document alive
+                "ai_last_result": {"run_id": "r", "assessment_id": ObjectId()},  # and names a document that is gone
+            }
+        )
+        report = inventory_assessments(db, now=owner.now, settle_seconds=0)  # must not raise
+        item, again = both_entry_points(db, owner)
+        assert item.classification is C.UNKNOWN and again == item  # protected, never a cleanup candidate
+        assert report.candidates() == ()
+        assert {holder for holder, _ in report.cross_references} == {"<invalid application ID>"}
+        assert {holder for holder, _ in report.dangling} == {"<invalid application ID>"}
+        assert PRIVATE not in repr(report) and "synthetic-private-bytes" not in repr(report)
+
+
+def test_a_malformed_application_id_does_not_hide_the_other_applications(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        fine = fixtures.published(client, db, store, job_id)
+        db.applications.insert_one({"_id": {"private": PRIVATE}, "resume": {}})
+        report = inventory_assessments(db, now=fine.now, settle_seconds=0)
+        assert classes(report, fine.application_id) == fine.expected
+
+
+def test_several_malformed_application_ids_each_keep_their_own_references(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        fine = fixtures.published(client, db, store, job_id)
+        gone = [ObjectId(), ObjectId()]
+        for malformed, missing in zip(({"private": PRIVATE}, {"other": PRIVATE}), gone):
+            db.applications.insert_one({"_id": malformed, "resume": {"assessment_id": missing}})
+        report = inventory_assessments(db, now=fine.now, settle_seconds=0)
+        assert sorted(ref for _, ref in report.dangling) == sorted(str(ref) for ref in gone)  # neither record is lost
+        assert {holder for holder, _ in report.dangling} == {"<invalid application ID>"}
+        assert PRIVATE not in repr(report)
