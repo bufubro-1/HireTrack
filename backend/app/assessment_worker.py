@@ -9,6 +9,10 @@ at publication time, after the document has been stored: a write at the exact ex
 instant, or after time lost in storage, is refused. A stale or crashed attempt therefore
 leaves, at worst, an identifiable orphan document that nothing points to.
 
+The result also records its input (``app.ai.provenance``): the verified resume object version and the
+version of the criteria the attempt asked about, on the assessment document and, in the same fenced update,
+on ``resume.assessment_input`` (#100 phase A).
+
 This module never changes the human-controlled application state, its transition history
 or notifications, and never initiates Offer or Rejected. The caller chooses the provider
 and states whether the data is real; the real-data guard runs before anything is claimed.
@@ -26,6 +30,7 @@ from app.ai.anomalies import AnomalyCode, StageStatus
 from app.ai.audit import ai_source_fields, build_ai_audit_event, resume_audit_reference
 from app.ai.pdf_extraction import PdfRejected
 from app.ai.pipeline import Embedder, LeaseLost, run_assessment_pipeline
+from app.ai.provenance import assessment_input
 from app.ai.provider import AiProvider, ensure_provider_allowed
 from app.applications import utcnow
 from app.attempt_watchdog import AttemptWatchdog
@@ -144,9 +149,12 @@ def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep,
         return expiry is not None
 
     result = None
+    provenance = None
     try:
         pdf_bytes = read_verified_object(store, resume)
         required, preferred = _qualifications(db, doc)
+        # What this attempt actually used: the verified object version and the criteria it asks about.
+        provenance = assessment_input(resume["object_version"], required, preferred)
         result = run_assessment_pipeline(
             application_id=identity["application_id"],
             run_id=resume["run_id"],
@@ -199,7 +207,7 @@ def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep,
     assessment_id = None
     if result is not None and status in _PUBLISHED:
         # Stored first, visible only once the fenced update below names it.
-        document = result.to_persistence(attempt=resume["attempt"])
+        document = result.to_persistence(attempt=resume["attempt"], input=provenance)
         db.ai_assessments.insert_one(document)
         assessment_id = document["_id"]
         for event in reversed(events):
@@ -220,6 +228,7 @@ def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep,
         fields["resume.anomaly_code"] = str(anomaly)
     if assessment_id is not None:
         fields["resume.assessment_id"] = assessment_id
+        fields["resume.assessment_input"] = provenance  # the application-owned record of the expected input
     attempt = {
         "attempt": resume["attempt"],
         "status": status,
