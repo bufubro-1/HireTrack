@@ -489,7 +489,16 @@ paths:
     get:
       tags: [Assessments and audit]
       summary: Read application audit records
-      description: 'Required role and scope: recruiter, relevant hiring manager, or administrator. Sensitive raw resumes, prompts, tokens, and password data are excluded.'
+      description: >-
+        Authenticated human recruiter, administrator, or hiring manager currently
+        responsible for the application job. Interviewers and candidate tokens
+        cannot read audits. Missing or out-of-scope applications return 404.
+        Returns canonical application records only, newest occurred_at first
+        with descending id as the tie-breaker; an empty canonical history is [].
+        Embedded intents are not materialized by this read. Administrator access
+        records the existing application.viewed audit intent. Only validated
+        metadata is returned; raw resumes, prompts, tokens and password data are
+        excluded. Unavailable storage or invalid canonical metadata returns 503.
       operationId: listApplicationAuditRecords
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
@@ -498,6 +507,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Canonical audit records unavailable. }
   /applications/{application_id}/transitions:
     post:
       tags: [Applications]

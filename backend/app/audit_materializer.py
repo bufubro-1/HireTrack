@@ -234,6 +234,33 @@ def _normalise(source: Source, event) -> dict:
     return record
 
 
+def canonical_application_audit_view(document, application_id):
+    """Validate canonical metadata and expose only the approved audit fields."""
+
+    source = document["source"]
+    if (
+        not isinstance(document.get("occurred_at"), datetime)
+        or not isinstance(source, dict)
+        or source.get("collection") != "applications"
+        or source.get("document_id") != application_id
+        or type(source.get("position")) is not int
+        or source["position"] < 0
+    ):
+        raise ValueError()
+    event = {**document, "id": document["_id"]}
+    if "operation_id" in source:
+        event["source_operation_id"] = source["operation_id"]
+    result = _normalise(Source("applications", application_id, source["position"]), event)
+    if result["_id"] != document["_id"]:
+        raise ValueError()
+    result["id"] = str(result.pop("_id"))
+    result["entity_id"] = str(result["entity_id"])
+    result["source"]["document_id"] = str(result["source"]["document_id"])
+    if "operation_id" in result["source"]:
+        result["source"]["operation_id"] = str(result["source"]["operation_id"])
+    return result
+
+
 def _insert(collection, expected):
     occupied = collection.find_one({
         "entity_id": expected["entity_id"], "source.collection": expected["source"]["collection"],
