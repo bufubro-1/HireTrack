@@ -1,6 +1,6 @@
 # HireTrack — AI-Assisted Applicant Tracking System
 
-HireTrack is a human-centered, AI-assisted applicant tracking system (ATS) developed for **CMPE331 Software Engineering**. It provides structured job requisition management, candidate application intake with presigned Amazon S3 resume uploads, advisory AI resume/profile assessments, role-scoped recruitment pipeline transitions, immutable interview scorecards, atomic embedded audit metadata (with canonical `audit_records` materialization tracked separately under `#89`), and candidate-safe Amazon SES status notifications.
+HireTrack is a human-centered, AI-assisted applicant tracking system (ATS). It provides structured job requisition management, candidate application intake with presigned Amazon S3 resume uploads, advisory AI resume/profile assessments, role-scoped recruitment pipeline transitions, immutable interview scorecards, atomic embedded audit metadata (with canonical `audit_records` materialization tracked separately under `#89`), and candidate-safe Amazon SES status notifications.
 
 > **Human-in-the-Loop Decision Boundary:** AI assessments in HireTrack are strictly advisory. They surface structured criteria coverage, evidence excerpts, uncertainty, and parsing anomalies to recruiters and hiring managers, and **never** autonomously hire, reject, or initiate `Offer` or `Rejected` pipeline transitions.
 
