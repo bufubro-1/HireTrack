@@ -1,5 +1,80 @@
 # DEL-09-03 - Integrated cloud acceptance checkpoint
 
+## 22 November 2026 | Base-staging smoke result and QA handoff
+
+**Status:** Read-only live checks returned **20 PASS and 1 contract mismatch**.
+The initial run was 13/13 at 21:43 Europe/Istanbul. The follow-up was 7/8 at
+21:51. Independent same-release acceptance under [#106](https://github.com/bufubro-1/HireTrack/issues/106)
+is open. The signed-upload journey and signed-in role cases remain **NOT RUN**
+by QA. The target was `https://13.51.244.223/`. The operator recorded source SHA
+`9813023770e6bcc00445dfa365c38c44e26170d2` and image identities under
+[Gate 4a](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7083084232)
+and [Gate 4b](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7083165289).
+The HTTP responses did not independently attest to the running image identities.
+
+| Checks | Count | Actual result |
+|---|---:|---|
+| HTTPS root and plain HTTP redirect | 2 | Root `200`, certificate verification result `0`, plain HTTP `301` to the same HTTPS origin |
+| API health and public jobs | 3 | `/v1/health` returned `200`, `status=ok`, `database.status=connected`. The list and detail both returned `200` and agreed on the single published job. |
+| SPA routes and JavaScript bundle | 4 | The job detail, apply and staff login paths returned the same `200` SPA HTML as the root. The first-party JavaScript bundle returned `200 application/javascript`. |
+| Anonymous API requests | 4 | `/v1/auth/me`, `/v1/requisitions`, `/v1/applications`, and `/v1/users` returned `401 application/json`. |
+
+The PowerShell run used default GET requests through
+`curl.exe -sS --max-time 10 -w '\n%{http_code}|%{content_type}|%{ssl_verify_result}|%{redirect_url}\n' $url`
+and status-only requests through
+`curl.exe -sS --max-time 10 -o NUL -w '%{http_code}|%{content_type}' $url`.
+The published list supplied the job ID for the detail and apply checks. Chrome
+automation access was denied in this session, so UI rendering and interaction
+remain **NOT RUN** by QA. The runs used read-only GET requests.
+
+The follow-up used
+`curl.exe -sS --max-time 10 -o NUL -w '%{http_code}|%{content_type}|%{ssl_verify_result}' $url`
+and a synthetic all-zero ObjectId for resource routes. All eight responses were
+JSON and passed TLS verification.
+
+| Follow-up check | Expected | Actual |
+|---|---|---|
+| `/v1/jobs?limit=1` | `200` | `200` |
+| `/v1/jobs?limit=0` | `422` | `422` |
+| `/v1/jobs/<synthetic-id>` | `404` | `404` |
+| Anonymous `/v1/roles`, application detail, assessment and notification-events | `401` on all four | `401` on all four |
+| Anonymous `/v1/applications/<synthetic-id>/audit-records` | `401` per OpenAPI | `404` with `{"detail":"Not Found"}` on repeat |
+
+The operator-recorded release source declares `audit-records` in OpenAPI and
+has no matching backend route. The adjacent assessment route reached its
+authentication check. This is an API contract/runtime coverage gap for
+[#89](https://github.com/bufubro-1/HireTrack/issues/89). Canonical audit delivery
+and authorized audit reads remain **NOT RUN**.
+
+The [PM's separate browser observation](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7083646705)
+recorded direct navigation and refresh on detail/apply routes, application creation
+`201`, upload initiation `201`, S3 preflight `200`, signed PUT `200` and
+completion `202` with synthetic data. The PM record documents the absence of
+prospective Gate 4e approval before that execution. The operator separately
+recorded the [CORS-only update](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7083481731).
+The `202` establishes request acceptance. Exact-version storage verification and
+AI processing were outside that observation.
+
+### Team decisions and next evidence
+
+| Owner or reviewer | Next action for discussion | Evidence to record |
+|---|---|---|
+| Efe | Confirm the authorized QA window, enabled base services and synthetic write scope. Confirm who reviews the QA evidence and who owns follow-up defects. | Record the decision on [#106](https://github.com/bufubro-1/HireTrack/issues/106) and coordinate the runtime window on [#144](https://github.com/bufubro-1/HireTrack/issues/144). |
+| Emirhan | Hand off the running source SHA, web/API digests, enabled service flags and TLS/CORS evidence. Arrange synthetic-only access through the approved channel and coordinate exact-version S3 verification and the stop window. | Record sanitized runtime and storage evidence on [#144](https://github.com/bufubro-1/HireTrack/issues/144) and [#85](https://github.com/bufubro-1/HireTrack/issues/85), including the verified EC2 stop when due. |
+| Barkın | Confirm the expected browser paths and help reproduce the job/apply flows, PDF success and recovery, and the signed-in screens on the pinned release. | Record browser, route and sanitized request/status evidence under [#91](https://github.com/bufubro-1/HireTrack/issues/91) and [#106](https://github.com/bufubro-1/HireTrack/issues/106). |
+| Oğuzhan | Confirm the authorized transition, scorecard and role/resource-denial scenarios for QA. | Link the expected outcomes from [#71](https://github.com/bufubro-1/HireTrack/issues/71) to the executed results in [#106](https://github.com/bufubro-1/HireTrack/issues/106). |
+| Kaan | Confirm the separately gated worker and AI assessment checks, including advisory-only output and failure/retry evidence. | Record results once enabled under [#98](https://github.com/bufubro-1/HireTrack/issues/98) and [#142](https://github.com/bufubro-1/HireTrack/issues/142). |
+| Umut | After handoff, run the independent browser/API matrix on the same pinned release. Cover the requisition lifecycle, synthetic application and S3 round trip, role and resource denials with valid synthetic accounts, human workflow, scorecards, list filtering and administration in the authorized scope. | Record case outcomes and reproducible, sanitized evidence on [#106](https://github.com/bufubro-1/HireTrack/issues/106) and in the [testing report handoff #76](https://github.com/bufubro-1/HireTrack/issues/76). |
+
+Worker, verified candidate access, canonical audit and SES live delivery have
+separate runtime or acceptance gates. Keep those cases **NOT RUN** until the
+applicable scope is enabled and exercised. Load testing and disruptive recovery
+also need their approved windows. Record only synthetic, sanitized evidence and
+retain human control over hiring decisions (FR-10). Keep credentials, mailbox
+codes, signed URLs and candidate content out of the PR, Issues and captures.
+
+## 15 November 2026 | Historical entry checkpoint
+
 Date: 15 November 2026. Owner: Umut (`@umuterginkaya`).
 Tracking: [#106](https://github.com/bufubro-1/HireTrack/issues/106), parent #76.
 Requirements: UC-01 through UC-08; NFR-03 through NFR-08; AWS-03.
