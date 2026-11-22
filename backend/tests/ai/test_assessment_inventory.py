@@ -5,6 +5,7 @@ Mongomock and the mock provider; synthetic data only. The scenarios are built th
 insert or a lost reply actually leaves behind, not against hand-written documents.
 """
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -245,7 +246,7 @@ def test_an_unknown_resume_field_stops_the_scan_and_names_only_the_field(monkeyp
         db.applications.update_one({"_id": scenario.application_id}, {"$set": {"resume.previous_assessment_id": ObjectId()}})
         with pytest.raises(UnreadableReferences) as caught:
             inventory_assessments(db, now=scenario.now, settle_seconds=0)
-        assert str(caught.value) == "unknown resume fields: previous_assessment_id"
+        assert str(caught.value) == "unknown resume fields (1)"  # a count, never the data-controlled key
 
 
 def test_every_known_resume_field_is_one_the_application_code_writes():
@@ -424,11 +425,11 @@ def test_an_unknown_field_on_any_one_application_stops_the_scan_even_if_later_on
         fixtures.published(client, db, store, job_id)
         fixtures.published(client, db, store, job_id)
         db.applications.update_one({"_id": first.application_id}, {"$set": {"resume.surprise": 1}})
-        with pytest.raises(UnreadableReferences, match="surprise"):
+        with pytest.raises(UnreadableReferences, match=r"unknown resume fields \(1\)"):
             inventory_assessments(db, now=NOW, settle_seconds=0)
 
 
-def test_unknown_fields_on_several_applications_are_all_named(monkeypatch):
+def test_unknown_fields_on_several_applications_are_all_counted(monkeypatch):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         one = fixtures.published(client, db, store, job_id)
         two = fixtures.published(client, db, store, job_id)
@@ -436,7 +437,7 @@ def test_unknown_fields_on_several_applications_are_all_named(monkeypatch):
         db.applications.update_one({"_id": two.application_id}, {"$set": {"resume.alpha": 1}})
         with pytest.raises(UnreadableReferences) as caught:
             inventory_assessments(db, now=NOW, settle_seconds=0)
-        assert str(caught.value) == "unknown resume fields: alpha, zeta"
+        assert str(caught.value) == "unknown resume fields (2)"
 
 
 def test_a_dead_attempt_is_an_orphan_even_while_a_newer_claim_holds_a_live_lease(monkeypatch):
@@ -530,7 +531,7 @@ def test_a_history_entry_with_an_unknown_field_stops_the_scan_and_names_only_the
         )
         with pytest.raises(UnreadableReferences) as caught:
             inventory_assessments(db, now=scenario.now, settle_seconds=0)
-        assert str(caught.value) == "unknown ai_history fields: previous_assessment"
+        assert str(caught.value) == "unknown ai_history fields (1)"
         with pytest.raises(UnreadableReferences, match="unknown ai_history fields"):
             classify_assessment(db, ObjectId(candidate.assessment_id), now=scenario.now, settle_seconds=0)
 
@@ -640,7 +641,7 @@ def test_ai_last_result_of_another_application_protects_the_document_and_is_repo
         ([], "malformed ai_last_result"),
         ({"run_id": "r", "assessment_id": "text"}, "malformed ai_last_result"),
         ({"run_id": 5, "assessment_id": ObjectId()}, "malformed ai_last_result"),
-        ({"run_id": "r", "assessment_id": ObjectId(), "previous": ObjectId()}, "unknown ai_last_result fields: previous"),
+        ({"run_id": "r", "assessment_id": ObjectId(), "previous": ObjectId()}, "unknown ai_last_result fields (1)"),
     ],
     ids=["text", "list", "text pointer", "numeric run id", "unknown field"],
 )
@@ -652,12 +653,12 @@ def test_a_malformed_or_unknown_ai_last_result_stops_both_entry_points(monkeypat
         with pytest.raises(UnreadableReferences) as caught:
             inventory_assessments(db, now=scenario.now, settle_seconds=0)
         assert str(caught.value) == message
-        with pytest.raises(UnreadableReferences, match=message):
+        with pytest.raises(UnreadableReferences, match=re.escape(message)):
             classify_assessment(db, document["_id"], now=scenario.now, settle_seconds=0)
 
 
 def test_every_documented_last_result_field_is_accepted():
-    assert KNOWN_LAST_RESULT_FIELDS == {"run_id", "assessment_id", "processing_status", "finished_at"}
+    assert KNOWN_LAST_RESULT_FIELDS == {"run_id", "assessment_id", "input", "processing_status", "finished_at"}
 
 
 @pytest.mark.parametrize("settle", [-1, -0.5, float("nan"), float("inf"), True, "60", None], ids=repr)
@@ -669,3 +670,88 @@ def test_an_invalid_settle_window_is_refused_by_both_entry_points(monkeypatch, s
             inventory_assessments(db, now=scenario.now, settle_seconds=settle)
         with pytest.raises(ValueError, match="settle_seconds"):
             classify_assessment(db, document["_id"], now=scenario.now, settle_seconds=settle)
+
+
+# --- third review of #187: fields written by the merged reanalysis and sanitized operator output -----------------
+
+PRIVATE = "synthetic-private-marker"
+
+
+def test_the_fields_written_by_the_reanalysis_path_are_known():
+    assert {"run_kind", "requested_by", "requested_at", "assessment_input"} <= KNOWN_RESUME_FIELDS
+    assert "input" in KNOWN_HISTORY_FIELDS and "input" in KNOWN_LAST_RESULT_FIELDS
+
+
+def test_a_record_produced_by_the_reanalysis_api_is_readable_by_both_entry_points(monkeypatch):
+    from datetime import UTC, datetime
+
+    from tests.application_support import staff_headers
+    from tests.requirements.test_del0302_assessment_worker import prepared, work
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        assert work(db, store)["processing_status"] == "completed"
+        headers, _ = staff_headers(db)
+        response = client.post(
+            f"/v1/applications/{app_id}/assessment/reanalysis", headers={**headers, "Idempotency-Key": "synthetic-key"}
+        )
+        assert response.status_code == 202
+        resume = db.applications.find_one({"_id": app_id})["resume"]
+        assert {"run_kind", "requested_by", "requested_at"} <= set(resume)  # what the admission writes
+        now = datetime.now(UTC)
+        report = inventory_assessments(db, now=now, settle_seconds=0)  # must not stop the scan
+        (item,) = report.items
+        assert item.classification is C.REFERENCED  # kept by ai_last_result and by the history entry
+        assert classify_assessment(db, ObjectId(item.assessment_id), now=now, settle_seconds=0) == item
+
+
+@pytest.mark.parametrize(
+    ("field", "container"),
+    [("resume", "resume"), ("history", "ai_history"), ("last", "ai_last_result")],
+    ids=["resume field", "history field", "last result field"],
+)
+def test_an_unknown_key_never_appears_in_the_diagnostic(monkeypatch, field, container):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (document,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        if container == "resume":
+            change = {"$set": {f"resume.{PRIVATE}": 1}}
+        elif container == "ai_history":
+            change = {"$set": {"ai_history": [{"run_id": "r", PRIVATE: 1}]}}
+        else:
+            change = {"$set": {"ai_last_result": {"run_id": "r", "assessment_id": ObjectId(), PRIVATE: 1}}}
+        db.applications.update_one({"_id": scenario.application_id}, change)
+        with pytest.raises(UnreadableReferences) as scan:
+            inventory_assessments(db, now=scenario.now, settle_seconds=0)
+        with pytest.raises(UnreadableReferences) as recheck:
+            classify_assessment(db, document["_id"], now=scenario.now, settle_seconds=0)
+        for caught in (scan, recheck):
+            assert PRIVATE not in str(caught.value) and PRIVATE not in repr(caught.value)
+
+
+def test_a_malformed_application_id_never_reaches_the_report_lists(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        owner = fixtures.replaced_run_without_history(client, db, store, job_id)
+        (document,) = list(db.ai_assessments.find({"application_id": owner.application_id}))
+        db.applications.insert_one(  # an application whose own _id is private text
+            {
+                "_id": PRIVATE,
+                "resume": {"assessment_id": document["_id"]},  # names another application's document
+                "ai_last_result": {"run_id": "r", "assessment_id": ObjectId()},  # and a document that does not exist
+            }
+        )
+        report = inventory_assessments(db, now=owner.now, settle_seconds=0)
+        assert report.cross_references and report.dangling  # both lists are filled
+        assert PRIVATE not in repr(report)
+        assert {holder for holder, _ in report.cross_references} == {"<invalid application ID>"}
+        assert {holder for holder, _ in report.dangling} == {"<invalid application ID>"}
+
+
+def test_a_well_formed_holder_is_still_reported_by_its_identifier(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        owner = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        holder = fixtures.published(client, db, store, job_id)
+        (document,) = list(db.ai_assessments.find({"application_id": owner.application_id}))
+        db.applications.update_one({"_id": holder.application_id}, {"$set": {"resume.assessment_id": document["_id"]}})
+        report = inventory_assessments(db, now=owner.now, settle_seconds=0)
+        assert (str(holder.application_id), str(document["_id"])) in report.cross_references

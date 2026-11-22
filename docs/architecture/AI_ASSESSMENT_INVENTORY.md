@@ -36,8 +36,10 @@ only the document's owner: a retained application's pointer protects the documen
 an application other than the document's owner is reported in `cross_references` as an integrity finding and
 the document is held (`unknown`), never offered as a candidate. The inventory reads both fields
 now and fails closed on a malformed one or one with an unknown field, so the cleanup cannot treat the
-newest published result as unreferenced when the fields land. The new `resume` fields of that contract
-(`run_kind`, `requested_by`, `requested_at`) are added to `KNOWN_RESUME_FIELDS` in the change that writes them.
+newest published result as unreferenced when the fields land. The fields the merged reanalysis admission writes
+(`run_kind`, `requested_by`, `requested_at` on `resume`) and the recorded input of a published result
+(`assessment_input` on `resume`, `input` on `ai_history` entries and on `ai_last_result`) are known, so one ordinary
+reanalysis does not stop the scan; any other field still does.
 
 ## Classes
 
@@ -80,14 +82,16 @@ reported as dangling so the operator can reconcile them.
    field outside `KNOWN_LAST_RESULT_FIELDS`, or a malformed `ai_history` or pointer,
    because an unknown field could be a reference. A document whose creation time is missing or not a date is
    held as `unknown`, in the scan and in the re-check. So is a document of the current claim whose lease expiry
-   cannot be verified (status `processing` and `lease_expires_at` missing or not a date). The message names
-   fields only. Add a field to `KNOWN_RESUME_FIELDS`, `KNOWN_HISTORY_FIELDS` or `KNOWN_LAST_RESULT_FIELDS` in the
+   cannot be verified (status `processing` and `lease_expires_at` missing or not a date). The message carries only
+   a count (for example `unknown resume fields (1)`), never a key: keys are data and may hold private text. Add a field to `KNOWN_RESUME_FIELDS`, `KNOWN_HISTORY_FIELDS` or `KNOWN_LAST_RESULT_FIELDS` in the
    same change that introduces it.
    `settle_seconds` must be a finite number of seconds, zero or more; both entry points refuse anything else.
    Zero switches the settle hold off and is for tests. An operator run keeps the default or a larger value.
 3. **Record the scope** (application, run, attempt and assessment identifiers) from the report, which holds
    identifiers, attempt numbers and class names only: no profile, criterion, version text, resume content
-   or exception message.
+   or exception message. An identifier that is not a valid one (an application whose `_id` is not an ObjectId in
+   `cross_references` or `dangling`, an assessment whose `_id` is not, a `run_id` that is not the issued format)
+   is replaced by a fixed marker, because malformed data may hold private text.
 4. **Re-verify each candidate** immediately before acting on it. Pass the report's hex
    `assessment_id` directly to `classify_assessment`. Proceed only if the fresh result is still a candidate.
    Stop on a malformed ID or unreadable references.

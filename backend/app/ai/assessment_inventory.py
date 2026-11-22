@@ -51,16 +51,19 @@ KNOWN_RESUME_FIELDS = frozenset(
         "object_key", "object_version", "content_type", "size_bytes", "sha256", "verified_at",
         "run_id", "processing_status", "attempt", "attempts", "started_at", "finished_at",
         "lease_id", "lease_expires_at", "anomaly_code", "assessment_id",
+        # Written by the reanalysis admission (#216) and by the publication of a result with a recorded input (#215).
+        "run_kind", "requested_by", "requested_at", "assessment_input",
     }
 )
 # Every key an `ai_history` entry may hold (docs/architecture/AI_REANALYSIS_CONTRACT.md, section 2). An entry
 # with another key could carry a reference this module cannot see, so the scan stops instead.
 KNOWN_HISTORY_FIELDS = frozenset(
-    {"run_id", "run_kind", "processing_status", "anomaly_code", "assessment_id", "requested_at", "finished_at"}
+    {"run_id", "run_kind", "processing_status", "anomaly_code", "assessment_id", "input", "requested_at", "finished_at"}
 )
 # Every key `ai_last_result` may hold (the newest published result of a closed run, section 2.3 of the same
 # contract). Its `assessment_id` keeps a document alive even after the history window has dropped the run.
-KNOWN_LAST_RESULT_FIELDS = frozenset({"run_id", "assessment_id", "processing_status", "finished_at"})
+KNOWN_LAST_RESULT_FIELDS = frozenset({"run_id", "assessment_id", "input", "processing_status", "finished_at"})
+_INVALID_APPLICATION_ID = "<invalid application ID>"
 DEFAULT_SETTLE_SECONDS = 60.0
 _ASSESSMENT_FIELDS = {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}
 
@@ -80,7 +83,7 @@ ORPHANS = frozenset(c for c in Classification if c.name.startswith("ORPHAN_"))
 
 
 class UnreadableReferences(Exception):
-    """The application records cannot be read safely; the message names fields only."""
+    """The application records cannot be read safely; the message carries a count, never a data-controlled key."""
 
 
 @dataclass(frozen=True)
@@ -131,7 +134,7 @@ def _references(application: dict) -> tuple[set[ObjectId], set[str]]:
             raise UnreadableReferences("malformed ai_last_result")
         extra = set(last) - KNOWN_LAST_RESULT_FIELDS
         if extra:
-            raise UnreadableReferences("unknown ai_last_result fields: " + ", ".join(sorted(extra)))
+            raise UnreadableReferences(f"unknown ai_last_result fields ({len(extra)})")
         refs.add(last["assessment_id"])
     history = application.get("ai_history")
     if history is None:
@@ -143,7 +146,7 @@ def _references(application: dict) -> tuple[set[ObjectId], set[str]]:
             raise UnreadableReferences("malformed ai_history")
         extra = set(entry) - KNOWN_HISTORY_FIELDS
         if extra:
-            raise UnreadableReferences("unknown ai_history fields: " + ", ".join(sorted(extra)))
+            raise UnreadableReferences(f"unknown ai_history fields ({len(extra)})")
         runs.add(entry["run_id"])
         referenced = entry.get("assessment_id")
         if referenced is not None:
@@ -170,7 +173,7 @@ def _load_applications(db) -> tuple[dict[ObjectId, dict], dict[ObjectId, set[Obj
         for ref in refs:
             holders.setdefault(ref, set()).add(application["_id"])
     if unknown:
-        raise UnreadableReferences("unknown resume fields: " + ", ".join(sorted(unknown)))
+        raise UnreadableReferences(f"unknown resume fields ({len(unknown)})")
     return loaded, holders
 
 
@@ -266,6 +269,12 @@ def _check_settle(settle_seconds) -> None:
         raise ValueError("settle_seconds must be a finite number of seconds, zero or more")
 
 
+def _safe_application_id(value) -> str:
+    """An application identifier for the report, or a fixed marker: the data may hold private text."""
+
+    return str(value) if _is_id(value) else _INVALID_APPLICATION_ID
+
+
 def _item(document: dict, classification: Classification, reason: str) -> InventoryItem:
     assessment_id = document["_id"]
     application_id = document.get("application_id")
@@ -293,13 +302,13 @@ def inventory_assessments(db, *, now: datetime | None = None, settle_seconds: fl
         for document in assessments
     ]
     dangling = sorted(
-        (str(app_id), str(ref))
+        (_safe_application_id(app_id), str(ref))
         for app_id, application in applications.items()
         for ref in application["refs"]
         if ref not in documents
     )
     cross = sorted(
-        (str(holder), str(document_id))
+        (_safe_application_id(holder), str(document_id))
         for document_id, named_by in holders.items()
         if document_id in documents
         for holder in named_by
