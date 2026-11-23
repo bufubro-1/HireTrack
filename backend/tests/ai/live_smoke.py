@@ -25,8 +25,9 @@ What this tool does, in order, and refuses to go on when any step fails:
    method is reported as a flag and does not decide the run;
 4. runs the pipeline on the Turkish and then the English resume, skipping the second when the
    first ended the run with a 429;
-5. prints one JSON object with metadata only: request ledger, budget summary, stage statuses and
-   versions. No prompts, resume text, answers, profile, criteria, rating, key or header.
+5. prints one JSON object with metadata only: request ledger, budget summary, stage statuses, every
+   stage attempt with its anomaly code and duration, and versions. No prompts, resume text, answers,
+   profile, criteria, rating, key or header.
 
 It stores nothing on disk and a new process starts a new budget. The key is read from the
 environment only, held as a secret value and never written to the output. Exit status: 0 both
@@ -108,6 +109,23 @@ def _discover(budget: RequestBudget, model: str, method: str) -> dict[str, Any]:
         "verified": response.status == 200 and named,
         "supports_method": isinstance(methods, list) and method in methods,  # informational only
     }
+
+
+def _attempt(item) -> dict[str, Any]:
+    """One stage attempt as metadata: the stage, its number, its status and its anomaly code, with its duration.
+
+    The summary under ``stages`` shows only the last attempt of each stage; this lists every attempt in the order
+    they ran, so the reason each failed attempt failed is visible (a rejected answer, a timeout, a service error).
+    The provider stages send one request per attempt, in the same order as the ``ledger`` rows after the two
+    discoveries; text extraction sends none. Nothing here carries content.
+    """
+
+    entry: dict[str, Any] = {"stage": item.stage.value, "attempt": item.attempt, "status": item.status.value}
+    if item.anomaly_code is not None:
+        entry["anomaly_code"] = item.anomaly_code.value
+    if item.started_at is not None and item.finished_at is not None:
+        entry["seconds"] = round((item.finished_at - item.started_at).total_seconds(), 3)
+    return entry
 
 
 def _default_transport(key: SecretStr):
@@ -200,6 +218,7 @@ def main(
                 "language": language,
                 "processing_status": result.processing_status,
                 "stages": result.stages(),
+                "attempts": [_attempt(item) for item in result.attempts],
                 "versions": result.versions,
             }
             if result.anomaly_code is not None:
