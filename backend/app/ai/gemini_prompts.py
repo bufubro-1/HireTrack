@@ -8,7 +8,12 @@ here changes PROMPT_VERSION, which is stored with every assessment.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from app.ai.schemas import CandidateProfile
+
+if TYPE_CHECKING:
+    from app.recruitment import QualificationSet
 
 PROMPT_VERSION = "gemini-prompt-1"
 
@@ -52,6 +57,7 @@ def assessment_user_text(profile: CandidateProfile, required: list[str], preferr
     return "\n".join(lines)
 
 
+# Change MATCHING_TEXT_PREP_VERSION when either embedding input format changes.
 def embedding_text(profile: CandidateProfile) -> str:
     """Input for the profile embedding: skills, experience title/skills/summary, education (W2-D04c)."""
 
@@ -65,3 +71,9 @@ def embedding_text(profile: CandidateProfile) -> str:
         if item.field_of_study:
             parts.append(item.field_of_study)
     return "\n".join(parts)
+
+
+def job_embedding_text(qualifications: QualificationSet) -> str:
+    """Prepare only a requisition's structured qualification text for matching."""
+
+    return "\n".join((*qualifications.required, *qualifications.preferred))

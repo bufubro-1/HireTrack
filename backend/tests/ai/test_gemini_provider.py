@@ -154,8 +154,30 @@ def test_embedding_request_and_vector():
     vector = gemini.embed(CandidateProfile.model_validate(PROFILE))
     assert vector == [0.1, -0.2, 0.3]
     assert transport.requests[0]["path"] == EMBED_PATH
+    assert "outputDimensionality" not in transport.requests[0]["body"]
     sent = json.dumps(transport.requests[0]["body"])
     assert "python" in sent and "Backend developer" in sent and "Computer engineering" in sent
+
+
+def test_matching_model_requests_768_dimensions_and_normalizes_response():
+    gemini, transport = provider(
+        embedded([3, 4] + [0] * 766), embedding_model_id="gemini-embedding-001",
+    )
+
+    vector = gemini.embed(CandidateProfile.model_validate(PROFILE))
+
+    request = transport.requests[0]
+    assert request["path"] == "/v1beta/models/gemini-embedding-001:embedContent"
+    assert request["body"]["outputDimensionality"] == 768
+    assert vector == pytest.approx([0.6, 0.8] + [0.0] * 766)
+
+
+@pytest.mark.parametrize("values", [[1] * 3072, [0] * 768, [1] * 767, [True] * 768])
+def test_matching_model_rejects_wrong_dimensions_and_invalid_vectors(values):
+    gemini, _ = provider(embedded(values), embedding_model_id="gemini-embedding-001")
+
+    with pytest.raises(SchemaMismatch):
+        gemini.embed(CandidateProfile.model_validate(PROFILE))
 
 
 @pytest.mark.parametrize("values", [[], "abc", [0.1, "x"], [0.1, math.nan], [math.inf], None, [True, False]])
