@@ -64,6 +64,29 @@ def test_canonical_audit_schema_rejects_invalid_source_key_or_scope(ai_audit_rec
         validate_payload(ai_audit_record | {"source_event_key": AI_AUDIT_KEY} | changes, "AuditRecord")
 
 
+
+def test_audit_schema_requires_a_valid_run_id_only_for_human_reanalysis(ai_audit_record):
+    human = {
+        **ai_audit_record,
+        "actor_type": "human_user",
+        "actor_id": "0123456789abcdef01234567",
+        "action": "ai.reanalysis.requested",
+    }
+    del human["service_name"]
+    run_id = "a" * 32
+    validate_payload({**human, "run_id": run_id}, "AuditRecord")
+    for invalid in (
+        human,
+        {**human, "run_id": run_id.upper()},
+        {**human, "run_id": run_id + "\n"},
+        {**human, "run_id": run_id, "actor_type": "service", "service_name": "ai-pipeline"},
+        {**human, "run_id": run_id, "entity_type": "job_requisition"},
+        {**human, "run_id": run_id, "action": "application.viewed"},
+    ):
+        with pytest.raises(ValidationError):
+            validate_payload(invalid, "AuditRecord")
+
+
 def test_ai_source_key_attempt_bounds_match_openapi_and_runtime(ai_audit_record):
     from app.ai.audit import validate_ai_source_key
 
@@ -184,6 +207,65 @@ def human_event(**changes):
         "occurred_at": NOW,
         **changes,
     }
+
+
+
+@pytest.mark.parametrize("change", [
+    {"id": None},
+    {"id": "0123456789abcdef01234567"},
+    {"run_id": None},
+    {"run_id": "a" * 31},
+    {"run_id": "A" * 32},
+    {"run_id": "a" * 32 + "\n"},
+    {"entity_id": None},
+    {"entity_id": "0123456789abcdef01234567"},
+    {"actor_type": "service", "service_name": "ai-pipeline"},
+])
+def test_reanalysis_materializer_rejects_invalid_intent_without_stopping(change):
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    application_id = ObjectId()
+    event = human_event(
+        id=ObjectId(), action="ai.reanalysis.requested",
+        entity_type="application", entity_id=str(application_id), run_id="a" * 32,
+    )
+    bad = {**event, **change}
+    if change == {"id": None}:
+        del bad["id"]
+    if change == {"entity_id": None}:
+        del bad["entity_id"]
+    db.applications.insert_one({"_id": application_id, "_audit": [bad, event]})
+
+    batch = materialize_batch(db, max_batch=10)
+
+    assert [failure.code for failure in batch.failures] == ["invalid_intent"]
+    assert (batch.inserted, batch.replayed) == (1, 0)
+    assert db.audit_records.find_one()["_id"] == event["id"]
+
+
+def test_reanalysis_materializer_discards_unrelated_fields_and_detects_run_id_conflict():
+    from app.audit_materializer import materialize_batch
+
+    db = mongomock.MongoClient().hiretrack
+    application_id, event_id = ObjectId(), ObjectId()
+    db.applications.insert_one({"_id": application_id, "_audit": [human_event(
+        id=event_id, action="ai.reanalysis.requested", entity_type="application",
+        entity_id=str(application_id), run_id="a" * 32,
+        input_reference=str(ObjectId()), key_hash="fake-hash",
+        idempotency_key="synthetic-key", candidate="synthetic-person", provider={"raw": "synthetic"},
+    )]})
+
+    assert materialize_batch(db, max_batch=10).inserted == 1
+    original = db.audit_records.find_one({"_id": event_id})
+    assert set(original) == {
+        "_id", "actor_type", "actor_id", "action", "entity_type", "entity_id",
+        "occurred_at", "source", "run_id",
+    }
+    assert original["run_id"] == "a" * 32
+    db.applications.update_one({"_id": application_id}, {"$set": {"_audit.0.run_id": "b" * 32}})
+    assert [f.code for f in materialize_batch(db, max_batch=10).failures] == ["inconsistent"]
+    assert db.audit_records.find_one({"_id": event_id}) == original
 
 
 def test_legacy_identical_events_remain_distinct_and_replay_preserves_source():

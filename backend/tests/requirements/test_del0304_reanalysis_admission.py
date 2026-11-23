@@ -180,6 +180,42 @@ def test_the_request_record_and_the_audit_intent_hold_no_raw_key(env):
     assert stored.count(request_entry["key_hash"]) == 1  # the hash lives in the request record only
 
 
+
+def test_reanalysis_replay_materializes_one_private_safe_human_audit_record(env):
+    from app.audit_materializer import materialize_batch
+
+    before_human = human_state(env.db)
+    admitted = post(env)
+    replay = post(env)
+    assert (admitted.status_code, replay.status_code) == (202, 200)
+    run_id = admitted.json()["run_id"]
+    assert replay.json()["run_id"] == run_id
+    doc = doc_of(env)
+    [(position, intent)] = [
+        (position, item) for position, item in enumerate(doc["_audit"])
+        if item["action"] == "ai.reanalysis.requested"
+    ]
+    assert isinstance(intent["id"], ObjectId)
+
+    first = materialize_batch(env.db, max_batch=100)
+    second = materialize_batch(env.db, max_batch=100)
+    assert first.failures == second.failures == []
+    assert first.inserted == second.replayed and second.inserted == 0
+    assert list(env.db.audit_records.find({"action": "ai.reanalysis.requested"})) == [{
+        "_id": intent["id"],
+        "actor_type": "human_user",
+        "actor_id": str(env.user_id),
+        "action": "ai.reanalysis.requested",
+        "entity_type": "application",
+        "entity_id": env.app_id,
+        "run_id": run_id,
+        "occurred_at": intent["occurred_at"],
+        "source": {"collection": "applications", "document_id": env.app_id, "position": position},
+    }]
+    assert doc_of(env) == doc
+    assert human_state(env.db) == before_human
+
+
 def test_a_failed_closing_run_leaves_ai_last_result_untouched(env):
     first = doc_of(env)["resume"]
     assert post(env, "first-key").status_code == 202

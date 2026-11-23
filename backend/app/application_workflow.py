@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from bson import ObjectId
+from bson.errors import InvalidBSON
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from pymongo.errors import PyMongoError
@@ -17,6 +18,7 @@ from app.ai.anomalies import AnomalyCode, StageStatus
 from app.ai.schemas import CandidateProfile, CriterionResult
 from app.ai.scoring import RATING_BASIS, score_criteria
 from app.assessment_history import active_input_unverified, history_fields
+from app.audit_materializer import canonical_application_audit_view
 from app.applications import (
     application_reader,
     audit_admin_read,
@@ -30,6 +32,7 @@ from app.applications import (
 )
 from app.recruitment import current_user, database
 from app.status_notifications import current_statuses
+from app.user_identity import RoleAssignment
 from app.workflow_operations import OperationInput, commit, replay, require_revision
 
 router = APIRouter()
@@ -219,6 +222,43 @@ def read_assessment(
             }
         },
     )
+    return result
+
+
+def audit_reader(user: Annotated[dict, Depends(current_user)]):
+    try:
+        roles = RoleAssignment.model_validate({"roles": user.get("roles")}).roles
+    except ValidationError:
+        raise HTTPException(403, "Forbidden") from None
+    if user.get("actor_type", "human_user") != "human_user" or not set(roles) & {
+        "recruiter", "hiring_manager", "administrator",
+    }:
+        raise HTTPException(403, "Forbidden")
+    return user
+
+
+@router.get("/applications/{application_id}/audit-records")
+def list_application_audit_records(
+    application_id: str, request: Request, user: Annotated[dict, Depends(audit_reader)]
+):
+    db = database(request)
+    identifier = object_id(application_id)
+    try:
+        application = db.applications.find_one({"_id": identifier}, {"job_id": 1})
+        if application is None:
+            raise HTTPException(404, "Application not found")
+        if not set(user["roles"]) & {"recruiter", "administrator"}:
+            if db.job_requisitions.find_one({
+                "_id": application["job_id"], "responsible_manager_ids": user["_id"],
+            }, {"_id": 1}) is None:
+                raise HTTPException(404, "Application not found")
+        records = db.audit_records.find({
+            "entity_type": "application", "entity_id": identifier,
+        }).sort([("occurred_at", -1), ("_id", -1)])
+        result = [canonical_application_audit_view(record, identifier) for record in records]
+        audit_admin_read(db, user, [application])
+    except (PyMongoError, InvalidBSON, KeyError, TypeError, ValueError, OverflowError):
+        raise HTTPException(503, "Audit records unavailable") from None
     return result
 
 

@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     ses_sender_email: EmailStr | None = None
     notification_dispatch_enabled: bool = False
     notification_synthetic_recipients: str | None = Field(default=None, repr=False)
+    # AI provider for the durable worker (#99). Nothing is selected by default and there is no mock
+    # fallback: the worker refuses to start unless all four are set. The key comes from the reviewed
+    # runtime secret channel, free tier with billing off, synthetic data only (W2-D08). These are
+    # deliberately plain strings: they are validated where they are used (app.ai.provider_factory),
+    # so a wrong worker value cannot stop the API from starting.
+    ai_provider: str | None = None
+    gemini_api_key: SecretStr | None = Field(default=None, repr=False)
+    gemini_model_id: str | None = None
+    gemini_embedding_model_id: str | None = None
     # Secret-free S3 references (#81). Credentials come from the AWS default
     # chain (runtime instance profile), never from application settings.
     # Bucket names exclude dots, which break TLS for virtual-hosted URLs.
