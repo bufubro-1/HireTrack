@@ -1,5 +1,30 @@
 # DEL-09-03 - Integrated cloud acceptance checkpoint
 
+## 23 November 2026 | PM-led base-staging QA
+
+Efe ran the authorized base-staging checks with Emirhan operating the host.
+The operator recorded source `9813023770e6bcc00445dfa365c38c44e26170d2`, running
+image digests, and enabled services in the [release handoff](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7112753033).
+
+The [#106 execution record](https://github.com/bufubro-1/HireTrack/issues/106#issuecomment-7113749343)
+reports **12 passing HTTP smoke checks** and **16 passing browser checkpoints
+observed by Efe**. The browser run covered a synthetic application/PDF receipt,
+two human workflow transitions, interviewer assignment and observed access loss
+after revocation, scorecard submission and version history, and an administrator
+read. [The testing-report handoff](https://github.com/bufubro-1/HireTrack/issues/76#issuecomment-7113847519)
+records the outcome and its limits.
+
+Independent acceptance under #106 remains pending. Exact-version S3 inspection,
+save from an already-open draft after confirmed revocation, direct authenticated
+authorization and replay checks, and worker/AI, candidate access, canonical
+audit, and SES scenarios remain **NOT RUN** for this window. The scoped audit
+read implementation merged in [PR #224](https://github.com/bufubro-1/HireTrack/pull/224).
+Live verification of that route on an updated release remains pending.
+
+Emirhan [verified the EC2 host was stopped](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-7113857473)
+at **23:59:52 Europe/Istanbul** on 23 November, before the safety stop and the
+verification deadline.
+
 ## 22 November 2026 | Base-staging smoke result and QA handoff
 
 **Status:** Read-only live checks returned **20 PASS and 1 contract mismatch**.
