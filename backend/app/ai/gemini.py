@@ -28,6 +28,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from app.ai.embeddings import MATCHING_DIMENSIONS, MATCHING_MODEL, normalized_embedding
 from app.ai.gemini_prompts import (
     ASSESSMENT_SYSTEM_INSTRUCTION,
     PROFILE_SYSTEM_INSTRUCTION,
@@ -124,13 +125,19 @@ class GeminiProvider:
     def embed(self, profile: CandidateProfile) -> list[float]:
         """Embedding of the profile (not of the raw resume), usable as the pipeline's embedder."""
 
-        response = self._post(
-            f"/v1beta/models/{self.embedding_model_version}:embedContent",
-            {"content": {"parts": [{"text": embedding_text(profile)}]}},
-        )
+        request: dict[str, Any] = {"content": {"parts": [{"text": embedding_text(profile)}]}}
+        uses_matching_model = self.embedding_model_version == MATCHING_MODEL
+        if uses_matching_model:
+            request["outputDimensionality"] = MATCHING_DIMENSIONS
+        response = self._post(f"/v1beta/models/{self.embedding_model_version}:embedContent", request)
         body = response.body
         embedding = body.get("embedding") if isinstance(body, dict) else None
         values = embedding.get("values") if isinstance(embedding, dict) else None
+        if uses_matching_model:
+            try:
+                return list(normalized_embedding(values))
+            except ValueError:
+                raise SchemaMismatch("embedding does not match the schema") from None
         if (
             not isinstance(values, list)
             or not 0 < len(values) <= MAX_EMBEDDING_DIMENSIONS
