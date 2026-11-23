@@ -10,6 +10,43 @@ that depends on them. The PM clarifies priority and target dates during the week
 check. An item is closed only when a dated decision/review link, an affected contract
 or test update, and approval from the relevant owners are recorded.
 
+## ADMIN-LIFECYCLE-01 — Internal account deactivation proposal — 24 November 2026
+
+**Status:** PROPOSED; no product approval or implementation authorization recorded.
+
+**Tracking:** [#96 QA observation](https://github.com/bufubro-1/HireTrack/issues/96#issuecomment-7113893376), [#74](https://github.com/bufubro-1/HireTrack/issues/74). Requirements: FR-17, UC-07, NFR-03–04.
+
+**Decision owners:** Efe (`@bufubro-1`), product/backend; Barkin (`@magicontroll`), frontend. Independent QA: Umut. Efe must confirm scope and priority before a separate implementation task.
+
+### Current evidence
+
+The [23 November live QA record](https://github.com/bufubro-1/HireTrack/issues/106#issuecomment-7113749343) identifies no user-delete control. The current API and frontend expose user listing, creation and role replacement, with no deletion or active-status mutation. FR-17 and UC-07 require administrator-only, audited user/role management but do not explicitly require deletion. This is a capability/scope question, not evidence of a failed DELETE operation.
+
+Static source at `6411a0d`: `backend/app/recruitment.py` creates users with `active=True` and checks `active=True` both at login and on every protected request in `current_user`. `frontend/src/LiveUsers.tsx` already renders active/inactive labels. These are reusable prerequisites, not an implemented deactivation flow. Existing administrator bootstrap refuses an existing administrator even when inactive; it is not a proven recovery procedure for administrator lockout.
+
+### Options and recommendation
+
+| Option | Benefit | Cost / unresolved boundary |
+|---|---|---|
+| Retain current scope for the course release | No new runtime or contract change | No administrator action to disable an account; disclose the limitation. |
+| Add administrator-controlled deactivation — recommended if scope is approved | Reuse `active`; deny subsequent login/protected requests while retaining actor IDs and historical references | Needs a reviewed API, audited atomic write, lockout/concurrency policy and independent negative tests. |
+| Add permanent deletion | Remove the user document | Requires explicit retention, audit attribution, scorecard/assignment references and recovery decisions; no approved design or deletion authority exists. |
+
+Recommend deactivation rather than permanent deletion for the first separately approved slice. Keep reactivation and retention/anonymization as explicit later decisions; do not promise that deactivation erases personal data. Neither the UI observation nor this proposal authorizes changing accounts or extending the release scope.
+
+### Proposed acceptance boundary
+
+- Require an authenticated human administrator server-side; reject unauthenticated and non-administrator callers. UI checks only supplement authorization.
+- Use the existing user identity and `active` field. Atomically set the inactive state and append one minimal structured audit event; repeated requests must not duplicate a state-change event. Preserve historical scorecards, application references and audit identities.
+- Deny future login and the next protected request using an already issued token. Do not claim unsolicited browser logout; the client must handle the next rejection safely. A proposed future reactivation must separately address previously issued unexpired tokens.
+- Prevent self-deactivation and loss of the last active administrator, including concurrent requests. Efe must approve the race-safe mechanism and operator recovery boundary before implementation; a read-count followed by an unguarded update is insufficient. An alternative first slice limited to non-administrator targets needs an explicit owner decision.
+- Present an explicit confirmation and inactive result, retain loading/error/retry states, and verify persistence by reading the current server state. Do not label the action Delete.
+- Use synthetic tests for 401/403, nonexistent/malformed target IDs, token rejection after deactivation, repeat requests, audit atomicity, self/last-admin protection and concurrency, and retained evaluation/history reads. Independent integrated acceptance remains separate.
+
+### Required owner decisions
+
+Efe and Barkin must record: deactivation versus release deferral; eligible targets and lockout/recovery policy; the API operation and response/error contract; audit event integration; whether reactivation is excluded; and priority relative to the 27 November freeze. Do not add dependencies, change IAM/CI, delete data or silently revise FR-17/UC-07 as part of this proposal. Record approval and an implementation tracking reference here or on #96 before coding.
+
 ## COURSE-DEADLINE-01 — Software Testing Report postponed to 29 November 2026 — 19 November 2026
 
 **Status** — Schedule update recorded at PM Efe Emin Uzundemir's (`@bufubro-1`) direction.
