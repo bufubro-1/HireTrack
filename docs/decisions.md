@@ -21,6 +21,53 @@ or test update, and approval from the relevant owners are recorded.
 - Historical dated snapshots (including prior TA contribution reports, 6 November AWS transition/WBS entries, and the remediation audit baseline) remain preserved unchanged. Other course deadlines (24 November Peer Scoring 2, 30 November Codebase submission) are unchanged.
 - **Process alignment and direct-to-`main` exception (19 November 2026):** `AGENTS.md` was updated alongside this deadline change to codify single-independent-approval, security/integrity-first review triage (blocking regardless of P2 label while deferring cosmetic/edge-case P2/P3 as follow-ups), decoupled base-staging vs worker/audit/SES rollouts, concise Issue decisions for low-risk reversible choices, and daily 15-minute PR clearing. Because the revised deadline and workflow rules immediately affect all active PRs, PM Efe Emin Uzundemir (`@bufubro-1`) explicitly authorized a Section 5 / F03 exception to commit and push these 11 documentation files directly to `main` without waiting for pre-merge independent review, while preserving the unrelated working-tree edit in `.github/pull_request_template.md`. Independent team visibility and follow-up review remain open.
 
+## AWS-SHARED-05 — Delivery handoff update — 24 November 2026
+
+**Tracking:** [#146](https://github.com/bufubro-1/HireTrack/issues/146);
+UC-03, FR-18, NFR-04–06; DEL-03-02-D01 condition 7.
+
+This dated update preserves the 18 November record below. Its pending
+re-review status describes that revision, rather than the current decision:
+[PR #170](https://github.com/bufubro-1/HireTrack/pull/170) merged as
+`66e97dd76f991cbb3724e313dcda1361d32c65a7`, after Umut
+[approved the final decision revision](https://github.com/bufubro-1/HireTrack/pull/170#pullrequestreview-5955823931).
+Emirhan's earlier direction approval and Kaan's inventory response are
+linked in the [delivery handoff](operations/CLEANUP_DELIVERY_HANDOFF.md).
+The selected direction remains operator-controlled maintenance for synthetic
+data, with verified writer settlement, retained-reference protection and a
+separately approved manifest. No retention period is added.
+
+The subsequent inputs are merged: API quiescence
+[#192](https://github.com/bufubro-1/HireTrack/pull/192), operating-procedure
+proposal [#196](https://github.com/bufubro-1/HireTrack/pull/196), and read-only
+inventory [#187](https://github.com/bufubro-1/HireTrack/pull/187). A merge is
+not execution acceptance. The GitHub review scan found no approval on
+#196's final head `ed5bd1c62a02a34fa9375388a7d414fd808fe434`; independent
+review of the procedure remains a follow-up gate. Current assessment
+protection covers `resume.assessment_id`, `ai_history[].assessment_id` and
+`ai_last_result.assessment_id` across all applications, with fail-closed
+handling of unreadable references. The older one-pointer description below
+is historical; the current procedure must preserve all three fields.
+
+[#98's closure](https://github.com/bufubro-1/HireTrack/issues/98#issuecomment-7112473368)
+accepts its worker-integration scope only. Runtime wiring and enablement
+remain separate under [#142](https://github.com/bufubro-1/HireTrack/issues/142)
+and this cleanup handoff. They remain pending explicit PM authorization and
+the required evidence; this update does not enable the worker.
+
+The [delivery handoff](operations/CLEANUP_DELIVERY_HANDOFF.md) defines
+separate [CLN-01 #229](https://github.com/bufubro-1/HireTrack/issues/229)
+(operational gates/access), [CLN-02 #230](https://github.com/bufubro-1/HireTrack/issues/230)
+(cleanup implementation) and [CLN-03 #231](https://github.com/bufubro-1/HireTrack/issues/231)
+(independent verification) tasks, owners, dependencies and acceptance
+evidence. The PM authorized their creation and handoff publication on
+24 November. The PR and #146/#98 comments will carry the publication links;
+owner acknowledgment and current-week owner-report backlinks remain pending. The
+[PM Week 8 report](reports/efe/WEEK_08_REPORT.md) records this preparation.
+No IAM/Atlas change, cleanup execution, automatic expiry or real-candidate
+policy is authorized. S3 accepted-PUT settlement and live Atlas observer
+capability remain unverified.
+
 ## AWS-SHARED-05 — Operator-controlled cleanup for the synthetic demo — 18 November 2026
 
 **Status** — PM direction selected by Efe Emin Uzundemir (`@bufubro-1`).
