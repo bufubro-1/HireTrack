@@ -29,7 +29,7 @@ _SOURCES = {
     "applications": ("application", frozenset({
         "application.transitioned", "application.viewed", "application.interviewers.updated",
         "scorecard.draft.created", "scorecard.draft.saved", "scorecard.submitted",
-        "scorecard.reopened", "ai.assessment.viewed",
+        "scorecard.reopened", "ai.assessment.viewed", "ai.reanalysis.requested",
     })),
     "job_requisitions": ("job_requisition", frozenset({
         "requisition.created", "requisition.updated", "requisition.published", "requisition.closed",
@@ -41,6 +41,7 @@ _MAX_BATCH = 1000
 _CURSOR = re.compile(
     r"(applications|job_requisitions|internal_users):([0-9a-f]{24}):([0-9]{1,10})"
 )
+_REANALYSIS_RUN_ID = re.compile(r"[0-9a-f]{32}")
 _RESUME_KEY = re.compile(r"resumes/[0-9a-f]{24}/[0-9a-f]{32}\.pdf")
 _CANONICAL_OPTIONS = (
     "model_version", "prompt_version", "schema_version", "embedding_model_version",
@@ -214,7 +215,18 @@ def _normalise(source: Source, event) -> dict:
             )
     elif actor_type == "human_user" and action in actions:
         record["actor_id"] = str(_object_id(event.get("actor_id")))
-        if "input_reference" in event:
+        if action == "ai.reanalysis.requested":
+            run_id = event.get("run_id")
+            if (
+                not isinstance(event.get("id"), ObjectId)
+                or event.get("entity_type") != "application"
+                or "entity_id" not in event
+                or not isinstance(run_id, str)
+                or _REANALYSIS_RUN_ID.fullmatch(run_id) is None
+            ):
+                raise ValueError()
+            record["run_id"] = run_id
+        elif "input_reference" in event:
             record["input_reference"] = str(_object_id(event["input_reference"]))
     elif (actor_type == "management_command" and source.collection == "internal_users"
           and action == "user.bootstrapped" and event.get("actor_id") == "bootstrap_admin"):

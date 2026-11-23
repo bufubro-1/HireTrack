@@ -1209,6 +1209,13 @@ components:
           then: { required: [actor_id] }
         - if: { properties: { actor_type: { const: service } }, required: [actor_type] }
           then: { required: [service_name] }
+        - if: { properties: { action: { const: ai.reanalysis.requested } }, required: [action] }
+          then:
+            required: [run_id]
+            properties:
+              actor_type: { const: human_user }
+              entity_type: { const: application }
+          else: { not: { required: [run_id] } }
         - if: { required: [source_event_key] }
           then:
             properties:
@@ -1230,6 +1237,7 @@ components:
         output_reference: { type: string, maxLength: 512 }
         service_name: { type: string, maxLength: 120, description: Required for AI service events; omitted for human-user events such as ai.assessment.viewed. }
         source_event_key: { $ref: '#/components/schemas/AiAuditSourceEventKey' }
+        run_id: { type: string, pattern: '^[a-f0-9]{32}$', minLength: 32, maxLength: 32, description: Run created by the human reanalysis request. }
         model_version: { type: string, maxLength: 200 }
         prompt_version: { type: string, maxLength: 200 }
         schema_version: { type: string, maxLength: 200 }
