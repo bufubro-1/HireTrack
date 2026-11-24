@@ -157,7 +157,8 @@ Any unverified item stops the procedure before the inventory.
 
 1. From the pinned commit, as `hiretrack-cleanup-operator`, run
    `inventory_assessments`. It is read-only. `UnreadableReferences` stops the
-   procedure; report the field names to Kaan.
+   procedure; report its fixed diagnostic and field count to Kaan, never raw
+   data-controlled field names.
 2. Save a sanitized report: counts per class, candidates, `dangling` and
    `cross_references`. `unknown`, `dangling` and `cross_references` entries go
    to Kaan and Efe and are never deleted, in either cleanup type.
@@ -180,7 +181,8 @@ Any unverified item stops the procedure before the inventory.
    the reason; it is never deleted, and it makes the run `INCOMPLETE`
    (step 6.5). Every other one becomes a `full_retention` entry with its full
    identity. This includes the published assessment that the application's
-   `resume.assessment_id` or an `ai_history[].assessment_id` still names, which
+   `resume.assessment_id`, an `ai_history[].assessment_id` or
+   `ai_last_result.assessment_id` still names, which
    the orphan inventory excludes.
    Record `db.ai_assessments.countDocuments({ application_id: { $in: [<approved, not deferred application ids>] } })`.
    The number of `full_retention` entries plus `unresolved` entries must equal
@@ -217,14 +219,16 @@ the orphan entries:
    that step 3 removed, and that no retained application references it. First
    re-run `inventory_assessments` from the pinned commit once after step 3. If
    it raises `UnreadableReferences`, a retained application holds an
-   unrecognized reference field: record every remaining `full_retention` entry
-   as unresolved, delete none of them, and report the field names to Kaan.
-   Otherwise, before each entry, check both known reference fields:
+   unrecognized or malformed reference field: record every remaining
+   `full_retention` entry as unresolved, delete none of them, and report the
+   fixed diagnostic and field count to Kaan.
+   Otherwise, before each entry, check all three known assessment reference fields:
 
    ```javascript
    db.applications.countDocuments({ $or: [
      { "resume.assessment_id": ObjectId("<assessment_id>") },
-     { "ai_history.assessment_id": ObjectId("<assessment_id>") } ] })
+     { "ai_history.assessment_id": ObjectId("<assessment_id>") },
+     { "ai_last_result.assessment_id": ObjectId("<assessment_id>") } ] })
    ```
 
    Continue only if the result is `0`. Then delete it by full identity, as in
@@ -265,10 +269,11 @@ before any further deletion.
    step 5 disposition. A surviving manifest assessment without such
    a record is unresolved. `UnreadableReferences` makes this check and step 2
    unresolved.
-2. Every retained application's `resume.assessment_id` and every
-   `ai_history[].assessment_id` still names an existing document. The step 1
-   re-run covers both fields, reports a missing document as `dangling` and
-   fails closed on an unrecognized reference field. For both cleanup types,
+2. Every retained application's `resume.assessment_id`, every
+   `ai_history[].assessment_id` and `ai_last_result.assessment_id` still names
+   an existing document. The step 1 re-run covers all three fields, reports a
+   missing document as `dangling` and fails closed on an unrecognized or
+   malformed reference field. For both cleanup types,
    check the stored resume of every retained application:
    - `resume` holds both `object_key` and `object_version`:
      `head-object --version-id` must succeed for that exact version;
@@ -299,9 +304,11 @@ before any further deletion.
    - a full-retention application whose `resume.assessment_id` names a
      published assessment, run once and then repeated;
    - a full-retention application with an `unknown` assessment, and one whose
-     assessment a retained application's `ai_history[].assessment_id` names;
-   - a retained application with an unrecognized `resume` or `ai_history`
-     field;
+     assessment a retained application's `ai_history[].assessment_id` or
+     `ai_last_result.assessment_id` names, including a last result evicted
+     from the bounded history;
+   - a retained application with an unrecognized or malformed `resume`,
+     `ai_history` or `ai_last_result` reference structure;
    - an interrupted run repeated with the same manifest;
    - a verification read that cannot establish its result;
    - an idle writer transaction session with no namespace, open across both
@@ -328,7 +335,7 @@ before any further deletion.
 | Failure | Action |
 | --- | --- |
 | A fence, settlement or grant check is unknown | Stop before the inventory and record the missing evidence |
-| `UnreadableReferences` | Before deletion: stop. After step 5.3: record the remaining `full_retention` entries as unresolved (step 5.4). Kaan updates the known fields in a reviewed change |
+| `UnreadableReferences` | Before deletion: stop. After step 5.3: record the remaining `full_retention` entries as unresolved (step 5.4). Report fixed diagnostics/counts only; Kaan updates the known fields in a reviewed change |
 | A re-check class differs from the manifest | Skip the entry and record it as unresolved with the new class; the run is `INCOMPLETE` (step 6.5) until an approved corrected manifest removes it |
 | MongoDB deletion succeeded but S3 deletion failed | Keep the fences in place and retry the remaining entries from the manifest, repeating the step 5.3 to 5.5 checks |
 | An approved application remains, or a retained application references a deletion key or a `full_retention` assessment | Skip the affected entries, record them as protected or unresolved and report them to Efe; the run is `INCOMPLETE` (step 6.5) |
@@ -349,6 +356,11 @@ URLs. Atlas backups and S3 versions outside the approved scope are outside
 this evidence.
 
 ## 9. Not covered
+
+The [24 November delivery handoff](CLEANUP_DELIVERY_HANDOFF.md) records the
+merged inputs, separate follow-up tasks and pending approval gates. This
+procedure remains a proposal for execution; its reference checks track the
+current read-only inventory, including `ai_last_result.assessment_id`.
 
 - Creating the identities, the IAM template and its guard test are separate,
   reviewed changes.
