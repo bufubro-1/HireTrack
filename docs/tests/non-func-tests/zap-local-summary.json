@@ -1,0 +1,188 @@
+{
+  "source": "e701465d33033f7564b899fa29692e8617a60560",
+  "tool": "OWASP ZAP 2.17.0",
+  "image": "ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af",
+  "environment": "Isolated Docker network: FastAPI/Uvicorn + real MongoDB 7.0 + built Vite bundle served by stock nginx:stable-alpine (synthetic data only)",
+  "scans": [
+    {
+      "scan_type": "zap-api-scan.py (OpenAPI active + passive)",
+      "target": "FastAPI /v1 via api/openapi.yaml",
+      "generated_utc": "Tue, 24 Nov 2026 07:17:56",
+      "passed_rules": 118,
+      "alert_types_by_risk": {
+        "High": 0,
+        "Medium": 0,
+        "Low": 3,
+        "Informational": 4
+      },
+      "alerts": [
+        {
+          "pluginid": "100000",
+          "name": "A Server Error response code was returned by the server",
+          "risk": "Low",
+          "confidence": "High",
+          "cweid": "388",
+          "count": 2
+        },
+        {
+          "pluginid": "90004",
+          "name": "Cross-Origin-Resource-Policy Header Missing or Invalid",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 1
+        },
+        {
+          "pluginid": "10021",
+          "name": "X-Content-Type-Options Header Missing",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 1
+        },
+        {
+          "pluginid": "100000",
+          "name": "A Client Error response code was returned by the server",
+          "risk": "Informational",
+          "confidence": "High",
+          "cweid": "388",
+          "count": 103
+        },
+        {
+          "pluginid": "10111",
+          "name": "Authentication Request Identified",
+          "risk": "Informational",
+          "confidence": "Low",
+          "cweid": "-1",
+          "count": 2
+        },
+        {
+          "pluginid": "10049",
+          "name": "Non-Storable Content",
+          "risk": "Informational",
+          "confidence": "Medium",
+          "cweid": "524",
+          "count": 5
+        },
+        {
+          "pluginid": "10049",
+          "name": "Storable and Cacheable Content",
+          "risk": "Informational",
+          "confidence": "Medium",
+          "cweid": "524",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "scan_type": "zap-baseline.py (passive)",
+      "target": "Built Vite SPA via unconfigured local nginx:stable-alpine harness",
+      "generated_utc": "Tue, 24 Nov 2026 07:18:21",
+      "passed_rules": 58,
+      "alert_types_by_risk": {
+        "High": 1,
+        "Medium": 2,
+        "Low": 7,
+        "Informational": 2
+      },
+      "alerts": [
+        {
+          "pluginid": "20020",
+          "name": "nginx Version with Known Vulnerabilities",
+          "risk": "High",
+          "confidence": "Medium",
+          "cweid": "1395",
+          "count": 1
+        },
+        {
+          "pluginid": "10038",
+          "name": "Content Security Policy (CSP) Header Not Set",
+          "risk": "Medium",
+          "confidence": "High",
+          "cweid": "693",
+          "count": 3
+        },
+        {
+          "pluginid": "10020",
+          "name": "Missing Anti-clickjacking Header",
+          "risk": "Medium",
+          "confidence": "Medium",
+          "cweid": "1021",
+          "count": 1
+        },
+        {
+          "pluginid": "90004",
+          "name": "Cross-Origin-Embedder-Policy Header Missing or Invalid",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 1
+        },
+        {
+          "pluginid": "90004",
+          "name": "Cross-Origin-Opener-Policy Header Missing or Invalid",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 1
+        },
+        {
+          "pluginid": "90004",
+          "name": "Cross-Origin-Resource-Policy Header Missing or Invalid",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 3
+        },
+        {
+          "pluginid": "10009",
+          "name": "In Page Banner Information Leak",
+          "risk": "Low",
+          "confidence": "High",
+          "cweid": "497",
+          "count": 2
+        },
+        {
+          "pluginid": "10063",
+          "name": "Permissions Policy Header Not Set",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 4
+        },
+        {
+          "pluginid": "10036",
+          "name": "Server Leaks Version Information via \"Server\" HTTP Response Header Field",
+          "risk": "Low",
+          "confidence": "High",
+          "cweid": "497",
+          "count": 5
+        },
+        {
+          "pluginid": "10021",
+          "name": "X-Content-Type-Options Header Missing",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 3
+        },
+        {
+          "pluginid": "10109",
+          "name": "Modern Web Application",
+          "risk": "Informational",
+          "confidence": "Medium",
+          "cweid": "-1",
+          "count": 1
+        },
+        {
+          "pluginid": "10049",
+          "name": "Storable and Cacheable Content",
+          "risk": "Informational",
+          "confidence": "Medium",
+          "cweid": "524",
+          "count": 5
+        }
+      ]
+    }
+  ]
+}

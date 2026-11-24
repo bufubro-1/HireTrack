@@ -1,0 +1,70 @@
+{
+  "source": "e701465d33033f7564b899fa29692e8617a60560",
+  "tool": "Grafana k6 v2.4.0",
+  "image": "grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e",
+  "script": "deploy/k6/metadata.k6.js",
+  "environment": "Docker Linux, actual FastAPI/Uvicorn container backed by real MongoDB 7.0 container, one synthetic published job",
+  "vus": 10,
+  "duration_seconds": 300,
+  "thresholds_passed": true,
+  "metrics": {
+    "http_req_duration": {
+      "avg": 2.26,
+      "min": 0.53112,
+      "med": 2.04,
+      "p(90)": 3.53,
+      "p(95)": 4.15,
+      "p(99)": 5.77,
+      "max": 27.97
+    },
+    "http_req_duration{endpoint:health}": {
+      "avg": 2.34,
+      "min": 0.53112,
+      "med": 2.12,
+      "p(90)": 3.54,
+      "p(95)": 4.25,
+      "p(99)": 6.22,
+      "max": 27.97
+    },
+    "http_req_duration{endpoint:job}": {
+      "avg": 2.04,
+      "min": 0.5637,
+      "med": 1.79,
+      "p(90)": 3.38,
+      "p(95)": 3.99,
+      "p(99)": 5.37,
+      "max": 10.26
+    },
+    "http_req_duration{endpoint:jobs}": {
+      "avg": 2.4,
+      "min": 0.68128,
+      "med": 2.24,
+      "p(90)": 3.64,
+      "p(95)": 4.15,
+      "p(99)": 5.61,
+      "max": 27.28
+    },
+    "http_reqs": {
+      "count": 8946,
+      "rate": 29.72214
+    },
+    "http_req_failed": {
+      "rate": 0,
+      "failed_requests": 0,
+      "successful_requests": 8946
+    },
+    "checks": {
+      "value": 1,
+      "passes": 8946,
+      "fails": 0
+    },
+    "iterations": {
+      "count": 2982,
+      "rate": 9.90738
+    },
+    "vus_max": {
+      "value": 10,
+      "max": 10
+    }
+  }
+}
