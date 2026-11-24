@@ -1,0 +1,57 @@
+{
+  "source": "d4566d300a6f09a7aec7e6b33749ea550c5363f2",
+  "tool": "Grafana k6 v2.4.0",
+  "script": "deploy/k6/metadata.k6.js",
+  "environment": "Windows loopback, actual FastAPI/Uvicorn routes, in-process mongomock, one synthetic published job",
+  "vus": 10,
+  "duration_seconds": 300,
+  "exit_code": 0,
+  "metrics": {
+    "http_req_duration": {
+      "p(95)": 44.81503999999996,
+      "p(99)": 122.11078999999964,
+      "avg": 17.135105801725203,
+      "max": 683.5424
+    },
+    "http_req_duration{endpoint:health}": {
+      "p(95)": 45.7122,
+      "p(99)": 117.45146000000024,
+      "avg": 17.232798333924144,
+      "max": 682.5464
+    },
+    "http_req_duration{endpoint:job}": {
+      "p(95)": 45.1253,
+      "p(99)": 120.64154,
+      "avg": 16.662071109535617,
+      "max": 683.5424
+    },
+    "http_req_duration{endpoint:jobs}": {
+      "p(95)": 42.8267,
+      "p(99)": 126.48846000000003,
+      "avg": 17.510447961715716,
+      "max": 672.63
+    },
+    "http_reqs": {
+      "count": 8463,
+      "rate": 28.119140421182024
+    },
+    "http_req_failed": {
+      "rate": 0,
+      "failed_requests": 0,
+      "successful_requests": 8463
+    },
+    "checks": {
+      "value": 1,
+      "passes": 8463,
+      "fails": 0
+    },
+    "iterations": {
+      "count": 2821,
+      "rate": 9.373046807060675
+    },
+    "vus_max": {
+      "value": 10,
+      "max": 10
+    }
+  }
+}

@@ -36,6 +36,7 @@ See the relevant dated report for acceptance and external submission evidence.
 
 ## Course Deliverables and Analysis
 
+- **Software testing:** [Course testing report](CMPE331/SOFTWARE_TESTING_REPORT.md), [requirements matrix](tests/coverage/TRACEABILITY_MATRIX.md), [code coverage](tests/coverage/CODE_COVERAGE.md), [non-functional results](tests/non-func-tests/RESULTS.md), and [SonarQube evidence](tests/quality/SONARQUBE.md).
 - **Software design — SDD-01:** [Software Design Report](CMPE331/SOFTWARE_DESIGN_REPORT.md) and [editable UML models and rendering guide](design/README.md) cover component/deployment architecture, implementation and target class models, all eight use-case sequences, and NFR design decisions. Human review is pending; design coverage does not imply implemented features or verified AWS deployment.
 - **Requirements definition:** [Requirements](REQUIREMENTS.md), [use case definitions](requirements/USE_CASES.md), [use case diagram](requirements/USE_CASE_DIAGRAM.puml), [requirements specification](planning/REQUIREMENTS_SPECIFICATION.md), and [requirements engineering plan](planning/REQUIREMENTS_ENGINEERING_PLAN.md).
 - **UC-06 QA scope — #105:** [Recruiter read-scope guidance](requirements/UC06_SCOPE_GUIDANCE.md) retains the existing single-organization role policy and specifies the explicit BDD correction, preserved denial/filter checks and required corrected-SHA evidence. Umut's QA review and implementation remain pending.

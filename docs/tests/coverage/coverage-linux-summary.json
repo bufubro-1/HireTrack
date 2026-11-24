@@ -1,0 +1,308 @@
+{
+  "source": "d4566d300a6f09a7aec7e6b33749ea550c5363f2",
+  "tool": "Coverage.py 7.17.5",
+  "environment": "Docker Linux, Python 3.12.16, hash-locked backend dependencies, offline tests",
+  "pytest": {
+    "exit_code": 1,
+    "passed": 1905,
+    "failed": 1,
+    "skipped": 42,
+    "warnings": 5
+  },
+  "totals": {
+    "covered_lines": 3982,
+    "num_statements": 4182,
+    "covered_branches": 1081,
+    "num_branches": 1222
+  },
+  "modules": {
+    "app/__init__.py": {
+      "covered_lines": 0,
+      "num_statements": 0,
+      "covered_branches": 0,
+      "num_branches": 0
+    },
+    "app/ai/__init__.py": {
+      "covered_lines": 0,
+      "num_statements": 0,
+      "covered_branches": 0,
+      "num_branches": 0
+    },
+    "app/ai/anomalies.py": {
+      "covered_lines": 25,
+      "num_statements": 25,
+      "covered_branches": 0,
+      "num_branches": 0
+    },
+    "app/ai/assessment_inventory.py": {
+      "covered_lines": 193,
+      "num_statements": 194,
+      "covered_branches": 78,
+      "num_branches": 80
+    },
+    "app/ai/audit.py": {
+      "covered_lines": 66,
+      "num_statements": 69,
+      "covered_branches": 25,
+      "num_branches": 28
+    },
+    "app/ai/embeddings.py": {
+      "covered_lines": 48,
+      "num_statements": 48,
+      "covered_branches": 12,
+      "num_branches": 12
+    },
+    "app/ai/gemini.py": {
+      "covered_lines": 116,
+      "num_statements": 118,
+      "covered_branches": 29,
+      "num_branches": 30
+    },
+    "app/ai/gemini_budget.py": {
+      "covered_lines": 106,
+      "num_statements": 107,
+      "covered_branches": 17,
+      "num_branches": 18
+    },
+    "app/ai/gemini_prompts.py": {
+      "covered_lines": 41,
+      "num_statements": 41,
+      "covered_branches": 12,
+      "num_branches": 16
+    },
+    "app/ai/gemini_transport.py": {
+      "covered_lines": 115,
+      "num_statements": 115,
+      "covered_branches": 26,
+      "num_branches": 26
+    },
+    "app/ai/masking.py": {
+      "covered_lines": 33,
+      "num_statements": 34,
+      "covered_branches": 5,
+      "num_branches": 6
+    },
+    "app/ai/pdf_extraction.py": {
+      "covered_lines": 50,
+      "num_statements": 52,
+      "covered_branches": 16,
+      "num_branches": 16
+    },
+    "app/ai/pipeline.py": {
+      "covered_lines": 188,
+      "num_statements": 188,
+      "covered_branches": 62,
+      "num_branches": 62
+    },
+    "app/ai/processing.py": {
+      "covered_lines": 77,
+      "num_statements": 78,
+      "covered_branches": 28,
+      "num_branches": 30
+    },
+    "app/ai/provenance.py": {
+      "covered_lines": 24,
+      "num_statements": 24,
+      "covered_branches": 6,
+      "num_branches": 6
+    },
+    "app/ai/provider.py": {
+      "covered_lines": 38,
+      "num_statements": 38,
+      "covered_branches": 10,
+      "num_branches": 10
+    },
+    "app/ai/provider_factory.py": {
+      "covered_lines": 46,
+      "num_statements": 46,
+      "covered_branches": 22,
+      "num_branches": 22
+    },
+    "app/ai/runner.py": {
+      "covered_lines": 57,
+      "num_statements": 57,
+      "covered_branches": 10,
+      "num_branches": 10
+    },
+    "app/ai/schemas.py": {
+      "covered_lines": 50,
+      "num_statements": 51,
+      "covered_branches": 3,
+      "num_branches": 4
+    },
+    "app/ai/scoring.py": {
+      "covered_lines": 35,
+      "num_statements": 35,
+      "covered_branches": 6,
+      "num_branches": 6
+    },
+    "app/application_workflow.py": {
+      "covered_lines": 160,
+      "num_statements": 164,
+      "covered_branches": 52,
+      "num_branches": 56
+    },
+    "app/applications.py": {
+      "covered_lines": 212,
+      "num_statements": 215,
+      "covered_branches": 64,
+      "num_branches": 70
+    },
+    "app/assessment_worker.py": {
+      "covered_lines": 109,
+      "num_statements": 109,
+      "covered_branches": 39,
+      "num_branches": 40
+    },
+    "app/attempt_watchdog.py": {
+      "covered_lines": 57,
+      "num_statements": 57,
+      "covered_branches": 16,
+      "num_branches": 16
+    },
+    "app/audit_materializer.py": {
+      "covered_lines": 226,
+      "num_statements": 251,
+      "covered_branches": 84,
+      "num_branches": 106
+    },
+    "app/bootstrap_admin.py": {
+      "covered_lines": 83,
+      "num_statements": 87,
+      "covered_branches": 15,
+      "num_branches": 18
+    },
+    "app/candidate_access.py": {
+      "covered_lines": 149,
+      "num_statements": 161,
+      "covered_branches": 37,
+      "num_branches": 48
+    },
+    "app/candidate_access_delivery.py": {
+      "covered_lines": 20,
+      "num_statements": 20,
+      "covered_branches": 2,
+      "num_branches": 2
+    },
+    "app/config.py": {
+      "covered_lines": 42,
+      "num_statements": 42,
+      "covered_branches": 0,
+      "num_branches": 0
+    },
+    "app/interview_workflow.py": {
+      "covered_lines": 182,
+      "num_statements": 200,
+      "covered_branches": 38,
+      "num_branches": 54
+    },
+    "app/main.py": {
+      "covered_lines": 128,
+      "num_statements": 129,
+      "covered_branches": 24,
+      "num_branches": 26
+    },
+    "app/notification_dispatch.py": {
+      "covered_lines": 76,
+      "num_statements": 98,
+      "covered_branches": 20,
+      "num_branches": 32
+    },
+    "app/prepare_runtime_indexes.py": {
+      "covered_lines": 43,
+      "num_statements": 50,
+      "covered_branches": 4,
+      "num_branches": 6
+    },
+    "app/reanalysis.py": {
+      "covered_lines": 150,
+      "num_statements": 152,
+      "covered_branches": 48,
+      "num_branches": 50
+    },
+    "app/recruitment.py": {
+      "covered_lines": 211,
+      "num_statements": 249,
+      "covered_branches": 36,
+      "num_branches": 42
+    },
+    "app/resume_processing.py": {
+      "covered_lines": 87,
+      "num_statements": 88,
+      "covered_branches": 29,
+      "num_branches": 30
+    },
+    "app/resume_storage.py": {
+      "covered_lines": 55,
+      "num_statements": 58,
+      "covered_branches": 8,
+      "num_branches": 10
+    },
+    "app/runtime_indexes.py": {
+      "covered_lines": 68,
+      "num_statements": 71,
+      "covered_branches": 21,
+      "num_branches": 24
+    },
+    "app/s3_client.py": {
+      "covered_lines": 16,
+      "num_statements": 16,
+      "covered_branches": 4,
+      "num_branches": 4
+    },
+    "app/semantic_matching.py": {
+      "covered_lines": 47,
+      "num_statements": 47,
+      "covered_branches": 12,
+      "num_branches": 12
+    },
+    "app/ses_client.py": {
+      "covered_lines": 22,
+      "num_statements": 24,
+      "covered_branches": 5,
+      "num_branches": 6
+    },
+    "app/status_notifications.py": {
+      "covered_lines": 221,
+      "num_statements": 248,
+      "covered_branches": 72,
+      "num_branches": 94
+    },
+    "app/storage_config.py": {
+      "covered_lines": 19,
+      "num_statements": 19,
+      "covered_branches": 2,
+      "num_branches": 2
+    },
+    "app/user_identity.py": {
+      "covered_lines": 56,
+      "num_statements": 57,
+      "covered_branches": 15,
+      "num_branches": 16
+    },
+    "app/worker.py": {
+      "covered_lines": 121,
+      "num_statements": 130,
+      "covered_branches": 31,
+      "num_branches": 34
+    },
+    "app/worker_mongo.py": {
+      "covered_lines": 47,
+      "num_statements": 47,
+      "covered_branches": 14,
+      "num_branches": 14
+    },
+    "app/worker_policy.py": {
+      "covered_lines": 27,
+      "num_statements": 27,
+      "covered_branches": 10,
+      "num_branches": 10
+    },
+    "app/workflow_operations.py": {
+      "covered_lines": 40,
+      "num_statements": 46,
+      "covered_branches": 12,
+      "num_branches": 18
+    }
+  }
+}
