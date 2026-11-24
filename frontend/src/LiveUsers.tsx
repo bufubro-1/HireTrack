@@ -31,6 +31,7 @@ function toggleRole(current: Role[], role: Role, checked: boolean): Role[] {
 
 function LiveUserManagement() {
   const t = usersCopy[useLanguage(state => state.language)];
+  const currentUserId = useAuth(state => state.session?.user.id);
   const [users, setUsers] = useState<InternalUser[]>([]);
   const [roles, setRoles] = useState<Role[]>(ALL_ROLES);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, Role[]>>({});
@@ -107,6 +108,7 @@ function LiveUserManagement() {
 
     if (!nameValid || !emailValid || !validatePasswordBytes(password) || !selectedRoles.length) {
       pendingVerifyUserId.current = null;
+      pendingDeactivationId.current = null;
       setFormError('invalidInput');
       setNotice(null);
       setPassword('');
@@ -161,6 +163,7 @@ function LiveUserManagement() {
     const draft = normalizeRoles(roleDrafts[target.id] ?? []);
     if (!draft.length) {
       pendingVerifyUserId.current = null;
+      pendingDeactivationId.current = null;
       setFormError('rolesRequired');
       setNotice(null);
       return;
@@ -217,7 +220,7 @@ function LiveUserManagement() {
 
   async function handleDeactivate(target: InternalUser) {
     const session = useAuth.getState().session;
-    if (mutation.current || busy || !target.active || target.id === session?.user.id) return;
+    if (mutation.current || busy || !target.active || target.roles.includes('administrator') || target.id === session?.user.id) return;
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
@@ -377,7 +380,7 @@ function LiveUserManagement() {
                   </Button>
                   <Button
                     secondary
-                    disabled={busy || !account.active || account.id === useAuth.getState().session?.user.id}
+                    disabled={busy || !account.active || account.roles.includes('administrator') || account.id === currentUserId}
                     aria-label={`${t.deactivate}: ${account.email}`}
                     onClick={() => { setDeactivationTarget(account.id); setFormError(null); }}
                   >

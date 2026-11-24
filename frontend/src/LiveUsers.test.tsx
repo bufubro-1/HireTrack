@@ -373,7 +373,7 @@ it('confirms deactivation, blocks self/inactive rows and reloads the inactive se
   expect((screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-it.each([[409, 'This account cannot be deactivated. Refresh the list; your own account and the last active administrator are protected.'], [404, 'The selected user no longer exists. Refresh the user list.']] as const)('handles deactivation %s without claiming success (#96)', async (status, message) => {
+it.each([[409, 'Only non-administrator accounts can be deactivated. Refresh the list; the account may have changed roles.'], [404, 'The selected user no longer exists. Refresh the user list.']] as const)('handles deactivation %s without claiming success (#96)', async (status, message) => {
   mockDirectory(() => [adminUser, targetUser]);
   client.post.mockRejectedValueOnce(httpError(status, 'private backend diagnostic'));
   open(); await screen.findByText(targetUser.email);
@@ -468,4 +468,57 @@ it('aborts an in-flight deactivation when leaving user management (#96)', async 
   finish({ data: { ...targetUser, active: false } });
   await Promise.resolve();
   expect(client.post).toHaveBeenCalledTimes(1);
+});
+
+
+it.each(['en', 'tr'] as const)('disables deactivation for every administrator role in %s (#96 Option A)', async language => {
+  useLanguage.setState({ language });
+  const otherAdmin: InternalUser = { ...targetUser, id: 'admin-2', email: 'other-admin@example.test', roles: ['administrator'] };
+  const multiAdmin: InternalUser = { ...targetUser, id: 'admin-3', email: 'multi-admin@example.test', roles: ['recruiter', 'administrator'] };
+  mockDirectory(() => [adminUser, otherAdmin, multiAdmin, targetUser]);
+  open(); await screen.findByText(targetUser.email);
+  const label = language === 'en' ? 'Deactivate account' : 'Hesabı devre dışı bırak';
+  const user = userEvent.setup();
+  for (const account of [adminUser, otherAdmin, multiAdmin]) {
+    const button = screen.getByRole('button', { name: `${label}: ${account.email}` }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await user.click(button);
+  }
+  expect((screen.getByRole('button', { name: `${label}: ${targetUser.email}` }) as HTMLButtonElement).disabled).toBe(false);
+  expect(client.post).not.toHaveBeenCalled();
+});
+
+it.each(['create', 'roles'])('clears previous deactivation verification after invalid %s input (#242)', async action => {
+  mockDirectory(() => [adminUser, targetUser]);
+  client.post.mockResolvedValue({ data: { ...targetUser, active: false } });
+  open(); await screen.findByText(targetUser.email);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }));
+  const message = 'The server confirmed deactivation, but the refreshed list did not confirm the inactive state. Refresh again to verify.';
+  await screen.findByText(message);
+  if (action === 'create') {
+    await user.click(screen.getByRole('button', { name: 'Create user' }));
+    await screen.findByText(/Enter a display name, valid work email/);
+  } else {
+    await user.click(screen.getByLabelText(`Recruiter for ${targetUser.email}`));
+    await user.click(screen.getByRole('button', { name: `Save roles: ${targetUser.email}` }));
+    await screen.findByText('Select at least one role before saving.');
+  }
+  await user.click(screen.getByRole('button', { name: 'Refresh users' }));
+  await screen.findByText(targetUser.email);
+  expect(screen.queryByText(message)).toBeNull();
+  expect(client.post).toHaveBeenCalledTimes(1);
+});
+
+it('keeps Turkish server conflict handling when a target is promoted to administrator (#96)', async () => {
+  useLanguage.setState({ language: 'tr' });
+  mockDirectory(() => [adminUser, targetUser]);
+  client.post.mockRejectedValueOnce(httpError(409, 'private role update detail'));
+  open(); await screen.findByText(targetUser.email);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Hesabı devre dışı bırak: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Devre dışı bırakmayı onayla' }));
+  await screen.findByText('Yalnız yönetici olmayan hesaplar devre dışı bırakılabilir. Listeyi yenile; hesabın rolleri değişmiş olabilir.');
+  expect(screen.queryByText('private role update detail')).toBeNull();
 });
