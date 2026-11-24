@@ -181,7 +181,7 @@ def test_the_report_holds_no_key_prompt_resume_answer_rating_or_profile():
     report = json.loads(out)
     assert set(report) == {"schema", "authorization", "offline_gate", "models", "discovery", "resumes", "budget", "ledger"}
     for entry in report["resumes"]:
-        assert set(entry) <= {"language", "processing_status", "stages", "versions", "anomaly_code", "skipped"}
+        assert set(entry) <= {"language", "processing_status", "stages", "attempts", "versions", "anomaly_code", "skipped"}
 
 
 def test_the_resumes_are_sent_as_synthetic_with_real_data_off():
@@ -416,3 +416,111 @@ def test_a_discovery_call_that_fails_is_not_a_verified_model():
     report = json.loads(out)
     assert code == 1 and report["resumes"] == []
     assert report["discovery"][0] == {"model": "gen-1", "status": None, "verified": False, "supports_method": False}
+
+
+# --- every attempt, with its anomaly code (after the first live run showed only the last attempt per stage) ------------
+
+
+def attempts_of(entry):
+    """The attempts of a resume without the timings, which differ from run to run."""
+
+    return [{key: value for key, value in item.items() if key != "seconds"} for item in entry["attempts"]]
+
+
+CLEAN = [
+    {"stage": "text_extraction", "attempt": 1, "status": "completed"},
+    {"stage": "profile_extraction", "attempt": 1, "status": "completed"},
+    {"stage": "assessment", "attempt": 1, "status": "completed"},
+    {"stage": "embedding", "attempt": 1, "status": "completed"},
+]
+
+
+def test_a_clean_run_reports_every_attempt_in_order():
+    code, out, _, _ = run(happy_inner())
+    report = json.loads(out)
+    assert code == 0
+    assert [attempts_of(entry) for entry in report["resumes"]] == [CLEAN, CLEAN]
+
+
+def failing_inner():
+    """Turkish: a 200 whose answer does not match the profile schema, then two 503s. English: a 429 at once."""
+
+    return Inner(
+        OK_GEN, OK_EMB,
+        generated({"wrong": "profile"}),  # a well-formed answer that is not a profile: SCHEMA_MISMATCH
+        TransportResponse(503, {"error": "busy"}),
+        TransportResponse(503, {"error": "busy"}),
+        TransportResponse(429, {"error": "quota"}),
+    )
+
+
+def test_each_attempt_of_a_failed_stage_is_reported_with_its_own_anomaly_code():
+    code, out, _, _ = run(failing_inner())
+    report = json.loads(out)
+    assert code == 1
+    turkish, english = report["resumes"]
+    assert attempts_of(turkish) == [
+        {"stage": "text_extraction", "attempt": 1, "status": "completed"},
+        {"stage": "profile_extraction", "attempt": 1, "status": "failed", "anomaly_code": "SCHEMA_MISMATCH"},
+        {"stage": "profile_extraction", "attempt": 2, "status": "failed", "anomaly_code": "PROVIDER_ERROR"},
+        {"stage": "profile_extraction", "attempt": 3, "status": "failed", "anomaly_code": "PROVIDER_ERROR"},
+    ]
+    assert turkish["stages"][-1]["attempt"] == 3  # the summary still shows only the last attempt per stage
+    # After the 429 the budget refuses every further request, so the two retries fail without sending anything.
+    assert attempts_of(english) == [
+        {"stage": "text_extraction", "attempt": 1, "status": "completed"},
+        {"stage": "profile_extraction", "attempt": 1, "status": "failed", "anomaly_code": "PROVIDER_ERROR"},
+        {"stage": "profile_extraction", "attempt": 2, "status": "failed", "anomaly_code": "PROVIDER_ERROR"},
+        {"stage": "profile_extraction", "attempt": 3, "status": "failed", "anomaly_code": "PROVIDER_ERROR"},
+    ]
+    assert report["budget"]["used"] == 6 and report["budget"]["stopped_reason"] == "rate_limited"
+
+
+def test_the_provider_attempts_line_up_with_the_ledger_rows_of_their_resume():
+    code, out, _, _ = run(failing_inner())
+    report = json.loads(out)
+    turkish = report["resumes"][0]
+    provider_attempts = [item for item in turkish["attempts"] if item["stage"] != "text_extraction"]
+    ledger = report["ledger"]
+    assert [row["operation"] for row in ledger[:2]] == ["model_get", "model_get"]
+    resume_rows = ledger[2:2 + len(provider_attempts)]  # the rows after the two discoveries, in order
+    assert [row["outcome"] for row in resume_rows] == ["status:200", "status:503", "status:503"]
+    assert [(item["attempt"], item.get("anomaly_code")) for item in provider_attempts] == [
+        (1, "SCHEMA_MISMATCH"), (2, "PROVIDER_ERROR"), (3, "PROVIDER_ERROR"),
+    ]  # the 200 that was not accepted is attempt 1: its code says why the answer was unusable
+
+
+def test_an_attempt_holds_only_metadata():
+    code, out, _, _ = run(failing_inner())
+    report = json.loads(out)
+    for entry in report["resumes"]:
+        for item in entry.get("attempts", []):
+            assert set(item) <= {"stage", "attempt", "status", "anomaly_code", "seconds"}
+            assert type(item["attempt"]) is int and item["attempt"] >= 1
+            assert item["status"] in {"completed", "uncertain", "failed"}
+            assert isinstance(item["seconds"], float) and item["seconds"] >= 0  # every attempt was timed
+    for forbidden in (KEY, "Synthetic Candidate", "Sentetik Aday", "wrong", "busy", "quota"):
+        assert forbidden not in out, forbidden
+
+
+def test_a_skipped_resume_has_no_attempts():
+    inner = Inner(OK_GEN, OK_EMB, TransportResponse(429, {"error": "quota"}))
+    code, out, _, _ = run(inner)
+    report = json.loads(out)
+    assert report["resumes"][1] == {"language": "en", "skipped": "rate_limited"}  # nothing ran, so no attempts
+    assert [item.get("anomaly_code") for item in report["resumes"][0]["attempts"]] == [
+        None, "PROVIDER_ERROR", "PROVIDER_ERROR", "PROVIDER_ERROR",
+    ]
+
+
+def test_a_200_without_the_expected_structure_and_a_wrong_profile_are_told_apart():
+    """The reason a 200 was not accepted: no `candidates` is a provider error, a well-formed wrong answer is a schema mismatch."""
+
+    inner = Inner(OK_GEN, OK_EMB, TransportResponse(200, {"unexpected": "x"}), generated({"wrong": "profile"}))
+    code, out, _, _ = run(inner)
+    report = json.loads(out)
+    provider_attempts = [item for item in report["resumes"][0]["attempts"] if item["stage"] == "profile_extraction"]
+    assert [(item["attempt"], item["anomaly_code"]) for item in provider_attempts] == [
+        (1, "PROVIDER_ERROR"), (2, "SCHEMA_MISMATCH"),
+    ]
+    assert [row["outcome"] for row in report["ledger"][2:4]] == ["status:200", "status:200"]  # both were 200s
