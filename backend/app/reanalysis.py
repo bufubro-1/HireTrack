@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from bson import ObjectId
@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pymongo.errors import PyMongoError
 
 from app.application_workflow import human_audit
-from app.applications import aware, object_id, staff_scope, utcnow
+from app.applications import aware, object_id, staff_scope, utc_text, utcnow
 from app.recruitment import current_user, database
 from app.worker_policy import INITIAL_MVP_POLICY
 
@@ -54,10 +54,6 @@ def _require_recruiter(user) -> None:
 def recruiter_only(user: Annotated[dict, Depends(current_user)]):
     _require_recruiter(user)
     return user
-
-
-def _utc_text(value: datetime) -> str:
-    return aware(value).astimezone(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _verified(resume) -> bool:
@@ -131,7 +127,7 @@ def find_replay(doc, hashed: str, now: datetime):
         "run_id": entry["run_id"],
         "run_kind": "reanalysis",
         "processing_status": status,
-        "requested_at": _utc_text(entry["requested_at"]),
+        "requested_at": utc_text(entry["requested_at"]),
     }
 
 
@@ -239,7 +235,7 @@ def admit(db, doc, user, hashed: str, now: datetime):
         "run_id": new_run,
         "run_kind": "reanalysis",
         "processing_status": "pending",
-        "requested_at": _utc_text(now),
+        "requested_at": utc_text(now),
     }
 
 

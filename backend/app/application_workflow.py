@@ -17,6 +17,7 @@ from pymongo.errors import PyMongoError
 from app.ai.anomalies import AnomalyCode, StageStatus
 from app.ai.schemas import CandidateProfile, CriterionResult
 from app.ai.scoring import RATING_BASIS, score_criteria
+from app.assessment_history import active_input_unverified, history_fields
 from app.audit_materializer import canonical_application_audit_view
 from app.applications import (
     application_reader,
@@ -200,7 +201,17 @@ def read_assessment(
         and 0 < len(run_id) <= 128
         else None
     )
-    result = assessment_view(doc, record)
+    if active_input_unverified(db, doc):
+        # The published result's input does not match the reference: no content here, the run keeps its
+        # own status, and `last_successful` carries the reason (contract section 4.1).
+        result = assessment_view(doc, None)
+        result["processing_status"] = resume["processing_status"]
+        result["uncertainty"] = "The published assessment could not be verified."
+    else:
+        result = assessment_view(doc, record)
+    result.update(
+        history_fields(db, doc, result, view=assessment_view, stored_model=StoredAssessment)
+    )
     db.applications.update_one(
         {"_id": doc["_id"]},
         {
