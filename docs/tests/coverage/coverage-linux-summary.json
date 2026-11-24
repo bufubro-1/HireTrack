@@ -1,19 +1,19 @@
 {
-  "source": "d4566d300a6f09a7aec7e6b33749ea550c5363f2",
+  "source": "e701465d33033f7564b899fa29692e8617a60560",
   "tool": "Coverage.py 7.17.5",
   "environment": "Docker Linux, Python 3.12.16, hash-locked backend dependencies, offline tests",
   "pytest": {
-    "exit_code": 1,
-    "passed": 1905,
-    "failed": 1,
+    "exit_code": 0,
+    "passed": 1966,
+    "failed": 0,
     "skipped": 42,
     "warnings": 5
   },
   "totals": {
-    "covered_lines": 3982,
-    "num_statements": 4182,
-    "covered_branches": 1081,
-    "num_branches": 1222
+    "covered_lines": 4111,
+    "num_statements": 4309,
+    "covered_branches": 1133,
+    "num_branches": 1274
   },
   "modules": {
     "app/__init__.py": {
@@ -137,16 +137,22 @@
       "num_branches": 6
     },
     "app/application_workflow.py": {
-      "covered_lines": 160,
-      "num_statements": 164,
-      "covered_branches": 52,
-      "num_branches": 56
+      "covered_lines": 168,
+      "num_statements": 170,
+      "covered_branches": 56,
+      "num_branches": 58
     },
     "app/applications.py": {
-      "covered_lines": 212,
-      "num_statements": 215,
+      "covered_lines": 214,
+      "num_statements": 217,
       "covered_branches": 64,
       "num_branches": 70
+    },
+    "app/assessment_history.py": {
+      "covered_lines": 114,
+      "num_statements": 117,
+      "covered_branches": 48,
+      "num_branches": 50
     },
     "app/assessment_worker.py": {
       "covered_lines": 109,
@@ -215,14 +221,14 @@
       "num_branches": 6
     },
     "app/reanalysis.py": {
-      "covered_lines": 150,
-      "num_statements": 152,
+      "covered_lines": 148,
+      "num_statements": 150,
       "covered_branches": 48,
       "num_branches": 50
     },
     "app/recruitment.py": {
-      "covered_lines": 211,
-      "num_statements": 249,
+      "covered_lines": 218,
+      "num_statements": 253,
       "covered_branches": 36,
       "num_branches": 42
     },
