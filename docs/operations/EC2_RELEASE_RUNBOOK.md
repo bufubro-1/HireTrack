@@ -23,6 +23,7 @@ deployed.
 | `deploy/staging/secrets.ref.example` | SSM SecureString names with pinned versions; no values. |
 | `deploy/staging/write-runtime-env.sh` | Writes the API secret file (0600, owned by the container user, tmpfs) from the pinned versions. |
 | `deploy/staging/start.sh` | The only start path: secret delivery, Compose preflight, ECR login, digest pull, recreate, post-start checks and the HTTPS readiness gate. |
+| `deploy/staging/hiretrack-staging.service` | Optional `systemd` oneshot boot unit that runs `start.sh` after `network-online.target` and `docker.service` so EC2 stop/start recovers automatically while keeping secrets RAM-only (`tmpfs`). |
 | `deploy/staging/test-start-readiness.sh` | Offline checks for the readiness gate: unavailable TLS endpoint, unconnected database, retries, CA selection; stubs only, no AWS call. |
 | `deploy/staging/test-write-runtime-env.sh` | Synthetic negative checks for the writer and the log formats; no AWS call. |
 | `deploy/staging/test-caddy-error-log.sh` | Failure-path check: the pinned Caddy image with an unavailable upstream logs a 502 without the synthetic path or query markers; Docker only, no AWS call. |
@@ -224,6 +225,30 @@ In order, and stopping on the first failure:
   ```
 - After browser-trusted HTTPS works, update the #141 `FrontendOrigin` (CORS-only
   change set) to the exact `https://<PublicIp>` origin.
+
+### Automatic start on EC2 boot (`systemd`)
+
+Because `compose.staging.yaml` intentionally uses `restart: "on-failure:5"` and
+reads secrets only from RAM (`tmpfs` `/run/hiretrack/api.env`), containers stay
+`exited 0` after an EC2 stop/start until `start.sh` runs again. To make future
+host starts recover automatically without weakening the `tmpfs` secret boundary,
+install the reviewed oneshot boot unit once on the host:
+
+```sh
+sudo install -m 0644 /opt/hiretrack/deploy/staging/hiretrack-staging.service /etc/systemd/system/hiretrack-staging.service
+sudo systemctl daemon-reload
+sudo systemctl enable hiretrack-staging.service
+```
+
+On subsequent EC2 starts, `systemd` waits for `network-online.target` and
+`docker.service`, invokes `/opt/hiretrack/deploy/staging/start.sh` (which holds
+`/opt/hiretrack/.release.lock`, redelivers pinned SSM secrets into `tmpfs`, runs
+`index-check`, recreates the containers, renews short-lived Caddy TLS if due,
+and verifies HTTPS `/v1/health`). Check boot status with:
+
+```sh
+sudo systemctl status hiretrack-staging.service --no-pager
+```
 
 ## 7. Verify
 

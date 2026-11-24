@@ -1,0 +1,22 @@
+# Systemd boot unit for the HireTrack EC2 staging host (#144, #102).
+# Keeps secrets RAM-only (tmpfs /run/hiretrack/api.env) and compose.staging.yaml
+# crash-only (restart: on-failure:5) by delegating host boot recovery to
+# deploy/staging/start.sh once networking and Docker are ready.
+[Unit]
+Description=HireTrack staging stack bootstrap via start.sh (RAM-only tmpfs secrets)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+ConditionPathExists=/opt/hiretrack/deploy/staging/start.sh
+ConditionPathExists=/opt/hiretrack/deploy/staging/release.env
+ConditionPathExists=/opt/hiretrack/deploy/staging/secrets.ref
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hiretrack
+ExecStart=/opt/hiretrack/deploy/staging/start.sh
+RemainAfterExit=yes
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
