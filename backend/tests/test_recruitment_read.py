@@ -220,3 +220,65 @@ def test_admin_user_and_role_management(monkeypatch):
         db.internal_users.update_one({"_id": admin_id}, {"$set": {"roles": ["recruiter"]}})
         assert client.get("/v1/users", headers=headers).status_code == 403
         assert client.put(f"/v1/users/{new_id}/roles", headers=headers, json={"roles": ["administrator"]}).status_code == 403
+
+
+def test_dummy_bcrypt_digest_is_runtime_generated_and_cached():
+    from app import recruitment
+
+    assert not hasattr(recruitment, "_DUMMY_HASH")
+    recruitment._dummy_hash.cache_clear()
+    first = recruitment._dummy_hash()
+    second = recruitment._dummy_hash()
+    assert isinstance(first, bytes)
+    assert first.startswith(b"$2b$12$")
+    assert first == second
+
+    recruitment._dummy_hash.cache_clear()
+    regenerated = recruitment._dummy_hash()
+    assert regenerated.startswith(b"$2b$12$")
+    assert regenerated != first
+
+
+def test_login_uses_runtime_dummy_digest_for_missing_inactive_and_malformed_hashes(monkeypatch):
+    from app import recruitment
+
+    client, db, user_id = make_client(monkeypatch)
+    seen_hashes: list[bytes] = []
+    real_checkpw = bcrypt.checkpw
+
+    def spy_checkpw(password: bytes, hashed: bytes) -> bool:
+        seen_hashes.append(hashed)
+        return real_checkpw(password, hashed)
+
+    monkeypatch.setattr(recruitment.bcrypt, "checkpw", spy_checkpw)
+    dummy = recruitment._dummy_hash()
+
+    with client:
+        # 1. Unknown email exercises dummy hash and returns 401
+        missing = client.post("/v1/auth/login", json={"email": "nobody@example.com", "password": PASSWORD})
+        assert missing.status_code == 401 and missing.json()["detail"] == "Invalid credentials"
+        assert seen_hashes[-1] == dummy
+
+        # 2. Malformed stored password_hash falls back to dummy hash and returns 401 (no 500)
+        db.internal_users.update_one({"_id": user_id}, {"$set": {"password_hash": "not-a-valid-bcrypt-hash"}})
+        malformed = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD})
+        assert malformed.status_code == 401 and malformed.json()["detail"] == "Invalid credentials"
+        assert seen_hashes[-1] == dummy
+
+        # 3. Missing password_hash field falls back to dummy hash and returns 401 (no 500)
+        db.internal_users.update_one({"_id": user_id}, {"$unset": {"password_hash": ""}})
+        unset_hash = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD})
+        assert unset_hash.status_code == 401 and unset_hash.json()["detail"] == "Invalid credentials"
+        assert seen_hashes[-1] == dummy
+
+        # 4. Inactive account with valid hash still exercises dummy hash and returns 401
+        valid_hash = bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode()
+        db.internal_users.update_one({"_id": user_id}, {"$set": {"password_hash": valid_hash, "active": False}})
+        inactive = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD})
+        assert inactive.status_code == 401 and inactive.json()["detail"] == "Invalid credentials"
+        assert seen_hashes[-1] == dummy
+
+        # 5. Reactivated account succeeds normally
+        db.internal_users.update_one({"_id": user_id}, {"$set": {"active": True}})
+        ok = client.post("/v1/auth/login", json={"email": "staff@example.com", "password": PASSWORD})
+        assert ok.status_code == 200 and "access_token" in ok.json()

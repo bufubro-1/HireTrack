@@ -1,6 +1,8 @@
 """Authenticated requisition access for the first API slice."""
 
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
+import secrets
 from typing import Annotated
 
 import bcrypt
@@ -17,7 +19,12 @@ from app.user_identity import LoginRequest, RoleAssignment, UserCreate, UserInde
 
 router = APIRouter()
 bearer = HTTPBearer(auto_error=False)
-_DUMMY_HASH = b"$2b$12$1m7ejk1x65QpxSDT1QU5zuZ38qzoPKGdFXEINFyIp2I5TZgy6J5r."
+
+
+@lru_cache(maxsize=1)
+def _dummy_hash() -> bytes:
+    """Return a per-process random bcrypt digest for constant-work invalid-login checks."""
+    return bcrypt.hashpw(secrets.token_bytes(32), bcrypt.gensalt())
 
 
 class QualificationSet(BaseModel):
@@ -96,10 +103,10 @@ def login(body: LoginRequest, request: Request):
         raise HTTPException(status_code=503, detail="Database unavailable") from None
     password = body.password.encode()
     try:
-        stored_hash = user["password_hash"].encode() if user else _DUMMY_HASH
+        stored_hash = user["password_hash"].encode() if user else _dummy_hash()
         valid = bcrypt.checkpw(password[:72], stored_hash) and len(password) <= 72 and bool(user)
     except (ValueError, TypeError, KeyError, AttributeError):
-        bcrypt.checkpw(password[:72], _DUMMY_HASH)
+        bcrypt.checkpw(password[:72], _dummy_hash())
         valid = False
     if not valid:
         raise invalid_credentials()
