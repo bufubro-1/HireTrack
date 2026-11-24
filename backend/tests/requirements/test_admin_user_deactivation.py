@@ -336,10 +336,9 @@ def test_local_mongo_deactivation_atomic_predicate_under_concurrency():
                 return client.post(f"/v1/users/{target}/deactivate", headers=headers).status_code
 
             with ThreadPoolExecutor(max_workers=2) as pool:
-                assert [
-                    pool.submit(cross, client_a, admin_b, headers_a).result(),
-                    pool.submit(cross, client_b, admin_a, headers_b).result(),
-                ] == [409, 409]
+                fut_a = pool.submit(cross, client_a, admin_b, headers_a)
+                fut_b = pool.submit(cross, client_b, admin_a, headers_b)
+                assert [fut_a.result(), fut_b.result()] == [409, 409]
             assert db.internal_users.count_documents({"active": True, "roles": "administrator"}) == 2
 
             # Concurrent staff deactivation against real MongoDB -> both 200, single audit event
@@ -351,8 +350,10 @@ def test_local_mongo_deactivation_atomic_predicate_under_concurrency():
                 return resp.status_code, resp.json()["active"]
 
             with ThreadPoolExecutor(max_workers=2) as pool:
-                assert pool.submit(deactivate_staff, client_a, headers_a).result() == (200, False)
-                assert pool.submit(deactivate_staff, client_b, headers_b).result() == (200, False)
+                fut_staff_a = pool.submit(deactivate_staff, client_a, headers_a)
+                fut_staff_b = pool.submit(deactivate_staff, client_b, headers_b)
+                assert fut_staff_a.result() == (200, False)
+                assert fut_staff_b.result() == (200, False)
 
             stored_staff = db.internal_users.find_one({"_id": staff})
             assert stored_staff["active"] is False
