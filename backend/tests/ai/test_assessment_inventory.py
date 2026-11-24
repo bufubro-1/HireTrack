@@ -705,6 +705,58 @@ def test_a_record_produced_by_the_reanalysis_api_is_readable_by_both_entry_point
         assert classify_assessment(db, ObjectId(item.assessment_id), now=now, settle_seconds=0) == item
 
 
+@pytest.mark.parametrize("publish_second", [False, True], ids=["first-result", "replacement-result"])
+def test_reanalysis_history_eviction_protects_only_the_latest_published_result(monkeypatch, publish_second):
+    from types import SimpleNamespace
+
+    from app import reanalysis
+    from tests.application_support import staff_headers
+    from tests.requirements.test_del0302_assessment_worker import prepared, work
+    from tests.requirements.test_del0304_reanalysis_admission import Clock, close_run, doc_of, post
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        assert work(db, store)["processing_status"] == "completed"
+        first_id = db.applications.find_one({"_id": app_id})["resume"]["assessment_id"]
+        headers, _ = staff_headers(db)
+        clock = Clock()
+        monkeypatch.setattr(reanalysis, "utcnow", clock)
+        env = SimpleNamespace(client=client, db=db, app_id=app_id, headers=headers, clock=clock)
+        latest_id = first_id
+        if publish_second:
+            assert post(env, "synthetic-second-published").status_code == 202
+            clock.advance(minutes=1)
+            assert work(db, store, clock=clock)["processing_status"] == "completed"
+            latest_id = doc_of(env)["resume"]["assessment_id"]
+            assert latest_id != first_id
+
+        # Span multiple days so every new request fits within the rolling 24-hour limit.
+        for index in range(21):
+            clock.advance(hours=2)
+            assert post(env, f"synthetic-eviction-{index}").status_code == 202
+            close_run(env)
+
+        doc = doc_of(env)
+        assert len(doc["ai_history"]) == 20
+        assert all(it["assessment_id"] not in {first_id, latest_id} for it in doc["ai_history"])
+        assert doc["ai_last_result"]["assessment_id"] == latest_id
+
+        response = client.get(f"/v1/applications/{app_id}/assessment", headers=headers)
+        assert response.status_code == 200
+        body = response.json()
+        assert body["latest_run"]["processing_status"] == "failed"
+        assert body["last_successful"]["state"] == "available"
+        assert body["last_successful"]["run_id"] == doc["ai_last_result"]["run_id"]
+
+        report = inventory_assessments(db, now=clock.now, settle_seconds=0)
+        by_id = {item.assessment_id: item for item in report.items}
+        assert by_id[str(latest_id)].classification is C.REFERENCED
+        assert classify_assessment(db, latest_id, now=clock.now, settle_seconds=0) == by_id[str(latest_id)]
+        if publish_second:
+            assert by_id[str(first_id)].classification is C.ORPHAN_REPLACED_RUN
+            assert classify_assessment(db, first_id, now=clock.now, settle_seconds=0) == by_id[str(first_id)]
+
+
 @pytest.mark.parametrize(
     ("field", "container"),
     [("resume", "resume"), ("history", "ai_history"), ("last", "ai_last_result")],

@@ -29,6 +29,12 @@ The work starts from verified `main` `ff94e0396325e191cd720dbab91e8c756c4960dc` 
 | Workflow demo preparation | `python -m pytest tests/test_application_workflow.py tests/requirements/test_uc04_pipeline.py tests/requirements/test_uc05_scorecards.py -q --tb=short -p no:cacheprovider` returned 99 passed. These are local API checks. |
 | Repository Ruff selection and Git whitespace check | Passed for the audit change. |
 
+## 24 November update — inventory retention
+
+After [#187](https://github.com/bufubro-1/HireTrack/pull/187), [#215](https://github.com/bufubro-1/HireTrack/pull/215) and [#217](https://github.com/bufubro-1/HireTrack/pull/217) merged, `main` `657b115` already recognized the Phase A inventory fields and exposed `last_successful`. The regression cases for [#100](https://github.com/bufubro-1/HireTrack/issues/100) admit 21 reanalyses through the API over 42 hours of synthetic time and close each run as failed in the fixture. The last published result stays available and referenced after its history entry is evicted. When two results were published, the earlier result becomes `orphan_replaced_run` after eviction. The tests compare the full inventory with the per-assessment recheck. Case 22 field compatibility is covered by the inventory suite merged in #187.
+
+From `backend/`, `python -m pytest tests/ai/test_assessment_inventory.py tests/requirements/test_del0304_reanalysis_admission.py tests/requirements/test_del0304_assessment_history.py -q -rs --tb=short -p no:cacheprovider` returned 239 passed. With `ai_last_result` protection temporarily removed from the inventory, both new cases failed at the expected `referenced` assertion. Both passed after restoration. `python -m ruff check --select E9,F63,F7,F82 app tests` and `git diff --check` passed. The local checks used Python 3.13 and synthetic data. Independent acceptance remains pending.
+
 ## Workflow demo scenario
 
 1. Open an existing synthetic application. As the recruiter, move it from `Applied` through `Screened` to `Technical Interview`. Show the change in the application and the recorded transition. A queued notification, when visible on the demo release, is evidence of an event awaiting dispatch.
