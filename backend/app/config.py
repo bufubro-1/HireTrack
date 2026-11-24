@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import EmailStr, Field, SecretStr
+from pydantic import EmailStr, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -56,6 +56,25 @@ class Settings(BaseSettings):
     # #142 worker entrypoint. Off by default: enabling it is the PM's separate decision (#98).
     worker_enabled: bool = False
     worker_poll_seconds: float = Field(default=5.0, gt=0, le=60)
+
+    @field_validator(
+        "candidate_access_code_ttl_seconds",
+        "candidate_access_max_attempts",
+        "candidate_access_session_ttl_seconds",
+        "candidate_access_request_window_seconds",
+        "candidate_access_request_limit",
+        "candidate_access_request_cooldown_seconds",
+        "candidate_access_ip_request_limit",
+        "ses_region",
+        "ses_sender_email",
+        "notification_synthetic_recipients",
+        mode="before",
+    )
+    @classmethod
+    def _empty_string_to_none(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @property
     def cors_origin_list(self) -> list[str]:
