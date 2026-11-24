@@ -340,3 +340,132 @@ it('verifies persistence on manual refresh after post-create reload fails or omi
   expect(screen.queryByText('Internal user created, but the reloaded directory did not include the account yet. Refresh to verify.')).toBeNull();
   expect(screen.getByText('delayed@example.test')).toBeTruthy();
 });
+
+it('confirms deactivation, blocks self/inactive rows and reloads the inactive server state (#96)', async () => {
+  const inactive = { ...targetUser, id: 'inactive-3', email: 'inactive@example.test', active: false };
+  let directory = [adminUser, targetUser, inactive];
+  mockDirectory(() => directory);
+  let finish: (value: unknown) => void = () => {};
+  client.post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const storage = vi.spyOn(Storage.prototype, 'setItem');
+  const view = open();
+  await screen.findByText(targetUser.email);
+  expect((screen.getByRole('button', { name: 'Deactivate account: admin@example.test' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Deactivate account: inactive@example.test' }) as HTMLButtonElement).disabled).toBe(true);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }));
+  expect(client.post).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Cancel deactivation' }));
+  expect(screen.queryByRole('button', { name: 'Confirm deactivation' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }));
+  expect((screen.getByRole('button', { name: 'Confirm deactivation' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(client.post).toHaveBeenCalledTimes(1);
+  expect(client.post).toHaveBeenCalledWith('/users/user-2/deactivate', undefined, expect.objectContaining({ headers: { Authorization: 'Bearer synthetic-admin-token' } }));
+  directory = [adminUser, { ...targetUser, active: false }, inactive];
+  finish({ data: { ...targetUser, active: false, password_hash: 'hidden', _audit: [] } });
+  await screen.findByText('Account deactivation confirmed by the server.');
+  await waitFor(() => expect((screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }) as HTMLButtonElement).disabled).toBe(true));
+  expect(screen.queryByText('hidden')).toBeNull();
+  expect(storage).not.toHaveBeenCalled();
+  view.unmount(); open();
+  await screen.findByText(targetUser.email);
+  expect((screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it.each([[409, 'This account cannot be deactivated. Refresh the list; your own account and the last active administrator are protected.'], [404, 'The selected user no longer exists. Refresh the user list.']] as const)('handles deactivation %s without claiming success (#96)', async (status, message) => {
+  mockDirectory(() => [adminUser, targetUser]);
+  client.post.mockRejectedValueOnce(httpError(status, 'private backend diagnostic'));
+  open(); await screen.findByText(targetUser.email);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }));
+  await screen.findByText(message);
+  expect(screen.queryByText('Account deactivation confirmed by the server.')).toBeNull();
+  expect(screen.queryByText('private backend diagnostic')).toBeNull();
+});
+
+it('replays an unconfirmed deactivation after 503 and preserves a confirmed receipt if refresh fails (#96)', async () => {
+  let failRead = false;
+  client.get.mockImplementation((path: string) => path === '/users' && failRead ? Promise.reject(httpError(503)) : Promise.resolve({ data: path === '/users' ? { items: [adminUser, targetUser] } : allRoleRecords }));
+  client.post.mockRejectedValueOnce(httpError(503)).mockImplementationOnce(() => {
+    failRead = true;
+    return Promise.resolve({ data: { ...targetUser, active: false } });
+  });
+  open(); await screen.findByText(targetUser.email);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }));
+  await screen.findByText('Deactivation could not be confirmed. Retry the same action or refresh the user list.');
+  await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }));
+  await screen.findByText('Account deactivation confirmed by the server.');
+  await screen.findByText('Could not load users and roles right now. Please try again.');
+  expect(client.post.mock.calls[1].slice(0, 2)).toEqual(client.post.mock.calls[0].slice(0, 2));
+});
+
+it.each([401, 403])('handles deactivation permission rejection %s (#96)', async status => {
+  mockDirectory(() => [adminUser, targetUser]);
+  client.post.mockRejectedValueOnce(httpError(status));
+  open(); await screen.findByText(targetUser.email);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }));
+  if (status === 401) {
+    await screen.findByRole('heading', { name: 'Welcome back' });
+    expect(useAuth.getState().session).toBeNull();
+  } else {
+    await screen.findByText('You do not have administrator permission to manage internal users and roles.');
+    expect(screen.queryByRole('button', { name: `Deactivate account: ${targetUser.email}` })).toBeNull();
+  }
+});
+
+it('localizes deactivation confirmation and success in Turkish (#96)', async () => {
+  useLanguage.setState({ language: 'tr' });
+  let target = targetUser;
+  mockDirectory(() => [adminUser, target]);
+  client.post.mockImplementation(() => {
+    target = { ...targetUser, active: false };
+    return Promise.resolve({ data: target });
+  });
+  open(); await screen.findByText(targetUser.email);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Hesabı devre dışı bırak: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Devre dışı bırakmayı onayla' }));
+  await screen.findByText('Hesabın devre dışı bırakıldığı sunucu tarafından doğrulandı.');
+});
+
+it.each([
+  { ...targetUser, id: 'other-user', active: false },
+  { ...targetUser, active: true },
+  { ...targetUser, active: 'false' },
+])('rejects an unverified deactivation receipt (#96)', async receipt => {
+  const { deactivateUser } = await import('./users');
+  client.post.mockResolvedValue({ data: receipt });
+  await expect(deactivateUser(targetUser.id, new AbortController().signal)).rejects.toThrow('unavailable');
+});
+
+it('discloses a deactivation receipt that the refreshed list cannot verify (#96)', async () => {
+  mockDirectory(() => [adminUser, targetUser]);
+  client.post.mockResolvedValue({ data: { ...targetUser, active: false } });
+  open(); await screen.findByText(targetUser.email);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }));
+  await screen.findByText('The server confirmed deactivation, but the refreshed list did not confirm the inactive state. Refresh again to verify.');
+});
+
+it('aborts an in-flight deactivation when leaving user management (#96)', async () => {
+  mockDirectory(() => [adminUser, targetUser]);
+  let finish: (value: unknown) => void = () => {};
+  client.post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const view = open(); await screen.findByText(targetUser.email);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: `Deactivate account: ${targetUser.email}` }));
+  await user.click(screen.getByRole('button', { name: 'Confirm deactivation' }));
+  const signal = client.post.mock.calls[0][2].signal as AbortSignal;
+  view.unmount();
+  expect(signal.aborted).toBe(true);
+  finish({ data: { ...targetUser, active: false } });
+  await Promise.resolve();
+  expect(client.post).toHaveBeenCalledTimes(1);
+});
