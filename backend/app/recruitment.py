@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 import secrets
+import threading
 from typing import Annotated
 
 import bcrypt
@@ -19,6 +20,7 @@ from app.user_identity import LoginRequest, RoleAssignment, UserCreate, UserInde
 
 router = APIRouter()
 bearer = HTTPBearer(auto_error=False)
+_ADMIN_DEACTIVATE_LOCK = threading.Lock()
 
 
 @lru_cache(maxsize=1)
@@ -190,6 +192,89 @@ def replace_user_roles(user_id: str, body: RoleAssignment, request: Request, use
     if doc is None:
         raise HTTPException(status_code=404, detail="User not found")
     return public_user(doc)
+
+
+@router.post("/users/{user_id}/deactivate")
+def deactivate_user(user_id: str, request: Request, user: Annotated[dict, Depends(require_admin)]):
+    try:
+        object_id = ObjectId(user_id)
+    except (InvalidId, ValueError, TypeError):
+        raise HTTPException(status_code=404, detail="User not found") from None
+    if object_id == user["_id"]:
+        raise HTTPException(status_code=409, detail="Administrators cannot deactivate their own account")
+    collection = database(request).internal_users
+    now = datetime.now(UTC)
+    audit_id = ObjectId()
+    audit_entry = {
+        "id": audit_id,
+        "actor_type": "human_user",
+        "actor_id": str(user["_id"]),
+        "action": "user.deactivated",
+        "occurred_at": now,
+    }
+    try:
+        target = collection.find_one({"_id": object_id})
+        if target is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        if not target.get("active", False):
+            return public_user(target)
+
+        if "administrator" not in target.get("roles", []):
+            updated = collection.find_one_and_update(
+                {"_id": object_id, "active": True, "roles": {"$ne": "administrator"}},
+                {"$set": {"active": False, "updated_at": now}, "$push": {"_audit": audit_entry}},
+                return_document=ReturnDocument.AFTER,
+            )
+            if updated is not None:
+                return public_user(updated)
+            target = collection.find_one({"_id": object_id})
+            if target is None:
+                raise HTTPException(status_code=404, detail="User not found")
+            if not target.get("active", False):
+                return public_user(target)
+
+        with _ADMIN_DEACTIVATE_LOCK:
+            caller = collection.find_one({"_id": user["_id"]})
+            if caller is None or not caller.get("active", False):
+                raise invalid_credentials()
+            if "administrator" not in caller.get("roles", []):
+                raise HTTPException(status_code=403, detail="Forbidden")
+
+            target = collection.find_one({"_id": object_id})
+            if target is None:
+                raise HTTPException(status_code=404, detail="User not found")
+            if not target.get("active", False):
+                return public_user(target)
+
+            if "administrator" in target.get("roles", []):
+                other_admins = collection.count_documents(
+                    {"active": True, "roles": "administrator", "_id": {"$ne": object_id}}
+                )
+                if other_admins < 1:
+                    raise HTTPException(status_code=409, detail="Cannot deactivate the last active administrator")
+
+            updated = collection.find_one_and_update(
+                {"_id": object_id, "active": True},
+                {"$set": {"active": False, "updated_at": now}, "$push": {"_audit": audit_entry}},
+                return_document=ReturnDocument.AFTER,
+            )
+            if updated is None:
+                refreshed = collection.find_one({"_id": object_id})
+                if refreshed is None:
+                    raise HTTPException(status_code=404, detail="User not found")
+                return public_user(refreshed)
+
+            if "administrator" in updated.get("roles", []) and collection.count_documents(
+                {"active": True, "roles": "administrator"}
+            ) == 0:
+                collection.update_one(
+                    {"_id": object_id},
+                    {"$set": {"active": True, "updated_at": datetime.now(UTC)}, "$pull": {"_audit": {"id": audit_id}}},
+                )
+                raise HTTPException(status_code=409, detail="Cannot deactivate the last active administrator")
+            return public_user(updated)
+    except PyMongoError:
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
 
 
 def serialize_requisition(doc: dict) -> dict:

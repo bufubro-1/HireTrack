@@ -119,6 +119,27 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /users/{user_id}/deactivate:
+    post:
+      tags: [Users and roles]
+      summary: Deactivate an internal user account
+      description: >
+        Required role: administrator. Sets active=false atomically and appends
+        one user.deactivated audit event. Refuses self-deactivation and
+        deactivation of the last active administrator (409). Repeat calls on an
+        already inactive account return 200 without duplicating audit events.
+        Previously issued tokens are rejected with 401 on the next request.
+        Permanent deletion and reactivation remain out of scope.
+      operationId: deactivateUser
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/UserId' }]
+      responses:
+        '200': { description: Deactivated user, content: { application/json: { schema: { $ref: '#/components/schemas/InternalUser' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Self-deactivation or last active administrator conflict }
+        '503': { description: Database unavailable }
   /jobs:
     get:
       tags: [Public jobs]
