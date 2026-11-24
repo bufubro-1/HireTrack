@@ -11,6 +11,10 @@ resume, at most 12 API requests in total (model discovery, processing and every 
 the first 429, no automatic switch to paid usage or to another model, and only sanitized metadata
 recorded. This is a smoke test, not language-quality or matching acceptance.
 
+The per-call bound is 45 s (the worker policy) unless ``--call-timeout-seconds 90`` is given, which the PM approved
+on #99 (24 November 2026) for a single diagnostic run only; no other value is accepted, and the value used is printed
+in the report.
+
 What this tool does, in order, and refuses to go on when any step fails:
 
 1. needs the recorded authorization URL and the key in the environment (never as an argument);
@@ -55,7 +59,11 @@ from app.ai.runner import ProviderError
 from tests.ai.synthetic_pdf import LONG_EN, LONG_TR, make_pdf
 
 KEY_ENV = "HIRETRACK_SMOKE_GEMINI_KEY"
-CALL_TIMEOUT_SECONDS = 45.0  # the accepted per-call bound of the worker policy
+# The per-call bound. 45 s is the worker policy's. 90 s was approved by the PM on #99 (24 November 2026) for a single
+# diagnostic run, to see whether a slow answer completes; it is not a runtime policy change. No other value is accepted,
+# and both stay within the transport's own ceiling.
+ALLOWED_CALL_TIMEOUTS = (45, 90)
+DEFAULT_CALL_TIMEOUT_SECONDS = 45
 REQUIRED = ["Python experience"]
 PREFERRED = ["FastAPI knowledge"]
 _AUTHORIZATION = re.compile(r"https://github\.com/bufubro-1/HireTrack/issues/99#issuecomment-\d{5,20}")
@@ -93,11 +101,11 @@ def offline_gate() -> bool:
     return True
 
 
-def _discover(budget: RequestBudget, model: str, method: str) -> dict[str, Any]:
+def _discover(budget: RequestBudget, model: str, method: str, timeout: float) -> dict[str, Any]:
     """One GET proving the model: a 200 answer that is a JSON object named exactly ``models/<id>``."""
 
     try:
-        response = budget.get_json(f"/v1beta/models/{model}", timeout=CALL_TIMEOUT_SECONDS)
+        response = budget.get_json(f"/v1beta/models/{model}", timeout=timeout)
     except ProviderError:
         return {"model": model, "status": None, "verified": False, "supports_method": False}
     body = response.body
@@ -137,6 +145,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--generation-model", required=True)
     parser.add_argument("--embedding-model", required=True)
     parser.add_argument("--authorization", required=True, help="URL of the recorded authorization comment on #99")
+    parser.add_argument(
+        "--call-timeout-seconds",
+        choices=[str(value) for value in ALLOWED_CALL_TIMEOUTS],
+        default=str(DEFAULT_CALL_TIMEOUT_SECONDS),
+        help="per-call bound in seconds: 45 (default, the worker policy) or 90 (the PM-approved diagnostic run)",
+    )
     return parser
 
 
@@ -169,6 +183,7 @@ def main(
     if not gate():
         return refuse("the offline gate failed; no hosted request was made")
 
+    call_timeout = int(args.call_timeout_seconds)  # one of ALLOWED_CALL_TIMEOUTS: argparse refused anything else
     secret = SecretStr(key)
     try:
         transport = transport_factory(secret)
@@ -179,20 +194,21 @@ def main(
         model_id=args.generation_model,
         embedding_model_id=args.embedding_model,
         transport=budget,
-        timeout_seconds=CALL_TIMEOUT_SECONDS,
+        timeout_seconds=float(call_timeout),
     )
 
     report: dict[str, Any] = {
         "schema": "live-smoke-1",
         "authorization": args.authorization,
         "offline_gate": "passed",
+        "call_timeout_seconds": call_timeout,
         "models": {"generation": args.generation_model, "embedding": args.embedding_model},
         "discovery": [],
         "resumes": [],
     }
     exit_code = 0
     for model, method in ((args.generation_model, "generateContent"), (args.embedding_model, "embedContent")):
-        entry = _discover(budget, model, method)
+        entry = _discover(budget, model, method, float(call_timeout))
         report["discovery"].append(entry)
         if not entry["verified"]:
             exit_code = 1

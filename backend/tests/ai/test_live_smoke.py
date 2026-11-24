@@ -179,7 +179,9 @@ def test_the_report_holds_no_key_prompt_resume_answer_rating_or_profile():
         assert forbidden not in out, forbidden
     assert KEY not in err
     report = json.loads(out)
-    assert set(report) == {"schema", "authorization", "offline_gate", "models", "discovery", "resumes", "budget", "ledger"}
+    assert set(report) == {
+        "schema", "authorization", "offline_gate", "call_timeout_seconds", "models", "discovery", "resumes", "budget", "ledger",
+    }
     for entry in report["resumes"]:
         assert set(entry) <= {"language", "processing_status", "stages", "attempts", "versions", "anomaly_code", "skipped"}
 
@@ -524,3 +526,61 @@ def test_a_200_without_the_expected_structure_and_a_wrong_profile_are_told_apart
         (1, "PROVIDER_ERROR"), (2, "SCHEMA_MISMATCH"),
     ]
     assert [row["outcome"] for row in report["ledger"][2:4]] == ["status:200", "status:200"]  # both were 200s
+
+
+# --- the per-call bound: 45 s by default, 90 s only where the PM approved a diagnostic run -------------------------------
+
+BASE = ["--generation-model", "gen-1", "--embedding-model", "emb-1", "--authorization", AUTHORIZATION]
+
+
+def test_the_default_bound_is_forty_five_seconds_and_is_reported():
+    inner = happy_inner()
+    code, out, _, _ = run(inner)
+    assert code == 0 and json.loads(out)["call_timeout_seconds"] == 45
+    assert {call[3] for call in inner.calls} == {45.0}
+
+
+def test_ninety_seconds_applies_to_every_call_and_is_reported():
+    inner = happy_inner()
+    code, out, _, _ = run(inner, argv=BASE + ["--call-timeout-seconds", "90"])
+    report = json.loads(out)
+    assert code == 0 and report["call_timeout_seconds"] == 90
+    assert len(inner.calls) == 8
+    assert {call[3] for call in inner.calls} == {90.0}  # the two discoveries and the six pipeline requests
+
+
+def test_forty_five_can_be_given_explicitly():
+    inner = happy_inner()
+    code, out, _, _ = run(inner, argv=BASE + ["--call-timeout-seconds", "45"])
+    assert code == 0 and {call[3] for call in inner.calls} == {45.0}
+
+
+@pytest.mark.parametrize(
+    "value", ["0", "-90", "1", "44", "46", "89", "91", "120", "121", "9000", "90.0", "90.5", "abc", "", "1e2", " 90"],
+    ids=repr,
+)
+def test_any_other_bound_is_refused_before_anything_is_built_or_sent(value):
+    inner = Inner(OK_GEN, OK_EMB)
+    code, out, err, created = run(inner, argv=BASE + ["--call-timeout-seconds", value])
+    assert code == 2 and out == "" and created == [] and inner.calls == []
+    assert KEY not in err
+
+
+def test_the_bound_needs_a_value():
+    code, out, err, created = run(argv=BASE + ["--call-timeout-seconds"])
+    assert code == 2 and out == "" and created == []
+
+
+def test_a_longer_bound_does_not_change_the_budget_or_the_stop_on_a_429():
+    inner = Inner(OK_GEN, OK_EMB, TransportResponse(429, {"error": "quota"}))
+    code, out, _, _ = run(inner, argv=BASE + ["--call-timeout-seconds", "90"])
+    report = json.loads(out)
+    assert code == 1 and report["budget"]["stopped_reason"] == "rate_limited" and report["budget"]["limit"] == 12
+    assert report["resumes"][1] == {"language": "en", "skipped": "rate_limited"}
+
+
+def test_the_bound_stays_within_the_transports_ceiling_and_the_allowed_values_are_exactly_two():
+    from app.ai.gemini_transport import MAX_TIMEOUT_SECONDS
+
+    assert live_smoke.ALLOWED_CALL_TIMEOUTS == (45, 90)
+    assert max(live_smoke.ALLOWED_CALL_TIMEOUTS) <= MAX_TIMEOUT_SECONDS
