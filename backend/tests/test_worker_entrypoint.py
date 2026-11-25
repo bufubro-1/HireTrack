@@ -541,3 +541,75 @@ def test_real_sigterm_during_a_wait_stops_the_worker(tmp_path, mode):
                 child.communicate()
         assert child.returncode == 0, err
         assert "Worker stopped." in err and "Traceback" not in err
+
+
+# --- the real runtime components (#167, #168, #99) ---------------------------------------------
+
+
+def test_default_components_wire_the_reviewed_builders(monkeypatch):
+    from app.ai import provider_factory
+    from app.attempt_watchdog import AttemptWatchdog
+
+    opened = []
+
+    class Client(dict):
+        def __getitem__(self, name):
+            return f"database:{name}"
+
+    def fake_builder(uri):
+        opened.append(uri)
+        return Client()
+
+    monkeypatch.setattr(worker, "build_worker_mongo_client", fake_builder)
+    components = worker.default_components()
+    assert isinstance(components, WorkerComponents)
+    assert components.build_provider is provider_factory.build_provider
+    assert components.make_watchdog is AttemptWatchdog
+
+    settings = enabled_settings(mongodb_uri=SECRET_URI, mongodb_database="synthetic-db")
+    client, db = components.open_database(settings)
+    assert isinstance(client, Client) and db == "database:synthetic-db"
+    assert [uri.get_secret_value() for uri in opened] == [SECRET_URI]  # passed as SecretStr, unwrapped by #168
+
+
+def test_a_real_start_with_an_invalid_provider_fails_closed_before_any_claim(store, caplog):
+    process = Process(threading.Event(), [])
+    settings = enabled_settings(mongodb_uri=SECRET_URI, ai_provider=None)
+    assert run_main(settings, Recorder(), components=worker.default_components(), process=process) == EXIT_CONFIG
+    assert process.calls == []
+    assert "AI provider configuration invalid" in caplog.text
+    assert "synthetic-password" not in caplog.text
+
+
+def test_a_watchdog_prerequisite_lost_after_start_up_exits_78_without_retrying(store, caplog):
+    # Start-up passes; the signal state changes later. A configuration error, not a transient one.
+    checks = []
+
+    class Watchdog:
+        def ensure_ready(self):
+            checks.append(1)
+            if len(checks) > 1:
+                raise RuntimeError(f"SIGALRM handler installed {SECRET_URI}")
+
+    recorder = Recorder()
+    components = WorkerComponents(recorder.open_database, recorder.build_provider, Watchdog)
+    stop = threading.Event()
+    process = Process(stop, [None, None])
+    assert run_main(enabled_settings(), recorder, components=components, process=process, stop=stop) == EXIT_CONFIG
+    assert process.calls == [] and len(checks) == 2
+    assert "attempt watchdog unavailable" in caplog.text
+    assert "synthetic-password" not in caplog.text
+    assert recorder.closed is True
+
+
+def test_mongo_timeouts_that_do_not_fit_the_lease_fail_closed_before_connecting(store, monkeypatch):
+    from app.worker_mongo import MongoTimeouts
+
+    opened = []
+    monkeypatch.setattr(worker, "build_worker_mongo_client", lambda uri: opened.append(uri))
+    # 120 s per operation does not fit the 35 s left of the 180 s lease after a 145 s provider stage.
+    monkeypatch.setattr(worker, "INITIAL_WORKER_MONGO_TIMEOUTS", MongoTimeouts(operation_ms=120_000))
+    recorder = Recorder()
+    components = WorkerComponents(worker.default_components().open_database, recorder.build_provider)
+    assert run_main(enabled_settings(mongodb_uri=SECRET_URI), recorder, components=components) == EXIT_CONFIG
+    assert opened == []
