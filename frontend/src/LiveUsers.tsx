@@ -370,7 +370,7 @@ function LiveUserManagement() {
                     </label>
                   ))}
                 </div>
-                <div className="form-actions">
+                <div className="form-actions account-actions">
                   <Button
                     disabled={busy}
                     onClick={() => handleSaveRoles(account)}
@@ -380,6 +380,7 @@ function LiveUserManagement() {
                   </Button>
                   <Button
                     secondary
+                    className="danger-button"
                     disabled={busy || !account.active || account.roles.includes('administrator') || account.id === currentUserId}
                     aria-label={`${t.deactivate}: ${account.email}`}
                     onClick={() => { setDeactivationTarget(account.id); setFormError(null); }}
@@ -392,7 +393,7 @@ function LiveUserManagement() {
                     <legend>{t.deactivationHeading}: {account.email}</legend>
                     <p>{t.deactivationWarning}</p>
                     <div className="form-actions">
-                      <Button disabled={busy} onClick={() => handleDeactivate(account)}>{t.confirmDeactivation}</Button>
+                      <Button className="danger-button" disabled={busy} onClick={() => handleDeactivate(account)}>{t.confirmDeactivation}</Button>
                       <Button secondary disabled={busy} onClick={() => setDeactivationTarget(null)}>{t.cancelDeactivation}</Button>
                     </div>
                   </fieldset>
