@@ -22,7 +22,7 @@ ALLOWED_ENV_EXAMPLES = {
 FORBIDDEN_PATH_PATTERNS = (
     re.compile(r"(^|/)\.env(\..+)?$"),
     re.compile(r"\.(pem|key|p12|pfx)$", re.IGNORECASE),
-    re.compile(r"^deploy/staging/(release\.env|secrets\.ref)$"),
+    re.compile(r"^deploy/staging/(release\.env|secrets\.ref|worker-secrets\.ref)$"),
 )
 
 CREDENTIAL_PATTERNS = {

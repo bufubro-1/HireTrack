@@ -1,6 +1,7 @@
 # EC2 release composition (#102) for the #156 runtime host. Images are pinned
 # by digest in deploy/staging/release.env; secrets come only from the 0600 file
-# written by deploy/staging/write-runtime-env.sh. No worker service until #142.
+# written by deploy/staging/write-runtime-env.sh. The worker (#142) runs only
+# with the `worker` profile, which start.sh adds when WORKER_ENABLED=true.
 # Start, restart, rotation and rollback all go through deploy/staging/start.sh,
 # which redelivers secrets, pulls by digest and recreates the containers.
 name: hiretrack-staging
@@ -113,6 +114,45 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+  # The AI worker (#142): `python -m app.worker`, the same API image. Created
+  # only with the `worker` profile; start.sh adds it when release.env sets
+  # WORKER_ENABLED=true (a separate PM decision, #98). Its secrets come from
+  # its own tmpfs file, so GEMINI_API_KEY never reaches the API and JWT_SECRET
+  # never reaches the worker (#99 decision).
+  worker:
+    <<: *hardening
+    profiles: [worker]
+    image: "${HIRETRACK_API_IMAGE:?Set HIRETRACK_API_IMAGE to the API image digest}"
+    command: ["python", "-m", "app.worker"]
+    # The #167 attempt watchdog refuses to run as PID 1 and ends the process by
+    # SIGALRM, so an init forwards signals and reaps it.
+    init: true
+    # SIGTERM lets a running attempt finish; nothing new is claimed.
+    stop_grace_period: 60s
+    depends_on:
+      index-check:
+        condition: service_completed_successfully
+    user: "10001:10001"
+    volumes:
+      - type: bind
+        source: "${HIRETRACK_WORKER_ENV_FILE:-/run/hiretrack/worker.env}"
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      MONGODB_DATABASE: "${MONGODB_DATABASE:?Set MONGODB_DATABASE}"
+      S3_REGION: eu-north-1
+      S3_RESUME_BUCKET: "${S3_RESUME_BUCKET:?Set S3_RESUME_BUCKET to the #141 bucket output}"
+      WORKER_ENABLED: "${WORKER_ENABLED:-false}"
+      AI_PROVIDER: "${AI_PROVIDER:-}"
+      GEMINI_MODEL_ID: "${GEMINI_MODEL_ID:-}"
+      GEMINI_EMBEDDING_MODEL_ID: "${GEMINI_EMBEDDING_MODEL_ID:-}"
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    mem_limit: 512m
 
   web:
     <<: *hardening
