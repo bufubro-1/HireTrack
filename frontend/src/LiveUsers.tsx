@@ -4,6 +4,7 @@ import { useLanguage } from './i18n';
 import {
   ALL_ROLES,
   createUser,
+  deactivateUser,
   listRoles,
   listUsers,
   normalizeRoles,
@@ -14,7 +15,7 @@ import {
 import { usersCopy } from './users-copy';
 import { Button, Notice, PageHeading, Panel, StatePanel, StatusBadge, TextField } from './components/ui';
 
-type FormErrorKey = 'invalidInput' | 'invalidServer' | 'duplicateEmail' | 'userMissing' | 'rolesRequired' | 'mutationUnavailable';
+type FormErrorKey = 'invalidInput' | 'invalidServer' | 'duplicateEmail' | 'userMissing' | 'rolesRequired' | 'mutationUnavailable' | 'deactivationConflict' | 'deactivationUnavailable';
 
 export function LiveUsers() {
   const session = useAuth(state => state.session);
@@ -30,15 +31,18 @@ function toggleRole(current: Role[], role: Role, checked: boolean): Role[] {
 
 function LiveUserManagement() {
   const t = usersCopy[useLanguage(state => state.language)];
+  const currentUserId = useAuth(state => state.session?.user.id);
   const [users, setUsers] = useState<InternalUser[]>([]);
   const [roles, setRoles] = useState<Role[]>(ALL_ROLES);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, Role[]>>({});
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<'denied' | 'unavailable' | null>(null);
   const [formError, setFormError] = useState<FormErrorKey | null>(null);
-  const [notice, setNotice] = useState<'userCreated' | 'userCreatedPending' | 'userCreatedUnverified' | 'rolesSaved' | null>(null);
+  const [notice, setNotice] = useState<'userCreated' | 'userCreatedPending' | 'userCreatedUnverified' | 'rolesSaved' | 'userDeactivated' | 'deactivationUnverified' | null>(null);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [deactivationTarget, setDeactivationTarget] = useState<string | null>(null);
+  const pendingDeactivationId = useRef<string | null>(null);
 
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -59,6 +63,11 @@ function LiveUserManagement() {
         setRoleDrafts(Object.fromEntries(loadedUsers.map(item => [item.id, item.roles])));
         setError(null);
         setState('ready');
+        if (pendingDeactivationId.current) {
+          const inactive = loadedUsers.some(item => item.id === pendingDeactivationId.current && !item.active);
+          setNotice(inactive ? 'userDeactivated' : 'deactivationUnverified');
+          if (inactive) pendingDeactivationId.current = null;
+        }
         if (pendingVerifyUserId.current) {
           const verified = loadedUsers.some(item => item.id === pendingVerifyUserId.current);
           if (verified) {
@@ -81,6 +90,7 @@ function LiveUserManagement() {
   }, [revision]);
 
   function refresh() {
+    setDeactivationTarget(null);
     setState('loading');
     setError(null);
     setRevision(value => value + 1);
@@ -98,6 +108,7 @@ function LiveUserManagement() {
 
     if (!nameValid || !emailValid || !validatePasswordBytes(password) || !selectedRoles.length) {
       pendingVerifyUserId.current = null;
+      pendingDeactivationId.current = null;
       setFormError('invalidInput');
       setNotice(null);
       setPassword('');
@@ -107,6 +118,7 @@ function LiveUserManagement() {
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
+    pendingDeactivationId.current = null;
     pendingVerifyUserId.current = null;
     setFormError(null);
     setNotice(null);
@@ -151,6 +163,7 @@ function LiveUserManagement() {
     const draft = normalizeRoles(roleDrafts[target.id] ?? []);
     if (!draft.length) {
       pendingVerifyUserId.current = null;
+      pendingDeactivationId.current = null;
       setFormError('rolesRequired');
       setNotice(null);
       return;
@@ -159,6 +172,7 @@ function LiveUserManagement() {
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
+    pendingDeactivationId.current = null;
     pendingVerifyUserId.current = null;
     setFormError(null);
     setNotice(null);
@@ -195,6 +209,45 @@ function LiveUserManagement() {
         } else {
           setFormError('mutationUnavailable');
         }
+      }
+    } finally {
+      if (mutation.current === controller) {
+        mutation.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  async function handleDeactivate(target: InternalUser) {
+    const session = useAuth.getState().session;
+    if (mutation.current || busy || !target.active || target.roles.includes('administrator') || target.id === session?.user.id) return;
+    const controller = new AbortController();
+    mutation.current = controller;
+    setBusy(true);
+    pendingVerifyUserId.current = null;
+    pendingDeactivationId.current = null;
+    setFormError(null);
+    setNotice(null);
+    try {
+      const updated = await deactivateUser(target.id, controller.signal);
+      if (controller.signal.aborted) return;
+      setUsers(current => current.map(item => item.id === updated.id ? updated : item));
+      pendingDeactivationId.current = updated.id;
+      setNotice('userDeactivated');
+      refresh();
+    } catch (reason) {
+      if (controller.signal.aborted || (reason instanceof DOMException && reason.name === 'AbortError')) return;
+      if (reason instanceof UserManagementError && reason.kind === 'denied') {
+        setError('denied');
+        setState('error');
+      } else if (reason instanceof UserManagementError && reason.kind === 'conflict') {
+        setFormError('deactivationConflict');
+        refresh();
+      } else if (reason instanceof UserManagementError && reason.kind === 'missing') {
+        setFormError('userMissing');
+        refresh();
+      } else {
+        setFormError('deactivationUnavailable');
       }
     } finally {
       if (mutation.current === controller) {
@@ -325,7 +378,25 @@ function LiveUserManagement() {
                   >
                     {busy ? t.savingRoles : t.saveRoles}
                   </Button>
+                  <Button
+                    secondary
+                    disabled={busy || !account.active || account.roles.includes('administrator') || account.id === currentUserId}
+                    aria-label={`${t.deactivate}: ${account.email}`}
+                    onClick={() => { setDeactivationTarget(account.id); setFormError(null); }}
+                  >
+                    {t.deactivate}
+                  </Button>
                 </div>
+                {deactivationTarget === account.id && (
+                  <fieldset className="form-field" disabled={busy}>
+                    <legend>{t.deactivationHeading}: {account.email}</legend>
+                    <p>{t.deactivationWarning}</p>
+                    <div className="form-actions">
+                      <Button disabled={busy} onClick={() => handleDeactivate(account)}>{t.confirmDeactivation}</Button>
+                      <Button secondary disabled={busy} onClick={() => setDeactivationTarget(null)}>{t.cancelDeactivation}</Button>
+                    </div>
+                  </fieldset>
+                )}
               </Panel>
             );
           })}

@@ -94,3 +94,10 @@ export async function replaceUserRoles(userId: string, roles: Role[], signal: Ab
   });
   return sanitizeUser(data);
 }
+
+export async function deactivateUser(userId: string, signal: AbortSignal): Promise<InternalUser> {
+  const data = await request<InternalUser>('post', `/users/${encodeURIComponent(userId)}/deactivate`, signal);
+  const user = sanitizeUser(data);
+  if (user.id !== userId || user.active) throw new UserManagementError('unavailable');
+  return user;
+}
