@@ -35,7 +35,7 @@ _SOURCES = {
         "requisition.created", "requisition.updated", "requisition.published", "requisition.closed",
         "requisition.responsible_managers.updated",
     })),
-    "internal_users": ("user", frozenset({"user.created", "user.roles_updated"})),
+    "internal_users": ("user", frozenset({"user.created", "user.roles_updated", "user.deactivated"})),
 }
 _MAX_BATCH = 1000
 _CURSOR = re.compile(

@@ -192,6 +192,44 @@ def replace_user_roles(user_id: str, body: RoleAssignment, request: Request, use
     return public_user(doc)
 
 
+@router.post("/users/{user_id}/deactivate")
+def deactivate_user(user_id: str, request: Request, user: Annotated[dict, Depends(require_admin)]):
+    try:
+        object_id = ObjectId(user_id)
+    except (InvalidId, ValueError, TypeError):
+        raise HTTPException(status_code=404, detail="User not found") from None
+    if object_id == user["_id"]:
+        raise HTTPException(status_code=409, detail="Administrators cannot deactivate their own account")
+    collection = database(request).internal_users
+    now = datetime.now(UTC)
+    audit_entry = {
+        "id": ObjectId(),
+        "actor_type": "human_user",
+        "actor_id": str(user["_id"]),
+        "action": "user.deactivated",
+        "occurred_at": now,
+    }
+    try:
+        updated = collection.find_one_and_update(
+            {"_id": object_id, "active": True, "roles": {"$ne": "administrator"}},
+            {"$set": {"active": False, "updated_at": now}, "$push": {"_audit": audit_entry}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if updated is not None:
+            return public_user(updated)
+
+        target = collection.find_one({"_id": object_id})
+        if target is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        if not target.get("active", False):
+            return public_user(target)
+        if "administrator" in target.get("roles", []):
+            raise HTTPException(status_code=409, detail="Administrator accounts cannot be deactivated directly")
+        raise HTTPException(status_code=409, detail="Account deactivation conflicted with a concurrent role update")
+    except PyMongoError:
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
+
+
 def serialize_requisition(doc: dict) -> dict:
     fields = {"title", "description", "location", "employment_type", "qualifications", "status", "created_at", "updated_at"}
     result = {k: v for k, v in doc.items() if k in fields}
