@@ -12,6 +12,8 @@ rule inputs_are_parameters_without_defaults {
     Parameters.RuntimeRoleName.Default not exists
     Parameters.SenderEmail.Type == 'String'
     Parameters.SenderEmail.Default not exists
+    Parameters.SandboxRecipientEmail.Type == 'String'
+    Parameters.SandboxRecipientEmail.Default not exists
 }
 
 # Exactly one resource: the managed policy. No role, user, group, inline
@@ -33,8 +35,9 @@ rule attached_to_one_runtime_role when %policies !empty {
     }
 }
 
-# One Allow statement: SendEmail only, from the one sender identity ARN, with
-# the From address and SES v1 API pinned. No wildcard action or resource.
+# One Allow statement: SendEmail only, on exactly the sender and the one sandbox
+# recipient identity ARNs, with the From address, SES v1 API and every recipient
+# (present, all equal to SandboxRecipientEmail) pinned. No wildcard action or resource.
 rule send_email_from_one_identity when %policies !empty {
     let statements = %policies.Properties.PolicyDocument.Statement[*]
     let statement_count = count(%statements)
@@ -44,8 +47,14 @@ rule send_email_from_one_identity when %policies !empty {
         Action == 'ses:SendEmail'
         NotAction not exists
         NotResource not exists
-        Resource == {"Fn::Sub": "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SenderEmail}"}
+        let resource_count = count(Resource[*])
+        %resource_count == 2
+        Resource[0] == {"Fn::Sub": "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SenderEmail}"}
+        Resource[1] == {"Fn::Sub": "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SandboxRecipientEmail}"}
         Condition.StringEquals.'ses:FromAddress' == {"Ref": "SenderEmail"}
         Condition.StringEquals.'ses:ApiVersion' == '1'
+        Condition.'ForAllValues:StringEquals'.'ses:Recipients' == {"Ref": "SandboxRecipientEmail"}
+        Condition.Null.'ses:Recipients' == 'false'
+        Condition.'ForAnyValue:StringEquals' not exists
     }
 }

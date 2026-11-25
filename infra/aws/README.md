@@ -375,21 +375,31 @@ acceptance is **UNVERIFIED**.
 
 - **Action:** `ses:SendEmail` only. No `ses:SendRawEmail`, templated or bulk send, identity,
   configuration-set, suppression-list or account actions.
-- **Resource:** the single verified email-address identity
-  `arn:${AWS::Partition}:ses:eu-north-1:${AWS::AccountId}:identity/${SenderEmail}`. No wildcard.
-- **Conditions:** `ses:FromAddress` must equal `SenderEmail`, and `ses:ApiVersion` must equal `1`.
+- **Resource:** exactly two verified email-address identities: the sender
+  `arn:${AWS::Partition}:ses:eu-north-1:${AWS::AccountId}:identity/${SenderEmail}` and the one
+  approved sandbox recipient `...:identity/${SandboxRecipientEmail}`. No wildcard. In the SES
+  sandbox, `ses:SendEmail` is also authorized against the recipient identity; with only the sender
+  ARN, the 24 November live test returned `AccessDenied` on the recipient identity (#127).
+- **Conditions:** `ses:FromAddress` must equal `SenderEmail`, `ses:ApiVersion` must equal `1`, and
+  every To, CC and BCC address (`ses:Recipients`, `ForAllValues:StringEquals`) must equal
+  `SandboxRecipientEmail`. `Null: ses:Recipients = false` requires the key to be present, because
+  `ForAllValues` alone also matches an empty set. A request with the approved and any other
+  recipient is denied.
   The backend uses only the SES v1 client (`backend/app/ses_client.py`,
   `SesCandidateCodeSender.send_code` calls `send_email(Source=...)`).
-- **Parameters:** `RuntimeRoleName` (the #156 role name) and `SenderEmail` (the value of
-  `SES_SENDER_EMAIL`). Neither has a default. The sender address comes from the approved channel and
-  is not stored in Git, reports or PR text.
+- **Parameters:** `RuntimeRoleName` (the #156 role name), `SenderEmail` (the value of
+  `SES_SENDER_EMAIL`) and `SandboxRecipientEmail` (the one PM-approved synthetic recipient, also the
+  only `NOTIFICATION_SYNTHETIC_RECIPIENTS` entry). None has a default. The addresses come from the
+  approved channel and are not stored in Git, reports or PR text.
 - **Not created here:** SES identities, configuration sets, roles, users, keys or SSM parameters.
   The sender identity is already verified in the `eu-north-1` sandbox and stays managed outside
   CloudFormation. Importing it is a separate decision.
 
 The policy serves both SES senders that share the one runtime role (#81 Option A): candidate access
 codes (#127) and status notifications (#90). Recipient restriction comes from the SES sandbox: only
-verified synthetic recipients can receive mail. This policy does not restrict recipients.
+verified synthetic recipients can receive mail, and the policy allows only the one approved
+recipient, both as identity resource and as `ses:Recipients`. A candidate-code test therefore uses that address as the synthetic
+application's email.
 
 Validation before any authorized deployment:
 
@@ -427,9 +437,14 @@ mismatch stops before execution.
 
    ```bash
    read -r -s -p "Approved sender: " SENDER; echo
-   aws sesv2 get-email-identity --region eu-north-1 --email-identity "$SENDER" \
-     --query "[IdentityType,VerifiedForSendingStatus]" --output text
-   # Expected: EMAIL_ADDRESS True. A NotFoundException, DOMAIN or False stops the procedure.
+   read -r -s -p "Approved sandbox recipient: " RECIPIENT; echo
+   [ "$SENDER" != "$RECIPIENT" ] && echo "Recipient differs from sender" || echo "Recipient: SAME AS SENDER"
+   for ID in "$SENDER" "$RECIPIENT"; do
+     aws sesv2 get-email-identity --region eu-north-1 --email-identity "$ID" \
+       --query "[IdentityType,VerifiedForSendingStatus]" --output text
+   done
+   # Expected: two lines EMAIL_ADDRESS True. A NotFoundException, DOMAIN, False or SAME AS SENDER
+   # stops the procedure.
    ```
 
    **Verify the account and the SES sandbox the policy relies on.** Sender verification succeeds in
@@ -482,6 +497,7 @@ mismatch stops before execution.
      --capabilities CAPABILITY_IAM \
      --parameters ParameterKey=RuntimeRoleName,ParameterValue="$ROLE_NAME" \
                   ParameterKey=SenderEmail,ParameterValue="$SENDER" \
+                  ParameterKey=SandboxRecipientEmail,ParameterValue="$RECIPIENT" \
      --query Id --output text)
    echo "$CS_ID"
    ```
@@ -499,16 +515,30 @@ mismatch stops before execution.
    # Expected: exactly one Add, SenderPolicy (AWS::IAM::ManagedPolicy), and the
    # RuntimeRoleName value equal to "$ROLE_NAME" from step 1.
 
+   # UPDATE change set: also show Replacement and Scope.
+   aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
+     --query "[Status, Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement,join(',',Scope)]]" \
+     --output text
+   # Expected for UPDATE:
+   #   CREATE_COMPLETE
+   #   Modify  SenderPolicy  AWS::IAM::ManagedPolicy  False  Properties
+   # Any other line (Add, Remove, Replacement True or Conditional, a second resource) stops the
+   # procedure.
+
    # Compare SenderEmail with the approved sender without printing it:
    CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
      --query "Parameters[?ParameterKey=='SenderEmail'].ParameterValue | [0]" --output text)
    [ "$CS_SENDER" = "$SENDER" ] && echo "SenderEmail: MATCH" || echo "SenderEmail: MISMATCH"
+   CS_RECIPIENT=$(aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
+     --query "Parameters[?ParameterKey=='SandboxRecipientEmail'].ParameterValue | [0]" --output text)
+   [ "$CS_RECIPIENT" = "$RECIPIENT" ] && echo "SandboxRecipientEmail: MATCH" || echo "SandboxRecipientEmail: MISMATCH"
 
    # Compare the template stored in this change set with the reviewed file:
    aws cloudformation get-template --region eu-north-1 --change-set-name "$CS_ID" \
      --template-stage Original --query TemplateBody --output text >"$WORK/returned.yml"
    python infra/aws/compare_template.py "$WORK/reviewed.yml" "$WORK/returned.yml"
-   # Expected: SenderEmail: MATCH, the SHA-256 from step 2, and Template: MATCH.
+   # Expected: SenderEmail: MATCH, SandboxRecipientEmail: MATCH, the SHA-256 from step 2, and
+   # Template: MATCH.
    # On any MISMATCH, delete the change set and stop. Record only these result lines.
    ```
 
@@ -517,6 +547,12 @@ mismatch stops before execution.
    `python -B -m unittest discover -s infra/aws/tests -p 'test_compare_template.py' -v` shows that
    an extra action, a dropped condition and a wildcard identity are rejected although the resource
    type and parameters are unchanged.
+
+   **Updating the existing stack** (for example to add `SandboxRecipientEmail`): use
+   `--change-set-type UPDATE` and name it `update-90-${REVIEWED_SHA:0:12}`; the parameters and
+   the checks are the same as for `CREATE`. Expected change: exactly one `Modify` of
+   `SenderPolicy` with `Replacement: False`; only `PolicyDocument` changes. Wait with
+   `stack-update-complete` after execution.
 
 4. **Request execution approval** with the reviewed SHA, the template SHA-256, the change-set ID
    and the step 1 and step 3 result lines. Execute that same ID only after approval:
@@ -542,31 +578,42 @@ mismatch stops before execution.
    Deployed-role validation and synthetic delivery stay under the separate #90/#106 execution
    approval.
 
-5. **Simulate with all three condition inputs.** The allow statement requires exact
-   `ses:FromAddress` and `ses:ApiVersion` values. The organization SCP also needs
-   `aws:RequestedRegion`. Run one positive case. Then change one input per case, so that each denial
-   shows which restriction caused it. Use the approved sender only on the operator workstation.
-   Record the evidence with the address replaced by `<sender>`.
+5. **Simulate with all condition inputs.** The allow statement requires exact `ses:FromAddress`
+   and `ses:ApiVersion` values, and a present `ses:Recipients` list whose every entry is the
+   approved recipient. The organization SCP also needs `aws:RequestedRegion`. Run the positive
+   cases. Then change one input per case, so that each denial shows which restriction caused it. Use
+   the approved addresses only on the operator workstation. Record the evidence with the addresses
+   replaced by `<sender>` and `<recipient>`.
 
    ```bash
    # SENDER is the verified approved sender from step 1.
    SENDER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/$SENDER"
+   # RECIPIENT is the approved sandbox recipient from step 1.
+   RECIPIENT_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/$RECIPIENT"
    OTHER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/other@example.test"
-   sim() { # action resource from-address api-version
+   sim() { # action resource from-address api-version recipients(comma-separated, "-" = key absent)
+     local rcpt=()
+     [ "$5" = - ] || rcpt=("ContextKeyName=ses:Recipients,ContextKeyValues=$5,ContextKeyType=stringList")
      aws iam simulate-principal-policy --policy-source-arn "$ROLE_ARN" \
        --action-names "$1" --resource-arns "$2" \
        --context-entries \
          ContextKeyName=aws:RequestedRegion,ContextKeyValues=eu-north-1,ContextKeyType=string \
          "ContextKeyName=ses:FromAddress,ContextKeyValues=$3,ContextKeyType=string" \
          "ContextKeyName=ses:ApiVersion,ContextKeyValues=$4,ContextKeyType=string" \
+         "${rcpt[@]}" \
        --query 'EvaluationResults[0].EvalDecision' --output text
    }
-   sim ses:SendEmail          "$SENDER_ARN" "$SENDER"          1   # allowed
-   sim ses:SendEmail          "$OTHER_ARN"  "$SENDER"          1   # implicitDeny: identity ARN
-   sim ses:SendEmail          "$SENDER_ARN" other@example.test 1   # implicitDeny: ses:FromAddress
-   sim ses:SendEmail          "$SENDER_ARN" "$SENDER"          2   # implicitDeny: ses:ApiVersion
-   sim ses:SendRawEmail       "$SENDER_ARN" "$SENDER"          1   # implicitDeny: action
-   sim ses:SendTemplatedEmail "$SENDER_ARN" "$SENDER"          1   # implicitDeny: action
+   R="$RECIPIENT"; MIX="$RECIPIENT,other@example.test"
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          1 "$R"   # allowed
+   sim ses:SendEmail          "$RECIPIENT_ARN" "$SENDER"          1 "$R"   # allowed
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          1 "$MIX" # implicitDeny: ses:Recipients (mixed)
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          1 other@example.test # implicitDeny: ses:Recipients
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          1 -      # implicitDeny: ses:Recipients absent
+   sim ses:SendEmail          "$OTHER_ARN"     "$SENDER"          1 "$R"   # implicitDeny: identity ARN
+   sim ses:SendEmail          "$SENDER_ARN"    other@example.test 1 "$R"   # implicitDeny: ses:FromAddress
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          2 "$R"   # implicitDeny: ses:ApiVersion
+   sim ses:SendRawEmail       "$SENDER_ARN"    "$SENDER"          1 "$R"   # implicitDeny: action
+   sim ses:SendTemplatedEmail "$SENDER_ARN"    "$SENDER"          1 "$R"   # implicitDeny: action
    ```
 
    Pre-deployment check of the policy logic, 18 November 2026: `aws iam simulate-custom-policy`
@@ -575,6 +622,12 @@ mismatch stops before execution.
    other From address, API version 2, `SendRawEmail` and `SendTemplatedEmail` all `implicitDeny`.
    This exercises the policy document only. It does not cover the deployed role, the SCP or SES
    itself.
+
+   Recipient check, 25 November 2026 (#247): `aws iam simulate-custom-policy` with the resolved
+   policy of this template, the approved sender and recipient, `ses:FromAddress` = sender and
+   `ses:ApiVersion` = `1`. Results: approved recipient only `allowed` on both the sender and the
+   recipient ARN; approved plus `other@example.test` `implicitDeny` on both ARNs; other recipient
+   only and `ses:Recipients` absent `implicitDeny`.
 
 Known limits and risks:
 

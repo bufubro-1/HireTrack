@@ -46,6 +46,11 @@ class CompareTemplateTest(unittest.TestCase):
             ),
             "dropped condition": TEMPLATE.replace(b"                'ses:ApiVersion': '1'\n", b""),
             "wildcard identity": TEMPLATE.replace(b"identity/${SenderEmail}", b"identity/*"),
+            "dropped recipient condition": TEMPLATE.replace(
+                b"              ForAllValues:StringEquals:\n"
+                b"                'ses:Recipients': !Ref SandboxRecipientEmail\n",
+                b"",
+            ),
         }
         head = TEMPLATE.split(b"Resources:")[0]
         for name, variant in variants.items():
