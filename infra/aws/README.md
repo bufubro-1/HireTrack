@@ -380,7 +380,11 @@ acceptance is **UNVERIFIED**.
   approved sandbox recipient `...:identity/${SandboxRecipientEmail}`. No wildcard. In the SES
   sandbox, `ses:SendEmail` is also authorized against the recipient identity; with only the sender
   ARN, the 24 November live test returned `AccessDenied` on the recipient identity (#127).
-- **Conditions:** `ses:FromAddress` must equal `SenderEmail`, and `ses:ApiVersion` must equal `1`.
+- **Conditions:** `ses:FromAddress` must equal `SenderEmail`, `ses:ApiVersion` must equal `1`, and
+  every To, CC and BCC address (`ses:Recipients`, `ForAllValues:StringEquals`) must equal
+  `SandboxRecipientEmail`. `Null: ses:Recipients = false` requires the key to be present, because
+  `ForAllValues` alone also matches an empty set. A request with the approved and any other
+  recipient is denied.
   The backend uses only the SES v1 client (`backend/app/ses_client.py`,
   `SesCandidateCodeSender.send_code` calls `send_email(Source=...)`).
 - **Parameters:** `RuntimeRoleName` (the #156 role name), `SenderEmail` (the value of
@@ -393,8 +397,8 @@ acceptance is **UNVERIFIED**.
 
 The policy serves both SES senders that share the one runtime role (#81 Option A): candidate access
 codes (#127) and status notifications (#90). Recipient restriction comes from the SES sandbox: only
-verified synthetic recipients can receive mail, and the policy names only the one approved
-recipient identity. A candidate-code test therefore uses that address as the synthetic
+verified synthetic recipients can receive mail, and the policy allows only the one approved
+recipient, both as identity resource and as `ses:Recipients`. A candidate-code test therefore uses that address as the synthetic
 application's email.
 
 Validation before any authorized deployment:
@@ -433,9 +437,14 @@ mismatch stops before execution.
 
    ```bash
    read -r -s -p "Approved sender: " SENDER; echo
-   aws sesv2 get-email-identity --region eu-north-1 --email-identity "$SENDER" \
-     --query "[IdentityType,VerifiedForSendingStatus]" --output text
-   # Expected: EMAIL_ADDRESS True. A NotFoundException, DOMAIN or False stops the procedure.
+   read -r -s -p "Approved sandbox recipient: " RECIPIENT; echo
+   [ "$SENDER" != "$RECIPIENT" ] && echo "Recipient differs from sender" || echo "Recipient: SAME AS SENDER"
+   for ID in "$SENDER" "$RECIPIENT"; do
+     aws sesv2 get-email-identity --region eu-north-1 --email-identity "$ID" \
+       --query "[IdentityType,VerifiedForSendingStatus]" --output text
+   done
+   # Expected: two lines EMAIL_ADDRESS True. A NotFoundException, DOMAIN, False or SAME AS SENDER
+   # stops the procedure.
    ```
 
    **Verify the account and the SES sandbox the policy relies on.** Sender verification succeeds in
@@ -488,6 +497,7 @@ mismatch stops before execution.
      --capabilities CAPABILITY_IAM \
      --parameters ParameterKey=RuntimeRoleName,ParameterValue="$ROLE_NAME" \
                   ParameterKey=SenderEmail,ParameterValue="$SENDER" \
+                  ParameterKey=SandboxRecipientEmail,ParameterValue="$RECIPIENT" \
      --query Id --output text)
    echo "$CS_ID"
    ```
@@ -509,12 +519,16 @@ mismatch stops before execution.
    CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
      --query "Parameters[?ParameterKey=='SenderEmail'].ParameterValue | [0]" --output text)
    [ "$CS_SENDER" = "$SENDER" ] && echo "SenderEmail: MATCH" || echo "SenderEmail: MISMATCH"
+   CS_RECIPIENT=$(aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
+     --query "Parameters[?ParameterKey=='SandboxRecipientEmail'].ParameterValue | [0]" --output text)
+   [ "$CS_RECIPIENT" = "$RECIPIENT" ] && echo "SandboxRecipientEmail: MATCH" || echo "SandboxRecipientEmail: MISMATCH"
 
    # Compare the template stored in this change set with the reviewed file:
    aws cloudformation get-template --region eu-north-1 --change-set-name "$CS_ID" \
      --template-stage Original --query TemplateBody --output text >"$WORK/returned.yml"
    python infra/aws/compare_template.py "$WORK/reviewed.yml" "$WORK/returned.yml"
-   # Expected: SenderEmail: MATCH, the SHA-256 from step 2, and Template: MATCH.
+   # Expected: SenderEmail: MATCH, SandboxRecipientEmail: MATCH, the SHA-256 from step 2, and
+   # Template: MATCH.
    # On any MISMATCH, delete the change set and stop. Record only these result lines.
    ```
 
@@ -525,9 +539,8 @@ mismatch stops before execution.
    type and parameters are unchanged.
 
    **Updating the existing stack** (for example to add `SandboxRecipientEmail`): use
-   `--change-set-type UPDATE`, name it `update-90-${REVIEWED_SHA:0:12}`, pass
-   `ParameterKey=SandboxRecipientEmail,ParameterValue="$RECIPIENT"` (read with `read -r -s`, never
-   printed) and compare it like `SenderEmail`. Expected change: exactly one `Modify` of
+   `--change-set-type UPDATE` and name it `update-90-${REVIEWED_SHA:0:12}`; the parameters and
+   the checks are the same as for `CREATE`. Expected change: exactly one `Modify` of
    `SenderPolicy` with `Replacement: False`; only `PolicyDocument` changes. Wait with
    `stack-update-complete` after execution.
 

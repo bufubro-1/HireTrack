@@ -62,6 +62,12 @@ Resources:
                 'ses:FromAddress': !Ref SenderEmail
                 # The backend uses only the SES v1 client (backend/app/ses_client.py).
                 'ses:ApiVersion': '1'
+              # Every To, CC and BCC address must be the one approved recipient,
+              # and the key must be present (ForAllValues alone passes when empty).
+              ForAllValues:StringEquals:
+                'ses:Recipients': !Ref SandboxRecipientEmail
+              'Null':
+                'ses:Recipients': 'false'
 
 Outputs:
   SenderPolicyArn:

@@ -36,8 +36,8 @@ rule attached_to_one_runtime_role when %policies !empty {
 }
 
 # One Allow statement: SendEmail only, on exactly the sender and the one sandbox
-# recipient identity ARNs, with the From address and SES v1 API pinned. No
-# wildcard action or resource.
+# recipient identity ARNs, with the From address, SES v1 API and every recipient
+# (present, all equal to SandboxRecipientEmail) pinned. No wildcard action or resource.
 rule send_email_from_one_identity when %policies !empty {
     let statements = %policies.Properties.PolicyDocument.Statement[*]
     let statement_count = count(%statements)
@@ -53,5 +53,8 @@ rule send_email_from_one_identity when %policies !empty {
         Resource[1] == {"Fn::Sub": "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SandboxRecipientEmail}"}
         Condition.StringEquals.'ses:FromAddress' == {"Ref": "SenderEmail"}
         Condition.StringEquals.'ses:ApiVersion' == '1'
+        Condition.'ForAllValues:StringEquals'.'ses:Recipients' == {"Ref": "SandboxRecipientEmail"}
+        Condition.Null.'ses:Recipients' == 'false'
+        Condition.'ForAnyValue:StringEquals' not exists
     }
 }
