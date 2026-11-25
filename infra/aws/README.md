@@ -375,21 +375,27 @@ acceptance is **UNVERIFIED**.
 
 - **Action:** `ses:SendEmail` only. No `ses:SendRawEmail`, templated or bulk send, identity,
   configuration-set, suppression-list or account actions.
-- **Resource:** the single verified email-address identity
-  `arn:${AWS::Partition}:ses:eu-north-1:${AWS::AccountId}:identity/${SenderEmail}`. No wildcard.
+- **Resource:** exactly two verified email-address identities: the sender
+  `arn:${AWS::Partition}:ses:eu-north-1:${AWS::AccountId}:identity/${SenderEmail}` and the one
+  approved sandbox recipient `...:identity/${SandboxRecipientEmail}`. No wildcard. In the SES
+  sandbox, `ses:SendEmail` is also authorized against the recipient identity; with only the sender
+  ARN, the 24 November live test returned `AccessDenied` on the recipient identity (#127).
 - **Conditions:** `ses:FromAddress` must equal `SenderEmail`, and `ses:ApiVersion` must equal `1`.
   The backend uses only the SES v1 client (`backend/app/ses_client.py`,
   `SesCandidateCodeSender.send_code` calls `send_email(Source=...)`).
-- **Parameters:** `RuntimeRoleName` (the #156 role name) and `SenderEmail` (the value of
-  `SES_SENDER_EMAIL`). Neither has a default. The sender address comes from the approved channel and
-  is not stored in Git, reports or PR text.
+- **Parameters:** `RuntimeRoleName` (the #156 role name), `SenderEmail` (the value of
+  `SES_SENDER_EMAIL`) and `SandboxRecipientEmail` (the one PM-approved synthetic recipient, also the
+  only `NOTIFICATION_SYNTHETIC_RECIPIENTS` entry). None has a default. The addresses come from the
+  approved channel and are not stored in Git, reports or PR text.
 - **Not created here:** SES identities, configuration sets, roles, users, keys or SSM parameters.
   The sender identity is already verified in the `eu-north-1` sandbox and stays managed outside
   CloudFormation. Importing it is a separate decision.
 
 The policy serves both SES senders that share the one runtime role (#81 Option A): candidate access
 codes (#127) and status notifications (#90). Recipient restriction comes from the SES sandbox: only
-verified synthetic recipients can receive mail. This policy does not restrict recipients.
+verified synthetic recipients can receive mail, and the policy names only the one approved
+recipient identity. A candidate-code test therefore uses that address as the synthetic
+application's email.
 
 Validation before any authorized deployment:
 
@@ -517,6 +523,13 @@ mismatch stops before execution.
    `python -B -m unittest discover -s infra/aws/tests -p 'test_compare_template.py' -v` shows that
    an extra action, a dropped condition and a wildcard identity are rejected although the resource
    type and parameters are unchanged.
+
+   **Updating the existing stack** (for example to add `SandboxRecipientEmail`): use
+   `--change-set-type UPDATE`, name it `update-90-${REVIEWED_SHA:0:12}`, pass
+   `ParameterKey=SandboxRecipientEmail,ParameterValue="$RECIPIENT"` (read with `read -r -s`, never
+   printed) and compare it like `SenderEmail`. Expected change: exactly one `Modify` of
+   `SenderPolicy` with `Replacement: False`; only `PolicyDocument` changes. Wait with
+   `stack-update-complete` after execution.
 
 4. **Request execution approval** with the reviewed SHA, the template SHA-256, the change-set ID
    and the step 1 and step 3 result lines. Execute that same ID only after approval:

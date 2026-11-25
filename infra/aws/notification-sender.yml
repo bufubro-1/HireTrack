@@ -2,7 +2,8 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   HireTrack DEL-06-02 (#90) scoped SES send permission for the synthetic course
   demo: one customer managed policy that allows ses:SendEmail through the SES v1
-  API only from the single verified project sender identity, attached to the
+  API only from the single verified project sender identity to the single
+  approved sandbox recipient identity, attached to the
   existing #156 runtime role. Creates no SES identity, role, user or key.
   Secret-free; no data, credentials, addresses or account IDs.
 
@@ -18,6 +19,15 @@ Parameters:
     Description: >-
       The verified SES email-address identity used as SES_SENDER_EMAIL. The
       value comes from the approved channel and is not recorded in Git.
+    AllowedPattern: '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
+    ConstraintDescription: Must be one email address without display name.
+  SandboxRecipientEmail:
+    Type: String
+    Description: >-
+      The one verified SES sandbox identity approved as the synthetic test
+      recipient. In the sandbox SES also authorizes ses:SendEmail against the
+      recipient identity. The value comes from the approved channel and is not
+      recorded in Git.
     AllowedPattern: '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
     ConstraintDescription: Must be one email address without display name.
 
@@ -43,7 +53,10 @@ Resources:
           - Sid: SendFromProjectSenderOnly
             Effect: Allow
             Action: 'ses:SendEmail'
-            Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SenderEmail}'
+            # Sandbox sends are authorized against the sender and the recipient identity.
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SenderEmail}'
+              - !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SandboxRecipientEmail}'
             Condition:
               StringEquals:
                 'ses:FromAddress': !Ref SenderEmail
