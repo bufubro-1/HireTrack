@@ -1,0 +1,175 @@
+{
+  "source": "06bcc094bf51f64c8aeaa81b1b07026f1e55c82d",
+  "tool": "Grafana k6 v2.4.0",
+  "image": "grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e",
+  "script": "deploy/k6/authenticated_workflow.k6.js",
+  "target_origin": "http://hiretrack-api-qa:8080 (isolated Docker network)",
+  "environment": "Local containerized FastAPI/Uvicorn (06bcc09) + real MongoDB 7.0 container; strictly synthetic staff accounts, published requisition, and generated @example.com applications",
+  "executed_utc": "2026-11-25T13:23:08Z",
+  "scenarios": {
+    "authenticated_workflow": {
+      "vus": 8,
+      "duration_seconds": 180,
+      "endpoints": 12
+    },
+    "staff_login": {
+      "vus": 2,
+      "duration_seconds": 180,
+      "endpoints": 1
+    }
+  },
+  "total_vus": 10,
+  "duration_seconds": 180,
+  "exit_code": 0,
+  "thresholds_passed": true,
+  "metrics": {
+    "http_req_duration": {
+      "avg": 8.4473,
+      "min": 0.5503,
+      "med": 6.3035,
+      "p(90)": 11.4089,
+      "p(95)": 13.3669,
+      "p(99)": 26.959,
+      "max": 580.101
+    },
+    "http_req_duration{endpoint:health}": {
+      "avg": 7.2698,
+      "min": 0.5503,
+      "med": 5.3249,
+      "p(90)": 14.694,
+      "p(95)": 17.9725,
+      "p(99)": 25.3613,
+      "max": 87.1938
+    },
+    "http_req_duration{endpoint:jobs_list}": {
+      "avg": 6.0577,
+      "min": 0.6056,
+      "med": 5.0355,
+      "p(90)": 11.5928,
+      "p(95)": 13.8333,
+      "p(99)": 17.9432,
+      "max": 40.0669
+    },
+    "http_req_duration{endpoint:job_detail}": {
+      "avg": 5.1793,
+      "min": 0.5635,
+      "med": 4.7224,
+      "p(90)": 9.3861,
+      "p(95)": 10.9055,
+      "p(99)": 13.5266,
+      "max": 28.882
+    },
+    "http_req_duration{endpoint:auth_login}": {
+      "avg": 255.5113,
+      "min": 226.869,
+      "med": 255.7117,
+      "p(90)": 265.0503,
+      "p(95)": 268.3997,
+      "p(99)": 309.422,
+      "max": 580.101
+    },
+    "http_req_duration{endpoint:auth_me}": {
+      "avg": 5.854,
+      "min": 0.6594,
+      "med": 5.5405,
+      "p(90)": 9.7502,
+      "p(95)": 10.9728,
+      "p(99)": 13.7147,
+      "max": 38.3271
+    },
+    "http_req_duration{endpoint:requisitions_list}": {
+      "avg": 8.1638,
+      "min": 0.9688,
+      "med": 7.9492,
+      "p(90)": 13.219,
+      "p(95)": 14.4867,
+      "p(99)": 17.6651,
+      "max": 31.6225
+    },
+    "http_req_duration{endpoint:application_create}": {
+      "avg": 7.703,
+      "min": 1.1475,
+      "med": 7.3199,
+      "p(90)": 12.0015,
+      "p(95)": 13.4588,
+      "p(99)": 17.5598,
+      "max": 92.2278
+    },
+    "http_req_duration{endpoint:applications_filtered}": {
+      "avg": 8.3649,
+      "min": 1.2287,
+      "med": 7.7854,
+      "p(90)": 11.871,
+      "p(95)": 13.2734,
+      "p(99)": 18.7208,
+      "max": 146.2623
+    },
+    "http_req_duration{endpoint:application_detail}": {
+      "avg": 6.8078,
+      "min": 0.864,
+      "med": 6.5108,
+      "p(90)": 10.1537,
+      "p(95)": 11.5834,
+      "p(99)": 16.2129,
+      "max": 105.9917
+    },
+    "http_req_duration{endpoint:application_transition}": {
+      "avg": 8.1937,
+      "min": 1.2193,
+      "med": 8.0385,
+      "p(90)": 12.1462,
+      "p(95)": 13.4651,
+      "p(99)": 17.3663,
+      "max": 149.6509
+    },
+    "http_req_duration{endpoint:audit_records}": {
+      "avg": 7.0628,
+      "min": 1.027,
+      "med": 6.9705,
+      "p(90)": 10.9321,
+      "p(95)": 12.1187,
+      "p(99)": 15.3215,
+      "max": 33.104
+    },
+    "http_req_duration{endpoint:notification_events}": {
+      "avg": 5.9065,
+      "min": 0.898,
+      "med": 5.7548,
+      "p(90)": 9.284,
+      "p(95)": 10.2682,
+      "p(99)": 12.8887,
+      "max": 42.0865
+    },
+    "http_req_duration{endpoint:admin_users}": {
+      "avg": 4.06,
+      "min": 0.8037,
+      "med": 3.6549,
+      "p(90)": 7.1259,
+      "p(95)": 8.1661,
+      "p(99)": 10.4905,
+      "max": 41.7748
+    },
+    "http_reqs": {
+      "count": 29908,
+      "rate": 155.6955
+    },
+    "http_req_failed": {
+      "rate": 0,
+      "failed_requests": 0,
+      "successful_requests": 29908
+    },
+    "checks": {
+      "value": 1,
+      "passes": 29906,
+      "fails": 0
+    },
+    "iterations": {
+      "count": 2681,
+      "rate": 13.9568
+    },
+    "vus_max": {
+      "value": 10,
+      "max": 10
+    }
+  }
+}
