@@ -105,6 +105,6 @@ def test_audit_builder_accepts_token_like_references_and_versions():
         output_reference="ai_assessments/6720a1f2c9e77b0012ab3433",
         model_version="gemini-2.5-flash-lite",
         prompt_version="prompt-v1",
-        schema_version="schema-1",
+        schema_version="schema-2",
     )
     assert event["model_version"] == "gemini-2.5-flash-lite"

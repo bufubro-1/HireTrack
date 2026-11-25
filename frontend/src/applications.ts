@@ -127,7 +127,7 @@ export type StaffApplication = {
 };
 export type CandidateProfile = {
   skills: string[];
-  experience: { title: string; start_year: number; end_year?: number | null; skills_used: string[] }[];
+  experience: { title: string; start_year?: number | null; end_year?: number | null; skills_used: string[] }[];
   education: { degree_level: string; field_of_study?: string | null }[];
   total_experience_years: number;
 };
@@ -446,7 +446,7 @@ function hasCandidateProfileFields(profile: CandidateProfile): boolean {
     && isTextList(profile.skills)
     && Array.isArray(profile.experience) && profile.experience.every(item =>
       typeof item?.title === 'string'
-      && typeof item.start_year === 'number'
+      && (item.start_year == null || typeof item.start_year === 'number')
       && (item.end_year == null || typeof item.end_year === 'number')
       && isTextList(item.skills_used))
     && Array.isArray(profile.education) && profile.education.every(item =>

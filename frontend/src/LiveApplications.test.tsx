@@ -269,6 +269,55 @@ it('renders structured candidate profile, advisory fit rating, criteria alignmen
   expect(storage).not.toHaveBeenCalled();
 });
 
+it('shows an experience entry whose resume does not state a start year, and still rejects a wrong year type (#99)', async () => {
+  const withoutYear = {
+    ...completedAssessment,
+    profile: {
+      ...completedAssessment.profile,
+      experience: [
+        { title: 'Backend Engineer', start_year: null, end_year: null, skills_used: ['Python'] },
+        { title: 'Support Engineer', end_year: 2021, skills_used: [] },
+      ],
+    },
+  };
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url === '/applications/app-501/assessment') return Promise.resolve({ data: withoutYear });
+    if (url === '/requisitions') return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+
+  open('/staff/applications/app-501');
+  expect(await screen.findByText('Backend Engineer')).toBeTruthy();
+  expect(screen.getByText('Support Engineer')).toBeTruthy();
+  const text = document.body.textContent ?? '';
+  expect(text).toContain('Start year not stated–Present');
+  expect(text).toContain('Start year not stated–2021');
+  expect(text).not.toMatch(/undefined|null|NaN/);
+});
+
+it('treats a start year of the wrong type as an invalid profile (#99)', async () => {
+  client.get.mockImplementation((url: string) => {
+    if (url === '/applications/app-501') return Promise.resolve({ data: sampleApplication });
+    if (url === '/applications/app-501/assessment') {
+      return Promise.resolve({
+        data: {
+          ...completedAssessment,
+          profile: {
+            ...completedAssessment.profile,
+            experience: [{ title: 'Backend Engineer', start_year: '2022', skills_used: [] }],
+          },
+        },
+      });
+    }
+    return Promise.resolve({ data: { items: [sampleJob], next_cursor: null } });
+  });
+
+  open('/staff/applications/app-501');
+  expect((await screen.findByRole('alert')).textContent).toContain('The assessment could not be loaded.');
+  expect(screen.queryByText('Backend Engineer')).toBeNull();
+});
+
 it('omits fit rating and surfaces diagnostic code and uncertainty guidance when assessment is uncertain or failed', async () => {
   client.get.mockImplementation((url: string) => {
     if (url === '/applications/app-502') return Promise.resolve({ data: secondApplication });

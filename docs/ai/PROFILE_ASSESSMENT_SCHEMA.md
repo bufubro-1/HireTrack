@@ -40,7 +40,7 @@ Validated from the LLM response using Pydantic; if it fails schema validation, t
 | Field | Type / limit | Note |
 |---|---|---|
 | `title` | `str`, ≤ 120 | Job title |
-| `start_year` | `int`, 1970 … current year | Year only; no month/day |
+| `start_year` | `int` or `null`, 1970 … current year | Year only; no month/day. `null` (or absent) = the resume does not state it; the model must not guess a year (`schema-2`) |
 | `end_year` | `int` or `null` | `null` = currently ongoing |
 | `skills_used` | `list[str]`, up to 15, item ≤ 80 | |
 | `summary` | `str`, ≤ 300 | Contains no personal identifiers or raw quotes |

@@ -81,6 +81,7 @@ export const liveApplicationCopy = {
     skills: 'Skills',
     experience: 'Work experience',
     present: 'Present',
+    startYearUnknown: 'Start year not stated',
     education: 'Education',
     profileUnavailable: 'Structured candidate profile is not available for this application yet. Review the resume manually.',
     fitRating: 'Advisory fit rating',
@@ -169,6 +170,7 @@ export const liveApplicationCopy = {
     skills: 'Yetenekler',
     experience: 'İş deneyimi',
     present: 'Devam ediyor',
+    startYearUnknown: 'Başlangıç yılı belirtilmemiş',
     education: 'Eğitim',
     profileUnavailable: 'Bu başvuru için yapılandırılmış aday profili henüz mevcut değil. Özgeçmişi manuel olarak incele.',
     fitRating: 'Danışma amaçlı uyum puanı',
@@ -1351,7 +1353,7 @@ function AssessmentDetails({ assessment }: { assessment: AssessmentBody }) {
                 <ul>
                   {profile.experience.map((exp, index) => (
                     <li key={`${exp.title}-${exp.start_year}-${index}`}>
-                      <strong>{exp.title}</strong> ({exp.start_year}–{exp.end_year ?? copy.present})
+                      <strong>{exp.title}</strong> ({exp.start_year ?? copy.startYearUnknown}–{exp.end_year ?? copy.present})
                       {exp.skills_used.length > 0 && ` · ${exp.skills_used.join(', ')}`}
                     </li>
                   ))}

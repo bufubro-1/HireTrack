@@ -300,7 +300,7 @@ def test_the_adapter_keeps_no_prompt_or_response_content():
 def test_identity_and_versions_come_from_the_configuration():
     gemini, _ = provider(generated(PROFILE))
     assert gemini.name == "gemini" and gemini.model_version == MODEL
-    assert gemini.prompt_version == PROMPT_VERSION and gemini.schema_version == "schema-1"
+    assert gemini.prompt_version == PROMPT_VERSION and gemini.schema_version == "schema-2"
     assert gemini.embedding_model_version == EMBEDDING_MODEL
 
 
@@ -370,7 +370,7 @@ def test_pipeline_with_the_adapter_completes_and_records_the_versions():
     result, _ = pipeline(gemini)
     assert result.processing_status == "completed"
     assert result.versions == {
-        "model_version": MODEL, "prompt_version": PROMPT_VERSION, "schema_version": "schema-1",
+        "model_version": MODEL, "prompt_version": PROMPT_VERSION, "schema_version": "schema-2",
     }
     document = result.to_persistence()
     assert document["model_version"] == MODEL and document["prompt_version"] == PROMPT_VERSION
