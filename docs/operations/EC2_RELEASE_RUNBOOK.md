@@ -175,6 +175,36 @@ sudo deploy/staging/write-runtime-env.sh deploy/staging/secrets.ref /run/hiretra
 - Exit codes and recovery are described in
   [RUNTIME_INDEX_SETUP.md](RUNTIME_INDEX_SETUP.md) (#158).
 
+### First release including staff-session restoration (#250)
+
+Complete this sequence before the first staging release that includes #250.
+The new `index-check` requires `ttl_staff_sessions` before the API can
+start. The staging workflow builds the images and then triggers the host
+recreate in the same run, so finish the preflight before dispatching it.
+
+1. Obtain separate PM approval for the Atlas role change. Grant these actions
+   only on the `staff_sessions` collection in the staging database.
+
+   | Atlas role | Required actions on `staff_sessions` |
+   |---|---|
+   | `hiretrack_setup_role` | `listIndexes`, `createIndex`, `createCollection` |
+   | `hiretrack_api_role` | `listIndexes`, `find`, `insert`, `remove` |
+
+2. From the approved release SHA, run `python -m app.prepare_runtime_indexes
+   --prepare` with the setup identity. Use the release API image if it is
+   already available, or run from `backend/` in the reviewed Python 3.12
+   environment with hash-locked dependencies. This creates
+   `ttl_staff_sessions` on `staff_sessions.expires_at` with a TTL of zero
+   seconds. Handle the setup credential as described above.
+3. From the same release SHA, run `python -m app.prepare_runtime_indexes
+   --check` against the same database with the actual API runtime identity.
+   This verifies the manifest and the runtime identity's index visibility.
+   Record the scoped grant evidence, release SHA, and both exit codes in the
+   release record.
+4. Trigger the staging workflow or start the release manually after both
+   commands exit `0`. If either fails, keep the current deployment in place
+   and resolve the preflight failure before retrying the release.
+
 ## 6. Start
 
 ```sh

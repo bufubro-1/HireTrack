@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from hashlib import sha256
+import re
 import secrets
 from typing import Annotated
 
@@ -9,16 +11,19 @@ import bcrypt
 import jwt
 from bson import ObjectId
 from bson.errors import InvalidId
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
+from app.runtime_indexes import RuntimeIndexError, verify_staff_session_indexes
 from app.user_identity import LoginRequest, RoleAssignment, UserCreate, UserIndexError, normalize_email, verify_user_indexes
 
 router = APIRouter()
 bearer = HTTPBearer(auto_error=False)
+STAFF_SESSION_COOKIE = "hiretrack_staff_restore"
+STAFF_SESSION_SECONDS = 15 * 60
 
 
 @lru_cache(maxsize=1)
@@ -94,11 +99,45 @@ def current_user(request: Request, credentials: Annotated[HTTPAuthorizationCrede
     return user
 
 
+def staff_cookie_options(request: Request) -> dict:
+    return {
+        "path": f"{request.app.state.settings.api_prefix}/auth",
+        "secure": True,
+        "httponly": True,
+        "samesite": "strict",
+    }
+
+
+def staff_cookie_origin(request: Request) -> bool:
+    origin = request.headers.get("origin", "")
+    return (
+        origin.startswith("https://")
+        and origin in request.app.state.settings.cors_origin_list
+        and request.headers.get("sec-fetch-site") == "same-origin"
+    )
+
+
+def staff_cookie_digest(request: Request) -> str | None:
+    value = request.cookies.get(STAFF_SESSION_COOKIE, "")
+    if re.fullmatch(r"[A-Za-z0-9_-]{43}", value):
+        return sha256(value.encode()).hexdigest()
+    return None
+
+
+def issue_staff_token(user_id: ObjectId, now: datetime, expires_at: datetime, key: str) -> dict:
+    token = jwt.encode({"sub": str(user_id), "iat": now, "exp": expires_at}, key, algorithm="HS256")
+    return {"access_token": token, "token_type": "bearer", "expires_in": int((expires_at - now).total_seconds())}
+
+
 @router.post("/auth/login")
-def login(body: LoginRequest, request: Request):
+def login(body: LoginRequest, request: Request, response: Response):
+    origin = request.headers.get("origin")
+    if origin is not None and origin not in request.app.state.settings.cors_origin_list:
+        raise HTTPException(status_code=403, detail="Forbidden origin")
     key = signing_key(request)
+    db = database(request)
     try:
-        user = database(request).internal_users.find_one({"email": normalize_email(body.email), "active": True})
+        user = db.internal_users.find_one({"email": normalize_email(body.email), "active": True})
     except PyMongoError:
         raise HTTPException(status_code=503, detail="Database unavailable") from None
     password = body.password.encode()
@@ -110,9 +149,56 @@ def login(body: LoginRequest, request: Request):
         valid = False
     if not valid:
         raise invalid_credentials()
-    now = datetime.now(UTC)
-    token = jwt.encode({"sub": str(user["_id"]), "iat": now, "exp": now + timedelta(minutes=15)}, key, algorithm="HS256")
-    return {"access_token": token, "token_type": "bearer", "expires_in": 900}
+    now = datetime.now(UTC).replace(microsecond=0)
+    expires_at = now + timedelta(seconds=STAFF_SESSION_SECONDS)
+    if staff_cookie_origin(request):
+        try:
+            verify_staff_session_indexes(db)
+        except RuntimeIndexError:
+            raise HTTPException(status_code=503, detail="Authentication unavailable") from None
+        previous = staff_cookie_digest(request)
+        if previous:
+            db.staff_sessions.delete_one({"_id": previous})
+        credential = secrets.token_urlsafe(32)
+        db.staff_sessions.insert_one({"_id": sha256(credential.encode()).hexdigest(), "user_id": user["_id"], "expires_at": expires_at})
+        response.set_cookie(STAFF_SESSION_COOKIE, credential, max_age=STAFF_SESSION_SECONDS, **staff_cookie_options(request))
+        response.headers["X-Staff-Session-Restorable"] = "true"
+    return issue_staff_token(user["_id"], now, expires_at, key)
+
+
+@router.post("/auth/restore")
+def restore_staff_session(request: Request):
+    if not staff_cookie_origin(request):
+        raise HTTPException(status_code=403, detail="Forbidden origin")
+    digest = staff_cookie_digest(request)
+    if digest is None:
+        raise invalid_credentials()
+    now = datetime.now(UTC).replace(microsecond=0)
+    db = database(request)
+    session = db.staff_sessions.find_one({"_id": digest, "expires_at": {"$gt": now}})
+    if session is None:
+        raise invalid_credentials()
+    user = db.internal_users.find_one({"_id": session["user_id"], "active": True})
+    if user is None:
+        raise invalid_credentials()
+    try:
+        RoleAssignment(roles=user.get("roles"))
+    except ValidationError:
+        raise invalid_credentials() from None
+    expires_at = session["expires_at"].replace(tzinfo=UTC)
+    return issue_staff_token(user["_id"], now, expires_at, signing_key(request))
+
+
+@router.post("/auth/logout", status_code=204)
+def logout_staff_session(request: Request):
+    if not staff_cookie_origin(request):
+        raise HTTPException(status_code=403, detail="Forbidden origin")
+    digest = staff_cookie_digest(request)
+    if digest is not None:
+        database(request).staff_sessions.delete_one({"_id": digest})
+    response = Response(status_code=204)
+    response.delete_cookie(STAFF_SESSION_COOKIE, **staff_cookie_options(request))
+    return response
 
 
 @router.get("/auth/me")
