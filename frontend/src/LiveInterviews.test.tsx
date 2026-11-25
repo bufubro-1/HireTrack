@@ -281,9 +281,10 @@ it('creates a partial 4-criterion draft, validates all 4 criteria on submit, rep
 
   const user = userEvent.setup();
 
-  // Fill only 1 criterion and save partial draft
+  // Paste fixture justifications so the test focuses on saving and replaying the scorecard.
   await user.selectOptions(screen.getByLabelText('Technical knowledge — Rating (1–5)'), '4');
-  await user.type(screen.getByLabelText('Technical knowledge — Written justification'), 'Strong API design knowledge.');
+  await user.click(screen.getByLabelText('Technical knowledge — Written justification'));
+  await user.paste(fullCriteria.technical_knowledge.justification);
   await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
   expect(await screen.findByText('Scorecard draft saved.')).toBeTruthy();
@@ -305,11 +306,14 @@ it('creates a partial 4-criterion draft, validates all 4 criteria on submit, rep
 
   // Fill remaining 3 criteria
   await user.selectOptions(screen.getByLabelText('Problem solving — Rating (1–5)'), '5');
-  await user.type(screen.getByLabelText('Problem solving — Written justification'), 'Methodical root-cause isolation.');
+  await user.click(screen.getByLabelText('Problem solving — Written justification'));
+  await user.paste(fullCriteria.problem_solving.justification);
   await user.selectOptions(screen.getByLabelText('Solution reasoning — Rating (1–5)'), '4');
-  await user.type(screen.getByLabelText('Solution reasoning — Written justification'), 'Clear latency and consistency tradeoffs.');
+  await user.click(screen.getByLabelText('Solution reasoning — Written justification'));
+  await user.paste(fullCriteria.solution_reasoning.justification);
   await user.selectOptions(screen.getByLabelText('Technical communication — Rating (1–5)'), '5');
-  await user.type(screen.getByLabelText('Technical communication — Written justification'), 'Concise and structured explanations.');
+  await user.click(screen.getByLabelText('Technical communication — Written justification'));
+  await user.paste(fullCriteria.technical_communication.justification);
 
   // First submit attempt updates draft (PATCH rev 4 -> 5) and calls /submit (which fails 503)
   await user.click(screen.getByRole('button', { name: 'Submit scorecard' }));

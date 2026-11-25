@@ -105,9 +105,13 @@ it('lists users, creates an account, clears sensitive inputs and persists across
   expect(await screen.findByText('Synthetic Admin')).toBeTruthy();
 
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText('Display name'), 'New Synthetic Staff');
-  await user.type(screen.getByLabelText('Work email'), 'newstaff@example.test');
-  await user.type(screen.getByLabelText('Temporary password'), 'synthetic-pass-1234');
+  // This test exercises account creation, so enter fixture values without a timer per character.
+  await user.click(screen.getByLabelText('Display name'));
+  await user.paste(createdUser.display_name);
+  await user.click(screen.getByLabelText('Work email'));
+  await user.paste(createdUser.email);
+  await user.click(screen.getByLabelText('Temporary password'));
+  await user.paste('synthetic-pass-1234');
   await user.click(screen.getByLabelText('Assigned roles: Recruiter'));
   await user.click(screen.getByLabelText('Assigned roles: Hiring manager'));
   await user.click(screen.getByRole('button', { name: 'Create user' }));
