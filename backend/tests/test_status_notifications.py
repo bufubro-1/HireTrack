@@ -7,6 +7,8 @@ from types import SimpleNamespace
 import mongomock
 import pytest
 from bson import ObjectId
+from pydantic import SecretStr
+from pymongo.errors import ConfigurationError, OperationFailure
 from pymongo.read_concern import ReadConcern
 from pymongo.write_concern import WriteConcern
 
@@ -476,3 +478,50 @@ def test_reconciliation_cannot_retry_an_attempt_with_late_acceptance(monkeypatch
     assert not reconcile(db, disposition="accepted", message_id="different-message", **kwargs)
     assert reconcile(db, disposition="accepted", message_id=message_id, **kwargs)
     assert len(ses.calls) == 1
+
+
+SYNTHETIC_URI = "mongodb://synthetic-user:synthetic-password@db.example.invalid/hiretrack"
+SYNTHETIC_DETAIL = "synthetic internal detail"
+
+
+@pytest.mark.parametrize(
+    "stage, failure, error, code",
+    [
+        ("config", None, "ValueError", None),
+        ("client", ConfigurationError(f"{SYNTHETIC_DETAIL} {SYNTHETIC_URI}"), "ConfigurationError", None),
+        ("materialize", OperationFailure(f"{SYNTHETIC_DETAIL} synthetic@example.com", code=8000), "OperationFailure", 8000),
+        ("dispatch", OperationFailure(f"{SYNTHETIC_DETAIL} synthetic@example.com", code=13), "OperationFailure", 13),
+    ],
+)
+def test_dispatch_cli_failure_names_the_stage_and_error_without_details(
+    monkeypatch, capsys, stage, failure, error, code,
+):
+    from app import notification_dispatch as cli
+    from tests.application_support import synthetic_settings
+
+    ses = {"ses_region": "eu-north-1", "ses_sender_email": "sender@example.com",
+           "notification_synthetic_recipients": "synthetic@example.com"}
+    if stage == "config":
+        ses = {}
+    monkeypatch.setattr(cli, "Settings", lambda: synthetic_settings(
+        notification_dispatch_enabled=True, mongodb_uri=SecretStr(SYNTHETIC_URI), **ses,
+    ))
+    monkeypatch.setattr(cli, "build_ses_client", lambda region: Ses([]))
+
+    def fail(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(cli, "MongoClient", fail if stage == "client" else lambda *a, **k: mongomock.MongoClient())
+    monkeypatch.setattr(cli, "materialize", fail if stage == "materialize" else (
+        lambda db, **kwargs: SimpleNamespace(inserted=0, replayed=0, failures=0, next_cursor=None)))
+    monkeypatch.setattr(cli, "dispatch_one", fail)
+
+    assert cli.main(["dispatch", "--max-batch", "1"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    line = captured.err.strip()
+    assert line.startswith("Status notification command unavailable; verify inputs and privileges.")
+    assert f"stage={stage}" in line and f"error={error}" in line
+    assert (f"code={code}" in line) if code is not None else ("code=" not in line)
+    for secret in (SYNTHETIC_URI, "mongodb://", "synthetic-password", "synthetic@example.com", SYNTHETIC_DETAIL):
+        assert secret not in line

@@ -57,8 +57,7 @@ def _arguments(argv):
     return args
 
 
-def _dispatch(db, sender, args):
-    batch = materialize(db, max_batch=args.max_batch, after=args.after)
+def _dispatch(db, sender, args, batch):
     outcomes = Counter()
     for _ in range(args.max_batch):
         status = dispatch_one(db, sender)
@@ -101,6 +100,7 @@ def _operate(db, args):
 
 def main(argv: list[str] | None = None) -> int:
     client = None
+    stage = "config"
     try:
         args = _arguments(argv)
         settings = Settings()
@@ -113,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError()
         if settings.mongodb_uri is None:
             raise ValueError()
+        stage = "client"
         if args.command == "dispatch":
             try:
                 sender = SesStatusSender(
@@ -130,9 +131,18 @@ def main(argv: list[str] | None = None) -> int:
                 connectTimeoutMS=2000, socketTimeoutMS=5000, timeoutMS=10000,
             )
         db = client[settings.mongodb_database]
-        return _dispatch(db, sender, args) if sender is not None else _operate(db, args)
-    except (ValueError, OSError, Warning, PyMongoError):
-        print("Status notification command unavailable; verify inputs and privileges.", file=sys.stderr)
+        if sender is None:
+            stage = "operate"
+            return _operate(db, args)
+        stage = "materialize"
+        batch = materialize(db, max_batch=args.max_batch, after=args.after)
+        stage = "dispatch"
+        return _dispatch(db, sender, args, batch)
+    except (ValueError, OSError, Warning, PyMongoError) as error:
+        # Fixed labels only: exception text can carry URIs, recipients or server detail.
+        code = getattr(error, "code", None) if isinstance(error, PyMongoError) else None
+        label = f" stage={stage} error={type(error).__name__}" + (f" code={code}" if isinstance(code, int) else "")
+        print(f"Status notification command unavailable; verify inputs and privileges.{label}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130
