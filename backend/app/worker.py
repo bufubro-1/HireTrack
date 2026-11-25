@@ -26,9 +26,12 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.ai.provider_factory import build_provider
 from app.assessment_worker import process_one_assessment
+from app.attempt_watchdog import AttemptWatchdog
 from app.config import Settings
 from app.storage_config import configured_resume_store, require_complete_storage_settings
+from app.worker_mongo import build_worker_mongo_client
 from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 
 logger = logging.getLogger(__name__)
@@ -55,10 +58,17 @@ class WorkerComponents:
     make_watchdog: Callable[[], Any] | None = None
 
 
-def default_components() -> WorkerComponents | None:
-    # shortcut: the #168 client builder, the #167 watchdog and the #99 provider factory are not
-    # on main yet, so a real start fails closed (exit 78); wire them here when they merge.
-    return None
+def _open_database(settings: Settings) -> tuple[Any, Any]:
+    client = build_worker_mongo_client(settings.mongodb_uri)
+    return client, client[settings.mongodb_database]
+
+
+def default_components() -> WorkerComponents:
+    return WorkerComponents(
+        open_database=_open_database,
+        build_provider=build_provider,
+        make_watchdog=AttemptWatchdog,
+    )
 
 
 class StopFlag:
