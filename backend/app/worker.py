@@ -31,7 +31,7 @@ from app.assessment_worker import process_one_assessment
 from app.attempt_watchdog import AttemptWatchdog
 from app.config import Settings
 from app.storage_config import configured_resume_store, require_complete_storage_settings
-from app.worker_mongo import build_worker_mongo_client
+from app.worker_mongo import INITIAL_WORKER_MONGO_TIMEOUTS, build_worker_mongo_client
 from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 
 logger = logging.getLogger(__name__)
@@ -59,6 +59,7 @@ class WorkerComponents:
 
 
 def _open_database(settings: Settings) -> tuple[Any, Any]:
+    INITIAL_WORKER_MONGO_TIMEOUTS.check_against(INITIAL_MVP_POLICY)  # one operation must fit the lease slack
     client = build_worker_mongo_client(settings.mongodb_uri)
     return client, client[settings.mongodb_database]
 
@@ -141,6 +142,12 @@ def run_loop(
         options["watchdog"] = watchdog
     failures = 0
     while not stop.is_set():
+        if watchdog is not None:
+            try:
+                watchdog.ensure_ready()
+            except Exception:  # noqa: BLE001 - a configuration error, not transient: do not retry
+                logger.error("Worker stopping: attempt watchdog unavailable.")
+                return EXIT_CONFIG
         try:
             result = process(db, store, provider, **options)
         except Exception as exc:  # noqa: BLE001 - only the type is logged; messages may hold values

@@ -579,3 +579,37 @@ def test_a_real_start_with_an_invalid_provider_fails_closed_before_any_claim(sto
     assert process.calls == []
     assert "AI provider configuration invalid" in caplog.text
     assert "synthetic-password" not in caplog.text
+
+
+def test_a_watchdog_prerequisite_lost_after_start_up_exits_78_without_retrying(store, caplog):
+    # Start-up passes; the signal state changes later. A configuration error, not a transient one.
+    checks = []
+
+    class Watchdog:
+        def ensure_ready(self):
+            checks.append(1)
+            if len(checks) > 1:
+                raise RuntimeError(f"SIGALRM handler installed {SECRET_URI}")
+
+    recorder = Recorder()
+    components = WorkerComponents(recorder.open_database, recorder.build_provider, Watchdog)
+    stop = threading.Event()
+    process = Process(stop, [None, None])
+    assert run_main(enabled_settings(), recorder, components=components, process=process, stop=stop) == EXIT_CONFIG
+    assert process.calls == [] and len(checks) == 2
+    assert "attempt watchdog unavailable" in caplog.text
+    assert "synthetic-password" not in caplog.text
+    assert recorder.closed is True
+
+
+def test_mongo_timeouts_that_do_not_fit_the_lease_fail_closed_before_connecting(store, monkeypatch):
+    from app.worker_mongo import MongoTimeouts
+
+    opened = []
+    monkeypatch.setattr(worker, "build_worker_mongo_client", lambda uri: opened.append(uri))
+    # 120 s per operation does not fit the 35 s left of the 180 s lease after a 145 s provider stage.
+    monkeypatch.setattr(worker, "INITIAL_WORKER_MONGO_TIMEOUTS", MongoTimeouts(operation_ms=120_000))
+    recorder = Recorder()
+    components = WorkerComponents(worker.default_components().open_database, recorder.build_provider)
+    assert run_main(enabled_settings(mongodb_uri=SECRET_URI), recorder, components=components) == EXIT_CONFIG
+    assert opened == []
