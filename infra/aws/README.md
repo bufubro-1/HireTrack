@@ -515,6 +515,16 @@ mismatch stops before execution.
    # Expected: exactly one Add, SenderPolicy (AWS::IAM::ManagedPolicy), and the
    # RuntimeRoleName value equal to "$ROLE_NAME" from step 1.
 
+   # UPDATE change set: also show Replacement and Scope.
+   aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
+     --query "[Status, Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement,join(',',Scope)]]" \
+     --output text
+   # Expected for UPDATE:
+   #   CREATE_COMPLETE
+   #   Modify  SenderPolicy  AWS::IAM::ManagedPolicy  False  Properties
+   # Any other line (Add, Remove, Replacement True or Conditional, a second resource) stops the
+   # procedure.
+
    # Compare SenderEmail with the approved sender without printing it:
    CS_SENDER=$(aws cloudformation describe-change-set --region eu-north-1 --change-set-name "$CS_ID" \
      --query "Parameters[?ParameterKey=='SenderEmail'].ParameterValue | [0]" --output text)
@@ -568,31 +578,42 @@ mismatch stops before execution.
    Deployed-role validation and synthetic delivery stay under the separate #90/#106 execution
    approval.
 
-5. **Simulate with all three condition inputs.** The allow statement requires exact
-   `ses:FromAddress` and `ses:ApiVersion` values. The organization SCP also needs
-   `aws:RequestedRegion`. Run one positive case. Then change one input per case, so that each denial
-   shows which restriction caused it. Use the approved sender only on the operator workstation.
-   Record the evidence with the address replaced by `<sender>`.
+5. **Simulate with all condition inputs.** The allow statement requires exact `ses:FromAddress`
+   and `ses:ApiVersion` values, and a present `ses:Recipients` list whose every entry is the
+   approved recipient. The organization SCP also needs `aws:RequestedRegion`. Run the positive
+   cases. Then change one input per case, so that each denial shows which restriction caused it. Use
+   the approved addresses only on the operator workstation. Record the evidence with the addresses
+   replaced by `<sender>` and `<recipient>`.
 
    ```bash
    # SENDER is the verified approved sender from step 1.
    SENDER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/$SENDER"
+   # RECIPIENT is the approved sandbox recipient from step 1.
+   RECIPIENT_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/$RECIPIENT"
    OTHER_ARN="arn:aws:ses:eu-north-1:<account-id>:identity/other@example.test"
-   sim() { # action resource from-address api-version
+   sim() { # action resource from-address api-version recipients(comma-separated, "-" = key absent)
+     local rcpt=()
+     [ "$5" = - ] || rcpt=("ContextKeyName=ses:Recipients,ContextKeyValues=$5,ContextKeyType=stringList")
      aws iam simulate-principal-policy --policy-source-arn "$ROLE_ARN" \
        --action-names "$1" --resource-arns "$2" \
        --context-entries \
          ContextKeyName=aws:RequestedRegion,ContextKeyValues=eu-north-1,ContextKeyType=string \
          "ContextKeyName=ses:FromAddress,ContextKeyValues=$3,ContextKeyType=string" \
          "ContextKeyName=ses:ApiVersion,ContextKeyValues=$4,ContextKeyType=string" \
+         "${rcpt[@]}" \
        --query 'EvaluationResults[0].EvalDecision' --output text
    }
-   sim ses:SendEmail          "$SENDER_ARN" "$SENDER"          1   # allowed
-   sim ses:SendEmail          "$OTHER_ARN"  "$SENDER"          1   # implicitDeny: identity ARN
-   sim ses:SendEmail          "$SENDER_ARN" other@example.test 1   # implicitDeny: ses:FromAddress
-   sim ses:SendEmail          "$SENDER_ARN" "$SENDER"          2   # implicitDeny: ses:ApiVersion
-   sim ses:SendRawEmail       "$SENDER_ARN" "$SENDER"          1   # implicitDeny: action
-   sim ses:SendTemplatedEmail "$SENDER_ARN" "$SENDER"          1   # implicitDeny: action
+   R="$RECIPIENT"; MIX="$RECIPIENT,other@example.test"
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          1 "$R"   # allowed
+   sim ses:SendEmail          "$RECIPIENT_ARN" "$SENDER"          1 "$R"   # allowed
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          1 "$MIX" # implicitDeny: ses:Recipients (mixed)
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          1 other@example.test # implicitDeny: ses:Recipients
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          1 -      # implicitDeny: ses:Recipients absent
+   sim ses:SendEmail          "$OTHER_ARN"     "$SENDER"          1 "$R"   # implicitDeny: identity ARN
+   sim ses:SendEmail          "$SENDER_ARN"    other@example.test 1 "$R"   # implicitDeny: ses:FromAddress
+   sim ses:SendEmail          "$SENDER_ARN"    "$SENDER"          2 "$R"   # implicitDeny: ses:ApiVersion
+   sim ses:SendRawEmail       "$SENDER_ARN"    "$SENDER"          1 "$R"   # implicitDeny: action
+   sim ses:SendTemplatedEmail "$SENDER_ARN"    "$SENDER"          1 "$R"   # implicitDeny: action
    ```
 
    Pre-deployment check of the policy logic, 18 November 2026: `aws iam simulate-custom-policy`
@@ -601,6 +622,12 @@ mismatch stops before execution.
    other From address, API version 2, `SendRawEmail` and `SendTemplatedEmail` all `implicitDeny`.
    This exercises the policy document only. It does not cover the deployed role, the SCP or SES
    itself.
+
+   Recipient check, 25 November 2026 (#247): `aws iam simulate-custom-policy` with the resolved
+   policy of this template, the approved sender and recipient, `ses:FromAddress` = sender and
+   `ses:ApiVersion` = `1`. Results: approved recipient only `allowed` on both the sender and the
+   recipient ARN; approved plus `other@example.test` `implicitDeny` on both ARNs; other recipient
+   only and `ses:Recipients` absent `implicitDeny`.
 
 Known limits and risks:
 
