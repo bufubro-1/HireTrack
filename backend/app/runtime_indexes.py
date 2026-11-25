@@ -24,6 +24,7 @@ _APPLICATION = (
 )
 _CANDIDATE = (_Index("ix_candidate_read_hash", (("sessions.token_hash", 1),), sparse=True),)
 _LIMITS = (_Index("ttl_candidate_limits", (("expires_at", 1),), ttl=0),)
+_STAFF_SESSIONS = (_Index("ttl_staff_sessions", (("expires_at", 1),), ttl=0),)
 _AUDIT = (_Index("ix_audit_entity_time", (("entity_id", 1), ("occurred_at", -1))),)
 
 
@@ -93,6 +94,10 @@ def verify_audit_indexes(database) -> None:
     _inspect(database.audit_records, _AUDIT)
 
 
+def verify_staff_session_indexes(database) -> None:
+    _inspect(database.staff_sessions, _STAFF_SESSIONS)
+
+
 def prepare_audit_indexes(database) -> None:
     _prepare(database.audit_records, _AUDIT)
 
@@ -101,6 +106,7 @@ def verify_runtime_indexes(database) -> None:
     verify_user_indexes(database.internal_users)
     verify_application_indexes(database.applications)
     verify_candidate_indexes(database)
+    verify_staff_session_indexes(database)
 
 
 def prepare_runtime_indexes(database) -> None:
@@ -111,6 +117,7 @@ def prepare_runtime_indexes(database) -> None:
         (database.applications, _APPLICATION),
         (database.candidate_access, _CANDIDATE),
         (database.candidate_access_limits, _LIMITS),
+        (database.staff_sessions, _STAFF_SESSIONS),
     ):
         _inspect(collection, specs, missing_allowed=True)
     user_indexes = database.internal_users.index_information()
@@ -121,4 +128,5 @@ def prepare_runtime_indexes(database) -> None:
     prepare_user_indexes(database.internal_users)
     prepare_application_indexes(database.applications)
     prepare_candidate_indexes(database)
+    _prepare(database.staff_sessions, _STAFF_SESSIONS)
     verify_runtime_indexes(database)

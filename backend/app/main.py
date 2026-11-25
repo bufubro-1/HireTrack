@@ -166,9 +166,10 @@ def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | 
     app.include_router(candidate_access_router, prefix=runtime_settings.api_prefix)
 
     @app.middleware("http")
-    async def candidate_no_store(request: Request, call_next):
+    async def private_no_store(request: Request, call_next):
         response = await call_next(request)
-        if (request.url.path in {f"{runtime_settings.api_prefix}/candidate-access-requests", f"{runtime_settings.api_prefix}/candidate-access-sessions"}
+        if (request.url.path.startswith(f"{runtime_settings.api_prefix}/auth/")
+                or request.url.path in {f"{runtime_settings.api_prefix}/candidate-access-requests", f"{runtime_settings.api_prefix}/candidate-access-sessions"}
                 or request.url.path.endswith("/candidate-view")):
             response.headers["Cache-Control"] = "no-store"
         return response

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
-import { useAuth } from './auth';
+import { signOut, useAuth } from './auth';
 import {
   createScorecardDraft,
   getStaffApplication,
@@ -87,7 +87,6 @@ function InterviewContent() {
   const t = personaCopy[language];
   const staff = staffCopy[language];
   const session = useAuth(state => state.session)!;
-  const logout = useAuth(state => state.logout);
   return (
     <div className="workspace">
       <aside className="staff-sidebar">
@@ -98,7 +97,7 @@ function InterviewContent() {
         </nav>
         <div className="staff-user">
           <p>{session.user.display_name || session.user.email}</p>
-          <Button secondary onClick={logout}>{staff.logout}</Button>
+          <Button secondary onClick={signOut}>{staff.logout}</Button>
         </div>
       </aside>
       <section className="staff-content">

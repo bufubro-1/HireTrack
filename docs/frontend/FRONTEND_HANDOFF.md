@@ -61,6 +61,8 @@ From `frontend/`: `pnpm install` if needed, `pnpm dev --host 127.0.0.1 --port 51
 
 Default `VITE_USE_MOCKS=true`. For approved live testing set `VITE_USE_MOCKS=false` and `VITE_API_BASE_URL=http://localhost:8000/v1` (or `/v1` behind same-origin CloudFront routing) in untracked local configuration and restart Vite. Frontend never connects directly to MongoDB. No real credentials are provided by this document. Keep demo default unless explicitly testing live mode with synthetic accounts.
 
+Staff restore and server logout (#250) use `/auth/restore` and `/auth/logout` on same-origin HTTPS. See the [frontend README](../../frontend/README.md#staff-and-interviewer-workspaces) and [runtime index setup](../operations/RUNTIME_INDEX_SETUP.md) for the origin and database prerequisites.
+
 Routes: `/`, `/jobs/:id`, `/jobs/:id/apply`, `/staff/login`, `/staff`, `/staff/jobs`, `/staff/jobs/new`, demo `/staff/jobs/:id/edit`, `/staff/applications`, `/staff/applications/:id`, `/interviews`, `/interviews/:id/scorecard`. API client uses `/auth/login`, `/auth/me`, `/requisitions`, `/requisitions/{id}/publish`, `/requisitions/{id}/responsible-managers`, `/jobs`, `/jobs/{id}`, `/applications`, `/applications/{id}`, `/applications/{id}/assessment`, `/applications/{id}/transitions`, `/applications/{id}/interviewers`, `/applications/{id}/scorecards`, `/applications/{id}/scorecards/{card_id}`, `/applications/{id}/scorecards/{card_id}/submit`, `/applications/{id}/scorecards/{card_id}/reopen`, `/applications/{id}/resume-upload-initiation`, and `/applications/{id}/resume-upload-completion`.
 
 ## Evidence and known limitations

@@ -1,6 +1,6 @@
 # Controlled runtime index setup — DEL-08 / #75
 
-HTTP submission and candidate access verify index metadata without creating
+HTTP submission, candidate access, and browser staff login verify index metadata without creating
 indexes. Prepare the fixed manifest through an authorized operator identity
 before opening these routes. Connectivity alone is not runtime readiness.
 
@@ -11,10 +11,13 @@ before opening these routes. Connectivity alone is not runtime readiness.
 | `applications` | `uq_application_completion` | `_upload.completion_hash` | true | true | none |
 | `candidate_access` | `ix_candidate_read_hash` | `sessions.token_hash` | false | true | none |
 | `candidate_access_limits` | `ttl_candidate_limits` | `expires_at` | false | false | 0 seconds |
+| `staff_sessions` | `ttl_staff_sessions` | `expires_at` | false | false | 0 seconds |
 
 Simple comparison and no partial filter are required. There is no application
 TTL. The limits TTL only cleans expired rate-limit metadata; it is not an
 authorization check. Grant expiry never authorizes application deletion.
+Staff restore also checks expiry on each request. The staff TTL index cleans up
+expired restoration records independently of authorization.
 
 ## Operator sequence
 
@@ -43,6 +46,10 @@ is needed. Emirhan reviews actual Atlas setup/runtime grants and negative eviden
 Runtime identities need `listIndexes` on collections whose routes verify readiness,
 plus their separately reviewed CRUD grants. Removing this `createIndex` dependency
 does not establish the complete API/worker permission matrix or change live roles.
+Staff-session restoration requires `listIndexes`, `find`, `insert`, and `remove`
+on `staff_sessions` for the API runtime. Prepare and verify the index before
+rolling out the #250 API. Browser staff login returns a sanitized 503 if index
+verification or session storage fails.
 
 ## Failure and recovery
 

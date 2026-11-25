@@ -40,7 +40,7 @@ paths:
     post:
       tags: [Auth]
       summary: Internal user login
-      description: Public endpoint. Password is checked against a bcrypt-compatible hash.
+      description: Public endpoint. Password is checked against a bcrypt-compatible hash. Same-origin HTTPS browser login also issues a short-lived staff restoration cookie. The bearer JWT expires 15 minutes after login.
       operationId: login
       security: []
       requestBody:
@@ -51,9 +51,40 @@ paths:
       responses:
         '200':
           description: JWT issued
+          headers:
+            Set-Cookie: { description: Optional host-only staff restoration cookie with Secure, HttpOnly, SameSite=Strict and Path=/v1/auth., schema: { type: string } }
+            Cache-Control: { schema: { type: string, const: no-store } }
           content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { description: Authentication or session storage temporarily unavailable. }
+  /auth/restore:
+    post:
+      tags: [Auth]
+      summary: Restore a staff session
+      description: Same-origin HTTPS requires an exact configured Origin and Sec-Fetch-Site set to same-origin. Issues a memory-only bearer JWT after checking the session and active account with current roles. The original deadline is retained. Auth responses use Cache-Control no-store.
+      operationId: restoreStaffSession
+      security: [{ staffRestoreCookie: [] }]
+      responses:
+        '200': { description: JWT issued through the original expiry., content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: Authentication or session storage temporarily unavailable. }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke a staff restoration session
+      description: Same-origin HTTPS requires an exact configured Origin and Sec-Fetch-Site set to same-origin. Revokes the presented restoration session and clears the cookie. This operation is idempotent. Previously issued bearer JWTs retain their original deadline. Auth responses use Cache-Control no-store.
+      operationId: logoutStaffSession
+      security: [{ staffRestoreCookie: [] }, {}]
+      responses:
+        '204':
+          description: Restoration session ended or absent.
+          headers:
+            Set-Cookie: { description: Clears the staff restoration cookie., schema: { type: string } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: Session storage temporarily unavailable. }
   /auth/me:
     get:
       tags: [Auth]
@@ -732,6 +763,11 @@ paths:
         '503': { description: Canonical notification status unavailable. }
 components:
   securitySchemes:
+    staffRestoreCookie:
+      type: apiKey
+      in: cookie
+      name: hiretrack_staff_restore
+      description: Opaque staff restoration credential scoped to the auth API.
     bearerAuth:
       type: http
       scheme: bearer

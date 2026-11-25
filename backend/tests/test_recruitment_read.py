@@ -1,29 +1,121 @@
 """Synthetic authentication and protected MongoDB read scenarios."""
 
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 
 import bcrypt
 import jwt
 import mongomock
+import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from pymongo.errors import AutoReconnect
 
 from app.config import Settings
 from app.main import create_app
+from app.runtime_indexes import prepare_runtime_indexes
 
 SECRET = "synthetic-test-only-signing-key-000000000"
 PASSWORD = "synthetic-password-123"
+STAFF_ORIGIN = "https://staff.example.com"
+STAFF_HEADERS = {"Origin": STAFF_ORIGIN, "Sec-Fetch-Site": "same-origin"}
+STAFF_COOKIE = "hiretrack_staff_restore"
 
 
 def make_client(monkeypatch, role="recruiter"):
     mongo = mongomock.MongoClient()
     db = mongo["hiretrack_test"]
-    db.internal_users.create_index("email", unique=True, name="uq_internal_users_email")
+    prepare_runtime_indexes(db)
     user_id = db.internal_users.insert_one({"email": "staff@example.com", "password_hash": bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode(), "roles": [role], "active": True}).inserted_id
     db.job_requisitions.insert_one({"title": "Synthetic opening", "status": "draft", "description": "Synthetic description only", "location": "Remote", "employment_type": "Full-time", "qualifications": {}, "created_at": datetime.now(UTC), "updated_at": datetime.now(UTC), "private_field": "must-not-be-exposed"})
     monkeypatch.setattr("app.main.MongoClient", lambda *args, **kwargs: mongo)
-    app = create_app(Settings(mongodb_uri=SecretStr("mongodb://localhost"), mongodb_database="hiretrack_test", jwt_secret=SecretStr(SECRET)))
+    app = create_app(Settings(mongodb_uri=SecretStr("mongodb://localhost"), mongodb_database="hiretrack_test", jwt_secret=SecretStr(SECRET), cors_origins=f"{STAFF_ORIGIN},https://other.example.com"))
     return TestClient(app), db, user_id
+
+
+def staff_login(client):
+    return client.post(f"{STAFF_ORIGIN}/v1/auth/login", headers=STAFF_HEADERS, json={"email": "staff@example.com", "password": PASSWORD})
+
+
+def test_staff_restores_current_authority_and_keeps_the_original_expiry(monkeypatch):
+    client, db, user_id = make_client(monkeypatch)
+    with client:
+        login = staff_login(client)
+        assert login.status_code == 200
+        cookie = login.cookies[STAFF_COOKIE]
+        assert {"HttpOnly", "Secure", "SameSite=strict", "Path=/v1/auth"} <= {
+            part.strip() for part in login.headers["set-cookie"].split(";")[1:]
+        }
+        assert "Domain=" not in login.headers["set-cookie"]
+        record = db.staff_sessions.find_one()
+        assert record["_id"] == sha256(cookie.encode()).hexdigest()
+        assert cookie not in login.text
+        assert login.headers["cache-control"] == "no-store"
+        db.internal_users.update_one({"_id": user_id}, {"$set": {"roles": ["interviewer"]}})
+        restored = client.post(f"{STAFF_ORIGIN}/v1/auth/restore", headers=STAFF_HEADERS)
+        assert restored.status_code == 200
+        before, after = [jwt.decode(response.json()["access_token"], SECRET, algorithms=["HS256"]) for response in (login, restored)]
+        assert before["exp"] == after["exp"]
+        assert restored.headers["cache-control"] == "no-store"
+        bearer = {"Authorization": f"Bearer {restored.json()['access_token']}"}
+        assert client.get(f"{STAFF_ORIGIN}/v1/auth/me", headers=bearer).json()["roles"] == ["interviewer"]
+        assert client.get(f"{STAFF_ORIGIN}/v1/requisitions", headers=bearer).status_code == 403
+
+
+@pytest.mark.parametrize("condition", ["expired", "invalid", "inactive", "revoked"])
+def test_staff_session_denials(monkeypatch, condition):
+    client, db, user_id = make_client(monkeypatch)
+    with client:
+        login = staff_login(client)
+        cookie = login.cookies[STAFF_COOKIE]
+        if condition == "expired":
+            db.staff_sessions.drop_index("ttl_staff_sessions")
+            db.staff_sessions.update_one({}, {"$set": {"expires_at": datetime.now(UTC) - timedelta(seconds=1)}})
+        elif condition == "invalid":
+            client.cookies.clear()
+            client.cookies.set(STAFF_COOKIE, "x" * len(cookie))
+        elif condition == "inactive":
+            db.internal_users.update_one({"_id": user_id}, {"$set": {"active": False}})
+        else:
+            logout = client.post(f"{STAFF_ORIGIN}/v1/auth/logout", headers=STAFF_HEADERS)
+            assert logout.status_code == 204
+            assert "Max-Age=0" in logout.headers["set-cookie"]
+            assert client.post(f"{STAFF_ORIGIN}/v1/auth/restore", headers=STAFF_HEADERS).status_code == 401
+            client.cookies.set(STAFF_COOKIE, cookie)
+        restored = client.post(f"{STAFF_ORIGIN}/v1/auth/restore", headers=STAFF_HEADERS)
+        assert restored.status_code == 401
+        assert restored.headers["cache-control"] == "no-store"
+
+
+def test_staff_session_cookie_endpoints_reject_untrusted_origins(monkeypatch):
+    client, _, _ = make_client(monkeypatch)
+    with client:
+        assert staff_login(client).status_code == 200
+        for headers in ({}, {"Origin": STAFF_ORIGIN}, {"Origin": "https://other.example.com"}, {**STAFF_HEADERS, "Sec-Fetch-Site": "same-site"}, {**STAFF_HEADERS, "Origin": "https://untrusted.example.com"}):
+            for endpoint in ("restore", "logout"):
+                assert client.post(f"{STAFF_ORIGIN}/v1/auth/{endpoint}", headers=headers).status_code == 403
+        assert client.post(f"{STAFF_ORIGIN}/v1/auth/restore", headers=STAFF_HEADERS).status_code == 200
+
+
+def test_staff_session_storage_failure_preserves_the_cookie_for_retry(monkeypatch):
+    client, db, _ = make_client(monkeypatch)
+
+    def offline(*args, **kwargs):
+        raise AutoReconnect("synthetic internal database detail")
+
+    with client:
+        assert staff_login(client).status_code == 200
+        with monkeypatch.context() as unavailable:
+            unavailable.setattr(db.staff_sessions, "find_one", offline)
+            unavailable.setattr(db.staff_sessions, "delete_one", offline)
+            for endpoint in ("restore", "logout"):
+                response = client.post(f"{STAFF_ORIGIN}/v1/auth/{endpoint}", headers=STAFF_HEADERS)
+                assert response.status_code == 503
+                assert response.headers["cache-control"] == "no-store"
+                assert "set-cookie" not in response.headers
+                assert "internal database detail" not in response.text
+        assert client.post(f"{STAFF_ORIGIN}/v1/auth/logout", headers=STAFF_HEADERS).status_code == 204
+        assert client.post(f"{STAFF_ORIGIN}/v1/auth/restore", headers=STAFF_HEADERS).status_code == 401
 
 
 def test_login_and_protected_requisition_read(monkeypatch):

@@ -5,11 +5,37 @@ import { mockMode, resetDemoJobs } from './jobs';
 export type Role = 'recruiter' | 'hiring_manager' | 'interviewer' | 'administrator';
 export type InternalUser = { id: string; email: string; display_name?: string; roles: Role[]; active: boolean };
 type Session = { user: InternalUser; token: string | null; expiresAt: number; demo: boolean };
-export const useAuth = create<{ session: Session | null; logout: () => void }>(set => ({
+type SessionStatus = 'idle' | 'restoring' | 'restore-error' | 'complete' | 'signing-out' | 'signout-error';
+type TokenResponse = { access_token: string; token_type: string; expires_in: number };
+const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1';
+const authApi = axios.create({ baseURL: apiBase, timeout: 10000 });
+const restoreSupported = !mockMode && window.location.protocol === 'https:' && new URL(apiBase, window.location.href).origin === window.location.origin;
+const pendingSignOutKey = 'hiretrack.staffSignoutPending';
+
+function hasPendingSignOut() {
+  try { return sessionStorage.getItem(pendingSignOutKey) === '1'; }
+  catch { return false; }
+}
+
+function rememberPendingSignOut(pending: boolean) {
+  try {
+    if (pending) sessionStorage.setItem(pendingSignOutKey, '1');
+    else sessionStorage.removeItem(pendingSignOutKey);
+  } catch {
+    // The server still revokes the session when browser storage is unavailable.
+  }
+}
+
+function initialSessionStatus(): SessionStatus {
+  if (!restoreSupported) return 'complete';
+  return hasPendingSignOut() ? 'signout-error' : 'idle';
+}
+
+export const useAuth = create<{ session: Session | null; status: SessionStatus; logout: () => void }>(set => ({
   session: null,
-  logout: () => { resetDemoJobs(); set({ session: null }); },
+  status: initialSessionStatus(),
+  logout: () => { resetDemoJobs(); set({ session: null, status: 'complete' }); },
 }));
-const authApi = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1', timeout: 10000 });
 const allowedRoles: Role[] = ['recruiter', 'hiring_manager', 'interviewer', 'administrator'];
 
 function isValidUserProfile(user: InternalUser | null | undefined, expiresAt: number): user is InternalUser {
@@ -25,15 +51,57 @@ export function startDemoSession(persona: 'recruiter' | 'interviewer' = 'recruit
   } });
 }
 
-export async function login(email: string, password: string, signal: AbortSignal) {
-  if (mockMode) throw new Error('Use the demo entry in preview mode');
-  const { data } = await authApi.post<{ access_token: string; token_type: string; expires_in: number }>('/auth/login', { email, password }, { signal });
+async function verifyStaffSession(data: TokenResponse, signal?: AbortSignal): Promise<Session | null> {
   if (!data.access_token || data.token_type !== 'bearer' || !Number.isFinite(data.expires_in) || data.expires_in <= 0) throw new Error('Invalid authentication response');
   const expiresAt = Date.now() + data.expires_in * 1000;
   const profile = await authApi.get<InternalUser>('/auth/me', { signal, headers: { Authorization: `Bearer ${data.access_token}` } });
-  const user = profile.data;
-  if (!isValidUserProfile(user, expiresAt)) throw new Error('Invalid or inactive account');
-  if (!signal.aborted) useAuth.setState({ session: { user, token: data.access_token, expiresAt, demo: false } });
+  if (!isValidUserProfile(profile.data, expiresAt)) return null;
+  return { user: profile.data, token: data.access_token, expiresAt, demo: false };
+}
+
+export async function login(email: string, password: string, signal: AbortSignal) {
+  if (mockMode) throw new Error('Use the demo entry in preview mode');
+  const { data } = await authApi.post<TokenResponse>('/auth/login', { email, password }, { signal });
+  const session = await verifyStaffSession(data, signal);
+  if (!session) throw new Error('Invalid or inactive account');
+  if (!signal.aborted) {
+    if (restoreSupported) rememberPendingSignOut(false);
+    useAuth.setState({ session, status: 'complete' });
+  }
+}
+
+export async function restoreStaffSession() {
+  const { session, status } = useAuth.getState();
+  if (session || (status !== 'idle' && status !== 'restore-error')) return;
+  useAuth.setState({ status: 'restoring' });
+  try {
+    const { data } = await authApi.post<TokenResponse>('/auth/restore');
+    const restored = await verifyStaffSession(data);
+    if (useAuth.getState().status === 'restoring') useAuth.setState({ session: restored, status: 'complete' });
+  } catch (error) {
+    if (useAuth.getState().status !== 'restoring') return;
+    const denied = axios.isAxiosError(error) && error.response?.status === 401;
+    useAuth.setState({ status: denied ? 'complete' : 'restore-error' });
+  }
+}
+
+export async function signOut() {
+  if (!restoreSupported) {
+    useAuth.getState().logout();
+    return;
+  }
+  if (useAuth.getState().status === 'signing-out') return;
+  rememberPendingSignOut(true);
+  useAuth.setState({ session: null, status: 'signing-out' });
+  try {
+    await authApi.post('/auth/logout');
+    if (useAuth.getState().status === 'signing-out') {
+      rememberPendingSignOut(false);
+      useAuth.getState().logout();
+    }
+  } catch {
+    if (useAuth.getState().status === 'signing-out') useAuth.setState({ status: 'signout-error' });
+  }
 }
 
 export function isAdministrator(user: InternalUser) {
