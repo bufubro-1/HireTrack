@@ -29,8 +29,15 @@ What this tool does, in order, and refuses to go on when any step fails:
    method is reported as a flag and does not decide the run;
 4. runs the pipeline on the Turkish and then the English resume, skipping the second when the
    first ended the run with a 429;
-5. prints one JSON object with metadata only: request ledger, budget summary, stage statuses, every
-   stage attempt with its anomaly code and duration, and versions. No prompts, resume text, answers,
+5. announces each request on stderr as it ends (`[3/12] generate -> http 503 in 5.4 s`), so a long run is not
+   mistaken for a hang;
+6. prints one JSON object with metadata only: request ledger, budget summary, stage statuses, every
+   stage attempt with its anomaly code and duration, and versions. Each ledger row carries a `response` with facts
+   about the answer, never the answer: the HTTP status, the error status or finish reason from a fixed list
+   (anything else is "unlisted"), whether the prompt was blocked, the number of candidates, the size of the text,
+   its JSON kind, plain token counts (including thought tokens), the embedding length and, for an answer that
+   does not fit the schema, the failing field names of our own schema. Each provider attempt names its ledger
+   row (`request_index`). No prompts, resume text, answers,
    profile, criteria, rating, key or header.
 
 It stores nothing on disk and a new process starts a new budget. The key is read from the
@@ -49,13 +56,15 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from typing import Any, TextIO
 
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr, ValidationError
 
-from app.ai.gemini import GeminiProvider
-from app.ai.gemini_budget import BudgetExhausted, RequestBudget
+from app.ai.anomalies import StageName
+from app.ai.gemini import MAX_CRITERIA, GeminiProvider, ProviderRateLimited
+from app.ai.gemini_budget import MAX_REQUESTS, BudgetExhausted, RequestBudget
 from app.ai.gemini_transport import HttpxTransport
 from app.ai.pipeline import run_assessment_pipeline
-from app.ai.runner import ProviderError
+from app.ai.runner import ProviderError, ProviderTimeout
+from app.ai.schemas import CandidateProfile, CriterionResult
 from tests.ai.synthetic_pdf import LONG_EN, LONG_TR, make_pdf
 
 KEY_ENV = "HIRETRACK_SMOKE_GEMINI_KEY"
@@ -69,6 +78,258 @@ PREFERRED = ["FastAPI knowledge"]
 _AUTHORIZATION = re.compile(r"https://github\.com/bufubro-1/HireTrack/issues/99#issuecomment-\d{5,20}")
 _MODEL_ID = re.compile(r"[A-Za-z0-9_.-]{1,120}")
 _RESUMES = (("tr", LONG_TR, "6720a0e2c9e77b0012ab3411"), ("en", LONG_EN, "6720a0e2c9e77b0012ab3412"))
+
+
+# --- what each answer looked like: metadata only --------------------------------------------------------------------------
+#
+# A rejected `200` has seven possible reasons in the adapter and they collapse into two anomaly codes. So that one run
+# can tell them apart, each request gets a `response` of facts about the answer, never the answer. Every free-text or
+# provider-chosen value is either a number, a bool, a name from one of these fixed lists (anything else is reported as
+# "unlisted") or a field name of our own schema (anything else is "?").
+
+FINISH_REASONS = frozenset({
+    "STOP", "MAX_TOKENS", "SAFETY", "RECITATION", "LANGUAGE", "OTHER", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII",
+    "MALFORMED_FUNCTION_CALL", "FINISH_REASON_UNSPECIFIED", "IMAGE_SAFETY",
+})
+BLOCK_REASONS = frozenset({"SAFETY", "OTHER", "BLOCKLIST", "PROHIBITED_CONTENT", "IMAGE_SAFETY", "BLOCK_REASON_UNSPECIFIED"})
+ERROR_STATUSES = frozenset({
+    "INVALID_ARGUMENT", "FAILED_PRECONDITION", "PERMISSION_DENIED", "NOT_FOUND", "RESOURCE_EXHAUSTED", "UNAUTHENTICATED",
+    "INTERNAL", "UNAVAILABLE", "DEADLINE_EXCEEDED", "CANCELLED", "UNKNOWN",
+})
+_USAGE_FIELDS = {
+    "promptTokenCount": "prompt_tokens", "candidatesTokenCount": "output_tokens",
+    "thoughtsTokenCount": "thought_tokens", "totalTokenCount": "total_tokens",
+}
+_MAX_COUNT = 10 ** 9
+_ERROR_TYPE = re.compile(r"[a-z_]{1,40}")
+_MAX_ISSUES = 12
+
+
+def _listed(value: Any, allowed: frozenset[str]) -> str | None:
+    if not isinstance(value, str) or not value:
+        return None
+    return value if value in allowed else "unlisted"
+
+
+def _count(value: Any) -> int | None:
+    return value if type(value) is int and 0 <= value < _MAX_COUNT else None
+
+
+def _schema_names(*models: type[BaseModel]) -> frozenset[str]:
+    """Every field name of the given models and of the models nested in them: our schema's vocabulary."""
+
+    names: set[str] = set()
+    pending = list(models)
+    seen: set[type] = set()
+
+    def nested(annotation: Any):
+        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            yield annotation
+        for argument in getattr(annotation, "__args__", ()):
+            yield from nested(argument)
+
+    while pending:
+        model = pending.pop()
+        if model in seen:
+            continue
+        seen.add(model)
+        for name, field in model.model_fields.items():
+            names.add(name)
+            pending.extend(nested(field.annotation))
+    return frozenset(names)
+
+
+_SCHEMA_NAMES = _schema_names(CandidateProfile, CriterionResult) | {"criteria"}
+
+
+def _reject_constant(name: str) -> Any:
+    raise ValueError(name)
+
+
+def _json_kind(value: Any) -> str:
+    if isinstance(value, dict):
+        return "object"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, bool):
+        return "boolean"
+    if value is None:
+        return "null"
+    return "number"
+
+
+def _generate_facts(body: Any) -> tuple[dict[str, Any], Any]:
+    """Facts about a generate answer, and the parsed JSON (kept in memory only, never printed)."""
+
+    facts: dict[str, Any] = {}
+    parsed: Any = None
+    if not isinstance(body, dict):
+        return facts, parsed
+    feedback = body.get("promptFeedback")
+    block = _listed(feedback.get("blockReason"), BLOCK_REASONS) if isinstance(feedback, dict) else None
+    if block is not None:
+        facts["block_reason"] = block
+    candidates = body.get("candidates")
+    facts["candidates"] = len(candidates) if isinstance(candidates, list) else 0
+    first = candidates[0] if isinstance(candidates, list) and candidates else None
+    if isinstance(first, dict):
+        finish = _listed(first.get("finishReason"), FINISH_REASONS)
+        if finish is not None:
+            facts["finish_reason"] = finish
+        content = first.get("content")
+        parts = content.get("parts") if isinstance(content, dict) else None
+        texts = [p["text"] for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str)] if isinstance(parts, list) else []
+        facts["text_parts"] = len(texts)
+        if texts:
+            text = "".join(texts)
+            facts["text_chars"] = len(text)
+            try:
+                parsed = json.loads(text, parse_constant=_reject_constant)
+                facts["json"] = _json_kind(parsed)
+            except (ValueError, RecursionError):
+                facts["json"] = "invalid"
+    usage = body.get("usageMetadata")
+    if isinstance(usage, dict):
+        counted = {name: _count(usage.get(source)) for source, name in _USAGE_FIELDS.items()}
+        counted = {name: value for name, value in counted.items() if value is not None}
+        if counted:
+            facts["usage"] = counted
+    return facts, parsed
+
+
+def _response_facts(path: str, response: Any) -> tuple[dict[str, Any], Any]:
+    facts: dict[str, Any] = {"http": response.status}
+    body = response.body
+    if not 200 <= response.status < 300:
+        error = body.get("error") if isinstance(body, dict) else None
+        status = _listed(error.get("status"), ERROR_STATUSES) if isinstance(error, dict) else None
+        if status is not None:
+            facts["error_status"] = status
+        return facts, None
+    if ":generateContent" in path:
+        more, parsed = _generate_facts(body)
+        return {**facts, **more}, parsed
+    if ":embedContent" in path:
+        embedding = body.get("embedding") if isinstance(body, dict) else None
+        values = embedding.get("values") if isinstance(embedding, dict) else None
+        if isinstance(values, list):
+            facts["vector_length"] = len(values)
+    return facts, None
+
+
+def _issue(error: dict[str, Any], prefix: tuple[str, ...]) -> dict[str, str]:
+    segments = [
+        "*" if isinstance(part, int) else (part if isinstance(part, str) and part in _SCHEMA_NAMES else "?")
+        for part in error.get("loc", ())
+    ]
+    kind = error.get("type")
+    return {
+        "field": ".".join([*prefix, *segments]) or "?",
+        "type": kind if isinstance(kind, str) and _ERROR_TYPE.fullmatch(kind) else "unlisted",
+    }
+
+
+def _schema_issues(stage: StageName, data: Any) -> list[dict[str, str]]:
+    """Which fields of OUR schema an answer fails, validated with the same models the adapter uses. No values."""
+
+    errors: list[dict[str, str]] = []
+    if stage is StageName.PROFILE_EXTRACTION:
+        try:
+            CandidateProfile.model_validate(data)
+        except ValidationError as exc:
+            errors = [_issue(error, ()) for error in exc.errors()]
+    elif stage is StageName.ASSESSMENT:
+        criteria = data.get("criteria") if isinstance(data, dict) else None
+        if not isinstance(criteria, list):
+            return [{"field": "criteria", "type": "not_a_list"}]
+        if len(criteria) > MAX_CRITERIA:
+            return [{"field": "criteria", "type": "too_many"}]
+        for item in criteria:
+            try:
+                CriterionResult.model_validate(item)
+            except ValidationError as exc:
+                errors.extend(_issue(error, ("criteria", "*")) for error in exc.errors())
+    unique: list[dict[str, str]] = []
+    for issue in errors:
+        if issue not in unique:
+            unique.append(issue)
+    return unique[:_MAX_ISSUES]
+
+
+class _Recorder:
+    """Sits between the request budget and the transport: notes the facts of every answer and prints progress.
+
+    It sends nothing of its own and changes no answer. The parsed answers are kept in memory only, to name the schema
+    fields an answer fails; the report carries the derived facts, never the answers. Refused requests never get here,
+    so ``facts[i]`` belongs to ledger row ``i + 1``.
+    """
+
+    def __init__(self, inner: Any, *, stderr: TextIO, limit: int = MAX_REQUESTS) -> None:
+        self._inner = inner
+        self._stderr = stderr
+        self._limit = limit
+        self.facts: list[dict[str, Any]] = []
+        self.parsed: list[Any] = []
+
+    def post_json(self, path: str, body: dict[str, Any], *, timeout: float):
+        return self._call(path, lambda: self._inner.post_json(path, body, timeout=timeout))
+
+    def get_json(self, path: str, *, timeout: float):
+        return self._call(path, lambda: self._inner.get_json(path, timeout=timeout))
+
+    def _call(self, path: str, send: Callable[[], Any]):
+        began = time.monotonic()
+        parsed: Any = None
+        try:
+            response = send()
+        except (ProviderTimeout, TimeoutError):
+            facts, label = {"http": None, "outcome": "timeout"}, "timeout"
+            raise
+        except ProviderRateLimited:
+            facts, label = {"http": None, "outcome": "rate_limited"}, "error"
+            raise
+        except Exception:
+            facts, label = {"http": None, "outcome": "error"}, "error"
+            raise
+        else:
+            facts, parsed = _response_facts(path, response)
+            label = f"http {response.status}"
+            return response
+        finally:
+            self.facts.append(facts)
+            self.parsed.append(parsed)
+            operation = "generate" if ":generateContent" in path else "embed" if ":embedContent" in path else "model_get"
+            try:
+                print(
+                    f"[{len(self.facts)}/{self._limit}] {operation} -> {label} in {time.monotonic() - began:.1f} s",
+                    file=self._stderr, flush=True,
+                )
+            except (OSError, ValueError):  # a closed stderr never stops the run
+                pass
+
+
+def _link_attempts(entry: dict[str, Any], result: Any, recorder: _Recorder, first: int) -> None:
+    """Name the ledger row each provider attempt used and add the schema fields a rejected answer failed.
+
+    Text extraction sends nothing; every provider attempt sends exactly one request, in order. If the counts do not
+    agree the attempts are left unlinked and the entry says so.
+    """
+
+    attempts = [item for item in result.attempts if item.stage is not StageName.TEXT_EXTRACTION]
+    rows = range(first, len(recorder.facts))
+    if len(attempts) != len(rows):
+        entry["attempts_linked"] = False
+        return
+    provider_entries = [item for item in entry["attempts"] if item["stage"] != StageName.TEXT_EXTRACTION.value]
+    for item, attempt, row in zip(provider_entries, attempts, rows, strict=True):
+        item["request_index"] = row + 1
+        parsed = recorder.parsed[row]
+        if recorder.facts[row].get("json") is not None and attempt.stage in (StageName.PROFILE_EXTRACTION, StageName.ASSESSMENT):
+            issues = _schema_issues(attempt.stage, parsed)
+            if issues:
+                recorder.facts[row]["schema_issues"] = issues
 
 
 def offline_gate() -> bool:
@@ -189,7 +450,8 @@ def main(
         transport = transport_factory(secret)
     except ValueError:
         return refuse("the key is not header-safe")
-    budget = RequestBudget(transport)
+    recorder = _Recorder(transport, stderr=stderr)
+    budget = RequestBudget(recorder)
     provider = GeminiProvider(
         model_id=args.generation_model,
         embedding_model_id=args.embedding_model,
@@ -207,6 +469,7 @@ def main(
         "resumes": [],
     }
     exit_code = 0
+    print(f"starting: up to {MAX_REQUESTS} requests, per-call bound {call_timeout} s", file=stderr, flush=True)
     for model, method in ((args.generation_model, "generateContent"), (args.embedding_model, "embedContent")):
         entry = _discover(budget, model, method, float(call_timeout))
         report["discovery"].append(entry)
@@ -218,6 +481,7 @@ def main(
                 report["resumes"].append({"language": language, "skipped": budget.stopped_reason})
                 exit_code = 1
                 continue
+            first = len(recorder.facts)
             result = run_assessment_pipeline(
                 application_id=application_id,
                 run_id=f"smoke-{language}",
@@ -239,11 +503,15 @@ def main(
             }
             if result.anomaly_code is not None:
                 entry["anomaly_code"] = result.anomaly_code.value
+            _link_attempts(entry, result, recorder, first)
             report["resumes"].append(entry)
             if result.processing_status == "failed":
                 exit_code = 1
     report["budget"] = budget.summary()
-    report["ledger"] = [asdict(record) for record in budget.ledger()]
+    report["ledger"] = [
+        {**asdict(record), "response": recorder.facts[record.index - 1]} if record.index <= len(recorder.facts) else asdict(record)
+        for record in budget.ledger()
+    ]
 
     text = json.dumps(report, indent=2, sort_keys=True)
     if key in text:  # defensive: the output must never carry the key
