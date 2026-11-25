@@ -7,19 +7,15 @@ export type InternalUser = { id: string; email: string; display_name?: string; r
 type Session = { user: InternalUser; token: string | null; expiresAt: number; demo: boolean };
 type SessionStatus = 'idle' | 'restoring' | 'restore-error' | 'complete' | 'signing-out' | 'signout-error';
 type TokenResponse = { access_token: string; token_type: string; expires_in: number };
+type SignOutMarker = '1' | 'blocked';
 const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/v1';
 const authApi = axios.create({ baseURL: apiBase, timeout: 10000 });
 const restoreSupported = !mockMode && window.location.protocol === 'https:' && new URL(apiBase, window.location.href).origin === window.location.origin;
 const pendingSignOutKey = 'hiretrack.staffSignoutPending';
 
-function hasPendingSignOut() {
-  try { return sessionStorage.getItem(pendingSignOutKey) === '1'; }
-  catch { return false; }
-}
-
-function rememberPendingSignOut(pending: boolean) {
+function rememberPendingSignOut(marker: SignOutMarker | null) {
   try {
-    if (pending) sessionStorage.setItem(pendingSignOutKey, '1');
+    if (marker) sessionStorage.setItem(pendingSignOutKey, marker);
     else sessionStorage.removeItem(pendingSignOutKey);
   } catch {
     // The server still revokes the session when browser storage is unavailable.
@@ -28,7 +24,14 @@ function rememberPendingSignOut(pending: boolean) {
 
 function initialSessionStatus(): SessionStatus {
   if (!restoreSupported) return 'complete';
-  return hasPendingSignOut() ? 'signout-error' : 'idle';
+  try {
+    const marker = sessionStorage.getItem(pendingSignOutKey);
+    if (marker === 'blocked') return 'complete';
+    if (marker === '1') return 'signout-error';
+  } catch {
+    // Browsers can deny tab storage access.
+  }
+  return 'idle';
 }
 
 export const useAuth = create<{ session: Session | null; status: SessionStatus; logout: () => void }>(set => ({
@@ -61,11 +64,12 @@ async function verifyStaffSession(data: TokenResponse, signal?: AbortSignal): Pr
 
 export async function login(email: string, password: string, signal: AbortSignal) {
   if (mockMode) throw new Error('Use the demo entry in preview mode');
-  const { data } = await authApi.post<TokenResponse>('/auth/login', { email, password }, { signal });
+  const { data, headers } = await authApi.post<TokenResponse>('/auth/login', { email, password }, { signal });
   const session = await verifyStaffSession(data, signal);
   if (!session) throw new Error('Invalid or inactive account');
   if (!signal.aborted) {
-    if (restoreSupported) rememberPendingSignOut(false);
+    // A bearer-only login may leave the previous restoration cookie in place.
+    if (restoreSupported && headers?.['x-staff-session-restorable'] === 'true') rememberPendingSignOut(null);
     useAuth.setState({ session, status: 'complete' });
   }
 }
@@ -80,8 +84,8 @@ export async function restoreStaffSession() {
     if (useAuth.getState().status === 'restoring') useAuth.setState({ session: restored, status: 'complete' });
   } catch (error) {
     if (useAuth.getState().status !== 'restoring') return;
-    const denied = axios.isAxiosError(error) && error.response?.status === 401;
-    useAuth.setState({ status: denied ? 'complete' : 'restore-error' });
+    const responseStatus = axios.isAxiosError(error) ? error.response?.status : undefined;
+    useAuth.setState({ status: responseStatus === 401 || responseStatus === 403 ? 'complete' : 'restore-error' });
   }
 }
 
@@ -91,16 +95,23 @@ export async function signOut() {
     return;
   }
   if (useAuth.getState().status === 'signing-out') return;
-  rememberPendingSignOut(true);
+  rememberPendingSignOut('1');
   useAuth.setState({ session: null, status: 'signing-out' });
   try {
     await authApi.post('/auth/logout');
     if (useAuth.getState().status === 'signing-out') {
-      rememberPendingSignOut(false);
+      rememberPendingSignOut(null);
       useAuth.getState().logout();
     }
-  } catch {
-    if (useAuth.getState().status === 'signing-out') useAuth.setState({ status: 'signout-error' });
+  } catch (error) {
+    if (useAuth.getState().status !== 'signing-out') return;
+    if (axios.isAxiosError(error) && error.response?.status === 403) {
+      // The browser can sign out locally while the server cookie may still be valid.
+      rememberPendingSignOut('blocked');
+      useAuth.getState().logout();
+      return;
+    }
+    useAuth.setState({ status: 'signout-error' });
   }
 }
 

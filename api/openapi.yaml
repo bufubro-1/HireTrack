@@ -53,6 +53,7 @@ paths:
           description: JWT issued
           headers:
             Set-Cookie: { description: Optional host-only staff restoration cookie with Secure, HttpOnly, SameSite=Strict and Path=/v1/auth., schema: { type: string } }
+            X-Staff-Session-Restorable: { description: Present when login issues a staff restoration cookie., schema: { type: string, const: 'true' } }
             Cache-Control: { schema: { type: string, const: no-store } }
           content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }

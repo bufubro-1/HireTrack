@@ -162,6 +162,7 @@ def login(body: LoginRequest, request: Request, response: Response):
         credential = secrets.token_urlsafe(32)
         db.staff_sessions.insert_one({"_id": sha256(credential.encode()).hexdigest(), "user_id": user["_id"], "expires_at": expires_at})
         response.set_cookie(STAFF_SESSION_COOKIE, credential, max_age=STAFF_SESSION_SECONDS, **staff_cookie_options(request))
+        response.headers["X-Staff-Session-Restorable"] = "true"
     return issue_staff_token(user["_id"], now, expires_at, key)
 
 

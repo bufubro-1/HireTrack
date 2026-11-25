@@ -43,8 +43,8 @@ it('keeps the protected route and verifies current staff authority before render
   expect(await screen.findByRole('heading', { name: 'Protected applications' })).toBeTruthy();
 });
 
-it('redirects after a definitive restoration denial', async () => {
-  api.post.mockRejectedValue({ isAxiosError: true, response: { status: 401 } });
+it.each([401, 403])('redirects after a definitive restoration denial (%i)', async status => {
+  api.post.mockRejectedValue({ isAxiosError: true, response: { status } });
   await openProtectedRoute();
   expect(await screen.findByRole('heading', { name: 'Staff login' })).toBeTruthy();
   expect(api.get).not.toHaveBeenCalled();
@@ -91,4 +91,44 @@ it('blocks restore when a reload interrupts a pending logout', async () => {
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
   expect(api.post.mock.calls).toEqual([['/auth/restore'], ['/auth/logout']]);
   expect(sessionStorage.getItem('hiretrack.staffSignoutPending')).toBe('1');
+});
+
+it('returns to sign-in after a forbidden logout and blocks restore on reload', async () => {
+  api.post.mockResolvedValueOnce(token)
+    .mockRejectedValueOnce({ isAxiosError: true, response: { status: 403 } })
+    .mockResolvedValue(token);
+  api.get.mockResolvedValue(profile);
+  const view = await openProtectedRoute();
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+  expect(await screen.findByRole('heading', { name: 'Staff login' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+  view.unmount();
+  vi.resetModules();
+  await openProtectedRoute();
+  expect(await screen.findByRole('heading', { name: 'Staff login' })).toBeTruthy();
+  expect(api.post.mock.calls).toEqual([['/auth/restore'], ['/auth/logout']]);
+});
+
+it('clears a denied logout marker only after login issues a replacement cookie', async () => {
+  sessionStorage.setItem('hiretrack.staffSignoutPending', 'blocked');
+  api.post.mockResolvedValueOnce(token)
+    .mockResolvedValueOnce({ ...token, headers: { 'x-staff-session-restorable': 'true' } })
+    .mockResolvedValueOnce(token);
+  api.get.mockResolvedValue(profile);
+  const signIn = async () => {
+    const { login } = await import('./auth');
+    await login('staff@example.com', 'synthetic-password-123', new AbortController().signal);
+    vi.resetModules();
+  };
+
+  await signIn();
+  const withoutCookie = await openProtectedRoute();
+  expect(await screen.findByRole('heading', { name: 'Staff login' })).toBeTruthy();
+  withoutCookie.unmount();
+
+  await signIn();
+  await openProtectedRoute();
+  expect(await screen.findByRole('heading', { name: 'Protected applications' })).toBeTruthy();
+  expect(api.post.mock.calls.map(([path]) => path)).toEqual(['/auth/login', '/auth/login', '/auth/restore']);
 });

@@ -33,8 +33,8 @@ def make_client(monkeypatch, role="recruiter"):
     return TestClient(app), db, user_id
 
 
-def staff_login(client):
-    return client.post(f"{STAFF_ORIGIN}/v1/auth/login", headers=STAFF_HEADERS, json={"email": "staff@example.com", "password": PASSWORD})
+def staff_login(client, headers=STAFF_HEADERS):
+    return client.post(f"{STAFF_ORIGIN}/v1/auth/login", headers=headers, json={"email": "staff@example.com", "password": PASSWORD})
 
 
 def test_staff_restores_current_authority_and_keeps_the_original_expiry(monkeypatch):
@@ -42,6 +42,7 @@ def test_staff_restores_current_authority_and_keeps_the_original_expiry(monkeypa
     with client:
         login = staff_login(client)
         assert login.status_code == 200
+        assert login.headers["x-staff-session-restorable"] == "true"
         cookie = login.cookies[STAFF_COOKIE]
         assert {"HttpOnly", "Secure", "SameSite=strict", "Path=/v1/auth"} <= {
             part.strip() for part in login.headers["set-cookie"].split(";")[1:]
@@ -62,7 +63,7 @@ def test_staff_restores_current_authority_and_keeps_the_original_expiry(monkeypa
         assert client.get(f"{STAFF_ORIGIN}/v1/requisitions", headers=bearer).status_code == 403
 
 
-@pytest.mark.parametrize("condition", ["expired", "invalid", "inactive", "revoked"])
+@pytest.mark.parametrize("condition", ["expired", "invalid", "inactive", "invalid-role", "revoked"])
 def test_staff_session_denials(monkeypatch, condition):
     client, db, user_id = make_client(monkeypatch)
     with client:
@@ -76,6 +77,8 @@ def test_staff_session_denials(monkeypatch, condition):
             client.cookies.set(STAFF_COOKIE, "x" * len(cookie))
         elif condition == "inactive":
             db.internal_users.update_one({"_id": user_id}, {"$set": {"active": False}})
+        elif condition == "invalid-role":
+            db.internal_users.update_one({"_id": user_id}, {"$set": {"roles": ["invalid-synthetic-role"]}})
         else:
             logout = client.post(f"{STAFF_ORIGIN}/v1/auth/logout", headers=STAFF_HEADERS)
             assert logout.status_code == 204
@@ -85,6 +88,44 @@ def test_staff_session_denials(monkeypatch, condition):
         restored = client.post(f"{STAFF_ORIGIN}/v1/auth/restore", headers=STAFF_HEADERS)
         assert restored.status_code == 401
         assert restored.headers["cache-control"] == "no-store"
+
+
+def test_staff_login_rejects_untrusted_origin(monkeypatch):
+    client, db, _ = make_client(monkeypatch)
+    with client:
+        login = staff_login(client, {**STAFF_HEADERS, "Origin": "https://untrusted.example.com"})
+    assert login.status_code == 403
+    assert "set-cookie" not in login.headers
+    assert "access_token" not in login.json()
+    assert db.staff_sessions.count_documents({}) == 0
+
+
+@pytest.mark.parametrize("headers", [{}, {"Origin": STAFF_ORIGIN}, {**STAFF_HEADERS, "Sec-Fetch-Site": "same-site"}])
+def test_staff_login_without_same_origin_metadata_issues_only_bearer(monkeypatch, headers):
+    client, db, _ = make_client(monkeypatch)
+    with client:
+        login = staff_login(client, headers)
+    assert login.status_code == 200
+    assert login.json()["access_token"]
+    assert "set-cookie" not in login.headers
+    assert "x-staff-session-restorable" not in login.headers
+    assert db.staff_sessions.count_documents({}) == 0
+
+
+def test_staff_login_fails_closed_when_session_insert_fails(monkeypatch):
+    client, db, _ = make_client(monkeypatch)
+
+    def offline(*args, **kwargs):
+        raise AutoReconnect("synthetic internal database detail")
+
+    monkeypatch.setattr(db.staff_sessions, "insert_one", offline)
+    with client:
+        login = staff_login(client)
+    assert login.status_code == 503
+    assert login.json() == {"detail": "Database unavailable"}
+    assert login.headers["cache-control"] == "no-store"
+    assert "set-cookie" not in login.headers
+    assert "x-staff-session-restorable" not in login.headers
 
 
 def test_staff_session_cookie_endpoints_reject_untrusted_origins(monkeypatch):
