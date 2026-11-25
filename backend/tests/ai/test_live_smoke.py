@@ -149,7 +149,7 @@ def happy_inner():
 def test_a_clean_run_uses_eight_requests_and_prints_metadata_only():
     inner = happy_inner()
     code, out, err, created = run(inner)
-    assert code == 0 and err == ""
+    assert code == 0 and KEY not in err  # stderr now carries the progress lines (see the tests below)
     report = json.loads(out)
     assert report["schema"] == "live-smoke-1" and report["authorization"] == AUTHORIZATION
     assert report["offline_gate"] == "passed"
@@ -424,9 +424,9 @@ def test_a_discovery_call_that_fails_is_not_a_verified_model():
 
 
 def attempts_of(entry):
-    """The attempts of a resume without the timings, which differ from run to run."""
+    """The attempts of a resume without the timings (which differ from run to run) and the ledger link."""
 
-    return [{key: value for key, value in item.items() if key != "seconds"} for item in entry["attempts"]]
+    return [{key: value for key, value in item.items() if key not in {"seconds", "request_index"}} for item in entry["attempts"]]
 
 
 CLEAN = [
@@ -497,7 +497,7 @@ def test_an_attempt_holds_only_metadata():
     report = json.loads(out)
     for entry in report["resumes"]:
         for item in entry.get("attempts", []):
-            assert set(item) <= {"stage", "attempt", "status", "anomaly_code", "seconds"}
+            assert set(item) <= {"stage", "attempt", "status", "anomaly_code", "seconds", "request_index"}
             assert type(item["attempt"]) is int and item["attempt"] >= 1
             assert item["status"] in {"completed", "uncertain", "failed"}
             assert isinstance(item["seconds"], float) and item["seconds"] >= 0  # every attempt was timed
@@ -584,3 +584,368 @@ def test_the_bound_stays_within_the_transports_ceiling_and_the_allowed_values_ar
 
     assert live_smoke.ALLOWED_CALL_TIMEOUTS == (45, 90)
     assert max(live_smoke.ALLOWED_CALL_TIMEOUTS) <= MAX_TIMEOUT_SECONDS
+
+
+# --- what each answer looked like (sanitized facts) and live progress ---------------------------------------------------
+#
+# After the first live run, a `200` that was not accepted could not be explained: the adapter rejects an answer for
+# seven reasons that collapse into two anomaly codes. Each ledger row now carries a `response` with metadata only,
+# and each provider attempt names the ledger row it used.
+
+PRIVATE_ANSWER = "synthetic-private-answer-text"
+
+
+def body_of(text, *, finish="STOP", usage=None, block=None, candidates=1):
+    body = {}
+    if candidates:
+        body["candidates"] = [{"content": {"parts": [{"text": text}]}, "finishReason": finish}] * candidates
+    if usage is not None:
+        body["usageMetadata"] = usage
+    if block is not None:
+        body["promptFeedback"] = {"blockReason": block}
+    return TransportResponse(200, body)
+
+
+USAGE = {"promptTokenCount": 120, "candidatesTokenCount": 80, "thoughtsTokenCount": 900, "totalTokenCount": 1100}
+
+
+def one_failed_generate(answer):
+    """The Turkish profile stage gets this answer for every attempt; the English resume is skipped after a 429."""
+
+    return Inner(OK_GEN, OK_EMB, answer, answer, answer, TransportResponse(429, {}))
+
+
+def response_rows(report):
+    return [row["response"] for row in report["ledger"]]
+
+
+def test_every_ledger_row_carries_a_response_and_every_provider_attempt_names_its_row():
+    inner = Inner(
+        OK_GEN, OK_EMB,
+        body_of(json.dumps(PROFILE), usage=USAGE), body_of(json.dumps(CRITERIA), usage=USAGE), embedded([0.1] * 768),
+        body_of(json.dumps(PROFILE), usage=USAGE), body_of(json.dumps(CRITERIA), usage=USAGE), embedded([0.1] * 768),
+    )
+    code, out, err, _ = run(inner)
+    report = json.loads(out)
+    assert code == 0
+    rows = report["ledger"]
+    assert all("response" in row for row in rows) and len(rows) == 8
+    assert rows[0]["response"] == {"http": 200} and rows[1]["response"] == {"http": 200}
+    assert rows[2]["response"] == {
+        "http": 200, "finish_reason": "STOP", "candidates": 1, "text_parts": 1,
+        "text_chars": len(json.dumps(PROFILE)), "json": "object",
+        "usage": {"prompt_tokens": 120, "output_tokens": 80, "thought_tokens": 900, "total_tokens": 1100},
+    }
+    assert rows[4]["response"] == {"http": 200, "vector_length": 768}
+    for entry in report["resumes"]:  # attempts name their ledger rows, in order
+        linked = [(a["stage"], a["request_index"]) for a in entry["attempts"] if a["stage"] != "text_extraction"]
+        assert [stage for stage, _ in linked] == ["profile_extraction", "assessment", "embedding"]
+        operations = [rows[index - 1]["operation"] for _, index in linked]
+        assert operations == ["generate", "generate", "embed"]
+    assert report["resumes"][0]["attempts"][1]["request_index"] == 3 and report["resumes"][1]["attempts"][1]["request_index"] == 6
+
+
+def test_a_503_reports_the_error_status_from_a_fixed_list_and_never_the_message():
+    busy = TransportResponse(503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": PRIVATE_ANSWER}})
+    code, out, err, _ = run(one_failed_generate(busy))
+    report = json.loads(out)
+    assert response_rows(report)[2] == {"http": 503, "error_status": "UNAVAILABLE"}
+    assert PRIVATE_ANSWER not in out and PRIVATE_ANSWER not in err
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ({"error": {"status": "A_NEW_STATUS_NOBODY_LISTED"}}, {"http": 503, "error_status": "unlisted"}),
+        ({"error": {"status": 7}}, {"http": 503}),
+        ({"error": "text"}, {"http": 503}),
+        (None, {"http": 503}),
+        ([], {"http": 503}),
+    ],
+    ids=["unlisted status", "non-text status", "error is text", "no body", "list body"],
+)
+def test_an_error_answer_without_a_listed_status_reports_only_the_http_status(body, expected):
+    code, out, _, _ = run(one_failed_generate(TransportResponse(503, body)))
+    assert response_rows(json.loads(out))[2] == expected
+
+
+def test_a_cut_off_answer_names_its_finish_reason():
+    code, out, _, _ = run(one_failed_generate(body_of('{"skills": ["pyth', finish="MAX_TOKENS", usage=USAGE)))
+    report = json.loads(out)
+    row = response_rows(report)[2]
+    assert row["finish_reason"] == "MAX_TOKENS" and row["json"] == "invalid" and row["usage"]["thought_tokens"] == 900
+    assert report["resumes"][0]["attempts"][1]["anomaly_code"] == "SCHEMA_MISMATCH"
+    assert "pyth" not in out
+
+
+def test_a_finish_reason_outside_the_list_is_reported_as_unlisted():
+    code, out, _, _ = run(one_failed_generate(body_of("{}", finish="A_NEW_REASON")))
+    assert response_rows(json.loads(out))[2]["finish_reason"] == "unlisted"
+
+
+def test_a_blocked_prompt_reports_the_block_reason_and_no_candidate():
+    code, out, _, _ = run(one_failed_generate(body_of("", candidates=0, block="SAFETY")))
+    row = response_rows(json.loads(out))[2]
+    assert row["block_reason"] == "SAFETY" and row["candidates"] == 0 and "finish_reason" not in row
+
+
+def test_an_answer_without_candidates_is_told_apart_from_one_without_json():
+    code, out, _, _ = run(one_failed_generate(TransportResponse(200, {"unexpected": "x"})))
+    row = response_rows(json.loads(out))[2]
+    assert row == {"http": 200, "candidates": 0}
+
+
+def test_an_answer_that_is_not_json_reports_its_size_only():
+    code, out, _, _ = run(one_failed_generate(body_of(f"not json {PRIVATE_ANSWER}")))
+    row = response_rows(json.loads(out))[2]
+    assert row["json"] == "invalid" and row["text_chars"] == len(f"not json {PRIVATE_ANSWER}") and row["text_parts"] == 1
+    assert PRIVATE_ANSWER not in out
+
+
+def test_a_profile_that_does_not_fit_the_schema_lists_the_failing_fields_of_our_own_schema():
+    wrong = {"skills": ["python"], "experience": [{"title": "x"}], "education": [], "total_experience_years": "many",
+             PRIVATE_ANSWER: 1}
+    code, out, _, _ = run(one_failed_generate(body_of(json.dumps(wrong))))
+    report = json.loads(out)
+    row = response_rows(report)[2]
+    assert row["json"] == "object"
+    issues = {(i["field"], i["type"]) for i in row["schema_issues"]}
+    assert ("total_experience_years", "float_parsing") in issues
+    assert ("experience.*.start_year", "missing") in issues
+    assert ("?", "extra_forbidden") in issues  # an unexpected key is reported without its name
+    assert PRIVATE_ANSWER not in out
+    assert report["resumes"][0]["attempts"][1]["anomaly_code"] == "SCHEMA_MISMATCH"
+
+
+def test_a_criteria_answer_that_does_not_fit_lists_its_failing_fields():
+    inner = Inner(
+        OK_GEN, OK_EMB,
+        generated(PROFILE), generated({"criteria": [{"criterion": "Python experience"}]}),
+        generated({"criteria": [{"criterion": "Python experience"}]}), generated({"criteria": [{"criterion": "x"}]}),
+        TransportResponse(429, {}),
+    )
+    code, out, _, _ = run(inner)
+    report = json.loads(out)
+    row = response_rows(report)[3]
+    issues = {(i["field"], i["type"]) for i in row["schema_issues"]}
+    assert ("criteria.*.type", "missing") in issues and ("criteria.*.result", "missing") in issues
+    assert PROFILE["skills"][0] not in json.dumps(row)
+
+
+def test_a_criteria_answer_without_a_list_is_reported_as_such():
+    inner = Inner(OK_GEN, OK_EMB, generated(PROFILE), generated({"criteria": "none"}), generated({"criteria": "none"}),
+                  generated({"criteria": "none"}), TransportResponse(429, {}))
+    code, out, _, _ = run(inner)
+    row = response_rows(json.loads(out))[3]
+    assert row["schema_issues"] == [{"field": "criteria", "type": "not_a_list"}]
+
+
+def test_a_valid_answer_reports_no_schema_issues():
+    code, out, _, _ = run(happy_inner())
+    assert all("schema_issues" not in row["response"] for row in json.loads(out)["ledger"])
+
+
+@pytest.mark.parametrize(
+    ("usage", "expected"),
+    [
+        ({"promptTokenCount": 5}, {"prompt_tokens": 5}),
+        ({"thoughtsTokenCount": 0, "totalTokenCount": 9}, {"thought_tokens": 0, "total_tokens": 9}),
+        ({"promptTokenCount": True, "candidatesTokenCount": "7", "thoughtsTokenCount": -1, "totalTokenCount": 1.5}, None),
+        ({"promptTokenCount": 10 ** 12}, None),
+        ({"somethingElse": 3}, None),
+        ("text", None),
+    ],
+    ids=["prompt only", "zero and total", "bool, text, negative, float", "absurdly large", "other keys", "not an object"],
+)
+def test_only_plain_token_counts_are_reported(usage, expected):
+    code, out, _, _ = run(one_failed_generate(body_of(json.dumps(PROFILE), usage=usage)))
+    row = response_rows(json.loads(out))[2]
+    assert row.get("usage") == expected
+
+
+def test_a_timeout_and_a_transport_error_report_their_outcome_without_a_body():
+    from app.ai.runner import ProviderTimeout
+
+    inner = Inner(OK_GEN, OK_EMB, ProviderTimeout(), ProviderError("synthetic secret detail"), ProviderTimeout(), TransportResponse(429, {}))
+    code, out, _, _ = run(inner)
+    report = json.loads(out)
+    rows = response_rows(report)
+    assert rows[2] == {"http": None, "outcome": "timeout"} and rows[3] == {"http": None, "outcome": "error"}
+    assert "synthetic secret detail" not in out
+
+
+def test_the_response_facts_hold_only_metadata_whatever_the_provider_sends():
+    nasty = body_of(json.dumps({"skills": [PRIVATE_ANSWER], "x": PRIVATE_ANSWER}), usage={**USAGE, "note": PRIVATE_ANSWER})
+    code, out, err, _ = run(one_failed_generate(nasty))
+    assert PRIVATE_ANSWER not in out and PRIVATE_ANSWER not in err and KEY not in out + err
+    allowed = {"http", "outcome", "error_status", "finish_reason", "block_reason", "candidates", "text_parts", "text_chars",
+               "json", "usage", "schema_issues", "vector_length"}
+    for row in json.loads(out)["ledger"]:
+        assert set(row["response"]) <= allowed
+
+
+def test_the_recorder_does_not_change_what_is_sent_or_counted():
+    inner = happy_inner()
+    code, out, _, _ = run(inner)
+    report = json.loads(out)
+    assert len(inner.calls) == 8 and report["budget"]["used"] == 8 and report["budget"]["limit"] == 12
+    assert [row["operation"] for row in report["ledger"]] == [
+        "model_get", "model_get", "generate", "generate", "embed", "generate", "generate", "embed",
+    ]
+
+
+# --- progress on stderr --------------------------------------------------------------------------------------------------
+
+
+def test_each_request_is_announced_on_stderr_with_metadata_only():
+    code, out, err, _ = run(happy_inner(), argv=BASE + ["--call-timeout-seconds", "90"])
+    lines = err.strip().splitlines()
+    assert lines[0] == "starting: up to 12 requests, per-call bound 90 s"
+    assert len(lines) == 1 + 8
+    import re as regex
+
+    for number, line in enumerate(lines[1:], start=1):
+        assert regex.fullmatch(rf"\[{number}/12\] (model_get|generate|embed) -> (http \d{{3}}|timeout|error) in \d+\.\d s", line), line
+    assert KEY not in err and PRIVATE_ANSWER not in err
+
+
+def test_the_progress_follows_a_failed_run_and_never_shows_the_answer():
+    busy = TransportResponse(503, {"error": {"status": "UNAVAILABLE", "message": PRIVATE_ANSWER}})
+    code, out, err, _ = run(one_failed_generate(busy))
+    lines = err.strip().splitlines()
+    assert any("http 503" in line for line in lines) and any("http 429" in line for line in lines)
+    assert PRIVATE_ANSWER not in err
+
+
+def test_a_refused_start_prints_no_progress():
+    code, out, err, _ = run(argv=BASE + ["--call-timeout-seconds", "46"])
+    assert code == 2 and "starting" not in err and "[1/12]" not in err
+
+
+def test_attempts_are_left_unlinked_and_say_so_when_the_requests_do_not_match(monkeypatch):
+    """If the provider attempts and the recorded requests ever disagree, nothing is guessed."""
+
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.ai.anomalies import AnomalyCode, StageName, StageStatus
+    from app.ai.processing import ProcessingAttempt
+
+    now = datetime.now(UTC)
+
+    def attempt(stage):
+        item = ProcessingAttempt.new("a" * 24, "r", stage).start(now)
+        return item.finish(StageStatus.FAILED, now, AnomalyCode.PROVIDER_ERROR)
+
+    def fake_pipeline(**kwargs):  # sends no request, yet claims two provider attempts
+        return SimpleNamespace(
+            processing_status="failed", anomaly_code=AnomalyCode.PROVIDER_ERROR, versions={}, stages=lambda: [],
+            attempts=[attempt(StageName.PROFILE_EXTRACTION), attempt(StageName.PROFILE_EXTRACTION)],
+        )
+
+    monkeypatch.setattr(live_smoke, "run_assessment_pipeline", fake_pipeline)
+    code, out, _, _ = run(Inner(OK_GEN, OK_EMB))
+    report = json.loads(out)
+    for entry in report["resumes"]:
+        assert entry["attempts_linked"] is False
+        assert all("request_index" not in item for item in entry["attempts"])
+    assert all("schema_issues" not in row["response"] for row in report["ledger"])
+
+
+# --- the helpers behind the facts ----------------------------------------------------------------------------------------
+
+
+def test_an_issue_names_only_fields_of_our_own_schema_and_a_listed_error_type():
+    issue = live_smoke._issue
+    assert issue({"loc": ("experience", 0, "title"), "type": "missing"}, ()) == {"field": "experience.*.title", "type": "missing"}
+    assert issue({"loc": ("secret-provider-key",), "type": "extra_forbidden"}, ()) == {"field": "?", "type": "extra_forbidden"}
+    assert issue({"loc": (), "type": "value_error"}, ()) == {"field": "?", "type": "value_error"}
+    assert issue({"loc": ("skills",), "type": "Weird Type!"}, ()) == {"field": "skills", "type": "unlisted"}
+    assert issue({"loc": ("skills",), "type": 5}, ()) == {"field": "skills", "type": "unlisted"}
+    assert issue({"loc": ("type",), "type": "missing"}, ("criteria", "*")) == {"field": "criteria.*.type", "type": "missing"}
+
+
+def test_the_schema_vocabulary_is_our_models_fields_and_nothing_else():
+    names = live_smoke._SCHEMA_NAMES
+    assert {"skills", "experience", "education", "total_experience_years", "title", "start_year", "criterion",
+            "evidence_refs", "result", "criteria"} <= names
+    assert "wrong" not in names and PRIVATE_ANSWER not in names
+
+
+def test_schema_issues_are_deduplicated_capped_and_bounded_in_size():
+    from app.ai.anomalies import StageName
+    from app.ai.gemini import MAX_CRITERIA
+
+    many = {"criteria": [{"criterion": "x"}] * (MAX_CRITERIA + 1)}
+    assert live_smoke._schema_issues(StageName.ASSESSMENT, many) == [{"field": "criteria", "type": "too_many"}]
+    repeated = {"criteria": [{"criterion": "x"}] * 5}
+    issues = live_smoke._schema_issues(StageName.ASSESSMENT, repeated)
+    assert len(issues) == len({(i["field"], i["type"]) for i in issues})  # five identical items, each failure once
+    many_fields = {"skills": ["a"], "experience": [{"title": "x"} for _ in range(20)], "education": [], "total_experience_years": "x"}
+    assert len(live_smoke._schema_issues(StageName.PROFILE_EXTRACTION, many_fields)) <= live_smoke._MAX_ISSUES
+    assert live_smoke._schema_issues(StageName.EMBEDDING, {"anything": 1}) == []
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(0, 0), (7, 7), (999_999_999, 999_999_999), (10 ** 9, None), (-1, None), (True, None), (1.5, None), ("7", None), (None, None)],
+    ids=repr,
+)
+def test_a_count_is_a_plain_bounded_integer(value, expected):
+    assert live_smoke._count(value) == expected
+
+
+def test_a_listed_value_passes_and_anything_else_is_reported_as_unlisted_or_dropped():
+    listed = live_smoke._listed
+    allowed = frozenset({"X"})
+    assert listed("X", allowed) == "X" and listed("Y", allowed) == "unlisted"
+    assert listed("", allowed) is None and listed(5, allowed) is None and listed(None, allowed) is None
+
+
+def test_a_block_reason_outside_the_list_is_unlisted():
+    code, out, _, _ = run(one_failed_generate(body_of("", candidates=0, block=PRIVATE_ANSWER)))
+    assert response_rows(json.loads(out))[2]["block_reason"] == "unlisted" and PRIVATE_ANSWER not in out
+
+
+def test_the_candidate_count_is_the_number_of_candidates():
+    code, out, _, _ = run(one_failed_generate(body_of("{}", candidates=2)))
+    assert response_rows(json.loads(out))[2]["candidates"] == 2
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [('{"a": 1}', "object"), ("[1]", "array"), ('"x"', "string"), ("5", "number"), ("true", "boolean"), ("null", "null"),
+     ("NaN", "invalid"), ("{", "invalid"), ("", "invalid")],
+    ids=repr,
+)
+def test_the_json_kind_of_an_answer(text, kind):
+    facts, parsed = live_smoke._generate_facts(body_of(text).body)
+    assert facts["json"] == kind
+
+
+def test_the_number_of_reported_schema_issues_is_capped(monkeypatch):
+    from itertools import count
+
+    from app.ai.anomalies import StageName
+
+    numbers = count()
+    # More distinct failures than the cap, each with its own field name so none is removed as a duplicate.
+    monkeypatch.setattr(live_smoke, "_issue", lambda error, prefix: {"field": f"f{next(numbers)}", "type": "missing"})
+    many = live_smoke.ValidationError.from_exception_data(
+        "CandidateProfile", [{"type": "missing", "loc": (f"field{n}",), "input": {}} for n in range(30)]
+    )
+
+    def always_fails(data):
+        raise many
+
+    monkeypatch.setattr(live_smoke.CandidateProfile, "model_validate", staticmethod(always_fails))
+    assert len(live_smoke._schema_issues(StageName.PROFILE_EXTRACTION, {})) == live_smoke._MAX_ISSUES
+
+
+def test_a_rate_limited_error_is_recorded_as_such_and_stops_the_run():
+    from app.ai.gemini import ProviderRateLimited
+
+    code, out, err, _ = run(Inner(OK_GEN, OK_EMB, ProviderRateLimited()))
+    report = json.loads(out)
+    assert response_rows(report)[2] == {"http": None, "outcome": "rate_limited"}
+    assert report["budget"]["stopped_reason"] == "rate_limited"
