@@ -27,7 +27,15 @@ https://{$STAGING_PUBLIC_IP} {
 		}
 	}
 
-	header -Server
+	header {
+		-Server
+		Content-Security-Policy "default-src 'self'; connect-src 'self' https://*.s3.eu-north-1.amazonaws.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Resource-Policy "same-origin"
+	}
 
 	# Caddy replaces any client-supplied X-Forwarded-For with the peer address;
 	# nginx does not forward it to the API (trusted-proxy setting is pending).
