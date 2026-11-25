@@ -15,12 +15,13 @@ deployed.
 
 | File | Purpose |
 |---|---|
-| `compose.staging.yaml` | `index-check`, `api` and `web`; hardened containers, awslogs to the #156 log group, digest-pinned images. |
+| `compose.staging.yaml` | `index-check`, `api` and `web`; hardened containers, awslogs to the #156 log group, digest-pinned images. The `worker` service (#142) exists only under the `worker` profile, which `start.sh` adds when `release.env` sets `WORKER_ENABLED=true` (a separate PM decision, #98). |
 | `compose.https.yaml` | `tls` service; Caddy pinned by digest. |
 | `deploy/staging/Caddyfile` | IP-address site, ACME `shortlived` profile, Let's Encrypt **staging** directory by default; error logs without request target or headers. |
 | `frontend/Dockerfile`, `frontend/nginx.staging.conf` | Static web image; explicit SPA route allow-list. |
 | `deploy/staging/release.env.example` | Non-secret references (image digests, stack outputs, origin). |
 | `deploy/staging/secrets.ref.example` | SSM SecureString names with pinned versions; no values. |
+| `deploy/staging/worker-secrets.ref.example` | The worker's own references (`MONGODB_URI`, `GEMINI_API_KEY`), read only when `WORKER_ENABLED=true` and written to `HIRETRACK_WORKER_ENV_FILE` (default `/run/hiretrack/worker.env`), so the API never holds the Gemini key. |
 | `deploy/staging/write-runtime-env.sh` | Writes the API secret file (0600, owned by the container user, tmpfs) from the pinned versions. |
 | `deploy/staging/start.sh` | The only start path: secret delivery, Compose preflight, ECR login, digest pull, recreate, post-start checks and the HTTPS readiness gate. |
 | `deploy/staging/hiretrack-staging.service` | Optional `systemd` oneshot boot unit that runs `start.sh` after `network-online.target` and `docker.service` so EC2 stop/start recovers automatically while keeping secrets RAM-only (`tmpfs`). |
@@ -249,6 +250,58 @@ and verifies HTTPS `/v1/health`). Check boot status with:
 ```sh
 sudo systemctl status hiretrack-staging.service --no-pager
 ```
+
+### Optional AI worker (#142)
+
+The worker stays off unless `release.env` sets `WORKER_ENABLED=true`.
+Enabling it is a separate PM decision (#98) and is not part of a base release.
+
+- **Prerequisites:** pinned `MONGODB_URI` and `GEMINI_API_KEY` SecureString
+  parameters under `/hiretrack/runtime/worker/` (the host role already reads
+  `/hiretrack/runtime/*`); `AI_PROVIDER=gemini` and verified
+  `GEMINI_MODEL_ID` and `GEMINI_EMBEDDING_MODEL_ID` in `release.env`; and
+  `deploy/staging/worker-secrets.ref` copied from
+  `worker-secrets.ref.example`. Never put `GEMINI_API_KEY` in `secrets.ref`:
+  that file feeds the API.
+- **Worker-only key access — gate before provisioning `GEMINI_API_KEY`:**
+  - Enforced today: only the worker mounts `worker.env`, so the key is not in
+    the environment of `index-check`, `api`, `web` or `tls`. `secrets.ref`
+    cannot name it (see above).
+  - Not enforced: the host role reads `/hiretrack/runtime/*`
+    (`infra/aws/runtime-host.yml`), and IMDS hop limit 2 gives every container
+    that role's credentials. Any container can therefore call
+    `ssm:GetParameter` with decryption on the worker's `GEMINI_API_KEY`
+    parameter (for example `/hiretrack/runtime/worker/gemini-api-key`).
+    IAM cannot tell the containers apart, because they share one principal.
+    The API needs IMDS for S3 and SES, so hop limit 1 alone is not a fix.
+  - Do not create the `GEMINI_API_KEY` parameter until the PM records one of
+    these, with its IAM/network change separately approved and tested:
+    (a) block IMDS from the containers that do not need it (for example a
+    `DOCKER-USER` rule for `web` and `tls`) and accept the residual
+    API-container read in writing; (b) move the worker to its own instance or
+    role, with an explicit deny on `/hiretrack/runtime/worker/*` for the
+    shared role; or (c) record the shared-role read as an accepted limitation,
+    as #144 did for the API secrets.
+- **Enable or disable:** edit `release.env` under the release lock and run
+  `start.sh`, as for a rollback. With `true`, `start.sh` writes
+  `HIRETRACK_WORKER_ENV_FILE` (default `/run/hiretrack/worker.env`), then pulls
+  and recreates with `--profile worker`. With `false` or unset, it removes any
+  worker container (`--profile worker rm -sf worker`). An inactive profile is
+  not an orphan, so `--remove-orphans` alone would leave the old worker
+  running.
+- **Rotate worker secrets:** `--rotate-secrets` opens only `secrets.ref`.
+  Edit `worker-secrets.ref` under the lock instead:
+
+  ```sh
+  cd /opt/hiretrack
+  sudo bash -c 'exec 9>.release.lock && flock -n 9 &&
+    "${EDITOR:-vi}" deploy/staging/worker-secrets.ref && deploy/staging/start.sh'
+  ```
+- **Check:** `start.sh` prints `Worker: enabled` and the worker's parameter
+  names and versions, never values. A worker that cannot start exits 78 and logs
+  `Worker not started: <reason>` (for example `missing MONGODB_URI` or
+  `AI provider configuration invalid`), never a value. The `restart: "on-failure:5"` policy
+  stops retrying after five failed starts.
 
 ## 7. Verify
 

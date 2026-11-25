@@ -198,6 +198,61 @@ else
   fail "start under the inherited lock (rc=$rc)"
 fi
 
+# 10. Worker disabled (the default): no worker secret file, the pull and the
+#     recreate are unchanged, and a worker left from an earlier release is removed.
+rm -f "$work/repo/deploy/staging/worker-secrets.ref" "$work/run/worker.env"
+release "STAGING_TLS_CA_FILE=$work/ca.pem
+HIRETRACK_WORKER_ENV_FILE=$work/run/worker.env"
+run connected
+if [[ $rc -eq 0 && ! -e $work/run/worker.env ]] &&
+    grep -q 'pull --quiet index-check api web tls$' "$work/log" &&
+    grep -q -- '--profile worker rm -sf worker$' "$work/log" &&
+    grep 'up -d' "$work/log" | grep -qv -- '--profile' &&
+    grep -q '^Worker: disabled' "$work/out"; then
+  pass "disabled worker leaves the release unchanged and removes a stale worker"
+else
+  fail "disabled worker (rc=$rc)"
+fi
+
+# 11. Worker enabled: its own secret file, pulled and started with the profile.
+printf 'MONGODB_URI=/hiretrack/runtime/worker/mongodb-uri:1\nGEMINI_API_KEY=/hiretrack/runtime/worker/gemini-api-key:1\n' \
+  > "$work/repo/deploy/staging/worker-secrets.ref"
+release "STAGING_TLS_CA_FILE=$work/ca.pem
+HIRETRACK_WORKER_ENV_FILE=$work/run/worker.env
+WORKER_ENABLED=true"
+run connected
+if [[ $rc -eq 0 ]] &&
+    grep -qx 'GEMINI_API_KEY=/hiretrack/runtime/worker/gemini-api-key:1' "$work/run/worker.env" &&
+    ! grep -q 'GEMINI_API_KEY' "$work/run/api.env" &&
+    grep -q -- '--profile worker pull --quiet index-check api web tls worker$' "$work/log" &&
+    grep -q -- '--profile worker up -d --force-recreate --remove-orphans$' "$work/log" &&
+    ! grep -q 'rm -sf worker' "$work/log" &&
+    grep -q '^Worker: enabled' "$work/out" &&
+    grep -qx 'GEMINI_API_KEY=/hiretrack/runtime/worker/gemini-api-key:1' "$work/out"; then
+  pass "enabled worker gets its own secret file and the worker profile"
+else
+  fail "enabled worker (rc=$rc)"
+fi
+
+# 12. Worker enabled without its secret references: refused before any change.
+rm -f "$work/repo/deploy/staging/worker-secrets.ref"
+run connected
+if [[ $rc -eq 2 && ! -s $work/log ]] && grep -q 'worker-secrets.ref is required' "$work/out"; then
+  pass "enabled worker without worker-secrets.ref refused before docker or curl"
+else
+  fail "enabled worker without worker-secrets.ref (rc=$rc)"
+fi
+
+# 13. Only true or false: anything else is refused before any change.
+release "STAGING_TLS_CA_FILE=$work/ca.pem
+WORKER_ENABLED=yes"
+run connected
+if [[ $rc -eq 2 && ! -s $work/log ]]; then
+  pass "invalid WORKER_ENABLED refused before docker or curl"
+else
+  fail "invalid WORKER_ENABLED (rc=$rc)"
+fi
+
 if [[ $failures -gt 0 ]]; then
   echo "$failures check(s) failed."
   exit 1

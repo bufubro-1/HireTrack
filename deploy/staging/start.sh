@@ -31,6 +31,16 @@ set -a
 . "./$release"
 set +a
 env_file=${HIRETRACK_RUNTIME_ENV_FILE:-/run/hiretrack/api.env}
+# The worker (#142) is off unless release.env sets WORKER_ENABLED=true; enabling
+# it is a separate PM decision (#98). Its secrets (MONGODB_URI, GEMINI_API_KEY)
+# go to their own file, so the API never holds the Gemini key (#99 decision).
+worker_enabled=${WORKER_ENABLED:-false}
+[[ $worker_enabled == true || $worker_enabled == false ]] ||
+  { echo "WORKER_ENABLED must be true or false." >&2; exit 2; }
+worker_refs=deploy/staging/worker-secrets.ref
+worker_env_file=${HIRETRACK_WORKER_ENV_FILE:-/run/hiretrack/worker.env}
+[[ $worker_enabled == false || -f $worker_refs ]] ||
+  { echo "worker-secrets.ref is required when WORKER_ENABLED=true." >&2; exit 2; }
 
 for image in "$HIRETRACK_API_IMAGE" "$HIRETRACK_WEB_IMAGE"; do
   [[ $image == *.dkr.ecr.eu-north-1.amazonaws.com/*@sha256:* ]] ||
@@ -57,12 +67,20 @@ readiness_attempts=${HIRETRACK_READINESS_ATTEMPTS:-24}
 [[ $readiness_attempts =~ ^[1-9][0-9]?$ ]] || { echo "HIRETRACK_READINESS_ATTEMPTS must be 1-99." >&2; exit 2; }
 
 compose=(docker compose -f compose.staging.yaml -f compose.https.yaml --env-file "$release")
+pull=(index-check api web tls)
+if [[ $worker_enabled == true ]]; then
+  compose+=(--profile worker)
+  pull+=(worker)
+fi
 
 # 1. Secrets first: the merged configuration needs the mounted file to exist.
 if [[ ${1:-} == --rotate-secrets ]]; then
   "${EDITOR:-vi}" "$refs"
 fi
 deploy/staging/write-runtime-env.sh "$refs" "$env_file"
+if [[ $worker_enabled == true ]]; then
+  deploy/staging/write-runtime-env.sh "$worker_refs" "$worker_env_file"
+fi
 
 # 2. Preflight with the real release inputs.
 "${compose[@]}" config --quiet
@@ -72,10 +90,15 @@ deploy/staging/write-runtime-env.sh "$refs" "$env_file"
 trap 'docker logout "$registry" >/dev/null 2>&1 || true' EXIT
 aws ecr get-login-password --region eu-north-1 |
   docker login --username AWS --password-stdin "$registry" >/dev/null
-"${compose[@]}" pull --quiet index-check api web tls
+"${compose[@]}" pull --quiet "${pull[@]}"
 docker logout "$registry" >/dev/null
 
 # 4. Recreate everything; Compose starts the API only after index-check exits 0.
+#    A disabled worker is removed: an inactive profile is not an orphan, so
+#    --remove-orphans would leave a worker from an earlier release running.
+if [[ $worker_enabled == false ]]; then
+  "${compose[@]}" --profile worker rm -sf worker
+fi
 "${compose[@]}" up -d --force-recreate --remove-orphans
 
 # 5. Confirm the new containers are the active ones.
@@ -104,5 +127,11 @@ done
 # Parameter names and versions only; never values.
 echo "Active secret references:"
 grep -E '^[A-Z]' "$refs"
+if [[ $worker_enabled == true ]]; then
+  echo "Worker: enabled; worker secret references:"
+  grep -E '^[A-Z]' "$worker_refs"
+else
+  echo "Worker: disabled"
+fi
 echo "Images: $HIRETRACK_API_IMAGE $HIRETRACK_WEB_IMAGE"
 echo "ACME directory: ${STAGING_ACME_DIRECTORY:-https://acme-staging-v02.api.letsencrypt.org/directory}"

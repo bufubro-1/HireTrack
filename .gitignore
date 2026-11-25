@@ -44,3 +44,4 @@ resumes/
 candidate-data/
 deploy/staging/release.env
 deploy/staging/secrets.ref
+deploy/staging/worker-secrets.ref
