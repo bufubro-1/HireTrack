@@ -55,9 +55,9 @@ Proposed AWS policy (`<bucket>` is the `ResumeBucketName` output):
       "Condition": { "StringLike": { "s3:prefix": "resumes/*" } }
     },
     {
-      "Sid": "ReadAndDeleteExactResumeVersions",
+      "Sid": "DeleteExactResumeVersions",
       "Effect": "Allow",
-      "Action": ["s3:GetObjectVersion", "s3:DeleteObjectVersion"],
+      "Action": "s3:DeleteObjectVersion",
       "Resource": "arn:aws:s3:::<bucket>/resumes/*"
     }
   ]
