@@ -5,6 +5,86 @@
   "environment": "Isolated Docker network: FastAPI/Uvicorn + real MongoDB 7.0 + built Vite bundle served by stock nginx:stable-alpine (synthetic data only)",
   "scans": [
     {
+      "scan_type": "zap-api-scan.py (OpenAPI active + passive \u2014 authenticated Bearer JWT)",
+      "source": "06bcc094bf51f64c8aeaa81b1b07026f1e55c82d",
+      "target": "FastAPI /v1 via api/openapi.yaml with seeded synthetic ObjectIds and Bearer JWT (roles: administrator, recruiter, interviewer)",
+      "generated_utc": "Wed, 25 Nov 2026 13:23:49",
+      "imported_openapi_urls": 39,
+      "total_discovered_urls": 95,
+      "passed_rules": 118,
+      "api_requests_observed": {
+        "total": 7815,
+        "http_200": 166,
+        "http_201": 648,
+        "http_307": 44,
+        "http_401": 94,
+        "http_403": 585,
+        "http_404": 86,
+        "http_405": 42,
+        "http_409": 77,
+        "http_422": 6071,
+        "http_500": 0,
+        "http_503": 2,
+        "distinct_2xx_endpoints": 22
+      },
+      "alert_types_by_risk": {
+        "High": 0,
+        "Medium": 0,
+        "Low": 3,
+        "Informational": 3
+      },
+      "alerts": [
+        {
+          "pluginid": "100000",
+          "name": "A Server Error response code was returned by the server",
+          "risk": "Low",
+          "confidence": "High",
+          "cweid": "388",
+          "count": 2
+        },
+        {
+          "pluginid": "90004",
+          "name": "Cross-Origin-Resource-Policy Header Missing or Invalid",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 5
+        },
+        {
+          "pluginid": "10021",
+          "name": "X-Content-Type-Options Header Missing",
+          "risk": "Low",
+          "confidence": "Medium",
+          "cweid": "693",
+          "count": 5
+        },
+        {
+          "pluginid": "100000",
+          "name": "A Client Error response code was returned by the server",
+          "risk": "Informational",
+          "confidence": "High",
+          "cweid": "388",
+          "count": 76
+        },
+        {
+          "pluginid": "10111",
+          "name": "Authentication Request Identified",
+          "risk": "Informational",
+          "confidence": "Low",
+          "cweid": "-1",
+          "count": 2
+        },
+        {
+          "pluginid": "10049",
+          "name": "Non-Storable Content",
+          "risk": "Informational",
+          "confidence": "Medium",
+          "cweid": "524",
+          "count": 5
+        }
+      ]
+    },
+    {
       "scan_type": "zap-api-scan.py (OpenAPI active + passive)",
       "target": "FastAPI /v1 via api/openapi.yaml",
       "generated_utc": "Tue, 24 Nov 2026 07:17:56",
@@ -184,5 +264,6 @@
         }
       ]
     }
-  ]
+  ],
+  "latest_authenticated_source": "06bcc094bf51f64c8aeaa81b1b07026f1e55c82d"
 }

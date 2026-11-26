@@ -1,0 +1,73 @@
+{
+  "source": "bb4903b5a2fd5de74061882de08a9817f79c23d8",
+  "tool": "Grafana k6 v2.4.0",
+  "image": "grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e",
+  "script": "deploy/k6/metadata.k6.js",
+  "target_origin": "https://13.51.244.223",
+  "environment": "Hosted AWS EC2 Arm64 staging (eu-north-1) with Caddy Let's Encrypt HTTPS, nginx SPA proxy, FastAPI/Uvicorn, and MongoDB Atlas; one published synthetic job",
+  "executed_utc": "2026-11-24T15:05:01Z",
+  "vus": 10,
+  "duration_seconds": 300,
+  "exit_code": 0,
+  "thresholds_passed": true,
+  "metrics": {
+    "http_req_duration": {
+      "avg": 93.6515,
+      "min": 90.2028,
+      "med": 92.9019,
+      "p(90)": 95.0978,
+      "p(95)": 95.6556,
+      "p(99)": 101.2384,
+      "max": 398.3123
+    },
+    "http_req_duration{endpoint:health}": {
+      "avg": 93.3209,
+      "min": 90.2028,
+      "med": 92.2675,
+      "p(90)": 94.4702,
+      "p(95)": 95.0559,
+      "p(99)": 101.8956,
+      "max": 398.3123
+    },
+    "http_req_duration{endpoint:jobs}": {
+      "avg": 93.9544,
+      "min": 91.0493,
+      "med": 93.2151,
+      "p(90)": 95.2703,
+      "p(95)": 95.8107,
+      "p(99)": 102.9641,
+      "max": 288.5821
+    },
+    "http_req_duration{endpoint:job}": {
+      "avg": 93.6791,
+      "min": 90.8625,
+      "med": 93.0758,
+      "p(90)": 95.2505,
+      "p(95)": 95.7154,
+      "p(99)": 99.972,
+      "max": 266.5492
+    },
+    "http_reqs": {
+      "count": 7035,
+      "rate": 23.358357
+    },
+    "http_req_failed": {
+      "rate": 0,
+      "failed_requests": 0,
+      "successful_requests": 7035
+    },
+    "checks": {
+      "value": 1,
+      "passes": 7035,
+      "fails": 0
+    },
+    "iterations": {
+      "count": 2345,
+      "rate": 7.786119
+    },
+    "vus_max": {
+      "value": 10,
+      "max": 10
+    }
+  }
+}
