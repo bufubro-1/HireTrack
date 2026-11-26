@@ -85,7 +85,9 @@ def test_missing_start_year_is_stored_as_none():
 def test_assessment_prompt_line_says_when_the_start_is_not_stated(years, expected):
     profile = CandidateProfile.model_validate(_profile(**years))
     line = _profile_lines(profile)[0]
-    assert expected in line and "None" not in line
+    fields = line.split(": ", 1)[1].split("; ")
+    assert expected in fields
+    assert "None" not in line
 
 
 def test_profile_prompt_tells_the_model_to_use_null_not_a_guess():

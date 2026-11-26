@@ -291,7 +291,8 @@ it('shows an experience entry whose resume does not state a start year, and stil
   expect(await screen.findByText('Backend Engineer')).toBeTruthy();
   expect(screen.getByText('Support Engineer')).toBeTruthy();
   const text = document.body.textContent ?? '';
-  expect(text).toContain('Start year not stated–Present');
+  expect(text).toContain('Dates not stated');
+  expect(text).not.toContain('Start year not stated–Present');
   expect(text).toContain('Start year not stated–2021');
   expect(text).not.toMatch(/undefined|null|NaN/);
 });

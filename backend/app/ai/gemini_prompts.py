@@ -36,8 +36,12 @@ def profile_user_text(masked_text: str) -> str:
 def _profile_lines(profile: CandidateProfile) -> list[str]:
     lines = [f"skills[{i}]: {skill}" for i, skill in enumerate(profile.skills)]
     for i, item in enumerate(profile.experience):
-        start = item.start_year if item.start_year is not None else "not stated"
-        period = f"{start}-{item.end_year if item.end_year is not None else 'present'}"
+        if item.start_year is None and item.end_year is None:
+            period = "not stated"
+        else:
+            start = item.start_year if item.start_year is not None else "not stated"
+            end = item.end_year if item.end_year is not None else "present"
+            period = f"{start}-{end}"
         parts = [f"title={item.title}", f"years={period}"]
         if item.skills_used:
             parts.append("skills=" + ", ".join(item.skills_used))

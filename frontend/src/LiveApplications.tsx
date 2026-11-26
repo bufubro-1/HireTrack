@@ -82,6 +82,7 @@ export const liveApplicationCopy = {
     experience: 'Work experience',
     present: 'Present',
     startYearUnknown: 'Start year not stated',
+    datesUnknown: 'Dates not stated',
     education: 'Education',
     profileUnavailable: 'Structured candidate profile is not available for this application yet. Review the resume manually.',
     fitRating: 'Advisory fit rating',
@@ -171,6 +172,7 @@ export const liveApplicationCopy = {
     experience: 'İş deneyimi',
     present: 'Devam ediyor',
     startYearUnknown: 'Başlangıç yılı belirtilmemiş',
+    datesUnknown: 'Tarih belirtilmemiş',
     education: 'Eğitim',
     profileUnavailable: 'Bu başvuru için yapılandırılmış aday profili henüz mevcut değil. Özgeçmişi manuel olarak incele.',
     fitRating: 'Danışma amaçlı uyum puanı',
@@ -1351,12 +1353,17 @@ function AssessmentDetails({ assessment }: { assessment: AssessmentBody }) {
               <div>
                 <h3>{copy.experience}</h3>
                 <ul>
-                  {profile.experience.map((exp, index) => (
-                    <li key={`${exp.title}-${exp.start_year}-${index}`}>
-                      <strong>{exp.title}</strong> ({exp.start_year ?? copy.startYearUnknown}–{exp.end_year ?? copy.present})
-                      {exp.skills_used.length > 0 && ` · ${exp.skills_used.join(', ')}`}
-                    </li>
-                  ))}
+                  {profile.experience.map((exp, index) => {
+                    const period = exp.start_year == null && exp.end_year == null
+                      ? copy.datesUnknown
+                      : `${exp.start_year ?? copy.startYearUnknown}–${exp.end_year ?? copy.present}`;
+                    return (
+                      <li key={`${exp.title}-${exp.start_year}-${index}`}>
+                        <strong>{exp.title}</strong> ({period})
+                        {exp.skills_used.length > 0 && ` · ${exp.skills_used.join(', ')}`}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
