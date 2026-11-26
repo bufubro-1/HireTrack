@@ -12,22 +12,22 @@ import pytest
 from app.ai.processing import BACKOFF_SECONDS, MAX_TRANSIENT_RETRIES
 from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 
-BASE = dict(lease_seconds=180, max_lease_seconds=600, max_attempts=3, provider_timeout_seconds=45.0)
+BASE = dict(lease_seconds=315, max_lease_seconds=900, max_attempts=3, provider_timeout_seconds=90.0)
 
 
 def test_the_initial_mvp_policy_matches_the_recorded_values():
-    assert INITIAL_MVP_POLICY.lease_seconds == 180
-    assert INITIAL_MVP_POLICY.max_lease_seconds == 600
+    assert INITIAL_MVP_POLICY.lease_seconds == 315
+    assert INITIAL_MVP_POLICY.max_lease_seconds == 900
     assert INITIAL_MVP_POLICY.max_attempts == 3
-    assert INITIAL_MVP_POLICY.provider_timeout_seconds == 45.0
+    assert INITIAL_MVP_POLICY.provider_timeout_seconds == 90.0
 
 
 def test_the_stage_call_budget_is_three_calls_plus_both_backoffs():
-    assert INITIAL_MVP_POLICY.stage_call_budget_seconds == 3 * 45 + 2 + 8 == 145
+    assert INITIAL_MVP_POLICY.stage_call_budget_seconds == 3 * 90 + 2 + 8 == 280
 
 
 def test_the_budget_follows_the_stage_retry_constants():
-    expected = (MAX_TRANSIENT_RETRIES + 1) * 45.0 + sum(BACKOFF_SECONDS)
+    expected = (MAX_TRANSIENT_RETRIES + 1) * 90.0 + sum(BACKOFF_SECONDS)
     assert INITIAL_MVP_POLICY.stage_call_budget_seconds == expected
 
 
@@ -40,9 +40,9 @@ def test_the_policy_is_immutable():
     ("field", "value"),
     [
         ("lease_seconds", 0), ("lease_seconds", -1), ("lease_seconds", True),
-        ("lease_seconds", 180.0), ("lease_seconds", "180"), ("lease_seconds", None),
-        ("max_lease_seconds", 179),  # shorter than one lease
-        ("max_lease_seconds", True), ("max_lease_seconds", 600.0),
+        ("lease_seconds", 315.0), ("lease_seconds", "315"), ("lease_seconds", None),
+        ("max_lease_seconds", 314),  # shorter than one lease
+        ("max_lease_seconds", True), ("max_lease_seconds", 900.0),
         ("max_attempts", 0), ("max_attempts", -1), ("max_attempts", True),
         ("max_attempts", 2.5), ("max_attempts", "3"),
         ("provider_timeout_seconds", 0), ("provider_timeout_seconds", -1),
@@ -57,8 +57,8 @@ def test_invalid_values_are_rejected(field, value):
 
 
 def test_the_lease_must_outlast_one_stage_worst_case_call_budget():
-    WorkerPolicy(**{**BASE, "lease_seconds": 146})  # 145 s budget, one second of slack
-    for lease in (145, 144, 60):
+    WorkerPolicy(**{**BASE, "lease_seconds": 281})  # 280 s budget, one second of slack
+    for lease in (280, 279, 60):
         with pytest.raises(ValueError):
             WorkerPolicy(**{**BASE, "lease_seconds": lease})
 

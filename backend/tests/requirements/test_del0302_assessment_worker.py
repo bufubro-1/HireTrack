@@ -526,7 +526,7 @@ def gemini_with_timeout(seconds):
     )
 
 
-@pytest.mark.parametrize("timeout", [46.0, 60.0, 120.0])
+@pytest.mark.parametrize("timeout", [91.0, 100.0, 120.0])
 def test_a_provider_timeout_above_the_policy_is_refused_before_claiming(monkeypatch, timeout):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         prepared(client, store, db, job_id)
@@ -535,7 +535,7 @@ def test_a_provider_timeout_above_the_policy_is_refused_before_claiming(monkeypa
         assert resume_of(db)["attempt"] == 0 and resume_of(db)["processing_status"] == "pending"
 
 
-@pytest.mark.parametrize("timeout", [30.0, 44.5, 45.0])
+@pytest.mark.parametrize("timeout", [30.0, 89.5, 90.0])
 def test_a_provider_timeout_within_the_policy_is_accepted(monkeypatch, timeout):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         prepared(client, store, db, job_id)
@@ -549,10 +549,10 @@ def test_the_policy_lease_length_is_applied_to_the_claim(monkeypatch):
         seen = {}
         provider = HookedProvider(on_assess=lambda: seen.update(expires=resume_of(db)["lease_expires_at"]))
         assert work(db, store, provider, policy=INITIAL_MVP_POLICY)["committed"] is True
-        assert seen["expires"].replace(tzinfo=UTC) == NOW + timedelta(seconds=180)
+        assert seen["expires"].replace(tzinfo=UTC) == NOW + timedelta(seconds=315)
 
 
-@pytest.mark.parametrize("embedding_timeout", [46.0, 60.0, 120.0])
+@pytest.mark.parametrize("embedding_timeout", [91.0, 100.0, 120.0])
 def test_an_embedder_with_a_timeout_above_the_policy_is_refused_before_claiming(
     monkeypatch, embedding_timeout
 ):
@@ -570,7 +570,7 @@ def test_an_embedder_with_a_timeout_above_the_policy_is_refused_before_claiming(
         assert resume_of(db)["attempt"] == 0 and resume_of(db)["processing_status"] == "pending"
 
 
-@pytest.mark.parametrize("embedding_timeout", [30.0, 45.0])
+@pytest.mark.parametrize("embedding_timeout", [30.0, 90.0])
 def test_an_embedder_within_the_policy_is_accepted(monkeypatch, embedding_timeout):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         prepared(client, store, db, job_id)
@@ -598,7 +598,7 @@ def plain_embedder(timeout):
     return embedder
 
 
-@pytest.mark.parametrize("timeout", [46.0, 120.0])
+@pytest.mark.parametrize("timeout", [91.0, 120.0])
 def test_a_plain_embedder_declaring_a_timeout_above_the_policy_is_refused(monkeypatch, timeout):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         prepared(client, store, db, job_id)
@@ -629,7 +629,7 @@ def test_the_policy_lease_length_is_applied_to_the_claim_itself(monkeypatch):
         prepared(client, store, db, job_id)
         claims = []
         work(wrapped(db, on_claim=claims.append), store, policy=INITIAL_MVP_POLICY)
-        assert claims[0]["$set"]["resume.lease_expires_at"] == NOW + timedelta(seconds=180)
+        assert claims[0]["$set"]["resume.lease_expires_at"] == NOW + timedelta(seconds=315)
 
 
 def test_the_policy_allows_three_total_attempts_per_logical_run(monkeypatch):

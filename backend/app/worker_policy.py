@@ -60,7 +60,9 @@ class WorkerPolicy:
         return (MAX_TRANSIENT_RETRIES + 1) * float(self.provider_timeout_seconds) + sum(BACKOFF_SECONDS)
 
 
-# 3 x 45 s + 2 s + 8 s = 145 s per provider stage, inside a 180 s lease.
+# 3 x 90 s + 2 s + 8 s = 280 s per provider stage, inside a 315 s lease (35 s slack for MongoDB ops).
+# Updated from 45 s / 180 s / 600 s after live Gemini smoke runs #1, #2, and #4 (#99) showed
+# gemini-3.6-flash generation calls reaching 48.7–68.2 s.
 INITIAL_MVP_POLICY = WorkerPolicy(
-    lease_seconds=180, max_lease_seconds=600, max_attempts=3, provider_timeout_seconds=45.0
+    lease_seconds=315, max_lease_seconds=900, max_attempts=3, provider_timeout_seconds=90.0
 )

@@ -47,7 +47,7 @@ def test_the_worst_case_of_one_operation_is_the_driver_deadline_not_a_sum_of_pha
 
 
 def test_the_initial_values_fit_inside_the_initial_policy():
-    INITIAL_WORKER_MONGO_TIMEOUTS.check_against(INITIAL_MVP_POLICY)  # 15 s against the 35 s left after a 145 s stage
+    INITIAL_WORKER_MONGO_TIMEOUTS.check_against(INITIAL_MVP_POLICY)  # 15 s against the 35 s left after a 280 s stage
 
 
 def test_an_operation_that_could_outlast_the_lease_slack_is_refused():

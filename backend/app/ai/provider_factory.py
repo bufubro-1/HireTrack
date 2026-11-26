@@ -6,7 +6,7 @@
 - The error names settings only. It never carries the key, a model ID, a driver or library message,
   and it has no cause, so a caller can log it as it is.
 - The transport is the HTTPX transport of #165 with the key held as a secret value; the provider's call
-  bound is the worker policy's (45 s in ``INITIAL_MVP_POLICY``), so the worker's own check against
+  bound is the worker policy's (90 s in ``INITIAL_MVP_POLICY``), so the worker's own check against
   the policy passes by construction.
 - Building makes no request and resolves no name.
 

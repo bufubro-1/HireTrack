@@ -84,7 +84,7 @@ def test_a_complete_configuration_builds_a_gemini_provider_for_the_policy():
     provider = build_provider(settings_with())
     assert isinstance(provider, GeminiProvider) and not isinstance(provider, MockProvider)
     assert provider.model_version == GENERATION and provider.embedding_model_version == EMBEDDING
-    assert provider.timeout_seconds == INITIAL_MVP_POLICY.provider_timeout_seconds == 45.0
+    assert provider.timeout_seconds == INITIAL_MVP_POLICY.provider_timeout_seconds == 90.0
     assert provider.allows_real_data is False
     ensure_provider_allowed(provider, real_data=False)
 

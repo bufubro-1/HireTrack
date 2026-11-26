@@ -217,7 +217,37 @@ def test_runs_only_the_assessment_worker_with_the_unchanged_policy(store):
     assert kwargs["policy"] is INITIAL_MVP_POLICY
     assert kwargs["real_data"] is False
     assert kwargs["watchdog"] is recorder.watchdogs[0]
+    assert "embedder" not in kwargs
     assert recorder.closed is True
+
+
+def test_passes_provider_embed_when_callable(store):
+    class EmbeddingProvider:
+        def embed(self, profile):
+            return [0.1]
+
+    provider = EmbeddingProvider()
+    recorder = Recorder()
+    recorder.build_provider = lambda settings: provider
+    stop = threading.Event()
+    process = Process(stop, [None])
+    assert run_main(enabled_settings(), recorder, process=process, stop=stop) == 0
+    _, _, received_provider, kwargs = process.calls[0]
+    assert received_provider is provider
+    assert kwargs["embedder"] == provider.embed
+
+
+def test_omits_embedder_when_provider_embed_is_not_callable(store):
+    class NonCallableEmbedProvider:
+        embed = "not-callable"
+
+    provider = NonCallableEmbedProvider()
+    recorder = Recorder()
+    recorder.build_provider = lambda settings: provider
+    stop = threading.Event()
+    process = Process(stop, [None])
+    assert run_main(enabled_settings(), recorder, process=process, stop=stop) == 0
+    assert "embedder" not in process.calls[0][3]
 
 
 def test_watchdog_is_not_passed_when_none_is_configured(store):
