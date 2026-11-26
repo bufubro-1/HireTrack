@@ -85,6 +85,25 @@ def _synthetic_vector(*head: float) -> list[float]:
     return [*head, *([0.0] * (MATCHING_DIMENSIONS - len(head)))]
 
 
+def _cleanup_created_documents(
+    db, created_ids: dict[str, list[ObjectId]], client
+) -> list[str]:
+    """Attempt deletion on every collection and always close the MongoClient."""
+
+    failed_collections: list[str] = []
+    try:
+        for collection_name, ids in created_ids.items():
+            if not ids:
+                continue
+            try:
+                db[collection_name].delete_many({"_id": {"$in": ids}})
+            except Exception:  # noqa: BLE001 - continue cleaning remaining collections
+                failed_collections.append(collection_name)
+    finally:
+        client.close()
+    return failed_collections
+
+
 @pytest.mark.parametrize(
     "database_name",
     [
@@ -112,6 +131,46 @@ def test_atlas_database_guard_accepts_synthetic_test_or_staging_names(database_n
 def test_atlas_database_guard_refuses_unsafe_or_production_names(database_name):
     with pytest.raises(ValueError):
         _validate_synthetic_atlas_database(database_name)
+
+
+def test_cleanup_attempts_all_collections_and_always_closes_client():
+    deleted: dict[str, list[ObjectId]] = {}
+    closed = []
+
+    class _FakeCollection:
+        def __init__(self, name: str, *, fail: bool = False):
+            self.name = name
+            self.fail = fail
+
+        def delete_many(self, query: dict):
+            if self.fail:
+                raise RuntimeError("synthetic-cleanup-failure")
+            deleted[self.name] = list(query["_id"]["$in"])
+
+    class _FakeClient:
+        def close(self):
+            closed.append(True)
+
+    id_a, id_b, id_c = ObjectId(), ObjectId(), ObjectId()
+    fake_db = {
+        "ai_embeddings": _FakeCollection("ai_embeddings", fail=True),
+        "ai_job_embeddings": _FakeCollection("ai_job_embeddings"),
+        "applications": _FakeCollection("applications"),
+        "job_requisitions": _FakeCollection("job_requisitions"),
+    }
+    failed = _cleanup_created_documents(
+        fake_db,
+        {
+            "ai_embeddings": [id_a],
+            "ai_job_embeddings": [id_b],
+            "applications": [id_c],
+            "job_requisitions": [],
+        },
+        _FakeClient(),
+    )
+    assert failed == ["ai_embeddings"]
+    assert deleted == {"ai_job_embeddings": [id_b], "applications": [id_c]}
+    assert closed == [True]
 
 
 @pytest.mark.skipif(
@@ -170,6 +229,10 @@ def test_atlas_live_vector_search_smoke():
     assessment_in_scope_id = ObjectId()
     assessment_orphan_id = ObjectId()
     assessment_other_job_id = ObjectId()
+    job_emb_id = ObjectId()
+    emb_in_scope_id = ObjectId()
+    emb_orphan_id = ObjectId()
+    emb_other_job_id = ObjectId()
     recruiter_id = ObjectId()
     unassigned_interviewer_id = ObjectId()
 
@@ -177,33 +240,31 @@ def test_atlas_live_vector_search_smoke():
     run_orphan = secrets.token_hex(16)
     run_other_job = secrets.token_hex(16)
 
+    # In-memory staff actor contexts; execute_semantic_matching never queries db.internal_users.
+    recruiter_doc = {
+        "_id": recruiter_id,
+        "roles": ["recruiter"],
+        "active": True,
+    }
+    unassigned_interviewer_doc = {
+        "_id": unassigned_interviewer_id,
+        "roles": ["interviewer"],
+        "active": True,
+    }
+
+    # Pre-register all synthetic _ids before any database write so partial failures still clean up.
     created_ids: dict[str, list[ObjectId]] = {
-        "ai_embeddings": [],
-        "ai_job_embeddings": [],
-        "applications": [],
-        "job_requisitions": [],
-        "internal_users": [],
+        "ai_embeddings": [emb_in_scope_id, emb_orphan_id, emb_other_job_id],
+        "ai_job_embeddings": [job_emb_id],
+        "applications": [app_in_scope_id, app_unpublished_id, app_other_job_id],
+        "job_requisitions": [job_a_id, job_b_id],
     }
 
     client = MongoClient(uri, serverSelectionTimeoutMS=5000, tz_aware=True)
     db = client[database_name]
+    test_succeeded = False
 
     try:
-        recruiter_doc = {
-            "_id": recruiter_id,
-            "roles": ["recruiter"],
-            "active": True,
-            "synthetic_optin_tag": run_tag,
-        }
-        unassigned_interviewer_doc = {
-            "_id": unassigned_interviewer_id,
-            "roles": ["interviewer"],
-            "active": True,
-            "synthetic_optin_tag": run_tag,
-        }
-        db.internal_users.insert_many([recruiter_doc, unassigned_interviewer_doc])
-        created_ids["internal_users"].extend([recruiter_id, unassigned_interviewer_id])
-
         db.job_requisitions.insert_many(
             [
                 {
@@ -222,7 +283,6 @@ def test_atlas_live_vector_search_smoke():
                 },
             ]
         )
-        created_ids["job_requisitions"].extend([job_a_id, job_b_id])
 
         db.applications.insert_many(
             [
@@ -280,53 +340,58 @@ def test_atlas_live_vector_search_smoke():
                 },
             ]
         )
-        created_ids["applications"].extend(
-            [app_in_scope_id, app_unpublished_id, app_other_job_id]
-        )
 
-        job_emb_doc = prepare_job_embedding_document(
-            job_id=job_a_id,
-            job_criteria_version=criteria_ver,
-            vector=_synthetic_vector(1.0, 0.0),
-            metadata=metadata,
-            created_at=now,
-        )
-        created_ids["ai_job_embeddings"].append(
-            db.ai_job_embeddings.insert_one(job_emb_doc).inserted_id
-        )
+        job_emb_doc = {
+            "_id": job_emb_id,
+            **prepare_job_embedding_document(
+                job_id=job_a_id,
+                job_criteria_version=criteria_ver,
+                vector=_synthetic_vector(1.0, 0.0),
+                metadata=metadata,
+                created_at=now,
+            ),
+        }
+        db.ai_job_embeddings.insert_one(job_emb_doc)
 
         emb_docs = [
-            prepare_embedding_document(
-                application_id=app_in_scope_id,
-                run_id=run_in_scope,
-                assessment_id=assessment_in_scope_id,
-                job_id=job_a_id,
-                vector=_synthetic_vector(0.95, 0.31225),
-                metadata=metadata,
-                created_at=now,
-            ),
-            prepare_embedding_document(
-                application_id=app_unpublished_id,
-                run_id=run_orphan,
-                assessment_id=assessment_orphan_id,
-                job_id=job_a_id,
-                vector=_synthetic_vector(1.0, 0.0),
-                metadata=metadata,
-                created_at=now,
-            ),
-            prepare_embedding_document(
-                application_id=app_other_job_id,
-                run_id=run_other_job,
-                assessment_id=assessment_other_job_id,
-                job_id=job_b_id,
-                vector=_synthetic_vector(1.0, 0.0),
-                metadata=metadata,
-                created_at=now,
-            ),
+            {
+                "_id": emb_in_scope_id,
+                **prepare_embedding_document(
+                    application_id=app_in_scope_id,
+                    run_id=run_in_scope,
+                    assessment_id=assessment_in_scope_id,
+                    job_id=job_a_id,
+                    vector=_synthetic_vector(0.95, 0.31225),
+                    metadata=metadata,
+                    created_at=now,
+                ),
+            },
+            {
+                "_id": emb_orphan_id,
+                **prepare_embedding_document(
+                    application_id=app_unpublished_id,
+                    run_id=run_orphan,
+                    assessment_id=assessment_orphan_id,
+                    job_id=job_a_id,
+                    vector=_synthetic_vector(1.0, 0.0),
+                    metadata=metadata,
+                    created_at=now,
+                ),
+            },
+            {
+                "_id": emb_other_job_id,
+                **prepare_embedding_document(
+                    application_id=app_other_job_id,
+                    run_id=run_other_job,
+                    assessment_id=assessment_other_job_id,
+                    job_id=job_b_id,
+                    vector=_synthetic_vector(1.0, 0.0),
+                    metadata=metadata,
+                    created_at=now,
+                ),
+            },
         ]
-        created_ids["ai_embeddings"].extend(
-            db.ai_embeddings.insert_many(emb_docs).inserted_ids
-        )
+        db.ai_embeddings.insert_many(emb_docs)
 
         # Short bounded poll for Atlas Vector Search eventual index visibility.
         deadline = time.monotonic() + _INDEX_VISIBILITY_TIMEOUT_SECONDS
@@ -376,8 +441,11 @@ def test_atlas_live_vector_search_smoke():
         validate_payload(interviewer_result, "SemanticMatchResponse")
         assert interviewer_result["state"] == "empty"
         assert interviewer_result["matches"] == []
+        test_succeeded = True
     finally:
-        for collection_name, ids in created_ids.items():
-            if ids:
-                db[collection_name].delete_many({"_id": {"$in": ids}})
-        client.close()
+        failed_collections = _cleanup_created_documents(db, created_ids, client)
+        if test_succeeded and failed_collections:
+            raise RuntimeError(
+                "Atlas opt-in cleanup failed for collections: "
+                + ", ".join(failed_collections)
+            )
