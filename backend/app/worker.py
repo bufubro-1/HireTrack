@@ -148,6 +148,9 @@ def run_loop(
 
     # A stop during the expired-claim scan must not lead to a new lease write.
     options = {"policy": policy, "real_data": False, "should_stop": stop.is_set}
+    embed = getattr(provider, "embed", None)
+    if callable(embed):
+        options["embedder"] = embed
     if watchdog is not None:
         options["watchdog"] = watchdog
     failures = 0

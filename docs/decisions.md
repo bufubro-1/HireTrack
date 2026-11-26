@@ -10,6 +10,23 @@ that depends on them. The PM clarifies priority and target dates during the week
 check. An item is closed only when a dated decision/review link, an affected contract
 or test update, and approval from the relevant owners are recorded.
 
+## DEL-03-02-D01 / #99 Addendum — Worker provider timeout, attempt ceiling, and embedder wiring — 26 November 2026
+
+**Status** — Dated addendum recorded at PM Efe Emin Uzundemir's (`@bufubro-1`) direction in response to [PR #258](https://github.com/bufubro-1/HireTrack/pull/258) review (`@Emoli22`). The historical 14 November DEL-03-02-D01 and #99 provider-transport records below remain preserved unchanged. Independent re-review of PR #258 remains required.
+
+**Tracking** — [#99](https://github.com/bufubro-1/HireTrack/issues/99), [#142](https://github.com/bufubro-1/HireTrack/issues/142), [#75](https://github.com/bufubro-1/HireTrack/issues/75), DEL-03-02-D01, [PR #258](https://github.com/bufubro-1/HireTrack/pull/258) (`UC-03`, `FR-06`–`08`/`18`, `NFR-05`/`06`).
+
+- **Live smoke evidence (#99):** Synthetic live Gemini runs showed `gemini-3.6-flash` generation calls taking **48.7–68.2 s** (run #1 timed out twice at 45 s; run #2 completed in 68.15 s; run #4 EN profile extraction took 48.706 s), exceeding the prior 45-second per-call bound. Live `GeminiProvider.embed` (`gemini-embedding-001`, 768-d) also succeeded on both synthetic Turkish and English resumes (~0.35 s in runs #3 and #4).
+- **Updated initial MVP worker policy (`INITIAL_MVP_POLICY`):**
+  - `provider_timeout_seconds`: **90.0 seconds** (updated from 45.0 s).
+  - `lease_seconds`: **315 seconds** (updated from 180 s). Single-stage worst-case call and backoff budget is `3 × 90 + 2 + 8 = 280 s`, preserving the `35.0 s` per-stage slack for the `15.0 s` MongoDB operation deadline (`INITIAL_WORKER_MONGO_TIMEOUTS`).
+  - `max_lease_seconds`: **1020 seconds** (updated from 600 s). With `provider.embed` wired as the optional third provider stage (`EMBEDDING_FAILED` is retryable in `TRANSIENT_CODES`), the three-stage worst-case provider budget is `3 × 280 = 840 s`. A `1020 s` ceiling leaves `180.0 s` of cumulative slack for S3 read, PDF extraction/masking, requisition lookup, four stage lease renewals, assessment storage, and fenced publication (enforced in `MongoTimeouts.check_against` against the 11 required database operations — `4 × 2` renewal ops + requisition read + insert + fenced update = `165.0 s` minimum; the 3-op non-matching renewal fallback and S3/extraction time remain outside that check).
+  - `max_attempts`: **3 total worker attempts** (unchanged).
+- **Operational impact and preserved gates:**
+  - Raising `lease_seconds` to `315 s` extends the crash-reclaim window from `180 s` to up to `315 s` for an abruptly crashed or SIGTERM-terminated attempt. `compose.staging.yaml` `stop_grace_period: 60s` remains shorter than one stage and is tracked as a non-blocking follow-up for `#144` / runbook documentation rather than changed here.
+  - Wiring `provider.embed` in `app.worker.run_loop` executes optional stage 4 (`EMBEDDING`, non-fatal on failure) on the masked-text `CandidateProfile` and records `embedding_model_version` and `ai.embedding.*` audit metadata; raw embedding vectors remain excluded from `ai_assessments` persistence (`PipelineResult.to_persistence`).
+  - `WORKER_ENABLED` remains `false` by default in code and `compose.staging.yaml`. Emirhan's operational clock-source, clock-skew, and runtime confirmation under `#75` (DEL-03-02-D01 condition 4) and separate PM enablement authorization still apply before setting `WORKER_ENABLED=true`.
+
 ## COURSE-DEADLINE-01 — Software Testing Report postponed to 29 November 2026 — 19 November 2026
 
 **Status** — Schedule update recorded at PM Efe Emin Uzundemir's (`@bufubro-1`) direction.
