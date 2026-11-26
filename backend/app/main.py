@@ -21,6 +21,7 @@ from app.applications import router as applications_router
 from app.application_workflow import router as workflow_router
 from app.reanalysis import router as reanalysis_router
 from app.interview_workflow import router as interview_router
+from app.semantic_matching import router as semantic_matching_router
 from app.resume_storage import ResumeStore
 from app.s3_client import build_s3_client
 from app import storage_config
@@ -163,6 +164,7 @@ def create_app(settings: Settings | None = None, *, resume_store: ResumeStore | 
     app.include_router(workflow_router, prefix=runtime_settings.api_prefix)
     app.include_router(reanalysis_router, prefix=runtime_settings.api_prefix)
     app.include_router(interview_router, prefix=runtime_settings.api_prefix)
+    app.include_router(semantic_matching_router, prefix=runtime_settings.api_prefix)
     app.include_router(candidate_access_router, prefix=runtime_settings.api_prefix)
 
     @app.middleware("http")
