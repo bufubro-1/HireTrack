@@ -118,7 +118,7 @@ application and PDF are preserved.
 
 | Topic | Rule (proposal) |
 |---|---|
-| Data sent to LLM | Only resume text and job qualification criteria. Rule-based masking (W2-D09a): email, phone, URL, Turkish national ID number (T.C. kimlik no), and IBAN are replaced with placeholders. **Residual risk:** names and physical addresses are not caught, and rule-based methods may not catch all personal data; therefore, data scope (synthetic only in MVP) and provider configuration are applied together. |
+| Data sent to LLM | Only resume text and job qualification criteria. Rule-based masking (W2-D09a): email, phone, URL, Turkish national ID number (T.C. kimlik no), and IBAN are replaced with placeholders. A date range that stands on its own (for example `01.2019 - 03.2021`, years 1950-2099 in order) is not treated as a phone number; digits that precede it on the same line make the whole run a phone candidate again. **Residual risk:** names and physical addresses are not caught, and rule-based methods may not catch all personal data; therefore, data scope (synthetic only in MVP) and provider configuration are applied together. |
 | Provider configuration | In MVP, the Gemini API free tier and **synthetic data only** are used (W2-D08); under the free tier, data may be used by Google for product improvement. For real candidate data, it is mandatory that the provider does not use data for training and minimizes retention (paid tier); real data is never sent until the gate checklist in [decision record §1.4](../reports/kaan/WEEK_02_DECISIONS.md) is completed. |
 | Stored | Structured profile (only `skills`, `experience`, `education` fields), assessment, and audit references. |
 | Not stored | Raw resume text, prompt, raw provider response, API keys. |
