@@ -70,9 +70,11 @@ class WorkerPolicy:
 
 # 3 x 90 s + 2 s + 8 s = 280 s per provider stage, inside a 315 s lease (35 s per-stage slack).
 # Across 3 provider stages (profile, assessment, optional embedding): 3 x 280 s = 840 s inside a
-# 1020 s ceiling (180 s cumulative slack for extraction, renewals, assessment insert, and fenced
-# update). Updated from 45 s / 180 s / 600 s per the 26 November 2026 addendum in docs/decisions.md
-# after live Gemini smoke runs #1, #2, and #4 (#99) showed gemini-3.6-flash reaching 48.7–68.2 s.
+# 1050 s ceiling (210 s cumulative slack > 12 x 15 s = 180 s for extraction, renewals, assessment
+# insert, optional ai_embeddings insert, and fenced update). Updated from 45 s / 180 s / 600 s to
+# 90 s / 315 s / 1020 s after live Gemini smoke runs #1, #2, and #4 (#99), and increased by +30 s
+# (1020 -> 1050 s) to accommodate the 12th required DB operation (ai_embeddings.insert_one) per the
+# dated 26 November 2026 Phase B addendum in docs/decisions.md.
 INITIAL_MVP_POLICY = WorkerPolicy(
-    lease_seconds=315, max_lease_seconds=1020, max_attempts=3, provider_timeout_seconds=90.0
+    lease_seconds=315, max_lease_seconds=1050, max_attempts=3, provider_timeout_seconds=90.0
 )

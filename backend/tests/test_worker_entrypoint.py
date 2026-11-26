@@ -748,3 +748,245 @@ def test_mongo_timeouts_that_do_not_fit_the_lease_fail_closed_before_connecting(
     components = WorkerComponents(worker.default_components().open_database, recorder.build_provider)
     assert run_main(enabled_settings(mongodb_uri=SECRET_URI), recorder, components=components) == EXIT_CONFIG
     assert opened == []
+
+
+# --- semantic matching embedding metadata and idle job embedding sync (#100 Phase B) ----------
+
+
+def _matching_metadata(index_version: str = "idx-v1"):
+    from app.ai.embeddings import (
+        MATCHING_DIMENSIONS,
+        MATCHING_MODEL,
+        MATCHING_NORMALIZATION,
+        MATCHING_TEXT_PREP_VERSION,
+        EmbeddingMetadata,
+    )
+
+    return EmbeddingMetadata(
+        model=MATCHING_MODEL,
+        dimensions=MATCHING_DIMENSIONS,
+        normalization=MATCHING_NORMALIZATION,
+        text_prep_version=MATCHING_TEXT_PREP_VERSION,
+        index_version=index_version,
+    )
+
+
+class JobSyncProvider:
+    def embed(self, profile):
+        return [0.1]
+
+    def embed_job(self, qualifications):
+        return [0.1]
+
+
+def test_main_wires_configured_embedding_metadata_and_omits_it_when_unconfigured(store):
+    recorder = Recorder()
+    stop_unconfigured = threading.Event()
+    process_unconfigured = Process(stop_unconfigured, [None])
+    assert run_main(enabled_settings(), recorder, process=process_unconfigured, stop=stop_unconfigured) == 0
+    assert "embedding_metadata" not in process_unconfigured.calls[0][3]
+
+    stop_configured = threading.Event()
+    process_configured = Process(stop_configured, [None])
+    settings = enabled_settings(
+        atlas_vector_index_version="idx-v2",
+        gemini_embedding_model_id="gemini-embedding-001",
+    )
+    assert run_main(settings, recorder, process=process_configured, stop=stop_configured) == 0
+    assert process_configured.calls[0][3]["embedding_metadata"] == _matching_metadata("idx-v2")
+
+
+def test_run_loop_leaves_process_kwargs_unchanged_and_skips_job_sync_when_metadata_is_none():
+    stop = threading.Event()
+    waits = []
+    synced = []
+
+    class Stop:
+        def is_set(self):
+            return stop.is_set()
+
+        def wait(self, seconds):
+            waits.append(seconds)
+            stop.set()
+            return True
+
+    process = Process(stop, [None])
+    code = run_loop(
+        "db",
+        "store",
+        JobSyncProvider(),
+        stop=Stop(),
+        policy=INITIAL_MVP_POLICY,
+        poll_seconds=3.0,
+        process=process,
+        sync_job_embedding=lambda *args, **kwargs: synced.append((args, kwargs)),
+    )
+    assert code == 0
+    assert "embedding_metadata" not in process.calls[0][3]
+    assert synced == []
+    assert waits == [3.0]
+
+
+def test_run_loop_syncs_job_embeddings_on_idle_ticks_resets_cooldown_and_continues_without_poll_sleep(caplog):
+    caplog.set_level(logging.INFO)
+    stop = threading.Event()
+    waits = []
+    sync_calls = []
+    sync_results = [
+        {"job_id": "job-1", "job_criteria_version": "jc1-0123456789abcdef", "status": "completed", "vector": [9.9]},
+        None,
+    ]
+
+    class Stop:
+        def is_set(self):
+            return stop.is_set()
+
+        def wait(self, seconds):
+            if stop.is_set():
+                return True
+            waits.append(seconds)
+            return False
+
+    def fake_sync(db, provider, *, embedding_metadata, real_data):
+        sync_calls.append((db, provider, embedding_metadata, real_data))
+        return sync_results.pop(0)
+
+    metadata = _matching_metadata()
+    provider = JobSyncProvider()
+    # 1) provider failure -> 60 s cooldown
+    # 2) idle -> sync completes -> resets cooldown, no poll sleep
+    # 3) idle -> sync returns None -> poll sleep (1.0 s)
+    # 4) provider failure -> 60 s cooldown (proving step 2 reset cooldown instead of doubling to 120 s)
+    process = Process(
+        stop,
+        [
+            _finished("failed", "PROVIDER_ERROR"),
+            None,
+            None,
+            _finished("failed", "PROVIDER_ERROR"),
+        ],
+    )
+    code = run_loop(
+        "db",
+        "store",
+        provider,
+        stop=Stop(),
+        policy=INITIAL_MVP_POLICY,
+        poll_seconds=1.0,
+        embedding_metadata=metadata,
+        process=process,
+        sync_job_embedding=fake_sync,
+    )
+    assert code == 0
+    assert len(sync_calls) == 2
+    assert sync_calls[0] == ("db", provider, metadata, False)
+    assert all(call[3]["embedding_metadata"] == metadata for call in process.calls)
+    assert waits == [60.0, 1.0, 60.0]
+    assert "job=job-1" in caplog.text and "status=completed" in caplog.text
+    assert "9.9" not in caplog.text
+
+
+@pytest.mark.parametrize("anomaly", ["PROVIDER_ERROR", "PROVIDER_TIMEOUT"])
+def test_run_loop_applies_provider_cooldown_on_job_embedding_provider_failures(anomaly, caplog):
+    caplog.set_level(logging.INFO)
+    stop = threading.Event()
+    waits = []
+    sync_results = [
+        {"job_id": "job-1", "status": "failed", "anomaly_code": anomaly},
+        {"job_id": "job-1", "status": "failed", "anomaly_code": anomaly},
+    ]
+
+    class Stop:
+        def is_set(self):
+            return stop.is_set()
+
+        def wait(self, seconds):
+            if stop.is_set():
+                return True
+            waits.append(seconds)
+            return False
+
+    process = Process(stop, [None, None])
+    code = run_loop(
+        "db",
+        "store",
+        JobSyncProvider(),
+        stop=Stop(),
+        policy=INITIAL_MVP_POLICY,
+        poll_seconds=1.0,
+        embedding_metadata=_matching_metadata(),
+        process=process,
+        sync_job_embedding=lambda *args, **kwargs: sync_results.pop(0),
+    )
+    assert code == 0
+    assert waits == [60.0, 120.0]
+    assert anomaly in caplog.text
+
+
+def test_run_loop_waits_poll_seconds_on_non_provider_job_embedding_failure():
+    stop = threading.Event()
+    waits = []
+
+    class Stop:
+        def is_set(self):
+            return stop.is_set()
+
+        def wait(self, seconds):
+            if stop.is_set():
+                return True
+            waits.append(seconds)
+            return False
+
+    process = Process(stop, [None])
+    code = run_loop(
+        "db",
+        "store",
+        JobSyncProvider(),
+        stop=Stop(),
+        policy=INITIAL_MVP_POLICY,
+        poll_seconds=4.0,
+        embedding_metadata=_matching_metadata(),
+        process=process,
+        sync_job_embedding=lambda *args, **kwargs: {
+            "job_id": "job-1",
+            "status": "failed",
+            "anomaly_code": "EMBEDDING_FAILED",
+        },
+    )
+    assert code == 0
+    assert waits == [4.0]
+
+
+def test_run_loop_handles_unexpected_sync_job_embedding_exception_through_loop_backoff(caplog):
+    stop = threading.Event()
+    waits = []
+
+    class Stop:
+        def is_set(self):
+            return stop.is_set()
+
+        def wait(self, seconds):
+            waits.append(seconds)
+            return False
+
+    def exploding_sync(*args, **kwargs):
+        raise RuntimeError(f"driver detail {SECRET_URI}")
+
+    process = Process(stop, [None, None, None])
+    code = run_loop(
+        "db",
+        "store",
+        JobSyncProvider(),
+        stop=Stop(),
+        policy=INITIAL_MVP_POLICY,
+        poll_seconds=1.0,
+        embedding_metadata=_matching_metadata(),
+        process=process,
+        sync_job_embedding=exploding_sync,
+        max_consecutive_failures=2,
+        failure_backoff_seconds=2.5,
+    )
+    assert code == EXIT_RETRY == 75
+    assert waits == [2.5]
+    assert "RuntimeError" in caplog.text
+    assert SECRET_URI not in caplog.text and "driver detail" not in caplog.text

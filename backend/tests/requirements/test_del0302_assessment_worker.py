@@ -4,22 +4,33 @@ Deterministic mongomock interleavings with the mock provider and synthetic data 
 are not a demonstration against a real MongoDB server or a hosted model.
 """
 
+import math
 import os
 import signal
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from bson import ObjectId
+from pymongo.errors import PyMongoError
 
+from app.ai.embeddings import (
+    MATCHING_DIMENSIONS,
+    MATCHING_MODEL,
+    MATCHING_NORMALIZATION,
+    MATCHING_TEXT_PREP_VERSION,
+    EmbeddingMetadata,
+)
+from app.ai.gemini import GeminiProvider, ProviderRateLimited
+from app.ai.provenance import job_criteria_version
 from app.ai.provider import MockProvider, RealDataNotAllowed
-from app.ai.runner import ProviderError
+from app.ai.runner import ProviderError, ProviderTimeout, SchemaMismatch
 from app.ai.schemas import CandidateProfile
 from app.application_workflow import StoredAssessment
-from app.ai.gemini import GeminiProvider
-from app.assessment_worker import process_one_assessment
+from app.assessment_worker import process_one_assessment, sync_one_job_embedding
 from app.attempt_watchdog import AttemptWatchdog
-from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 from app.resume_processing import claim_resume_job
+from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
 from tests.application_support import accepted_resume, application_environment, staff_headers
 
@@ -154,10 +165,11 @@ class SlowInserts:
         return getattr(self.collection, name)
 
 
-def wrapped(db, *, on_update=None, jobs=None, assessments=None, on_claim=None):
+def wrapped(db, *, on_update=None, jobs=None, assessments=None, embeddings=None, on_claim=None):
     return SimpleNamespace(
         applications=Apps(db.applications, on_update, on_claim),
         ai_assessments=assessments or db.ai_assessments,
+        ai_embeddings=embeddings or db.ai_embeddings,
         job_requisitions=jobs or db.job_requisitions,
     )
 
@@ -897,3 +909,306 @@ def test_without_a_watchdog_the_worker_behaves_as_before(monkeypatch):
     with application_environment(monkeypatch) as (client, db, store, job_id, _):
         prepared(client, store, db, job_id)
         assert work(db, store)["committed"] is True
+
+
+# --- fenced ai_embeddings persistence and job embedding sync (#100 Phase B) ----------------
+
+
+def matching_metadata(index_version: str = "idx-v1") -> EmbeddingMetadata:
+    return EmbeddingMetadata(
+        model=MATCHING_MODEL,
+        dimensions=MATCHING_DIMENSIONS,
+        normalization=MATCHING_NORMALIZATION,
+        text_prep_version=MATCHING_TEXT_PREP_VERSION,
+        index_version=index_version,
+    )
+
+
+def synthetic_vector(scale: float = 3.0) -> list[float]:
+    return [scale if index == 0 else 0.0 for index in range(MATCHING_DIMENSIONS)]
+
+
+def matching_embedder(vector=None, *, model_version: str = MATCHING_MODEL):
+    def embed(profile):
+        return list(synthetic_vector() if vector is None else vector)
+
+    embed.embedding_model_version = model_version
+    return embed
+
+
+class FailingEmbeddings:
+    def insert_one(self, document, *args, **kwargs):
+        raise PyMongoError("synthetic-embedding-driver-secret")
+
+
+class JobEmbeddingProvider(MockProvider):
+    def __init__(self, *, vector=None, error=None, profile=None):
+        super().__init__(profile or candidate_profile())
+        self.vector = synthetic_vector() if vector is None else vector
+        self.error = error
+        self.job_calls = []
+
+    def embed_job(self, qualifications):
+        self.job_calls.append(qualifications)
+        if self.error is not None:
+            raise self.error
+        return list(self.vector)
+
+
+def test_process_one_assessment_persists_normalized_ai_embedding_when_metadata_configured(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before = human_state(db)
+        metadata = matching_metadata()
+        outcome = work(
+            db,
+            store,
+            embedder=matching_embedder(),
+            embedding_metadata=metadata,
+        )
+        assert outcome["committed"] is True and outcome["processing_status"] == "completed"
+        resume = resume_of(db)
+        stored_assessment = db.ai_assessments.find_one({"_id": resume["assessment_id"]})
+        assert "vector" not in stored_assessment
+        stored_embedding = db.ai_embeddings.find_one({"assessment_id": resume["assessment_id"]})
+        assert stored_embedding is not None
+        assert stored_embedding["application_id"] == app_id
+        assert stored_embedding["run_id"] == resume["run_id"]
+        assert stored_embedding["assessment_id"] == resume["assessment_id"]
+        assert stored_embedding["job_id"] == ObjectId(job_id)
+        for key, value in metadata.document_fields().items():
+            assert stored_embedding[key] == value
+        assert len(stored_embedding["vector"]) == MATCHING_DIMENSIONS
+        assert math.isclose(math.hypot(*stored_embedding["vector"]), 1.0, rel_tol=1e-9, abs_tol=1e-9)
+        assert stored_embedding["vector"][0] == pytest.approx(1.0)
+        assert stored_embedding["created_at"].replace(tzinfo=UTC) == NOW
+        assert human_state(db) == before
+
+
+@pytest.mark.parametrize(
+    "bad_metadata",
+    [
+        object(),
+        {"model": MATCHING_MODEL},
+        EmbeddingMetadata(
+            model="other-model",
+            dimensions=MATCHING_DIMENSIONS,
+            normalization=MATCHING_NORMALIZATION,
+            text_prep_version=MATCHING_TEXT_PREP_VERSION,
+            index_version="idx-v1",
+        ),
+        EmbeddingMetadata(
+            model=MATCHING_MODEL,
+            dimensions=1536,
+            normalization=MATCHING_NORMALIZATION,
+            text_prep_version=MATCHING_TEXT_PREP_VERSION,
+            index_version="idx-v1",
+        ),
+        EmbeddingMetadata(
+            model=MATCHING_MODEL,
+            dimensions=MATCHING_DIMENSIONS,
+            normalization=MATCHING_NORMALIZATION,
+            text_prep_version=MATCHING_TEXT_PREP_VERSION,
+            index_version="bad version!",
+        ),
+    ],
+)
+def test_process_one_assessment_rejects_invalid_embedding_metadata_before_claiming(monkeypatch, bad_metadata):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        claims = []
+        with pytest.raises(ValueError, match="embedding_metadata"):
+            work(
+                wrapped(db, on_claim=claims.append),
+                store,
+                embedder=matching_embedder(),
+                embedding_metadata=bad_metadata,
+            )
+        assert claims == []
+        assert resume_of(db)["attempt"] == 0 and resume_of(db)["processing_status"] == "pending"
+
+
+def test_embedding_persistence_failure_does_not_block_or_leak_into_assessment_publication(monkeypatch, caplog):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        before = human_state(db)
+        outcome = work(
+            wrapped(db, embeddings=FailingEmbeddings()),
+            store,
+            embedder=matching_embedder(),
+            embedding_metadata=matching_metadata(),
+        )
+        assert outcome["committed"] is True and outcome["processing_status"] == "completed"
+        resume = resume_of(db)
+        assert resume["assessment_id"] == db.ai_assessments.find_one({"application_id": app_id})["_id"]
+        assert db.ai_embeddings.count_documents({}) == 0
+        dump = repr(db.applications.find_one()) + repr(db.ai_assessments.find_one()) + caplog.text
+        assert "synthetic-embedding-driver-secret" not in dump
+        assert human_state(db) == before
+
+
+def test_lost_lease_leaves_ai_embedding_as_unreferenced_orphan(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        app_id, _ = prepared(client, store, db, job_id)
+        clock = Clock()
+        metadata = matching_metadata()
+        # Advance clock past the 60 s lease during assessment insert so the fenced update fails.
+        slow_db = wrapped(db, assessments=SlowInserts(db.ai_assessments, clock, 61))
+        outcome = work(
+            slow_db,
+            store,
+            clock=clock,
+            embedder=matching_embedder(),
+            embedding_metadata=metadata,
+        )
+        assert outcome["committed"] is False and outcome["assessment_id"] is None
+        assert "assessment_id" not in resume_of(db)
+        orphan_assessment = db.ai_assessments.find_one({"application_id": app_id})
+        orphan_embedding = db.ai_embeddings.find_one({"application_id": app_id})
+        assert orphan_assessment is not None and orphan_embedding is not None
+        assert orphan_embedding["assessment_id"] == orphan_assessment["_id"]
+
+
+def test_mismatched_embedder_model_skips_ai_embeddings_without_failing_assessment(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        prepared(client, store, db, job_id)
+        outcome = work(
+            db,
+            store,
+            embedder=matching_embedder(model_version="other-embedding-model"),
+            embedding_metadata=matching_metadata(),
+        )
+        assert outcome["committed"] is True
+        assert db.ai_embeddings.count_documents({}) == 0
+
+
+def test_sync_one_job_embedding_embeds_once_skips_existing_and_reembeds_on_criteria_change(monkeypatch):
+    with application_environment(monkeypatch) as (_, db, _, job_id, _):
+        db.job_requisitions.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"qualifications": {"required": REQUIRED, "preferred": PREFERRED}}},
+        )
+        provider = JobEmbeddingProvider()
+        metadata = matching_metadata()
+        clock = Clock()
+
+        first = sync_one_job_embedding(db, provider, embedding_metadata=metadata, real_data=False, clock=clock)
+        expected_v1 = job_criteria_version(REQUIRED, PREFERRED)
+        assert first == {"job_id": job_id, "job_criteria_version": expected_v1, "status": "completed"}
+        assert len(provider.job_calls) == 1
+        stored = db.ai_job_embeddings.find_one({"job_id": ObjectId(job_id), "job_criteria_version": expected_v1})
+        assert stored is not None
+        for key, value in metadata.document_fields().items():
+            assert stored[key] == value
+        assert len(stored["vector"]) == MATCHING_DIMENSIONS
+        assert math.isclose(math.hypot(*stored["vector"]), 1.0, rel_tol=1e-9, abs_tol=1e-9)
+        assert stored["created_at"].replace(tzinfo=UTC) == NOW
+
+        # Second call sees the existing version and skips without calling the provider.
+        assert sync_one_job_embedding(db, provider, embedding_metadata=metadata, real_data=False, clock=clock) is None
+        assert len(provider.job_calls) == 1
+
+        # Changing qualifications changes job_criteria_version and triggers a new job embedding.
+        updated_required = ["Python experience", "MongoDB experience"]
+        db.job_requisitions.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"qualifications": {"required": updated_required, "preferred": PREFERRED}}},
+        )
+        expected_v2 = job_criteria_version(updated_required, PREFERRED)
+        assert expected_v2 != expected_v1
+        clock.advance(30)
+        second = sync_one_job_embedding(db, provider, embedding_metadata=metadata, real_data=False, clock=clock)
+        assert second == {"job_id": job_id, "job_criteria_version": expected_v2, "status": "completed"}
+        assert len(provider.job_calls) == 2
+        assert db.ai_job_embeddings.count_documents({"job_id": ObjectId(job_id)}) == 2
+
+
+def test_sync_one_job_embedding_skips_empty_qualifications_and_unpublished_requisitions(monkeypatch):
+    with application_environment(monkeypatch) as (_, db, _, job_id, _):
+        # The seeded published job starts with empty qualifications.
+        db.job_requisitions.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"qualifications": {"required": ["   "], "preferred": []}}},
+        )
+        db.job_requisitions.insert_one(
+            {
+                "_id": ObjectId(),
+                "status": "draft",
+                "qualifications": {"required": REQUIRED, "preferred": PREFERRED},
+            }
+        )
+        provider = JobEmbeddingProvider()
+        outcome = sync_one_job_embedding(db, provider, embedding_metadata=matching_metadata(), real_data=False)
+        assert outcome is None
+        assert provider.job_calls == []
+        assert db.ai_job_embeddings.count_documents({}) == 0
+
+
+def test_sync_one_job_embedding_enforces_real_data_guard_and_metadata_validation(monkeypatch):
+    with application_environment(monkeypatch) as (_, db, _, job_id, _):
+        db.job_requisitions.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"qualifications": {"required": REQUIRED, "preferred": PREFERRED}}},
+        )
+        provider = JobEmbeddingProvider()
+        with pytest.raises(RealDataNotAllowed):
+            sync_one_job_embedding(db, provider, embedding_metadata=matching_metadata(), real_data=True)
+        assert provider.job_calls == []
+
+        with pytest.raises(ValueError, match="embedding_metadata"):
+            sync_one_job_embedding(db, provider, embedding_metadata="invalid", real_data=False)
+        assert provider.job_calls == []
+
+        # Provider without callable embed_job returns None safely.
+        assert (
+            sync_one_job_embedding(db, MockProvider(), embedding_metadata=matching_metadata(), real_data=False)
+            is None
+        )
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_code"),
+    [
+        (ProviderTimeout("secret-timeout-detail"), "PROVIDER_TIMEOUT"),
+        (ProviderError("secret-provider-detail"), "PROVIDER_ERROR"),
+        (ProviderRateLimited("secret-rate-limit-detail"), "PROVIDER_ERROR"),
+        (SchemaMismatch("secret-schema-detail"), "EMBEDDING_FAILED"),
+        (ValueError("secret-vector-detail"), "EMBEDDING_FAILED"),
+    ],
+)
+def test_sync_one_job_embedding_returns_sanitized_failure_on_provider_and_schema_errors(
+    monkeypatch, error, expected_code
+):
+    with application_environment(monkeypatch) as (_, db, _, job_id, _):
+        db.job_requisitions.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"qualifications": {"required": REQUIRED, "preferred": PREFERRED}}},
+        )
+        provider = JobEmbeddingProvider(error=error)
+        outcome = sync_one_job_embedding(db, provider, embedding_metadata=matching_metadata(), real_data=False)
+        assert outcome == {"job_id": job_id, "status": "failed", "anomaly_code": expected_code}
+        assert "secret-" not in repr(outcome)
+
+
+def test_sync_one_job_embedding_returns_sanitized_failure_on_pymongo_error(monkeypatch):
+    with application_environment(monkeypatch) as (_, db, _, job_id, _):
+        db.job_requisitions.update_one(
+            {"_id": ObjectId(job_id)},
+            {"$set": {"qualifications": {"required": REQUIRED, "preferred": PREFERRED}}},
+        )
+
+        class BrokenJobEmbeddings:
+            def find_one(self, *args, **kwargs):
+                return None
+
+            def update_one(self, *args, **kwargs):
+                raise PyMongoError("secret-mongodb-uri-detail")
+
+        broken_db = SimpleNamespace(
+            job_requisitions=db.job_requisitions,
+            ai_job_embeddings=BrokenJobEmbeddings(),
+        )
+        provider = JobEmbeddingProvider()
+        outcome = sync_one_job_embedding(broken_db, provider, embedding_metadata=matching_metadata(), real_data=False)
+        assert outcome == {"job_id": job_id, "status": "failed", "anomaly_code": "EMBEDDING_FAILED"}
+        assert "secret-mongodb-uri-detail" not in repr(outcome)
