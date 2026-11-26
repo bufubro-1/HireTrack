@@ -1,12 +1,12 @@
 """The durable worker's runtime policy as one validated, immutable object (DEL-03-02-D01).
 
-The initial MVP values are the starting values the PM accepted on 14 November 2026
-(DEL-03-02-D01 in docs/decisions.md). They are not measured performance guarantees, and the
-operational confirmation (clock source and skew, runtime configuration) belongs to #75. This
-module only makes the values explicit and checks that they are consistent with each other; it
-does not enforce any runtime limit by itself: renewal stops at ``max_lease_seconds``, a lease
-that is not renewed expires, and a publication after expiry is refused, but running work is
-not cancelled.
+The initial MVP values started from the PM-accepted record on 14 November 2026 and were updated
+by the dated 26 November 2026 addendum in docs/decisions.md (DEL-03-02-D01 / #99). They are not
+measured performance guarantees, and the operational confirmation (clock source and skew,
+runtime configuration) still belongs to #75 before WORKER_ENABLED=true. This module only makes
+the values explicit and checks that they are consistent with each other; it does not enforce any
+runtime limit by itself: renewal stops at ``max_lease_seconds``, a lease that is not renewed
+expires, and a publication after expiry is refused, but running work is not cancelled.
 """
 
 from __future__ import annotations
@@ -18,6 +18,8 @@ from app.ai.processing import BACKOFF_SECONDS, MAX_TRANSIENT_RETRIES
 
 # Same ceiling as the provider adapter accepts for a single call.
 MAX_PROVIDER_TIMEOUT_SECONDS = 120.0
+# Profile extraction, criterion assessment, and optional embedding.
+PROVIDER_STAGES = 3
 
 
 @dataclass(frozen=True)
@@ -59,10 +61,18 @@ class WorkerPolicy:
 
         return (MAX_TRANSIENT_RETRIES + 1) * float(self.provider_timeout_seconds) + sum(BACKOFF_SECONDS)
 
+    @property
+    def attempt_call_budget_seconds(self) -> float:
+        """Worst-case provider call and backoff budget across all provider stages of one attempt."""
 
-# 3 x 90 s + 2 s + 8 s = 280 s per provider stage, inside a 315 s lease (35 s slack for MongoDB ops).
-# Updated from 45 s / 180 s / 600 s after live Gemini smoke runs #1, #2, and #4 (#99) showed
-# gemini-3.6-flash generation calls reaching 48.7–68.2 s.
+        return PROVIDER_STAGES * self.stage_call_budget_seconds
+
+
+# 3 x 90 s + 2 s + 8 s = 280 s per provider stage, inside a 315 s lease (35 s per-stage slack).
+# Across 3 provider stages (profile, assessment, optional embedding): 3 x 280 s = 840 s inside a
+# 1020 s ceiling (180 s cumulative slack for extraction, renewals, assessment insert, and fenced
+# update). Updated from 45 s / 180 s / 600 s per the 26 November 2026 addendum in docs/decisions.md
+# after live Gemini smoke runs #1, #2, and #4 (#99) showed gemini-3.6-flash reaching 48.7–68.2 s.
 INITIAL_MVP_POLICY = WorkerPolicy(
-    lease_seconds=315, max_lease_seconds=900, max_attempts=3, provider_timeout_seconds=90.0
+    lease_seconds=315, max_lease_seconds=1020, max_attempts=3, provider_timeout_seconds=90.0
 )

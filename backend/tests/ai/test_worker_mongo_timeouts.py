@@ -17,11 +17,12 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
 from app.worker_mongo import (
+    ATTEMPT_MONGO_OPERATIONS,
     INITIAL_WORKER_MONGO_TIMEOUTS,
     MongoTimeouts,
     build_worker_mongo_client,
 )
-from app.worker_policy import INITIAL_MVP_POLICY
+from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 
 URI = "mongodb://127.0.0.1:1"  # nothing listens here; clients built in these tests never connect
 
@@ -47,7 +48,8 @@ def test_the_worst_case_of_one_operation_is_the_driver_deadline_not_a_sum_of_pha
 
 
 def test_the_initial_values_fit_inside_the_initial_policy():
-    INITIAL_WORKER_MONGO_TIMEOUTS.check_against(INITIAL_MVP_POLICY)  # 15 s against the 35 s left after a 280 s stage
+    # 15 s fits the 35 s single-stage slack and 5 x 15 s = 75 s fits the 180 s three-stage ceiling slack
+    INITIAL_WORKER_MONGO_TIMEOUTS.check_against(INITIAL_MVP_POLICY)
 
 
 def test_an_operation_that_could_outlast_the_lease_slack_is_refused():
@@ -57,6 +59,21 @@ def test_an_operation_that_could_outlast_the_lease_slack_is_refused():
     with pytest.raises(ValueError):
         MongoTimeouts(operation_ms=120_000).check_against(INITIAL_MVP_POLICY)
     MongoTimeouts(operation_ms=34_999).check_against(INITIAL_MVP_POLICY)
+
+
+def test_a_ceiling_too_tight_for_three_provider_stages_and_mongo_ops_is_refused():
+    assert ATTEMPT_MONGO_OPERATIONS == 5
+    # 3 x 280 s = 840 s provider budget; 900 s leaves only 60 s < 5 x 15 s = 75 s
+    tight_900 = WorkerPolicy(lease_seconds=315, max_lease_seconds=900, max_attempts=3, provider_timeout_seconds=90.0)
+    with pytest.raises(ValueError):
+        INITIAL_WORKER_MONGO_TIMEOUTS.check_against(tight_900)
+    at_boundary = WorkerPolicy(lease_seconds=315, max_lease_seconds=915, max_attempts=3, provider_timeout_seconds=90.0)
+    with pytest.raises(ValueError):
+        INITIAL_WORKER_MONGO_TIMEOUTS.check_against(at_boundary)  # 75 s slack == 5 x 15 s
+    above_boundary = WorkerPolicy(
+        lease_seconds=315, max_lease_seconds=916, max_attempts=3, provider_timeout_seconds=90.0
+    )
+    INITIAL_WORKER_MONGO_TIMEOUTS.check_against(above_boundary)
 
 
 def test_a_dictionary_is_not_a_policy():

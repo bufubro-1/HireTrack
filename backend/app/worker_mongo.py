@@ -63,6 +63,8 @@ _INVALID = "invalid MongoDB configuration"
 
 MIN_TIMEOUT_MS = 100
 MAX_TIMEOUT_MS = 120_000
+# Minimum worst-case database operations across a 3-stage attempt: 3 renewals + insert + fenced update.
+ATTEMPT_MONGO_OPERATIONS = 5
 
 
 @dataclass(frozen=True)
@@ -89,17 +91,26 @@ class MongoTimeouts:
         return self.operation_ms / 1000
 
     def check_against(self, policy: WorkerPolicy) -> None:
-        """One driver operation must fit in the lease time that is left after a worst-case provider stage.
+        """Database operations must fit both the per-stage lease slack and the cumulative ceiling.
 
         Renewal happens between stages; a database operation started right after a stage that used
         its whole budget (``stage_call_budget_seconds``) must still be able to end inside the lease.
-        This checks one operation, not the several operations of a renewal.
+        Across all three provider stages (profile, assessment, optional embedding), the cumulative
+        ceiling (``max_lease_seconds``) must also outlast ``attempt_call_budget_seconds`` plus the
+        required renewals, assessment insert, and fenced publication update.
         """
 
         if not isinstance(policy, WorkerPolicy):
             raise TypeError("policy must be a WorkerPolicy")
         if self.worst_case_operation_seconds >= policy.lease_seconds - policy.stage_call_budget_seconds:
             raise ValueError("one database operation must be shorter than the lease time left after a provider stage")
+        if (
+            ATTEMPT_MONGO_OPERATIONS * self.worst_case_operation_seconds
+            >= policy.max_lease_seconds - policy.attempt_call_budget_seconds
+        ):
+            raise ValueError(
+                "max_lease_seconds must exceed all provider stages plus required database operations"
+            )
 
     def client_options(self) -> dict[str, int]:
         return {
