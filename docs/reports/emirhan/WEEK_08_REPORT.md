@@ -157,6 +157,36 @@ This section shows the plan; it is not evidence of completion or acceptance.
 | `DEPLOYED_SHA` | Emirhan | `release.env` has no `DEPLOYED_SHA` line; the manual rollback/restore did not record one | #104 results |
 | #106 independent acceptance | Efe | Today's QA was PM-led; an independent reviewer is still needed | [#127 PASS](https://github.com/bufubro-1/HireTrack/issues/127#issuecomment-7160678649) |
 
+## 26 November update
+
+### Progress and completed work (26 Nov)
+
+| Date | Task | Output | PR / Project / decision link | Status |
+|---|---|---|---|---|
+| 26 Nov | #258 review (Efe, worker provider timeout, #99/#142) | CHANGES_REQUESTED twice: missing decision addendum and `max_lease_seconds`, then `ATTEMPT_MONGO_OPERATIONS = 5` undercounting the real 11 operations. APPROVED at `e0121c6` after CI 4/4, with a `stop_grace_period: 60s` follow-up note; `WORKER_ENABLED` stays `false` until #75. Merged by @bufubro-1 as `7f2a900`. Diff review only; tests not run locally. | [approval](https://github.com/bufubro-1/HireTrack/pull/258#pullrequestreview-6074791354) | Done |
+| 26 Nov | CLN-01 #229 option A | PR #261: verifier keeps only prefix-scoped `s3:ListBucketVersions`; procedure §6.2 uses an exact `Key + VersionId` match in the complete `list-object-versions` result (existence evidence only). Efe added `a570d4a` (dropped `s3:GetObjectVersion` from the operator policy too), approved and merged as `ed9c141`. | [#261](https://github.com/bufubro-1/HireTrack/pull/261), [PM decision](https://github.com/bufubro-1/HireTrack/issues/229#issuecomment-7164126484) | Done |
+| 26 Nov | CLN-01 #229 S3 PUT test plan | PR #262: `CLEANUP_S3_PUT_SETTLEMENT_TEST_PLAN.md` with isolated synthetic tests T1–T7 and settlement paths A/B/C for a PM decision. Efe added `6a0a2b9` (T5 precondition, temporary deleter role), approved and merged as `55db3ff`. No AWS resource, IAM, CloudTrail or test run. | [#262](https://github.com/bufubro-1/HireTrack/pull/262) | Done |
+| 26 Nov | CLN-01 #229 Atlas preflight | No direct Atlas access, so I posted a read-only script for the PM. The PM ran it: `M0`, 3-member replica set, MongoDB 8.0.39, clock offset max 18 ms; `$currentOp` with `allUsers: true` denied (`AtlasError` 8000). The §3.3 observer settlement path is blocked on M0. | [handoff](https://github.com/bufubro-1/HireTrack/issues/229#issuecomment-7194863552), [PM result](https://github.com/bufubro-1/HireTrack/issues/229#issuecomment-7195041756) | Blocked on M0 |
+| 26 Nov | CLN-01 #229 margin and M0 options | Proposed a 5 s clock margin (re-measure from the operator host; stop if the absolute offset exceeds 1 s). M0 options: A upgrade to M10+, B add `timeoutMS` to the API client (separate Issue), C hold. Recommended C until A or B is approved. | [proposal](https://github.com/bufubro-1/HireTrack/issues/229#issuecomment-7195109697) | Awaiting PM |
+
+### Test and review evidence (26 Nov)
+
+| Date | Command or check | Actual result | Limit / open risk |
+|---|---|---|---|
+| 26 Nov | CI on #261 and #262 heads | 4/4 pass each | Docs-only changes |
+| 26 Nov | `git diff --check` on #261 and #262 | Clean | — |
+| 26 Nov | `cln01_atlas_preflight.py` (run by the PM, read-only) | Output as in the PM result | PM workstation, not the operator host |
+| 26 Nov | Static search for API timeouts and transactions (`main` `7f2a900`) | API `MongoClient` has no `timeoutMS`; no `start_session`/`with_transaction` in `backend/app` | Static only; deployed builds not checked |
+| 26 Nov | S3 accepted-PUT tests T1–T7 | NOT RUN | Need the PM decisions listed in #262 §6 |
+
+### Carried-over work, blockers and decisions (26 Nov)
+
+| Topic | Owner | Next step / target date | Source or evidence |
+|---|---|---|---|
+| CLN-01 clock margin | Efe | Accept or change the 5 s proposal | [proposal](https://github.com/bufubro-1/HireTrack/issues/229#issuecomment-7195109697) |
+| CLN-01 MongoDB settlement on M0 | Efe | Choose option A, B or C; the cleanup window stays on hold meanwhile | [proposal](https://github.com/bufubro-1/HireTrack/issues/229#issuecomment-7195109697) |
+| CLN-01 S3 PUT tests | Efe (decision), Emirhan (execution) | Approve the test bucket, roles, CloudTrail data events and T3 durations, then choose path A/B/C. Without approval before the deadline the tests stay NOT RUN | [#262](https://github.com/bufubro-1/HireTrack/pull/262) |
+
 ## End-of-week PR and main merge
 
 **PR:** not opened yet<br/>
