@@ -41,6 +41,7 @@ what it does not.
 | Bucket | A new bucket from `infra/aws/resume-storage.yml` with a test-only name, same versioning, encryption, public-access block, CORS and no lifecycle. Not the staging resume bucket. |
 | Signer | A temporary test role with `s3:PutObject` on the test bucket only, so the signed URL matches the runtime grant. Deleted after the run. |
 | Observer | A temporary role with `s3:ListBucketVersions` on the test bucket only. |
+| Deleter | A temporary role with `s3:DeleteObjectVersion` on the test bucket `resumes/*` only (for T5 and teardown). Deleted after the run. |
 | Logging | CloudTrail S3 data events (`PutObject`) for the test bucket only, for tests T6–T7. Cost and trail choice need approval. |
 | Data | Generated synthetic bytes in a minimal valid PDF shell. No candidate data. |
 | Clock | The test host syncs with NTP; record its offset before each run. |
@@ -61,7 +62,7 @@ headers above. `t_exp` is the URL's `put_expires_at`.
 | T2 | PUT started after `t_exp` | 403 `AccessDenied` (request expired), no version | Expiry is checked at request start | In-flight behaviour |
 | T3 | PUT started 5 s before `t_exp`, body trickled so it ends 30 s, 120 s, 300 s and 900 s after `t_exp` | Record status for each | Whether S3 completes a PUT that ends after expiry, and how late it was seen to | That no later completion is possible |
 | T4 | PUT started before `t_exp`, then the client stops sending | 400 `RequestTimeout` after an idle period | The idle cut-off S3 applied in this run | A bound for a client that keeps sending slowly |
-| T5 | As T3 (ends +120 s), but the key's only version is deleted by exact version ID while the PUT is in progress | Record whether a new version appears | Whether the orphan hazard is real for a create-only PUT | Behaviour under other timings |
+| T5 | Pre-create one initial version on a fresh key, start a trickled create-only PUT (`If-None-Match: *`, ends +120 s), and delete that initial version by exact version ID while the PUT is in progress | Record status (`200` vs `412 PreconditionFailed`) and whether a new version appears | Whether the orphan hazard is real for a create-only PUT | Behaviour under other timings |
 | T6 | Repeat T1–T5 with data events on | One `PutObject` event per accepted request, with success or error code | Whether each accepted request leaves one outcome record; which time the event records (start or end) | A delivery bound under load |
 | T7 | Measure delivery delay for T6 events (event time to first seen in the trail) | Record max and distribution | Observed delivery delay | A guaranteed delivery bound |
 
@@ -95,7 +96,7 @@ Unknown or mixed evidence keeps the window on hold.
 
 - A test passes only on a definite result. Access denied, throttling or a
   client error is recorded as **NOT RUN** for that case, not as passed.
-- Evidence goes to #146 with a #98 backlink and the current-week report link:
+- Evidence goes to #229 and #146 with a #98 backlink and the current-week report link:
   pinned commit, test bucket stack ID (no account ID), commands with
   placeholders, sanitized results table, teardown record.
 - The plan, its results and the chosen path need independent human review
@@ -103,7 +104,7 @@ Unknown or mixed evidence keeps the window on hold.
 
 ## 6. Decisions needed before any run
 
-1. Approve the test bucket, signer, observer and teardown in §2.
+1. Approve the test bucket, signer, observer, deleter and teardown in §2.
 2. Approve CloudTrail data events for the test bucket (T6–T7) and their cost.
 3. Approve the T3 durations (longest 900 s after expiry).
 4. After results: choose path A, B or C, or keep the window on hold.
