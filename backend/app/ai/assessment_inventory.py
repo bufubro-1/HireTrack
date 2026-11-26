@@ -66,6 +66,8 @@ KNOWN_LAST_RESULT_FIELDS = frozenset({"run_id", "assessment_id", "input", "proce
 _INVALID_APPLICATION_ID = "<invalid application ID>"
 DEFAULT_SETTLE_SECONDS = 60.0
 _ASSESSMENT_FIELDS = {"application_id": 1, "run_id": 1, "attempt": 1, "created_at": 1}
+# Inclusion projection for ai_embeddings: never project or read raw `vector` values.
+_EMBEDDING_FIELDS = {"application_id": 1, "run_id": 1, "assessment_id": 1, "job_id": 1, "created_at": 1}
 
 
 class Classification(StrEnum):
@@ -107,6 +109,28 @@ class InventoryReport:
         return dict(Counter(item.classification.value for item in self.items))
 
     def candidates(self) -> tuple[InventoryItem, ...]:
+        return tuple(item for item in self.items if item.classification in ORPHANS)
+
+
+@dataclass(frozen=True)
+class EmbeddingInventoryItem:
+    embedding_id: str
+    assessment_id: str | None
+    application_id: str | None
+    run_id: str | None
+    classification: Classification
+    reason: str  # fixed phrase, never data
+
+
+@dataclass(frozen=True)
+class EmbeddingInventoryReport:
+    items: tuple[EmbeddingInventoryItem, ...]
+    cross_references: tuple[tuple[str, str], ...] = ()
+
+    def counts(self) -> dict[str, int]:
+        return dict(Counter(item.classification.value for item in self.items))
+
+    def candidates(self) -> tuple[EmbeddingInventoryItem, ...]:
         return tuple(item for item in self.items if item.classification in ORPHANS)
 
 
@@ -156,6 +180,27 @@ def _references(application: dict) -> tuple[set[ObjectId], set[str]]:
     return refs, runs
 
 
+def _reference_pairs(application: dict) -> set[tuple[ObjectId, str]]:
+    """(assessment_id, run_id) pairs held by an application across resume, ai_last_result, and ai_history."""
+
+    pairs: set[tuple[ObjectId, str]] = set()
+    resume = application.get("resume")
+    if isinstance(resume, dict):
+        pointer = resume.get("assessment_id")
+        run_id = resume.get("run_id")
+        if _is_id(pointer) and isinstance(run_id, str):
+            pairs.add((pointer, run_id))
+    last = application.get("ai_last_result")
+    if isinstance(last, dict) and _is_id(last.get("assessment_id")) and isinstance(last.get("run_id"), str):
+        pairs.add((last["assessment_id"], last["run_id"]))
+    history = application.get("ai_history")
+    if isinstance(history, list):
+        for entry in history:
+            if isinstance(entry, dict) and _is_id(entry.get("assessment_id")) and isinstance(entry.get("run_id"), str):
+                pairs.add((entry["assessment_id"], entry["run_id"]))
+    return pairs
+
+
 def _load_applications(db) -> tuple[dict[object, dict], dict[ObjectId, set[object]]]:
     """Every application's record, and for each referenced assessment id the applications that name it."""
 
@@ -173,7 +218,12 @@ def _load_applications(db) -> tuple[dict[object, dict], dict[ObjectId, set[objec
         # one malformed application never stops the scan, its references still protect their documents, and its raw
         # identifier is never kept or reported.
         key = application["_id"] if _is_id(application["_id"]) else _MalformedApplicationKey()
-        loaded[key] = {"resume": resume, "refs": refs, "closed_runs": closed_runs}
+        loaded[key] = {
+            "resume": resume,
+            "refs": refs,
+            "ref_pairs": _reference_pairs(application),
+            "closed_runs": closed_runs,
+        }
         for ref in refs:
             holders.setdefault(ref, set()).add(key)
     if unknown:
@@ -352,3 +402,136 @@ def classify_assessment(
         return None
     applications, holders = _load_applications(db)
     return _item(document, *_classify(document, applications, holders, find_assessment, now, settle_seconds))
+
+
+def _embedding_shape_problem(document: dict) -> str | None:
+    if not _is_id(document.get("_id")):
+        return "_id is not an embedding identifier"
+    if not _is_id(document.get("application_id")):
+        return "application_id is not an identifier"
+    if not _is_id(document.get("assessment_id")):
+        return "assessment_id is not an identifier"
+    if not _is_id(document.get("job_id")):
+        return "job_id is not an identifier"
+    if not _is_run_id(document.get("run_id")):
+        return "run_id is missing or malformed"
+    return None
+
+
+def _classify_embedding(
+    document: dict,
+    applications: dict[object, dict],
+    holders: dict[ObjectId, set[object]],
+    now: datetime,
+    settle: float,
+) -> tuple[Classification, str]:
+    problem = _embedding_shape_problem(document)
+    if problem is not None:
+        return Classification.UNKNOWN, "document shape: " + problem
+    named_by = holders.get(document["assessment_id"], set())
+    if document["application_id"] in named_by:
+        owner = applications[document["application_id"]]
+        if (document["assessment_id"], document["run_id"]) in owner["ref_pairs"]:
+            return Classification.REFERENCED, "an application pointer names its assessment"
+        return Classification.UNKNOWN, "embedding run does not match referenced assessment pointer"
+    if named_by:
+        return Classification.UNKNOWN, "only another application points at its assessment"
+    created = document.get("created_at")
+    if not isinstance(created, datetime):
+        return Classification.UNKNOWN, "the document's age cannot be determined"
+    recent = settle > 0 and _aware(created) > now - timedelta(seconds=settle)
+    application = applications.get(document["application_id"])
+    if application is None:
+        if recent:
+            return Classification.RECENT, "created within the settle window"
+        return Classification.ORPHAN_APPLICATION_MISSING, "the application no longer exists"
+    resume = application["resume"]
+    if not resume or not _is_run_id(resume.get("run_id")):
+        return Classification.UNKNOWN, "the application has no valid run identifier"
+    if recent:
+        return Classification.RECENT, "created within the settle window"
+    status = resume.get("processing_status")
+    if not isinstance(status, str) or status not in StageStatus:
+        return Classification.UNKNOWN, "the application's processing status cannot be verified"
+    if document["run_id"] != resume["run_id"]:
+        return Classification.ORPHAN_REPLACED_RUN, "the application moved on to another run"
+    if status == StageStatus.PROCESSING:
+        expires = resume.get("lease_expires_at")
+        if not isinstance(expires, datetime):
+            return Classification.UNKNOWN, "the lease of the current claim cannot be verified"
+        if _aware(expires) > now:
+            return Classification.IN_FLIGHT, "the claim for this run holds a live lease"
+    pointer = resume.get("assessment_id")
+    published_status = status in (StageStatus.COMPLETED, StageStatus.UNCERTAIN)
+    if pointer is not None or published_status:
+        if published_status and _is_id(pointer) and pointer != document["assessment_id"]:
+            return Classification.ORPHAN_SUPERSEDED, "another attempt of this run is published"
+        return Classification.UNKNOWN, "the published attempt cannot be verified"
+    return Classification.ORPHAN_UNPUBLISHED, "this attempt ended without a published result"
+
+
+def _embedding_item(document: dict, classification: Classification, reason: str) -> EmbeddingInventoryItem:
+    embedding_id = document.get("_id")
+    assessment_id = document.get("assessment_id")
+    application_id = document.get("application_id")
+    run_id = document.get("run_id")
+    return EmbeddingInventoryItem(
+        embedding_id=str(embedding_id) if _is_id(embedding_id) else "<invalid embedding ID>",
+        assessment_id=str(assessment_id) if _is_id(assessment_id) else None,
+        application_id=str(application_id) if _is_id(application_id) else None,
+        run_id=run_id if _is_run_id(run_id) else None,
+        classification=classification,
+        reason=reason,
+    )
+
+
+def inventory_embeddings(
+    db,
+    *,
+    now: datetime | None = None,
+    settle_seconds: float = DEFAULT_SETTLE_SECONDS,
+) -> EmbeddingInventoryReport:
+    """Classify every stored AI embedding. Read-only; never projects raw vectors; fails closed on unreadable references."""
+
+    _check_settle(settle_seconds)
+    now = _aware(now or datetime.now(UTC))
+    applications, holders = _load_applications(db)
+    embeddings = list(db.ai_embeddings.find({}, _EMBEDDING_FIELDS))
+    items = [
+        _embedding_item(document, *_classify_embedding(document, applications, holders, now, settle_seconds))
+        for document in embeddings
+    ]
+    cross = sorted(
+        {
+            (_safe_application_id(holder), str(document["_id"]))
+            for document in embeddings
+            if _is_id(document.get("_id")) and _is_id(document.get("assessment_id"))
+            for holder in holders.get(document["assessment_id"], set())
+            if holder != document.get("application_id")
+        }
+    )
+    return EmbeddingInventoryReport(tuple(sorted(items, key=lambda item: item.embedding_id)), tuple(cross))
+
+
+def classify_embedding(
+    db,
+    embedding_id: ObjectId | str,
+    *,
+    now: datetime | None = None,
+    settle_seconds: float = DEFAULT_SETTLE_SECONDS,
+) -> EmbeddingInventoryItem | None:
+    """Re-verify an ObjectId or hex embedding ID from the report with fresh reads.
+
+    Returns None when the document is gone. Invalid strings raise bson.errors.InvalidId.
+    Never projects the raw vector field.
+    """
+
+    _check_settle(settle_seconds)
+    now = _aware(now or datetime.now(UTC))
+    if isinstance(embedding_id, str):
+        embedding_id = ObjectId(embedding_id)
+    document = db.ai_embeddings.find_one({"_id": embedding_id}, _EMBEDDING_FIELDS)
+    if document is None:
+        return None
+    applications, holders = _load_applications(db)
+    return _embedding_item(document, *_classify_embedding(document, applications, holders, now, settle_seconds))

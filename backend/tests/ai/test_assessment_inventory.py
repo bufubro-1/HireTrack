@@ -19,9 +19,13 @@ from app.ai.assessment_inventory import (
     KNOWN_RESUME_FIELDS,
     ORPHANS,
     Classification as C,
+    EmbeddingInventoryItem,
+    EmbeddingInventoryReport,
     UnreadableReferences,
     classify_assessment,
+    classify_embedding,
     inventory_assessments,
+    inventory_embeddings,
 )
 from tests.ai import orphan_fixtures as fixtures
 from tests.application_support import application_environment
@@ -855,3 +859,460 @@ def test_several_malformed_application_ids_each_keep_their_own_references(monkey
         assert sorted(ref for _, ref in report.dangling) == sorted(str(ref) for ref in gone)  # neither record is lost
         assert {holder for holder, _ in report.dangling} == {"<invalid application ID>"}
         assert PRIVATE not in repr(report)
+
+
+# --- #146 Phase B: read-only ai_embeddings inventory ------------------------------------------------------
+
+_VECTOR_SENTINEL = 0.424242
+
+
+def _insert_embedding(
+    db,
+    *,
+    application_id,
+    assessment_id,
+    job_id,
+    run_id,
+    created_at=NOW,
+    embedding_id=None,
+    extra=None,
+):
+    document = {
+        "application_id": application_id,
+        "assessment_id": assessment_id,
+        "job_id": ObjectId(job_id) if isinstance(job_id, str) else job_id,
+        "run_id": run_id,
+        "vector": [_VECTOR_SENTINEL] + [0.0] * 767,
+        "model": "gemini-embedding-001",
+        "dimensions": 768,
+        "normalization": "l2",
+        "text_prep_version": "profile-job-v1",
+        "index_version": "sem-v1",
+        "created_at": created_at,
+    }
+    if embedding_id is not None:
+        document["_id"] = embedding_id
+    if extra:
+        document.update(extra)
+    return db.ai_embeddings.insert_one(document).inserted_id
+
+
+class _VectorProjectionGuard(ReadOnly):
+    """Enforces read-only access and forbids projecting the raw vector field."""
+
+    def __init__(self, collection):
+        super().__init__(collection)
+        self.projections = []
+
+    def find(self, *args, **kwargs):
+        projection = args[1] if len(args) > 1 else kwargs.get("projection")
+        assert isinstance(projection, dict) and projection, "ai_embeddings.find must use an explicit projection"
+        assert "vector" not in projection, "ai_embeddings.find must never project vector"
+        assert all(value == 1 for value in projection.values()), "ai_embeddings.find must use an inclusion projection"
+        self.projections.append(dict(projection))
+        return self._collection.find(*args, **kwargs)
+
+    def find_one(self, *args, **kwargs):
+        projection = args[1] if len(args) > 1 else kwargs.get("projection")
+        assert isinstance(projection, dict) and projection, "ai_embeddings.find_one must use an explicit projection"
+        assert "vector" not in projection, "ai_embeddings.find_one must never project vector"
+        assert all(value == 1 for value in projection.values()), "ai_embeddings.find_one must use an inclusion projection"
+        self.projections.append(dict(projection))
+        return self._collection.find_one(*args, **kwargs)
+
+
+def _both_embedding_entry_points(db, embedding_id, *, now, settle_seconds=0):
+    report = inventory_embeddings(db, now=now, settle_seconds=settle_seconds)
+    (item,) = [entry for entry in report.items if entry.embedding_id == str(embedding_id)]
+    again = classify_embedding(db, embedding_id, now=now, settle_seconds=settle_seconds)
+    assert again == item
+    return report, item
+
+
+def test_embedding_referenced_by_active_resume_pointer(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        resume = fixtures.resume_of(db, scenario.application_id)
+        emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=resume["assessment_id"],
+            job_id=job_id,
+            run_id=resume["run_id"],
+            created_at=NOW,
+        )
+        report, item = _both_embedding_entry_points(db, emb_id, now=scenario.now, settle_seconds=10_000)
+        assert isinstance(report, EmbeddingInventoryReport)
+        assert isinstance(item, EmbeddingInventoryItem)
+        assert item.classification is C.REFERENCED
+        assert item.reason == "an application pointer names its assessment"
+        assert report.candidates() == ()
+        assert report.cross_references == ()
+        assert report.counts() == {"referenced": 1}
+
+
+def test_embedding_referenced_by_ai_last_result_and_ai_history(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.replaced_run_without_history(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        last_emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        history_assessment_id = ObjectId()
+        history_run_id = "a" * 32
+        hist_emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=history_assessment_id,
+            job_id=job_id,
+            run_id=history_run_id,
+            created_at=NOW,
+        )
+        db.applications.update_one(
+            {"_id": scenario.application_id},
+            {
+                "$set": {
+                    "ai_last_result": {
+                        "run_id": assessment["run_id"],
+                        "assessment_id": assessment["_id"],
+                        "processing_status": "completed",
+                        "finished_at": scenario.now,
+                    },
+                    "ai_history": [
+                        {
+                            "run_id": history_run_id,
+                            "assessment_id": history_assessment_id,
+                            "processing_status": "completed",
+                            "finished_at": scenario.now,
+                        }
+                    ],
+                }
+            },
+        )
+        _, last_item = _both_embedding_entry_points(db, last_emb_id, now=scenario.now, settle_seconds=0)
+        _, hist_item = _both_embedding_entry_points(db, hist_emb_id, now=scenario.now, settle_seconds=0)
+        assert last_item.classification is C.REFERENCED
+        assert hist_item.classification is C.REFERENCED
+        assert inventory_embeddings(db, now=scenario.now, settle_seconds=0).candidates() == ()
+
+
+def test_embedding_in_flight_during_live_lease_and_unpublished_after_expiry(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_while_the_lease_is_live(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        report, live = _both_embedding_entry_points(db, emb_id, now=scenario.now, settle_seconds=0)
+        assert live.classification is C.IN_FLIGHT
+        assert live.reason == "the claim for this run holds a live lease"
+        assert report.candidates() == ()
+
+        expired_now = scenario.now + timedelta(seconds=61)
+        report_exp, expired = _both_embedding_entry_points(db, emb_id, now=expired_now, settle_seconds=0)
+        assert expired.classification is C.ORPHAN_UNPUBLISHED
+        assert expired.reason == "this attempt ended without a published result"
+        assert report_exp.candidates() == (expired,)
+
+
+def test_embedding_settle_window_holds_recent_documents(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        _, recent = _both_embedding_entry_points(db, emb_id, now=scenario.now, settle_seconds=120)
+        assert recent.classification is C.RECENT
+        assert inventory_embeddings(db, now=scenario.now, settle_seconds=120).candidates() == ()
+
+        _, settled = _both_embedding_entry_points(db, emb_id, now=scenario.now, settle_seconds=DEFAULT_SETTLE_SECONDS)
+        assert settled.classification is C.ORPHAN_UNPUBLISHED
+
+
+def test_embedding_orphan_superseded_replaced_run_and_application_missing(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        sup = fixtures.crashed_then_retried(client, db, store, job_id)
+        sup_resume = fixtures.resume_of(db, sup.application_id)
+        sup_first = next(
+            doc
+            for doc in db.ai_assessments.find({"application_id": sup.application_id})
+            if doc["_id"] != sup_resume["assessment_id"]
+        )
+        sup_emb_id = _insert_embedding(
+            db,
+            application_id=sup.application_id,
+            assessment_id=sup_first["_id"],
+            job_id=job_id,
+            run_id=sup_first["run_id"],
+            created_at=NOW,
+        )
+
+        rep = fixtures.replaced_run_without_history(client, db, store, job_id)
+        (rep_doc,) = list(db.ai_assessments.find({"application_id": rep.application_id}))
+        rep_emb_id = _insert_embedding(
+            db,
+            application_id=rep.application_id,
+            assessment_id=rep_doc["_id"],
+            job_id=job_id,
+            run_id=rep_doc["run_id"],
+            created_at=NOW,
+        )
+
+        gone = fixtures.application_deleted(client, db, store, job_id)
+        (gone_doc,) = list(db.ai_assessments.find({"application_id": gone.application_id}))
+        gone_emb_id = _insert_embedding(
+            db,
+            application_id=gone.application_id,
+            assessment_id=gone_doc["_id"],
+            job_id=job_id,
+            run_id=gone_doc["run_id"],
+            created_at=NOW,
+        )
+
+        check_now = NOW + timedelta(seconds=500)
+        report = inventory_embeddings(db, now=check_now, settle_seconds=0)
+        by_id = {item.embedding_id: item for item in report.items}
+        assert by_id[str(sup_emb_id)].classification is C.ORPHAN_SUPERSEDED
+        assert by_id[str(sup_emb_id)].reason == "another attempt of this run is published"
+        assert by_id[str(rep_emb_id)].classification is C.ORPHAN_REPLACED_RUN
+        assert by_id[str(rep_emb_id)].reason == "the application moved on to another run"
+        assert by_id[str(gone_emb_id)].classification is C.ORPHAN_APPLICATION_MISSING
+        assert by_id[str(gone_emb_id)].reason == "the application no longer exists"
+        assert len(report.candidates()) == 3
+        for emb_id in (sup_emb_id, rep_emb_id, gone_emb_id):
+            assert classify_embedding(db, str(emb_id), now=check_now, settle_seconds=0) == by_id[str(emb_id)]
+
+        # Recent document of a deleted application is still held by settle window.
+        recent_gone = classify_embedding(db, gone_emb_id, now=gone.now, settle_seconds=120)
+        assert recent_gone.classification is C.RECENT
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"$unset": {"application_id": ""}},
+        {"$set": {"application_id": PRIVATE}},
+        {"$unset": {"assessment_id": ""}},
+        {"$set": {"assessment_id": PRIVATE}},
+        {"$unset": {"job_id": ""}},
+        {"$set": {"job_id": PRIVATE}},
+        {"$set": {"job_id": "a" * 24}},
+        {"$unset": {"run_id": ""}},
+        {"$set": {"run_id": PRIVATE}},
+        {"$set": {"run_id": "F" * 32}},
+        {"$unset": {"created_at": ""}},
+        {"$set": {"created_at": "yesterday"}},
+    ],
+    ids=lambda change: str(change).replace(" ", ""),
+)
+def test_embedding_malformed_shape_or_age_is_unknown_and_sanitized(monkeypatch, change):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        db.ai_embeddings.update_one({"_id": emb_id}, change)
+        report, item = _both_embedding_entry_points(db, emb_id, now=scenario.now, settle_seconds=0)
+        assert item.classification is C.UNKNOWN
+        assert report.candidates() == ()
+        assert PRIVATE not in repr(report) and PRIVATE not in repr(item)
+
+
+def test_embedding_with_embedded_document_id_is_unknown_and_never_leaks_private_text(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        _insert_embedding(
+            db,
+            embedding_id={"legacy": PRIVATE},
+            application_id=scenario.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        report = inventory_embeddings(db, now=scenario.now, settle_seconds=0)
+        (item,) = report.items
+        assert item.classification is C.UNKNOWN
+        assert item.embedding_id == "<invalid embedding ID>"
+        assert report.candidates() == ()
+        assert PRIVATE not in repr(report)
+
+
+def test_embedding_run_mismatch_against_referenced_pointer_is_unknown(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        resume = fixtures.resume_of(db, scenario.application_id)
+        different_run = "b" * 32 if resume["run_id"] != "b" * 32 else "c" * 32
+        emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=resume["assessment_id"],
+            job_id=job_id,
+            run_id=different_run,
+            created_at=NOW,
+        )
+        report, item = _both_embedding_entry_points(db, emb_id, now=scenario.now, settle_seconds=0)
+        assert item.classification is C.UNKNOWN
+        assert item.reason == "embedding run does not match referenced assessment pointer"
+        assert report.candidates() == ()
+
+
+def test_embedding_cross_application_pointer_is_unknown_and_reported(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        owner = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        holder = fixtures.published(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": owner.application_id}))
+        emb_id = _insert_embedding(
+            db,
+            application_id=owner.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        db.applications.update_one(
+            {"_id": holder.application_id},
+            {"$set": {"resume.assessment_id": assessment["_id"]}},
+        )
+        report, item = _both_embedding_entry_points(db, emb_id, now=owner.now, settle_seconds=0)
+        assert item.classification is C.UNKNOWN
+        assert item.reason == "only another application points at its assessment"
+        assert report.candidates() == ()
+        assert report.cross_references == ((str(holder.application_id), str(emb_id)),)
+
+
+def test_embedding_cross_reference_with_malformed_holder_id_never_leaks_private_text(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        owner = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": owner.application_id}))
+        emb_id = _insert_embedding(
+            db,
+            application_id=owner.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        db.applications.insert_one({"_id": {"private": PRIVATE}, "resume": {"assessment_id": assessment["_id"]}})
+        report, item = _both_embedding_entry_points(db, emb_id, now=owner.now, settle_seconds=0)
+        assert item.classification is C.UNKNOWN
+        assert report.cross_references == (("<invalid application ID>", str(emb_id)),)
+        assert PRIVATE not in repr(report)
+
+
+def test_embedding_unverifiable_lease_or_published_state_is_unknown(monkeypatch):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        db.applications.update_one(
+            {"_id": scenario.application_id},
+            {"$unset": {"resume.lease_expires_at": ""}},
+        )
+        _, no_lease = _both_embedding_entry_points(db, emb_id, now=scenario.now, settle_seconds=0)
+        assert no_lease.classification is C.UNKNOWN
+
+        db.applications.update_one(
+            {"_id": scenario.application_id},
+            {"$set": {"resume.processing_status": "completed"}, "$unset": {"resume.assessment_id": ""}},
+        )
+        _, no_pointer = _both_embedding_entry_points(db, emb_id, now=scenario.now, settle_seconds=0)
+        assert no_pointer.classification is C.UNKNOWN
+        assert no_pointer.reason == "the published attempt cannot be verified"
+
+
+@pytest.mark.parametrize(
+    "container",
+    ["resume", "ai_history", "ai_last_result"],
+    ids=["resume field", "history field", "last result field"],
+)
+def test_embedding_inventory_fails_closed_on_unknown_application_fields(monkeypatch, container):
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.crashed_and_never_retried(client, db, store, job_id)
+        (assessment,) = list(db.ai_assessments.find({"application_id": scenario.application_id}))
+        emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=assessment["_id"],
+            job_id=job_id,
+            run_id=assessment["run_id"],
+            created_at=NOW,
+        )
+        if container == "resume":
+            change = {"$set": {f"resume.{PRIVATE}": 1}}
+        elif container == "ai_history":
+            change = {"$set": {"ai_history": [{"run_id": "r", PRIVATE: 1}]}}
+        else:
+            change = {"$set": {"ai_last_result": {"run_id": "r", "assessment_id": ObjectId(), PRIVATE: 1}}}
+        db.applications.update_one({"_id": scenario.application_id}, change)
+        with pytest.raises(UnreadableReferences) as scan:
+            inventory_embeddings(db, now=scenario.now, settle_seconds=0)
+        with pytest.raises(UnreadableReferences) as recheck:
+            classify_embedding(db, emb_id, now=scenario.now, settle_seconds=0)
+        for caught in (scan, recheck):
+            assert PRIVATE not in str(caught.value) and PRIVATE not in repr(caught.value)
+
+
+def test_embedding_inventory_is_read_only_and_never_projects_or_exposes_vector(monkeypatch):
+    from types import SimpleNamespace
+
+    with application_environment(monkeypatch) as (client, db, store, job_id, _):
+        scenario = fixtures.published(client, db, store, job_id)
+        resume = fixtures.resume_of(db, scenario.application_id)
+        emb_id = _insert_embedding(
+            db,
+            application_id=scenario.application_id,
+            assessment_id=resume["assessment_id"],
+            job_id=job_id,
+            run_id=resume["run_id"],
+            created_at=NOW,
+        )
+        before = (list(db.applications.find()), list(db.ai_embeddings.find()))
+        emb_guard = _VectorProjectionGuard(db.ai_embeddings)
+        guarded = SimpleNamespace(applications=ReadOnly(db.applications), ai_embeddings=emb_guard)
+
+        report = inventory_embeddings(guarded, now=scenario.now, settle_seconds=0)
+        item = classify_embedding(guarded, emb_id, now=scenario.now, settle_seconds=0)
+
+        assert len(emb_guard.projections) == 2
+        assert (list(db.applications.find()), list(db.ai_embeddings.find())) == before
+        for rendered in (repr(report), repr(item)):
+            assert "vector" not in rendered
+            assert str(_VECTOR_SENTINEL) not in rendered
+        assert classify_embedding(guarded, ObjectId(), now=scenario.now, settle_seconds=0) is None
+        with pytest.raises(InvalidId):
+            classify_embedding(guarded, "not-an-embedding-id", now=scenario.now)
+        with pytest.raises(ValueError, match="settle_seconds"):
+            inventory_embeddings(guarded, now=scenario.now, settle_seconds=-1)
+        with pytest.raises(ValueError, match="settle_seconds"):
+            classify_embedding(guarded, emb_id, now=scenario.now, settle_seconds=-1)
