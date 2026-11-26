@@ -76,7 +76,7 @@ class GeminiProvider:
     name = "gemini"
     allows_real_data = False  # free quota, synthetic data only (W2-D08)
     prompt_version = PROMPT_VERSION
-    schema_version = "schema-1"
+    schema_version = "schema-2"
 
     def __init__(
         self,

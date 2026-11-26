@@ -42,7 +42,8 @@ class _Strict(BaseModel):
 
 class CandidateExperience(_Strict):
     title: str = Field(min_length=1, max_length=120)
-    start_year: int = Field(ge=1970)
+    # None: the resume does not state a start year. The model must not guess one.
+    start_year: int | None = Field(default=None, ge=1970)
     end_year: int | None = Field(default=None, ge=1970)
     skills_used: list[Skill] = Field(max_length=15)
     summary: str | None = Field(default=None, max_length=300)
@@ -50,9 +51,9 @@ class CandidateExperience(_Strict):
     @model_validator(mode="after")
     def _check_years(self) -> "CandidateExperience":
         current_year = date.today().year
-        if self.start_year > current_year:
+        if self.start_year is not None and self.start_year > current_year:
             raise ValueError("start_year cannot be in the future")
-        if self.end_year is not None and self.end_year < self.start_year:
+        if self.start_year is not None and self.end_year is not None and self.end_year < self.start_year:
             raise ValueError("end_year must be at least start_year")
         return self
 

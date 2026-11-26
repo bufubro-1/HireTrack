@@ -1027,12 +1027,12 @@ components:
         anomaly_code: { $ref: '#/components/schemas/AiAnomalyCode' }
     CandidateExperience:
       type: object
-      required: [title, start_year, skills_used]
+      required: [title, skills_used]
       additionalProperties: false
       properties:
         title: { type: string, maxLength: 120 }
-        start_year: { type: integer, minimum: 1970, description: Must not exceed the current year; validated by the application. }
-        end_year: { type: [integer, 'null'], minimum: 1970, description: Null means ongoing; when present it must be at least start_year. }
+        start_year: { type: [integer, 'null'], minimum: 1970, description: Null or absent means the resume does not state a start year. When present it must not exceed the current year; validated by the application. }
+        end_year: { type: [integer, 'null'], minimum: 1970, description: Null means ongoing when start_year is stated, or unstated when both years are absent or null; when both years are present end_year must be at least start_year. }
         skills_used: { type: array, maxItems: 15, items: { type: string, maxLength: 80 } }
         summary: { type: string, maxLength: 300, description: No personal identifiers or raw resume excerpts. }
     CandidateEducation:

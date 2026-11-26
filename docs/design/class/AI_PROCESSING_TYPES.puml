@@ -13,7 +13,7 @@ class CandidateProfile <<Pydantic>> {
 }
 class CandidateExperience <<Pydantic>> {
   title: str
-  start_year: int
+  start_year: int | None
   end_year: int | None
   skills_used: list[str]
   summary: str | None

@@ -711,7 +711,7 @@ def test_a_profile_that_does_not_fit_the_schema_lists_the_failing_fields_of_our_
     assert row["json"] == "object"
     issues = {(i["field"], i["type"]) for i in row["schema_issues"]}
     assert ("total_experience_years", "float_parsing") in issues
-    assert ("experience.*.start_year", "missing") in issues
+    assert ("experience.*.skills_used", "missing") in issues  # start_year may be left out
     assert ("?", "extra_forbidden") in issues  # an unexpected key is reported without its name
     assert PRIVATE_ANSWER not in out
     assert report["resumes"][0]["attempts"][1]["anomaly_code"] == "SCHEMA_MISMATCH"

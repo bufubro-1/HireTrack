@@ -53,7 +53,7 @@ class MockProvider:
     name = "mock"
     model_version = "mock-1"
     prompt_version = "prompt-mock-1"
-    schema_version = "schema-1"
+    schema_version = "schema-2"
     allows_real_data = False
 
     def __init__(self, profile: CandidateProfile | None = None) -> None:
