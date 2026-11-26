@@ -12,6 +12,7 @@ MATCHING_DIMENSIONS = 768
 MATCHING_NORMALIZATION = "l2"
 MATCHING_TEXT_PREP_VERSION = "profile-job-v1"
 _INDEX_VERSION = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+_JOB_CRITERIA_VERSION = re.compile(r"jc1-[0-9a-f]{16}")
 
 
 @dataclass(frozen=True)
@@ -109,3 +110,51 @@ def prepare_embedding_document(
         **metadata.document_fields(),
         "created_at": created_at.astimezone(UTC),
     }
+
+
+def prepare_job_embedding_document(
+    *,
+    job_id: ObjectId,
+    job_criteria_version: str,
+    vector: object,
+    metadata: EmbeddingMetadata,
+    created_at: datetime,
+) -> dict:
+    """Build a private ai_job_embeddings document for requisition criteria matching."""
+
+    if (
+        not isinstance(job_id, ObjectId)
+        or type(job_criteria_version) is not str
+        or _JOB_CRITERIA_VERSION.fullmatch(job_criteria_version) is None
+    ):
+        raise ValueError("Invalid job matching embedding references")
+    if not isinstance(created_at, datetime) or created_at.utcoffset() is None:
+        raise ValueError("Invalid matching embedding timestamp")
+    if not isinstance(metadata, EmbeddingMetadata) or not metadata.is_supported():
+        raise ValueError("Invalid matching embedding metadata")
+
+    return {
+        "job_id": job_id,
+        "job_criteria_version": job_criteria_version,
+        "vector": list(normalized_embedding(vector)),
+        **metadata.document_fields(),
+        "created_at": created_at.astimezone(UTC),
+    }
+
+
+def configured_embedding_metadata(settings) -> EmbeddingMetadata | None:
+    """Resolve supported embedding metadata from runtime settings, or None when unconfigured."""
+
+    index_version = getattr(settings, "atlas_vector_index_version", None)
+    model_id = getattr(settings, "gemini_embedding_model_id", None)
+    if type(index_version) is not str or _INDEX_VERSION.fullmatch(index_version) is None:
+        return None
+    if model_id is not None and (type(model_id) is not str or model_id != MATCHING_MODEL):
+        return None
+    return EmbeddingMetadata(
+        model=MATCHING_MODEL,
+        dimensions=MATCHING_DIMENSIONS,
+        normalization=MATCHING_NORMALIZATION,
+        text_prep_version=MATCHING_TEXT_PREP_VERSION,
+        index_version=index_version,
+    )

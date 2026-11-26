@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     # #142 worker entrypoint. Off by default: enabling it is the PM's separate decision (#98).
     worker_enabled: bool = False
     worker_poll_seconds: float = Field(default=5.0, gt=0, le=60)
+    # Optional semantic matching settings (#100). Stays off until Atlas vector index
+    # setup and runtime privileges are verified. Non-secret identifiers only.
+    semantic_matching_enabled: bool = False
+    atlas_vector_index_name: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    atlas_vector_index_version: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
 
     @field_validator(
         "candidate_access_code_ttl_seconds",
@@ -68,6 +73,8 @@ class Settings(BaseSettings):
         "ses_region",
         "ses_sender_email",
         "notification_synthetic_recipients",
+        "atlas_vector_index_name",
+        "atlas_vector_index_version",
         mode="before",
     )
     @classmethod

@@ -1,6 +1,7 @@
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta, timezone
 from math import hypot
+from types import SimpleNamespace
 
 import mongomock
 import pytest
@@ -10,8 +11,10 @@ from pymongo.errors import AutoReconnect
 
 from app.ai.embeddings import (
     EmbeddingMetadata,
+    configured_embedding_metadata,
     normalized_embedding,
     prepare_embedding_document,
+    prepare_job_embedding_document,
 )
 from app.ai.gemini_prompts import job_embedding_text
 from app.recruitment import QualificationSet
@@ -125,6 +128,118 @@ def test_job_input_uses_only_qualification_texts_in_order():
     assert job_embedding_text(
         QualificationSet(required=["Python", "Veri modelleme"], preferred=["FastAPI"]),
     ) == "Python\nVeri modelleme\nFastAPI"
+
+
+def test_job_embedding_text_strips_whitespace_and_rejects_empty_qualifications():
+    spaced = QualificationSet.model_construct(
+        required=["  Python  ", "   ", "\t"],
+        preferred=["\n", "  FastAPI "],
+    )
+    assert job_embedding_text(spaced) == "Python\nFastAPI"
+
+    for empty in (
+        QualificationSet(required=[], preferred=[]),
+        QualificationSet.model_construct(required=["   ", "\t"], preferred=["\n"]),
+    ):
+        with pytest.raises(ValueError, match="Requisition has no qualification text to embed"):
+            job_embedding_text(empty)
+
+
+def prepare_job_document(**overrides):
+    inputs = {
+        "job_id": JOB_ID,
+        "job_criteria_version": "jc1-0123456789abcdef",
+        "vector": VECTOR,
+        "metadata": METADATA,
+        "created_at": datetime(2026, 11, 23, 3, tzinfo=timezone(timedelta(hours=3))),
+    }
+    return prepare_job_embedding_document(**{**inputs, **overrides})
+
+
+def test_job_embedding_document_has_only_canonical_references_vector_and_version_pins():
+    document = prepare_job_document()
+
+    stored = BSON(BSON.encode(document)).decode()
+    assert stored == {
+        "job_id": JOB_ID,
+        "job_criteria_version": "jc1-0123456789abcdef",
+        "vector": pytest.approx([0.6, -0.8] + [0.0] * 766),
+        "model": "gemini-embedding-001",
+        "dimensions": 768,
+        "normalization": "l2",
+        "text_prep_version": "profile-job-v1",
+        "index_version": "synthetic-index-v1",
+        "created_at": datetime(2026, 11, 23),
+    }
+    assert document["created_at"] == datetime(2026, 11, 23, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"job_id": "malformed"},
+        {"job_id": None},
+        {"job_id": {"$ne": JOB_ID}},
+        {"job_criteria_version": ""},
+        {"job_criteria_version": "jc1-0123456789abcde"},
+        {"job_criteria_version": "jc1-0123456789ABCDEF"},
+        {"job_criteria_version": "jc2-0123456789abcdef"},
+        {"job_criteria_version": Code("jc1-0123456789abcdef")},
+        {"job_criteria_version": None},
+        {"created_at": datetime(2026, 11, 23)},
+        {"created_at": "2026-11-23T00:00:00Z"},
+        {"metadata": None},
+        {"metadata": replace(METADATA, index_version="")},
+        {"metadata": replace(METADATA, model="incompatible-model")},
+        {"metadata": replace(METADATA, dimensions=3072)},
+        {"vector": [0.0] * 768},
+        {"vector": [float("nan"), *VECTOR[1:]]},
+        {"vector": [1.0] * 767},
+    ],
+)
+def test_invalid_job_embedding_input_cannot_produce_a_document(overrides):
+    with pytest.raises(ValueError) as caught:
+        prepare_job_document(**overrides)
+    assert "0.6" not in str(caught.value)
+    assert "malformed" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        SimpleNamespace(
+            atlas_vector_index_version="synthetic-index-v1",
+            gemini_embedding_model_id="gemini-embedding-001",
+        ),
+        SimpleNamespace(
+            atlas_vector_index_version="synthetic-index-v1",
+            gemini_embedding_model_id=None,
+        ),
+        SimpleNamespace(atlas_vector_index_version="synthetic-index-v1"),
+    ],
+)
+def test_configured_embedding_metadata_returns_metadata_when_valid(settings):
+    assert configured_embedding_metadata(settings) == METADATA
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        SimpleNamespace(atlas_vector_index_version=None, gemini_embedding_model_id="gemini-embedding-001"),
+        SimpleNamespace(atlas_vector_index_version="", gemini_embedding_model_id="gemini-embedding-001"),
+        SimpleNamespace(atlas_vector_index_version="invalid space", gemini_embedding_model_id="gemini-embedding-001"),
+        SimpleNamespace(atlas_vector_index_version=Code("synthetic-index-v1"), gemini_embedding_model_id=None),
+        SimpleNamespace(atlas_vector_index_version=123, gemini_embedding_model_id=None),
+        SimpleNamespace(atlas_vector_index_version="synthetic-index-v1", gemini_embedding_model_id="other-model"),
+        SimpleNamespace(atlas_vector_index_version="synthetic-index-v1", gemini_embedding_model_id=""),
+        SimpleNamespace(
+            atlas_vector_index_version="synthetic-index-v1",
+            gemini_embedding_model_id=Code("gemini-embedding-001"),
+        ),
+    ],
+)
+def test_configured_embedding_metadata_returns_none_when_missing_or_incompatible(settings):
+    assert configured_embedding_metadata(settings) is None
 
 
 @pytest.fixture

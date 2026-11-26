@@ -51,6 +51,11 @@ x-api-environment: &api-environment
   SES_SENDER_EMAIL: "${SES_SENDER_EMAIL:-}"
   NOTIFICATION_DISPATCH_ENABLED: "${NOTIFICATION_DISPATCH_ENABLED:-false}"
   NOTIFICATION_SYNTHETIC_RECIPIENTS: "${NOTIFICATION_SYNTHETIC_RECIPIENTS:-}"
+  # Semantic matching stays disabled by default until Atlas vector index setup
+  # and runtime privileges are verified (#100). Non-secret identifiers only.
+  SEMANTIC_MATCHING_ENABLED: "${SEMANTIC_MATCHING_ENABLED:-false}"
+  ATLAS_VECTOR_INDEX_NAME: "${ATLAS_VECTOR_INDEX_NAME:-}"
+  ATLAS_VECTOR_INDEX_VERSION: "${ATLAS_VECTOR_INDEX_VERSION:-}"
 
 services:
   # Pre-start gate: metadata-only index verification with the runtime identity
@@ -149,6 +154,7 @@ services:
       AI_PROVIDER: "${AI_PROVIDER:-}"
       GEMINI_MODEL_ID: "${GEMINI_MODEL_ID:-}"
       GEMINI_EMBEDDING_MODEL_ID: "${GEMINI_EMBEDDING_MODEL_ID:-}"
+      ATLAS_VECTOR_INDEX_VERSION: "${ATLAS_VECTOR_INDEX_VERSION:-}"
     tmpfs:
       - /tmp
     cap_drop: [ALL]

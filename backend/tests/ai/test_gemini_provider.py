@@ -23,6 +23,7 @@ from app.ai.pipeline import run_assessment_pipeline
 from app.ai.provider import RealDataNotAllowed
 from app.ai.runner import ProviderError, ProviderTimeout, SchemaMismatch
 from app.ai.schemas import CandidateProfile, CriterionOutcome, CriterionType
+from app.recruitment import QualificationSet
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
 
 MODEL = "synthetic-text-model-1"
@@ -170,6 +171,51 @@ def test_matching_model_requests_768_dimensions_and_normalizes_response():
     assert request["path"] == "/v1beta/models/gemini-embedding-001:embedContent"
     assert request["body"]["outputDimensionality"] == 768
     assert vector == pytest.approx([0.6, 0.8] + [0.0] * 766)
+
+
+def test_embed_job_matching_model_requests_768_dimensions_and_normalizes_response():
+    gemini, transport = provider(
+        embedded([3, 4] + [0] * 766), embedding_model_id="gemini-embedding-001",
+    )
+
+    vector = gemini.embed_job(
+        QualificationSet(required=["Python experience", "SQL"], preferred=["FastAPI"]),
+    )
+
+    request = transport.requests[0]
+    assert request["path"] == "/v1beta/models/gemini-embedding-001:embedContent"
+    assert request["body"]["outputDimensionality"] == 768
+    assert request["body"]["content"]["parts"][0]["text"] == "Python experience\nSQL\nFastAPI"
+    assert vector == pytest.approx([0.6, 0.8] + [0.0] * 766)
+
+
+def test_embed_job_non_matching_model_preserves_embed_behavior():
+    gemini, transport = provider(embedded([0.1, -0.2, 0.3]))
+
+    vector = gemini.embed_job(QualificationSet(required=["Python"], preferred=[]))
+
+    assert vector == [0.1, -0.2, 0.3]
+    assert transport.requests[0]["path"] == EMBED_PATH
+    assert "outputDimensionality" not in transport.requests[0]["body"]
+    assert transport.requests[0]["body"]["content"]["parts"][0]["text"] == "Python"
+
+
+@pytest.mark.parametrize(
+    "qualifications",
+    [
+        QualificationSet(required=[], preferred=[]),
+        QualificationSet.model_construct(required=["   ", "\t"], preferred=["\n"]),
+    ],
+)
+def test_embed_job_rejects_empty_qualifications_without_calling_transport(qualifications):
+    gemini, transport = provider(
+        embedded([3, 4] + [0] * 766), embedding_model_id="gemini-embedding-001",
+    )
+
+    with pytest.raises(ValueError, match="Requisition has no qualification text to embed"):
+        gemini.embed_job(qualifications)
+
+    assert transport.requests == []
 
 
 @pytest.mark.parametrize("values", [[1] * 3072, [0] * 768, [1] * 767, [True] * 768])
