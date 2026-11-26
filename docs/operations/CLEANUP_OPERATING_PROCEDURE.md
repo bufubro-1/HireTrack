@@ -33,7 +33,7 @@ policy (`RuntimeResumeAccessPolicy`: create-only `PutObject`, `GetObject`,
 | Atlas user `hiretrack-cleanup-operator` | Emirhan | Custom role: `find` on `hiretrack.applications`; `find` and `remove` on `hiretrack.ai_assessments` | Same as above |
 | Atlas user `hiretrack-cleanup-operator` (full application retention cleanup only) | Emirhan | Additionally `remove` on `hiretrack.applications` | Separate approval and separate window |
 | AWS role `HireTrackCleanupOperator` | Emirhan | Policy below; trust requires MFA; maximum session 1 hour | Created for the window, deleted afterwards |
-| Verifier (Umut) | Umut | Read-only: `find` on both collections; `s3:ListBucketVersions` and `s3:GetObjectVersion` | Same window |
+| Verifier (Umut) | Umut | Read-only: `find` on both collections; `s3:ListBucketVersions` on prefix `resumes/` only (no `s3:GetObjectVersion`; see step 6.2) | Same window |
 
 No cleanup identity receives `insert`, `update`, index, collection, user or
 role administration in Atlas, or `s3:DeleteObject`, `s3:PutObject`,
@@ -55,9 +55,9 @@ Proposed AWS policy (`<bucket>` is the `ResumeBucketName` output):
       "Condition": { "StringLike": { "s3:prefix": "resumes/*" } }
     },
     {
-      "Sid": "ReadAndDeleteExactResumeVersions",
+      "Sid": "DeleteExactResumeVersions",
       "Effect": "Allow",
-      "Action": ["s3:GetObjectVersion", "s3:DeleteObjectVersion"],
+      "Action": "s3:DeleteObjectVersion",
       "Resource": "arn:aws:s3:::<bucket>/resumes/*"
     }
   ]
@@ -275,8 +275,14 @@ before any further deletion.
    missing document as `dangling` and fails closed on an unrecognized or
    malformed reference field. For both cleanup types,
    check the stored resume of every retained application:
-   - `resume` holds both `object_key` and `object_version`:
-     `head-object --version-id` must succeed for that exact version;
+   - `resume` holds both `object_key` and `object_version`: the exact
+     `object_key` + `object_version` pair must appear as a `Versions` entry
+     (not a `DeleteMarkers` entry) in the complete `list-object-versions`
+     result for that key. The listing is complete only when every page was
+     read and the last response is not truncated. A missing match or an
+     incomplete listing leaves that application unresolved. This check
+     establishes that the version exists, not that it is readable; record it
+     as existence evidence only;
    - no `resume` field (intake creates applications without one): record the
      application as **inapplicable**; this is not a failure;
    - `resume` exists but `object_key` or `object_version` is missing or
