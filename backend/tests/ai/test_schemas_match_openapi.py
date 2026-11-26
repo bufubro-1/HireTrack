@@ -143,9 +143,23 @@ def test_semantic_match_path_contract_in_openapi():
     assert operation["security"] == [{"bearerAuth": []}]
     assert operation["tags"] == ["Assessments and audit"]
     assert {"200", "401", "403", "404", "422", "503"} <= set(operation["responses"])
+    assert {"$ref": "#/components/parameters/RequisitionId"} in operation["parameters"]
     limit_param = next(p for p in operation["parameters"] if isinstance(p, dict) and p.get("name") == "limit")
     assert limit_param["in"] == "query"
     assert limit_param["schema"] == {"type": "integer", "minimum": 1, "maximum": 50, "default": 20}
+    resp_200 = operation["responses"]["200"]
+    assert set(resp_200) == {"description", "content"}
+    assert resp_200["description"] == (
+        "Advisory semantic matching result (available, empty, or explicit unavailable state)."
+    )
+    assert resp_200["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/SemanticMatchResponse"
+    }
+    resp_503 = operation["responses"]["503"]
+    assert set(resp_503) == {"description", "content"}
+    assert resp_503["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ErrorResponse"
+    }
 
 
 def test_semantic_match_response_accepts_available_empty_and_unavailable_states():

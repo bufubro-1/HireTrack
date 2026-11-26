@@ -301,7 +301,7 @@ paths:
           description: Maximum number of ranked advisory semantic matches to return (1 to 50, default 20).
           schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
       responses:
-        '200': { description: Advisory semantic matching result (available, empty, or explicit unavailable state)., content: { application/json: { schema: { $ref: '#/components/schemas/SemanticMatchResponse' } } } }
+        '200': { description: 'Advisory semantic matching result (available, empty, or explicit unavailable state).', content: { application/json: { schema: { $ref: '#/components/schemas/SemanticMatchResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
