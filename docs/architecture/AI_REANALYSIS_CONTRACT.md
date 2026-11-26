@@ -330,24 +330,40 @@ owns history, `ai_last_result` and `ai_requests`. Passing the embedder remains a
 ## 6. Semantic matching (phase B)
 
 Phase B is gated on verified model access (#99) and on the reviewed Atlas index and runtime permissions
-**(PM)**.
+**(PM)**, incorporating `@Emoli22`'s three Phase B conditions from PR #186 review `#6005342125`:
 
 Per decision part 6: `gemini-embedding-001`, 768 dimensions as the starting candidate, requested explicitly and
-normalized by us (the model returns unit-length vectors only at 3072), with model, dimension, text preparation
-and index versions pinned together.
+normalized client-side (`l2`; the model returns unit-length vectors only at 3072), with model, dimension,
+text preparation (`profile-job-v1`), and index versions pinned together.
 
-- A new `ai_embeddings` collection: `{application_id, run_id, assessment_id, job_id, vector[768], model,
-  dimensions, normalization, text_prep_version, index_version, created_at}`, written in the same publication
-  path as the result it belongs to and referenced like it. The vector never enters the response or the audit
-  record.
-- The Atlas vector index definition and the privileges to create it are Emirhan's, separate from the runtime
-  role. The query filters by job and by the caller's resource scope on the server. Similarity is shown apart
-  from the deterministic `score_v1`.
-- An unavailable model, a missing index or mismatched versions give an explicit "matching unavailable" state,
-  never fabricated matches.
-- **What cannot be proven locally:** `$vectorSearch` needs Atlas, so the real matching path stays UNVERIFIED
-  until an index and access exist. Normalization, version pinning, scope filtering and the unavailable states
-  are testable offline with synthetic vectors.
+- **Personal-data derivative & retention scope:** `ai_embeddings` documents (`{application_id, run_id,
+  assessment_id, job_id, vector[768], model, dimensions, normalization, text_prep_version, index_version,
+  created_at}`) are written in the same fenced publication path as the assessment result and never enter API
+  responses or audit records. Because they are personal-data derivatives, they must be deleted together with
+  their owning application and are covered by the `#146` read-only inventory (`inventory_embeddings` /
+  `classify_embedding` in `backend/app/ai/assessment_inventory.py`) and
+  [cleanup operating procedure](../operations/CLEANUP_OPERATING_PROCEDURE.md).
+- **Setup vs. runtime privilege separation & worker-only API key isolation:** Runtime roles receive only
+  scoped collection privileges (`insert`/`find` on `ai_embeddings` and `find`/`insert`/`update` on
+  `ai_job_embeddings` for the worker via `sync_one_job_embedding`; `find` including `$vectorSearch` on
+  `ai_embeddings` and `find` on `ai_job_embeddings` for the API), with zero search-index management actions.
+  `GEMINI_API_KEY` remains strictly confined to the worker environment. Atlas Vector Search index creation
+  (`ix_ai_embeddings_vector`) uses a separate, time-limited administrative identity as documented in
+  [`docs/operations/ATLAS_VECTOR_INDEX_RUNBOOK.md`](../operations/ATLAS_VECTOR_INDEX_RUNBOOK.md).
+- **Pre-filter index definition & post-search verification:** `job_id`, `application_id`, and all five
+  version-pin fields (`model`, `dimensions`, `normalization`, `text_prep_version`, `index_version`) are
+  declared as `filter` fields in
+  [`infra/atlas/ai_embeddings_vector_index.json`](../../infra/atlas/ai_embeddings_vector_index.json) so server
+  scope and embedding-space filtering execute as a true Atlas pre-filter. The API adapter
+  (`execute_semantic_matching`) then performs server-side post-search verification against the caller's
+  authorized application scope and current published assessment pointers (`resume.assessment_id` or
+  `ai_last_result.assessment_id`), keeping semantic similarity strictly advisory and separate from
+  deterministic `fit_rating`.
+- **Fail-closed unavailable states & verification boundary:** Unavailable model/job vectors, missing index
+  configuration, oversized scope, or version mismatches return an explicit `"unavailable"` state rather than
+  fabricated matches. Normalization, version pinning, pre-filter construction, post-search verification, and
+  unavailable states are tested offline with synthetic vectors; live Atlas `$vectorSearch` execution remains
+  **`UNVERIFIED`** until the authorized Atlas index and runtime grants exist.
 
 ## 7. Acceptance evidence phase A requires
 

@@ -368,5 +368,29 @@ current read-only inventory, including `ai_last_result.assessment_id`.
   separate PM decisions.
 - Atlas tier capabilities (custom `inprog` roles, `$currentOp` with
   `allUsers`) and S3 data-event logging are **UNVERIFIED**.
-- `ai_embeddings` (PR #186 phase B) is not in scope. It must be added here
-  before any vectors exist.
+- Live Atlas Vector Search index creation, runtime role grants, and cleanup
+  execution on `ai_embeddings` remain separately authorized; see Section 10 for
+  the Phase B embedding inventory and retention scope.
+
+## 10. Phase B embedding inventory and retention scope (`ai_embeddings`)
+
+Under DEL-03-04 (#100) Phase B (`@Emoli22` PR #186 condition 1), `ai_embeddings`
+documents are personal-data derivatives tied to `(application_id, run_id,
+assessment_id)` and are brought into documented inventory and retention scope
+before live Atlas vectors are created:
+
+- **Retention boundary:** `ai_embeddings` records carry the same 30-day
+  post-demo synthetic retention boundary as `ai_assessments` and MUST be deleted
+  together with their owning synthetic application during full application
+  retention cleanup (never retained after the owning application is removed).
+- **Read-only inventory before cleanup:** `inventory_embeddings` and
+  `classify_embedding` in `backend/app/ai/assessment_inventory.py` classify
+  `ai_embeddings` documents read-only against retained application pointers
+  (`resume.assessment_id`, `ai_history[].assessment_id`,
+  `ai_last_result.assessment_id`) without projecting raw `vector` values, and
+  fail closed (`UnreadableReferences`) on unrecognized or malformed reference
+  structures.
+- **Separate authorization preserved:** Including `ai_embeddings` in inventory
+  and retention scope grants no permission to delete documents, create Atlas
+  indexes, or enable Phase B matching; cleanup execution remains separately
+  authorized under Section 2 and AWS-SHARED-05.

@@ -1,0 +1,44 @@
+{
+  "collection": "ai_embeddings",
+  "name": "ix_ai_embeddings_vector",
+  "type": "vectorSearch",
+  "index_version": "atlas-vec-v1",
+  "definition": {
+    "fields": [
+      {
+        "type": "vector",
+        "path": "vector",
+        "numDimensions": 768,
+        "similarity": "cosine"
+      },
+      {
+        "type": "filter",
+        "path": "job_id"
+      },
+      {
+        "type": "filter",
+        "path": "application_id"
+      },
+      {
+        "type": "filter",
+        "path": "model"
+      },
+      {
+        "type": "filter",
+        "path": "dimensions"
+      },
+      {
+        "type": "filter",
+        "path": "normalization"
+      },
+      {
+        "type": "filter",
+        "path": "text_prep_version"
+      },
+      {
+        "type": "filter",
+        "path": "index_version"
+      }
+    ]
+  }
+}
