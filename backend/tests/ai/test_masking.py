@@ -1,3 +1,5 @@
+import pytest
+
 from app.ai.masking import mask_identifiers
 
 # Synthetic values only. 10000000146 is a checksum-valid T.C. kimlik no format sample.
@@ -38,3 +40,79 @@ def test_plain_years_and_skills_are_not_masked():
 def test_counts_never_contain_values():
     result = mask_identifiers("a@b.co c@d.co")
     assert all(isinstance(v, int) for v in result.counts.values())
+
+
+# --- employment date ranges are not phone numbers (#99) ------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "01.2019 - 03.2021",
+        "01.2019-2021",
+        "01/2019 - 03/2021",
+        "2019.01 - 2021.03",
+        "03.03.2019 - 04.05.2021",
+        "01.2019 – 03.2021",
+        "(2015 - 2018) 2019",
+        "2018 - 2021\n2022 - 2024",
+        "2016-2018 2019-2022",
+        "2012-2014, 01.2015 - 12.2018",
+        "Backend developer 01.2019 - 03.2021 (2 yıl)",
+        "2019 - 2021 | 06.2021 - 07.2023",
+        # a range after a range on the same line, with either dash
+        "01.2016-12.2018 01.2019-03.2021",
+        "01.2016 – 12.2018 01.2019-03.2021",
+        # digits on the line above do not matter
+        "Projeler: 12\n01.2019 - 03.2021",
+    ],
+)
+def test_employment_date_ranges_survive_masking(text):
+    result = mask_identifiers(text)
+    assert result.text == text
+    assert result.counts == {}
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        "+90 532 000 00 00",
+        "0532 000 00 00",
+        "05320000000",
+        "(0212) 000 00 00",
+        "+90 (532) 000-00-00",
+        "0090 532 000 0000",
+        "532-000-0000",
+        # digits that contain something shaped like a year range are still one number
+        "+90 532 2019-2021",
+        "0532 2019 - 2021",
+        "(532) 2019-2021",
+        # not a range: reversed years, or years outside the accepted window
+        "2021-2019-2018",
+        "1111-2222 3333",
+        # shaped like a range only when cut out of longer digits
+        "+2019-2021 532",
+        "530/2019-2021 000",
+        "2019-2021.456 789",
+    ],
+)
+def test_numbers_that_are_not_date_ranges_are_still_masked(number):
+    result = mask_identifiers(f"Tel: {number}")
+    assert result.text.endswith("[TELEFON]")
+    assert result.counts == {"phone": 1}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "2019 - 2021 +90 532 000 00 00",
+        "2019 - 2021, 0532 000 00 00",
+        "2019 - 2021\n0532 000 00 00",
+        "0532 000 00 00 | 01.2019 - 03.2021",
+    ],
+)
+def test_a_phone_next_to_a_date_range_is_masked_and_the_range_kept(text):
+    result = mask_identifiers(text)
+    assert "000 00 00" not in result.text
+    assert "2019" in result.text and "2021" in result.text
+    assert result.counts == {"phone": 1}
