@@ -63,8 +63,9 @@ _INVALID = "invalid MongoDB configuration"
 
 MIN_TIMEOUT_MS = 100
 MAX_TIMEOUT_MS = 120_000
-# Minimum worst-case database operations across a 3-stage attempt: 3 renewals + insert + fenced update.
-ATTEMPT_MONGO_OPERATIONS = 5
+# Minimum database operations across a 4-stage attempt:
+# 4 stage renewals x 2 ops (find_one + update_one) + requisition read + assessment insert + fenced update.
+ATTEMPT_MONGO_OPERATIONS = 4 * 2 + 1 + 1 + 1
 
 
 @dataclass(frozen=True)
@@ -97,7 +98,9 @@ class MongoTimeouts:
         its whole budget (``stage_call_budget_seconds``) must still be able to end inside the lease.
         Across all three provider stages (profile, assessment, optional embedding), the cumulative
         ceiling (``max_lease_seconds``) must also outlast ``attempt_call_budget_seconds`` plus the
-        required renewals, assessment insert, and fenced publication update.
+        11 required database operations (4 renewals x 2 ops, requisition read, assessment insert,
+        and fenced publication update). The 3-op non-matching renewal fallback and S3 read / PDF
+        extraction time remain outside this check.
         """
 
         if not isinstance(policy, WorkerPolicy):
