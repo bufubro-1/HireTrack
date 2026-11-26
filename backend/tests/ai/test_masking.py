@@ -59,6 +59,7 @@ def test_counts_never_contain_values():
         "2016-2018 2019-2022",
         "2012-2014, 01.2015 - 12.2018",
         "Backend developer 01.2019 - 03.2021 (2 yıl)",
+        "Backend developer 01.2019 - 03.2021 - 2 years",
         "2019 - 2021 | 06.2021 - 07.2023",
         # a range after a range on the same line, with either dash
         "01.2016-12.2018 01.2019-03.2021",
@@ -94,6 +95,8 @@ def test_employment_date_ranges_survive_masking(text):
         "+2019-2021 532",
         "530/2019-2021 000",
         "2019-2021.456 789",
+        "2019-2021-4567",
+        "2019-2021-2025",
     ],
 )
 def test_numbers_that_are_not_date_ranges_are_still_masked(number):

@@ -18,7 +18,7 @@ _MONTH = r"(?:0?[1-9]|1[0-2])"
 _DAY = r"(?:0?[1-9]|[12]\d|3[01])"
 # year.month, or [[day.]month.]year
 _DATE = rf"(?:{_YEAR}[./]{_MONTH}|(?:(?:{_DAY}[./])?{_MONTH}[./])?{_YEAR})"
-_DATE_RANGE = re.compile(rf"(?<![\d./])({_DATE})[ \t]*[-–—][ \t]*({_DATE})(?![./]?\d)")
+_DATE_RANGE = re.compile(rf"(?<![\d./])({_DATE})[ \t]*[-–—][ \t]*({_DATE})(?![./\-–—]?\d)")
 
 
 def _valid_tckn(value: str) -> bool:
