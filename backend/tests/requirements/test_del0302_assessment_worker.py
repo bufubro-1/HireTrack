@@ -198,6 +198,7 @@ def test_current_worker_publishes_the_assessment_through_the_pointer(monkeypatch
         before = human_state(db)
         outcome = work(db, store)
         assert outcome["committed"] is True and outcome["processing_status"] == "completed"
+        assert "anomaly_code" not in outcome
         resume = resume_of(db)
         stored = db.ai_assessments.find_one({"application_id": app_id})
         assert resume["assessment_id"] == stored["_id"] and str(stored["_id"]) == outcome["assessment_id"]
@@ -467,6 +468,7 @@ def test_provider_failure_preserves_the_application_without_a_rating(monkeypatch
         before = human_state(db)
         outcome = work(db, store, Failing(candidate_profile()))
         assert outcome["processing_status"] == "failed"
+        assert outcome["anomaly_code"] == "PROVIDER_ERROR"  # the worker loop cools down on it
         resume = resume_of(db)
         assert resume["anomaly_code"] == "PROVIDER_ERROR" and "assessment_id" not in resume
         assert db.ai_assessments.count_documents({}) == 0

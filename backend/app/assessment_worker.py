@@ -89,9 +89,9 @@ def process_one_assessment(
     """Claim one job, run the pipeline on the verified object and publish by pointer.
 
     Returns None when nothing is claimable; otherwise a dict with ``application_id``,
-    ``run_id``, ``processing_status``, ``assessment_id`` (the published document, if any)
-    and ``committed`` (False when this attempt lost its lease or its window and
-    published nothing). The policy is an explicit, validated WorkerPolicy (no defaults). It is
+    ``run_id``, ``processing_status``, ``assessment_id`` (the published document, if any),
+    ``anomaly_code`` (only when the finished attempt has one) and ``committed`` (False when this
+    attempt lost its lease or its window and published nothing). The policy is an explicit, validated WorkerPolicy (no defaults). It is
     checked, together with the declared call timeouts of the provider and of the optional
     embedder and the real-data guard, before any state changes: a timeout above the policy is
     refused.
@@ -256,9 +256,12 @@ def _run_claimed(db, store, provider, policy, real_data, embedder, clock, sleep,
         },
         update,
     )
-    return {
+    outcome = {
         **identity,
         "processing_status": status,
         "assessment_id": str(assessment_id) if assessment_id is not None and committed.modified_count else None,
         "committed": bool(committed.modified_count),
     }
+    if anomaly is not None:
+        outcome["anomaly_code"] = str(anomaly)
+    return outcome

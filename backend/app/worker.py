@@ -12,6 +12,9 @@ claims the same jobs) with ``INITIAL_MVP_POLICY`` unchanged and ``real_data=Fals
   a running attempt finishes (Compose ``stop_grace_period``) and nothing new is claimed. SIGALRM is left untouched for the
   #167 attempt watchdog, which ends the process by signal when an attempt outlives its lease.
 - Repeated attempt errors exit 75 so the runtime restart policy starts a fresh process.
+- After a job fails with a provider error or timeout (a ``429`` or ``503`` ends this way) the loop waits before
+  claiming again: 60 s, doubling to at most 300 s while such failures go on, and from 60 s again once the
+  provider has answered. The failed run is not retried; the wait spares the jobs still queued.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.ai.anomalies import AnomalyCode, StageStatus
 from app.ai.provider_factory import build_provider
 from app.assessment_worker import process_one_assessment
 from app.attempt_watchdog import AttemptWatchdog
@@ -42,6 +46,10 @@ EXIT_CONFIG = 78  # EX_CONFIG: missing or invalid configuration or component; no
 MAX_CONSECUTIVE_FAILURES = 5
 FAILURE_BACKOFF_SECONDS = 10.0
 STOP_CHECK_SECONDS = 0.2  # longest delay between a stop request and the worker noticing it
+PROVIDER_COOLDOWN_SECONDS = 60.0  # one per-minute quota window of the free tier
+MAX_PROVIDER_COOLDOWN_SECONDS = 300.0
+_PROVIDER_FAILURES = {AnomalyCode.PROVIDER_ERROR, AnomalyCode.PROVIDER_TIMEOUT}
+_ANSWERED = {StageStatus.COMPLETED, StageStatus.UNCERTAIN}
 
 
 @dataclass(frozen=True)
@@ -133,6 +141,8 @@ def run_loop(
     process: Callable[..., Any] = process_one_assessment,
     max_consecutive_failures: int = MAX_CONSECUTIVE_FAILURES,
     failure_backoff_seconds: float = FAILURE_BACKOFF_SECONDS,
+    provider_cooldown_seconds: float = PROVIDER_COOLDOWN_SECONDS,
+    max_provider_cooldown_seconds: float = MAX_PROVIDER_COOLDOWN_SECONDS,
 ) -> int:
     """Claim and process jobs until stopped; returns the process exit status."""
 
@@ -141,6 +151,7 @@ def run_loop(
     if watchdog is not None:
         options["watchdog"] = watchdog
     failures = 0
+    cooldown = provider_cooldown_seconds
     while not stop.is_set():
         if watchdog is not None:
             try:
@@ -171,6 +182,14 @@ def run_loop(
             result.get("processing_status"),
             result.get("committed"),
         )
+        status, anomaly = result.get("processing_status"), result.get("anomaly_code")
+        if status == StageStatus.FAILED and anomaly in _PROVIDER_FAILURES:
+            wait = min(cooldown, max_provider_cooldown_seconds)
+            logger.warning("Worker cooling down for %.0f s after %s.", wait, anomaly)
+            stop.wait(wait)
+            cooldown = wait * 2
+        elif status in _ANSWERED or anomaly == AnomalyCode.SCHEMA_MISMATCH:
+            cooldown = provider_cooldown_seconds  # the provider answered
     logger.info("Worker stopped.")
     return EXIT_DISABLED
 

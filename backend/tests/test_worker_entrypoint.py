@@ -438,6 +438,111 @@ def test_sigterm_during_claim_preparation_writes_no_new_lease(monkeypatch):
     assert "lease_id" not in pending
 
 
+# --- cooldown after a provider failure (#142) ------------------------------------------------
+
+
+def _finished(status, anomaly=None, committed=True):
+    result = {"application_id": "a", "run_id": "r", "processing_status": status,
+              "assessment_id": None, "committed": committed}
+    if anomaly is not None:
+        result["anomaly_code"] = anomaly
+    return result
+
+
+def _waits_for(results, **options):
+    """The cooldown waits of a loop that processes `results` and stops when they run out (idle polls left out)."""
+
+    stop = threading.Event()
+    waits = []
+
+    class Stop:
+        def is_set(self):
+            return stop.is_set()
+
+        def wait(self, seconds):
+            waits.append(seconds)
+            return False
+
+    process = Process(stop, list(results))
+    assert run_loop("db", "store", "provider", stop=Stop(), policy=INITIAL_MVP_POLICY,
+                    poll_seconds=1.0, process=process, **options) == 0
+    return [seconds for seconds in waits if seconds != 1.0], process
+
+
+@pytest.mark.parametrize("anomaly", ["PROVIDER_ERROR", "PROVIDER_TIMEOUT"])
+def test_a_provider_failure_waits_before_the_next_claim(anomaly):
+    waits, process = _waits_for([_finished("failed", anomaly), _finished("completed")])
+    assert waits == [60.0]
+    assert len(process.calls) == 3  # both jobs and the empty claim: the loop goes on after the wait
+
+
+def test_repeated_provider_failures_wait_longer_up_to_the_limit():
+    waits, _ = _waits_for([_finished("failed", "PROVIDER_ERROR")] * 6)
+    assert waits == [60.0, 120.0, 240.0, 300.0, 300.0, 300.0]
+
+
+@pytest.mark.parametrize(
+    "answered",
+    [_finished("completed"), _finished("uncertain", "LOW_CONFIDENCE"), _finished("failed", "SCHEMA_MISMATCH")],
+    ids=["completed", "uncertain", "schema-mismatch"],
+)
+def test_an_answer_from_the_provider_resets_the_cooldown(answered):
+    failure = _finished("failed", "PROVIDER_ERROR")
+    waits, _ = _waits_for([failure, failure, answered, failure])
+    assert waits == [60.0, 120.0, 60.0]
+
+
+@pytest.mark.parametrize(
+    "unrelated",
+    [
+        _finished("failed", "PDF_CORRUPT"),
+        _finished("failed", "PROCESSING_INTERRUPTED"),
+        _finished("processing", committed=False),  # the lease was lost
+        None,  # nothing to claim
+    ],
+    ids=["pdf", "interrupted", "lease-lost", "idle"],
+)
+def test_a_job_that_says_nothing_about_the_provider_neither_waits_longer_nor_resets(unrelated):
+    failure = _finished("failed", "PROVIDER_ERROR")
+    waits, _ = _waits_for([failure, unrelated, failure])
+    assert waits == [60.0, 120.0]
+
+
+def test_a_provider_failure_that_published_nothing_still_cools_down():
+    waits, _ = _waits_for([_finished("failed", "PROVIDER_TIMEOUT", committed=False)])
+    assert waits == [60.0]
+
+
+def test_the_cooldown_values_are_configurable_for_the_loop():
+    failure = _finished("failed", "PROVIDER_ERROR")
+    waits, _ = _waits_for([failure] * 3, provider_cooldown_seconds=2.0, max_provider_cooldown_seconds=3.0)
+    assert waits == [2.0, 3.0, 3.0]
+
+
+def test_a_stop_during_the_cooldown_claims_nothing_more():
+    stop = threading.Event()
+
+    class Stop:
+        def is_set(self):
+            return stop.is_set()
+
+        def wait(self, seconds):
+            stop.set()  # SIGTERM arrives during the cooldown
+            return True
+
+    process = Process(stop, [_finished("failed", "PROVIDER_ERROR"), _finished("completed")])
+    assert run_loop("db", "store", "provider", stop=Stop(), policy=INITIAL_MVP_POLICY,
+                    poll_seconds=1.0, process=process) == 0
+    assert len(process.calls) == 1
+
+
+def test_the_cooldown_is_logged_with_the_code_and_the_seconds(caplog):
+    caplog.set_level(logging.INFO)
+    _waits_for([{**_finished("failed", "PROVIDER_ERROR"), "profile": "candidate free text"}])
+    assert "PROVIDER_ERROR" in caplog.text and "60" in caplog.text
+    assert "candidate free text" not in caplog.text
+
+
 # --- settings and signals ---------------------------------------------------------------------
 
 
