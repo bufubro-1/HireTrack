@@ -24,7 +24,7 @@ import json
 import math
 import re
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import ValidationError
 
@@ -35,10 +35,14 @@ from app.ai.gemini_prompts import (
     PROMPT_VERSION,
     assessment_user_text,
     embedding_text,
+    job_embedding_text,
     profile_user_text,
 )
 from app.ai.runner import ProviderError, ProviderTimeout, SchemaMismatch
 from app.ai.schemas import CandidateProfile, CriterionResult
+
+if TYPE_CHECKING:
+    from app.recruitment import QualificationSet
 
 _TOKEN = re.compile(r"[A-Za-z0-9_.:-]{1,200}")
 MAX_TIMEOUT_SECONDS = 120.0
@@ -125,7 +129,18 @@ class GeminiProvider:
     def embed(self, profile: CandidateProfile) -> list[float]:
         """Embedding of the profile (not of the raw resume), usable as the pipeline's embedder."""
 
-        request: dict[str, Any] = {"content": {"parts": [{"text": embedding_text(profile)}]}}
+        return self._embed_text(embedding_text(profile))
+
+    def embed_job(self, qualifications: QualificationSet) -> list[float]:
+        """Embedding of a requisition's structured qualifications for semantic matching."""
+
+        text = job_embedding_text(qualifications)
+        return self._embed_text(text)
+
+    # --- internals ----------------------------------------------------------------
+
+    def _embed_text(self, text: str) -> list[float]:
+        request: dict[str, Any] = {"content": {"parts": [{"text": text}]}}
         uses_matching_model = self.embedding_model_version == MATCHING_MODEL
         if uses_matching_model:
             request["outputDimensionality"] = MATCHING_DIMENSIONS
@@ -145,8 +160,6 @@ class GeminiProvider:
         ):
             raise SchemaMismatch("embedding does not match the schema")
         return [float(v) for v in values]
-
-    # --- internals ----------------------------------------------------------------
 
     def _post(self, path: str, body: dict[str, Any]) -> TransportResponse:
         try:

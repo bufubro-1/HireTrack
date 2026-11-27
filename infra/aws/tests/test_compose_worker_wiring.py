@@ -86,6 +86,30 @@ class ComposeWorkerWiringTests(unittest.TestCase):
         api_refs = (STAGING / "secrets.ref.example").read_text(encoding="utf-8")
         self.assertNotIn("GEMINI_API_KEY", api_refs)
 
+    def test_semantic_matching_non_secret_wiring_keeps_gemini_key_isolated(self):
+        all_services = services()
+        api_env = all_services["api"]["environment"]
+        index_check_env = all_services["index-check"]["environment"]
+        worker_env = all_services["worker"]["environment"]
+
+        self.assertEqual(api_env.get("SEMANTIC_MATCHING_ENABLED"), "${SEMANTIC_MATCHING_ENABLED:-false}")
+        self.assertEqual(api_env.get("ATLAS_VECTOR_INDEX_NAME"), "${ATLAS_VECTOR_INDEX_NAME:-}")
+        self.assertEqual(api_env.get("ATLAS_VECTOR_INDEX_VERSION"), "${ATLAS_VECTOR_INDEX_VERSION:-}")
+        self.assertEqual(worker_env.get("ATLAS_VECTOR_INDEX_VERSION"), "${ATLAS_VECTOR_INDEX_VERSION:-}")
+
+        for service_name, env in (("api", api_env), ("index-check", index_check_env), ("worker", worker_env)):
+            self.assertNotIn("GEMINI_API_KEY", env, service_name)
+
+        release = (STAGING / "release.env.example").read_text(encoding="utf-8")
+        for name in (
+            "# SEMANTIC_MATCHING_ENABLED=false",
+            "# ATLAS_VECTOR_INDEX_NAME=",
+            "# ATLAS_VECTOR_INDEX_VERSION=",
+        ):
+            self.assertIn(name, release)
+        self.assertIn("#100", release)
+        self.assertNotIn("GEMINI_API_KEY=", release)
+
 
 if __name__ == "__main__":
     unittest.main()

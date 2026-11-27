@@ -281,6 +281,32 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /requisitions/{requisition_id}/semantic-matches:
+    get:
+      tags: [Assessments and audit]
+      summary: Advisory semantic matches for a job requisition (strictly distinct from deterministic score_v1).
+      description: >-
+        Staff-authenticated, server-scoped semantic matching over published candidate embeddings using MongoDB Atlas
+        `$vectorSearch`. Returns an explicit `unavailable` state (never fabricated matches) when semantic matching is
+        disabled, index/model versions do not match, requisition qualifications are empty, job embedding is absent, or
+        scope exceeds prefilter bounds. Never returns raw vectors, resume text, prompts, or candidate contact PII, and
+        never alters human pipeline states or notifications.
+      operationId: listSemanticMatches
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/RequisitionId' }
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of ranked advisory semantic matches to return (1 to 50, default 20).
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200': { description: 'Advisory semantic matching result (available, empty, or explicit unavailable state).', content: { application/json: { schema: { $ref: '#/components/schemas/SemanticMatchResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { description: Database unavailable., content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   /applications:
     post:
       tags: [Applications]
@@ -1161,6 +1187,44 @@ components:
                 prompt_version: { type: string, maxLength: 200 }
                 schema_version: { type: string, maxLength: 200 }
             assessment: { $ref: '#/components/schemas/Assessment' }
+    SemanticMatchUnavailableReason:
+      type: string
+      description: Structured reason why advisory semantic matching is unavailable; never fabricated.
+      enum: [model_unavailable, index_unavailable, version_mismatch, invalid_embedding, scope_unavailable, scope_too_large, job_embedding_unavailable, empty_qualifications]
+    EmbeddingSpaceMetadata:
+      type: object
+      additionalProperties: false
+      required: [model, dimensions, normalization, text_prep_version, index_version]
+      properties:
+        model: { type: string, const: gemini-embedding-001 }
+        dimensions: { type: integer, const: 768 }
+        normalization: { type: string, const: l2 }
+        text_prep_version: { type: string, const: profile-job-v1 }
+        index_version: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,128}$' }
+    SemanticMatchItem:
+      type: object
+      additionalProperties: false
+      required: [application_id, run_id, assessment_id, similarity_score, published_at, is_latest_run]
+      properties:
+        application_id: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+        run_id: { type: string, minLength: 1, maxLength: 128 }
+        assessment_id: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+        similarity_score: { type: number }
+        published_at: { type: string, format: date-time }
+        is_latest_run: { type: boolean }
+    SemanticMatchResponse:
+      type: object
+      additionalProperties: false
+      required: [job_id, advisory_only, scoring_basis, distinct_from_fit_rating, state, unavailable_reason, embedding_space, matches]
+      properties:
+        job_id: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+        advisory_only: { type: boolean, const: true }
+        scoring_basis: { type: string, const: semantic_similarity_v1 }
+        distinct_from_fit_rating: { type: boolean, const: true }
+        state: { type: string, enum: [available, empty, unavailable] }
+        unavailable_reason: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/SemanticMatchUnavailableReason' }] }
+        embedding_space: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/EmbeddingSpaceMetadata' }] }
+        matches: { type: array, items: { $ref: '#/components/schemas/SemanticMatchItem' } }
     WorkflowOperationInput:
       type: object
       additionalProperties: false

@@ -12,12 +12,12 @@ import pytest
 from app.ai.processing import BACKOFF_SECONDS, MAX_TRANSIENT_RETRIES
 from app.worker_policy import INITIAL_MVP_POLICY, PROVIDER_STAGES, WorkerPolicy
 
-BASE = dict(lease_seconds=315, max_lease_seconds=1020, max_attempts=3, provider_timeout_seconds=90.0)
+BASE = dict(lease_seconds=315, max_lease_seconds=1050, max_attempts=3, provider_timeout_seconds=90.0)
 
 
 def test_the_initial_mvp_policy_matches_the_recorded_values():
     assert INITIAL_MVP_POLICY.lease_seconds == 315
-    assert INITIAL_MVP_POLICY.max_lease_seconds == 1020
+    assert INITIAL_MVP_POLICY.max_lease_seconds == 1050
     assert INITIAL_MVP_POLICY.max_attempts == 3
     assert INITIAL_MVP_POLICY.provider_timeout_seconds == 90.0
 
@@ -29,7 +29,7 @@ def test_the_stage_call_budget_is_three_calls_plus_both_backoffs():
 def test_the_attempt_call_budget_covers_all_three_provider_stages():
     assert PROVIDER_STAGES == 3
     assert INITIAL_MVP_POLICY.attempt_call_budget_seconds == 3 * 280 == 840
-    assert INITIAL_MVP_POLICY.max_lease_seconds - INITIAL_MVP_POLICY.attempt_call_budget_seconds == 180
+    assert INITIAL_MVP_POLICY.max_lease_seconds - INITIAL_MVP_POLICY.attempt_call_budget_seconds == 210
 
 
 def test_the_budget_follows_the_stage_retry_constants():
@@ -48,7 +48,7 @@ def test_the_policy_is_immutable():
         ("lease_seconds", 0), ("lease_seconds", -1), ("lease_seconds", True),
         ("lease_seconds", 315.0), ("lease_seconds", "315"), ("lease_seconds", None),
         ("max_lease_seconds", 314),  # shorter than one lease
-        ("max_lease_seconds", True), ("max_lease_seconds", 1020.0),
+        ("max_lease_seconds", True), ("max_lease_seconds", 1050.0),
         ("max_attempts", 0), ("max_attempts", -1), ("max_attempts", True),
         ("max_attempts", 2.5), ("max_attempts", "3"),
         ("provider_timeout_seconds", 0), ("provider_timeout_seconds", -1),

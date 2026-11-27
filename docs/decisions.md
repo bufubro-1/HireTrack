@@ -10,6 +10,16 @@ that depends on them. The PM clarifies priority and target dates during the week
 check. An item is closed only when a dated decision/review link, an affected contract
 or test update, and approval from the relevant owners are recorded.
 
+## DEL-03-04 (#100) Phase B — Semantic matching worker budget, key isolation, and Atlas index governance — 26 November 2026
+
+**Status** — Dated addendum for [DEL-03-04 (#100)](https://github.com/bufubro-1/HireTrack/issues/100) Phase B semantic matching, addressing `@Emoli22`'s PR #186 review conditions (`#6005342125`). All historical decision records below remain preserved unchanged. Live Atlas index creation, live runtime grants, and live `$vectorSearch` execution remain **`NOT RUN` / `UNVERIFIED`** until separately authorized.
+
+**Tracking** — [#100](https://github.com/bufubro-1/HireTrack/issues/100), [#99](https://github.com/bufubro-1/HireTrack/issues/99), [#142](https://github.com/bufubro-1/HireTrack/issues/142), [#144](https://github.com/bufubro-1/HireTrack/issues/144), [#146](https://github.com/bufubro-1/HireTrack/issues/146), [PR #186](https://github.com/bufubro-1/HireTrack/pull/186).
+
+- **Worker attempt policy and MongoDB operation budget:** `INITIAL_MVP_POLICY.max_lease_seconds` in `backend/app/worker_policy.py` is raised from `1020` to `1050` seconds (+30 s) and `ATTEMPT_MONGO_OPERATIONS` in `backend/app/worker_mongo.py` is raised from `11` to `12` to cover the fenced `ai_embeddings.insert_one` write (`12 × 15 s = 180 s < 210 s` cumulative slack after the 840 s three-stage provider budget).
+- **Worker-side job embedding generation (`GEMINI_API_KEY` isolation):** Requisition qualification embeddings are generated worker-side (`sync_one_job_embedding` in `backend/app/assessment_worker.py`) and persisted to `ai_job_embeddings` rather than issuing Gemini embedding calls from the API process. This preserves `#99`/`#142`/`#144` isolation keeping `GEMINI_API_KEY` confined to `/run/hiretrack/worker.env`.
+- **Atlas Vector Search index specification and setup-vs-runtime privilege separation:** The index definition (`ix_ai_embeddings_vector`, `atlas-vec-v1`, 768-d `cosine`, with `job_id`, `application_id`, and all five version-pin fields as `filter` pre-filter fields) is version-controlled in [`infra/atlas/ai_embeddings_vector_index.json`](../infra/atlas/ai_embeddings_vector_index.json), and separate time-limited setup vs. scoped runtime collection privileges are specified in [`docs/operations/ATLAS_VECTOR_INDEX_RUNBOOK.md`](operations/ATLAS_VECTOR_INDEX_RUNBOOK.md). Live Atlas execution remains `NOT RUN` / `UNVERIFIED`.
+
 ## DEL-03-02-D01 / #99 Addendum — Worker provider timeout, attempt ceiling, and embedder wiring — 26 November 2026
 
 **Status** — Dated addendum recorded at PM Efe Emin Uzundemir's (`@bufubro-1`) direction in response to [PR #258](https://github.com/bufubro-1/HireTrack/pull/258) review (`@Emoli22`). The historical 14 November DEL-03-02-D01 and #99 provider-transport records below remain preserved unchanged. Independent re-review of PR #258 remains required.

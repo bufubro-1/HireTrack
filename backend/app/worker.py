@@ -30,11 +30,15 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.ai.anomalies import AnomalyCode, StageStatus
+from app.ai.embeddings import configured_embedding_metadata
 from app.ai.provider_factory import build_provider
-from app.assessment_worker import process_one_assessment
+from app.assessment_worker import process_one_assessment, sync_one_job_embedding
 from app.attempt_watchdog import AttemptWatchdog
 from app.config import Settings
-from app.storage_config import configured_resume_store, require_complete_storage_settings
+from app.storage_config import (
+    configured_resume_store,
+    require_complete_storage_settings,
+)
 from app.worker_mongo import INITIAL_WORKER_MONGO_TIMEOUTS, build_worker_mongo_client
 from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 
@@ -138,7 +142,9 @@ def run_loop(
     policy: WorkerPolicy,
     poll_seconds: float,
     watchdog=None,
+    embedding_metadata=None,
     process: Callable[..., Any] = process_one_assessment,
+    sync_job_embedding: Callable[..., Any] = sync_one_job_embedding,
     max_consecutive_failures: int = MAX_CONSECUTIVE_FAILURES,
     failure_backoff_seconds: float = FAILURE_BACKOFF_SECONDS,
     provider_cooldown_seconds: float = PROVIDER_COOLDOWN_SECONDS,
@@ -151,8 +157,12 @@ def run_loop(
     embed = getattr(provider, "embed", None)
     if callable(embed):
         options["embedder"] = embed
+    if embedding_metadata is not None:
+        options["embedding_metadata"] = embedding_metadata
     if watchdog is not None:
         options["watchdog"] = watchdog
+    can_sync_job_embedding = embedding_metadata is not None and callable(getattr(provider, "embed_job", None))
+    job_embedding_retry_after = {}
     failures = 0
     cooldown = provider_cooldown_seconds
     while not stop.is_set():
@@ -164,6 +174,14 @@ def run_loop(
                 return EXIT_CONFIG
         try:
             result = process(db, store, provider, **options)
+            job_outcome = (
+                sync_job_embedding(
+                    db, provider, embedding_metadata=embedding_metadata, real_data=False,
+                    retry_after=job_embedding_retry_after,
+                )
+                if result is None and can_sync_job_embedding and not stop.is_set()
+                else None
+            )
         except Exception as exc:  # noqa: BLE001 - only the type is logged; messages may hold values
             failures += 1
             logger.warning(
@@ -176,6 +194,22 @@ def run_loop(
             continue
         failures = 0
         if result is None:
+            if job_outcome is not None:
+                logger.info(
+                    "Worker job embedding finished: job=%s status=%s.",
+                    job_outcome.get("job_id"),
+                    job_outcome.get("status"),
+                )
+                job_status, job_anomaly = job_outcome.get("status"), job_outcome.get("anomaly_code")
+                if job_status == StageStatus.FAILED and job_anomaly in _PROVIDER_FAILURES:
+                    wait = min(cooldown, max_provider_cooldown_seconds)
+                    logger.warning("Worker cooling down for %.0f s after %s.", wait, job_anomaly)
+                    stop.wait(wait)
+                    cooldown = wait * 2
+                    continue
+                if job_status == StageStatus.COMPLETED:
+                    cooldown = provider_cooldown_seconds  # the provider answered
+                    continue
             stop.wait(poll_seconds)
             continue
         logger.info(
@@ -242,6 +276,7 @@ def main(
         client, db = components.open_database(settings)
     except Exception:  # noqa: BLE001 - driver messages may quote the URI
         return _refuse("database configuration invalid")
+    embedding_metadata = configured_embedding_metadata(settings)
     stop = stop if stop is not None else StopFlag()
     if install_signals:
         install_stop_handlers(stop)
@@ -255,6 +290,7 @@ def main(
             policy=INITIAL_MVP_POLICY,
             poll_seconds=settings.worker_poll_seconds,
             watchdog=watchdog,
+            embedding_metadata=embedding_metadata,
             process=process,
         )
     finally:

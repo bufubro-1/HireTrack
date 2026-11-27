@@ -81,4 +81,11 @@ def embedding_text(profile: CandidateProfile) -> str:
 def job_embedding_text(qualifications: QualificationSet) -> str:
     """Prepare only a requisition's structured qualification text for matching."""
 
-    return "\n".join((*qualifications.required, *qualifications.preferred))
+    parts = [
+        item.strip()
+        for item in (*qualifications.required, *qualifications.preferred)
+        if item.strip()
+    ]
+    if not parts:
+        raise ValueError("Requisition has no qualification text to embed")
+    return "\n".join(parts)
