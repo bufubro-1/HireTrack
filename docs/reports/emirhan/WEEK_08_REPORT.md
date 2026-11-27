@@ -197,6 +197,8 @@ This section shows the plan; it is not evidence of completion or acceptance.
 | 27 Nov | #265 follow-up Issue | Opened #265 for the remaining follow-ups: stale-run hits consuming the `$vectorSearch` limit, and the missing `ai_job_embeddings` index. | [#265](https://github.com/bufubro-1/HireTrack/issues/265) | Open (item 2) |
 | 27 Nov | #265 item 1 fix | PR #266: `execute_semantic_matching` prefilters on each application's current published `assessment_id`; `assessment_id` added as an Atlas `filter` field in `infra/atlas/ai_embeddings_vector_index.json` and the runbook. Approved and merged by @bufubro-1 as `fd83346`. | [#266](https://github.com/bufubro-1/HireTrack/pull/266) | Done |
 | 27 Nov | #265 item 2 decision request | Not implemented: adding the index to `prepare_runtime_indexes` needs a `hiretrack_setup_role` grant on `ai_job_embeddings` and would block `--check` until prepared. Asked the PM to choose A (add now, prepare in the vector index enablement window; recommended) or B (defer). | [request](https://github.com/bufubro-1/HireTrack/issues/265#issuecomment-7221132100) | Awaiting PM |
+| 27 Nov | #265 item 2 decision | PM chose Option B: the `ai_job_embeddings` index is outside the course release scope; #265 closed by the PM. | [decision](https://github.com/bufubro-1/HireTrack/issues/265) | Done |
+| 27 Nov | #100 live worker window (18:00-19:30 Istanbul, PM-approved) | Started the stopped host, armed the 16:30 UTC safety stop, built and pushed `fd83346` images (API `sha256:b54e4b345a5a…`, web `sha256:856f1931c3b7…`), synced host files from a SHA-checked archive and deployed by digest with the worker off, then enabled the worker (`WORKER_ENABLED=true`, `ATLAS_VECTOR_INDEX_VERSION=atlas-vec-v1`). Ran the synthetic TR/EN cases; the PM triggered a TR reanalysis. With separate PM approval, `SEMANTIC_MATCHING_ENABLED` was set to `true` for the PM's HTTPS checks and restored to `false`. Host stopped 15:50:12 UTC. | [handback](https://github.com/bufubro-1/HireTrack/issues/100#issuecomment-7222547239), [PM results](https://github.com/bufubro-1/HireTrack/issues/100#issuecomment-7222502829) | Done |
 
 ### Test and review evidence (27 Nov)
 
@@ -208,12 +210,22 @@ This section shows the plan; it is not evidence of completion or acceptance.
 | 27 Nov | `pytest tests -q` with the POSIX-only watchdog test deselected | 2321 passed, 67 skipped, 1 failed (`test_live_smoke.py::test_the_entry_point_refuses_without_arguments_and_without_a_key`) | The failing test and the deselected test also fail on the unmodified base locally; local-environment related |
 | 27 Nov | CI on #266 head `564c117` | 4/4 pass | — |
 | 27 Nov | Live Atlas index creation with `assessment_id` and the opt-in Atlas smoke test | NOT RUN | Needs the vector index enablement window |
+| 27 Nov | Read-only preflight (SSM) | Deployed release was `7f2a900`; `index-check` 0; health `ok`/`connected`; `GEMINI_API_KEY` 0 in API env/file | Before the deploy |
+| 27 Nov | Runtime grants via `connectionStatus` (actual identities) | `hiretrack_api`: `find` on `ai_embeddings` and `ai_job_embeddings`; `hiretrack_worker`: `find`, `insert` / `find`, `insert`, `update` | Privilege listing plus `find`; no write probes |
+| 27 Nov | Gemini key isolation after worker enablement | `api.env` 0, `worker.env` 1; not in either container's `Config.Env` | — |
+| 27 Nov | Synthetic TR `6b09a1b4…` and EN `6b09a1f7…` worker cases | Both `completed`, attempt 1, committed; `ai_embeddings` rows bound to the published assessment; pipeline `state` stays `Applied`; job embedding persisted | Synthetic data; 10 Gemini requests, all `200` |
+| 27 Nov | TR reanalysis (triggered by the PM) | Previous result kept in `ai_last_result` through `pending` and `processing`; new run `completed` with its own embedding | Failed newer run: NOT RUN |
+| 27 Nov | Semantic smoke, read-only pre-check in the API container (flag off) | Recruiter `available`, 2 matches, stale TR run excluded by the `assessment_id` prefilter; unassigned interviewer `empty`; no vector or contact data in the payload | In-memory synthetic users |
+| 27 Nov | Semantic HTTPS checks (run by the PM, flag on) | Recruiter `200` with 2 matches; unassigned interviewer `200` `empty` | Flag restored to `false` afterwards |
+| 27 Nov | Correction to the earlier "Live Atlas index creation" row | `ix_ai_embeddings_vector` with the `assessment_id` filter is `READY` (created and confirmed by the PM at 15:17 UTC). The opt-in `backend/tests/test_atlas_vector_search_optin.py` suite was still not run | Live smoke above replaces it for this window |
 
 ### Carried-over work, blockers and decisions (27 Nov)
 
 | Topic | Owner | Next step / target date | Source or evidence |
 |---|---|---|---|
-| #265 `ai_job_embeddings` index | Efe (decision), Emirhan (implementation) | Choose A or B; with A, implement the manifest entry and prepare it with the Atlas vector index | [request](https://github.com/bufubro-1/HireTrack/issues/265#issuecomment-7221132100) |
+| #265 `ai_job_embeddings` index | Efe | Resolved on 27 Nov: Option B, out of course scope; #265 closed | [decision](https://github.com/bufubro-1/HireTrack/issues/265) |
+| Staging `WORKER_ENABLED=true` left in `release.env` | Efe | Keep or set back to `false` before the next host start (the boot unit runs `start.sh` and would start the worker) | [handback](https://github.com/bufubro-1/HireTrack/issues/100#issuecomment-7222547239) |
+| Live preservation through a failed newer run | Efe (decision) | NOT RUN; covered by offline tests only | [handback](https://github.com/bufubro-1/HireTrack/issues/100#issuecomment-7222547239) |
 
 ## End-of-week PR and main merge
 
