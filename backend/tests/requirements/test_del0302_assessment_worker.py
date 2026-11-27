@@ -30,6 +30,7 @@ from app.application_workflow import StoredAssessment
 from app.assessment_worker import process_one_assessment, sync_one_job_embedding
 from app.attempt_watchdog import AttemptWatchdog
 from app.resume_processing import claim_resume_job
+from app.worker import run_loop
 from app.worker_policy import INITIAL_MVP_POLICY, WorkerPolicy
 from tests.ai.synthetic_pdf import LONG_EN, make_pdf
 from tests.application_support import accepted_resume, application_environment, staff_headers
@@ -1121,6 +1122,60 @@ def test_sync_one_job_embedding_embeds_once_skips_existing_and_reembeds_on_crite
         assert second == {"job_id": job_id, "job_criteria_version": expected_v2, "status": "completed"}
         assert len(provider.job_calls) == 2
         assert db.ai_job_embeddings.count_documents({"job_id": ObjectId(job_id)}) == 2
+
+
+@pytest.mark.parametrize("failure_count", [1, 13])
+def test_run_loop_defers_failed_job_embedding_and_keeps_later_requisitions_moving(monkeypatch, failure_count):
+    failing_skills = [f"Synthetic skill {i}" for i in range(failure_count)]
+    healthy_skill = "Synthetic healthy skill"
+    job_ids = {skill: ObjectId() for skill in [*failing_skills, healthy_skill]}
+    elapsed = 0.0
+    attempts = []
+    failed_once = set()
+
+    class Stop:
+        def is_set(self):
+            return elapsed >= 60 + failure_count * 5
+
+        def wait(self, seconds):
+            nonlocal elapsed
+            elapsed += seconds
+            return self.is_set()
+
+    class Provider(JobEmbeddingProvider):
+        def embed_job(self, qualifications):
+            skill = qualifications.required[0]
+            attempts.append((skill, elapsed))
+            if skill in failing_skills and skill not in failed_once:
+                failed_once.add(skill)
+                raise SchemaMismatch("synthetic provider failure")
+            return super().embed_job(qualifications)
+
+    monkeypatch.setattr("app.assessment_worker.time", SimpleNamespace(monotonic=lambda: elapsed))
+    with application_environment(monkeypatch) as (_, db, store, _, _):
+        db.job_requisitions.insert_many(
+            [
+                {"_id": job_id, "status": "published", "qualifications": {"required": [skill]}}
+                for skill, job_id in job_ids.items()
+            ]
+        )
+        assert run_loop(
+            db,
+            store,
+            Provider(),
+            stop=Stop(),
+            policy=INITIAL_MVP_POLICY,
+            poll_seconds=5,
+            embedding_metadata=matching_metadata(),
+            process=lambda *args, **kwargs: None,
+        ) == 0
+        expected_first_attempts = [(skill, i * 5) for i, skill in enumerate(job_ids)]
+        expected_retries = [
+            (skill, max(failure_count * 5, 60 + i * 5))
+            for i, skill in enumerate(failing_skills)
+        ]
+        assert attempts == expected_first_attempts + expected_retries
+        assert set(db.ai_job_embeddings.distinct("job_id")) == set(job_ids.values())
 
 
 def test_sync_one_job_embedding_skips_empty_qualifications_and_unpublished_requisitions(monkeypatch):

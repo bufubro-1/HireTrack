@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from bson import ObjectId
 from pymongo.errors import PyMongoError
@@ -332,6 +332,26 @@ def _run_claimed(
     return outcome
 
 
+def _published_jobs_for_embedding(db, retry_after: dict[ObjectId, float]) -> Iterator[dict]:
+    now = time.monotonic()
+    retryable = []
+    unseen = set(retry_after)
+    for job in db.job_requisitions.find({"status": "published"}, {"qualifications": 1}):
+        job_id = job.get("_id")
+        if not isinstance(job_id, ObjectId):
+            continue
+        unseen.discard(job_id)
+        if job_id not in retry_after:
+            yield job
+        elif retry_after[job_id] <= now:
+            retryable.append(job)
+
+    for job_id in unseen:
+        del retry_after[job_id]
+    # Give untried requisitions priority, then retry the oldest failures first.
+    yield from sorted(retryable, key=lambda job: retry_after[job["_id"]])
+
+
 def sync_one_job_embedding(
     db,
     provider,
@@ -339,11 +359,13 @@ def sync_one_job_embedding(
     embedding_metadata: EmbeddingMetadata,
     real_data: bool,
     clock: Callable = utcnow,
+    retry_after: dict[ObjectId, float] | None = None,
 ) -> dict | None:
     """Persist one missing published-requisition embedding for the active matching space.
 
     Processes at most one published requisition per call so application assessment claims stay
-    responsive. Never leaks raw vectors or provider/driver exception details.
+    responsive. A worker keeps retry deadlines across calls so a job-specific failure cannot
+    starve other requisitions. Never leaks raw vectors or provider/driver exception details.
     """
 
     if not isinstance(embedding_metadata, EmbeddingMetadata) or not embedding_metadata.is_supported():
@@ -353,10 +375,11 @@ def sync_one_job_embedding(
     if not callable(embed_job):
         return None
 
-    for job in db.job_requisitions.find({"status": "published"}, {"qualifications": 1}):
-        job_id = job.get("_id")
-        if not isinstance(job_id, ObjectId):
-            continue
+    if retry_after is None:
+        retry_after = {}
+    for job in _published_jobs_for_embedding(db, retry_after):
+        job_id = job["_id"]
+        retry_after.pop(job_id, None)
         qualifications = job.get("qualifications") or {}
         if not isinstance(qualifications, dict):
             continue
@@ -395,6 +418,7 @@ def sync_one_job_embedding(
                 "anomaly_code": AnomalyCode.PROVIDER_ERROR.value,
             }
         except (SchemaMismatch, ValueError, PyMongoError):
+            retry_after[job_id] = time.monotonic() + 60.0
             return {
                 "job_id": str(job_id),
                 "status": "failed",

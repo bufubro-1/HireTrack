@@ -162,6 +162,7 @@ def run_loop(
     if watchdog is not None:
         options["watchdog"] = watchdog
     can_sync_job_embedding = embedding_metadata is not None and callable(getattr(provider, "embed_job", None))
+    job_embedding_retry_after = {}
     failures = 0
     cooldown = provider_cooldown_seconds
     while not stop.is_set():
@@ -174,7 +175,10 @@ def run_loop(
         try:
             result = process(db, store, provider, **options)
             job_outcome = (
-                sync_job_embedding(db, provider, embedding_metadata=embedding_metadata, real_data=False)
+                sync_job_embedding(
+                    db, provider, embedding_metadata=embedding_metadata, real_data=False,
+                    retry_after=job_embedding_retry_after,
+                )
                 if result is None and can_sync_job_embedding and not stop.is_set()
                 else None
             )

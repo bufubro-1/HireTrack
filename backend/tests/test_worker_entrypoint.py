@@ -847,7 +847,7 @@ def test_run_loop_syncs_job_embeddings_on_idle_ticks_resets_cooldown_and_continu
             waits.append(seconds)
             return False
 
-    def fake_sync(db, provider, *, embedding_metadata, real_data):
+    def fake_sync(db, provider, *, embedding_metadata, real_data, retry_after):
         sync_calls.append((db, provider, embedding_metadata, real_data))
         return sync_results.pop(0)
 
