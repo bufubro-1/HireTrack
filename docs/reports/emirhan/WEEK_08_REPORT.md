@@ -187,6 +187,34 @@ This section shows the plan; it is not evidence of completion or acceptance.
 | CLN-01 MongoDB settlement on M0 | Efe | Choose option A, B or C; the cleanup window stays on hold meanwhile | [proposal](https://github.com/bufubro-1/HireTrack/issues/229#issuecomment-7195109697) |
 | CLN-01 S3 PUT tests | Efe (decision), Emirhan (execution) | Approve the test bucket, roles, CloudTrail data events and T3 durations, then choose path A/B/C. Without approval before the deadline the tests stay NOT RUN | [#262](https://github.com/bufubro-1/HireTrack/pull/262) |
 
+## 27 November update
+
+### Progress and completed work (27 Nov)
+
+| Date | Task | Output | PR / Project / decision link | Status |
+|---|---|---|---|---|
+| 27 Nov | #264 review (Efe, DEL-03-04 #100 Phase B semantic matching) | Production-code review at `6bf076c`: `GEMINI_API_KEY` stays worker-only, server-side RBAC in prefilter and post-search verification, no vector or driver-error leakage, advisory only, default-off. APPROVED with 3 non-blocking follow-ups. Efe pushed `ab37428` (failed job embeddings deferred 60 s, no head-of-line blocking), which resolved follow-up 1; re-approved at `ab37428` after CI 4/4. Merged by @bufubro-1 as `91a9674`. Tests and docs not read line by line; tests not run locally for the review. | [approval 1](https://github.com/bufubro-1/HireTrack/pull/264#pullrequestreview-6089413865), [approval 2](https://github.com/bufubro-1/HireTrack/pull/264#pullrequestreview-6089645088) | Done |
+| 27 Nov | #265 follow-up Issue | Opened #265 for the remaining follow-ups: stale-run hits consuming the `$vectorSearch` limit, and the missing `ai_job_embeddings` index. | [#265](https://github.com/bufubro-1/HireTrack/issues/265) | Open (item 2) |
+| 27 Nov | #265 item 1 fix | PR #266: `execute_semantic_matching` prefilters on each application's current published `assessment_id`; `assessment_id` added as an Atlas `filter` field in `infra/atlas/ai_embeddings_vector_index.json` and the runbook. Approved and merged by @bufubro-1 as `fd83346`. | [#266](https://github.com/bufubro-1/HireTrack/pull/266) | Done |
+| 27 Nov | #265 item 2 decision request | Not implemented: adding the index to `prepare_runtime_indexes` needs a `hiretrack_setup_role` grant on `ai_job_embeddings` and would block `--check` until prepared. Asked the PM to choose A (add now, prepare in the vector index enablement window; recommended) or B (defer). | [request](https://github.com/bufubro-1/HireTrack/issues/265#issuecomment-7221132100) | Awaiting PM |
+
+### Test and review evidence (27 Nov)
+
+| Date | Command or check | Actual result | Limit / open risk |
+|---|---|---|---|
+| 27 Nov | CI on #264 heads `6bf076c` and `ab37428` | 4/4 pass each | — |
+| 27 Nov | New test `test_prefilter_excludes_stale_runs_so_limit_is_filled_with_current_matches` (#266) | Failed before the fix (`[] == ['run-active-1', 'run-prev-1']`), passed after | Synthetic mongomock data and a stubbed `$vectorSearch` |
+| 27 Nov | `pytest tests/ai/test_semantic_matching.py tests/requirements/test_del0304_semantic_matching_e2e.py tests/test_atlas_vector_search_optin.py -q` | 145 passed, 1 skipped | Local Windows run |
+| 27 Nov | `pytest tests -q` with the POSIX-only watchdog test deselected | 2321 passed, 67 skipped, 1 failed (`test_live_smoke.py::test_the_entry_point_refuses_without_arguments_and_without_a_key`) | The failing test and the deselected test also fail on the unmodified base locally; local-environment related |
+| 27 Nov | CI on #266 head `564c117` | 4/4 pass | — |
+| 27 Nov | Live Atlas index creation with `assessment_id` and the opt-in Atlas smoke test | NOT RUN | Needs the vector index enablement window |
+
+### Carried-over work, blockers and decisions (27 Nov)
+
+| Topic | Owner | Next step / target date | Source or evidence |
+|---|---|---|---|
+| #265 `ai_job_embeddings` index | Efe (decision), Emirhan (implementation) | Choose A or B; with A, implement the manifest entry and prepare it with the Atlas vector index | [request](https://github.com/bufubro-1/HireTrack/issues/265#issuecomment-7221132100) |
+
 ## End-of-week PR and main merge
 
 **PR:** not opened yet<br/>
