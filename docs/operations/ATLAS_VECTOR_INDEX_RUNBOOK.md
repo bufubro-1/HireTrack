@@ -17,7 +17,7 @@ This runbook governs the MongoDB Atlas Vector Search index for candidate-profile
   - `similarity`: `cosine`
   - `text_prep_version`: `profile-job-v1`
   - `index_version`: `atlas-vec-v1`
-- **Pre-filter fields:** `job_id`, `application_id`, `model`, `dimensions`, `normalization`, `text_prep_version`, and `index_version` are all declared as `filter` fields in `infra/atlas/ai_embeddings_vector_index.json` so Atlas executes scope and embedding-space version filtering as a server-side pre-filter before returning vector hits (`@Emoli22` PR #186 condition 3).
+- **Pre-filter fields:** `job_id`, `application_id`, `assessment_id`, `model`, `dimensions`, `normalization`, `text_prep_version`, and `index_version` are all declared as `filter` fields in `infra/atlas/ai_embeddings_vector_index.json` so Atlas executes scope and embedding-space version filtering as a server-side pre-filter before returning vector hits (`@Emoli22` PR #186 condition 3). `assessment_id` limits the search to each application's current published run, so embeddings from older reanalysis runs cannot consume the result limit (#265).
 - **Advisory boundary:** Semantic similarity scores are advisory (`scoring_basis: semantic_similarity_v1`, `distinct_from_fit_rating: true`), remain separate from deterministic `fit_rating`, never expose raw vectors or candidate PII, and never mutate pipeline state or trigger `Offer`/`Rejected`.
 
 Requisition qualification vectors are stored separately in `ai_job_embeddings` and queried by exact match on `(job_id, job_criteria_version, model, dimensions, normalization, text_prep_version, index_version)` without an Atlas vector search index.

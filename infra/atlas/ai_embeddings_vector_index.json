@@ -21,6 +21,10 @@
       },
       {
         "type": "filter",
+        "path": "assessment_id"
+      },
+      {
+        "type": "filter",
         "path": "model"
       },
       {

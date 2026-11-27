@@ -118,8 +118,8 @@ def _snapshot_human_pipeline(db, app_ids: list[ObjectId]) -> dict[ObjectId, dict
 
 def _matches_prefilter(doc: dict, prefilter: dict) -> bool:
     for key, expected in prefilter.items():
-        if key == "application_id" and isinstance(expected, dict) and "$in" in expected:
-            if doc.get("application_id") not in expected["$in"]:
+        if isinstance(expected, dict) and "$in" in expected:
+            if doc.get(key) not in expected["$in"]:
                 return False
         else:
             value = doc.get(key)
@@ -168,6 +168,7 @@ def _install_vector_search_stub(
         assert set(prefilter) == {
             "job_id",
             "application_id",
+            "assessment_id",
             "model",
             "dimensions",
             "normalization",
@@ -1129,6 +1130,7 @@ def test_atlas_vector_search_index_json_matches_contract():
     assert set(filter_paths) == {
         "job_id",
         "application_id",
+        "assessment_id",
         "model",
         "dimensions",
         "normalization",

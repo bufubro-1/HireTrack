@@ -1118,7 +1118,8 @@ def test_execute_semantic_matching_direct_validation_guards(database):
     assert no_user_id.value.status_code == 403
 
 
-def test_endpoint_sanitizes_job_embedding_and_post_search_scope_errors(monkeypatch):
+@pytest.mark.parametrize("failing_find", [2, 3])
+def test_endpoint_sanitizes_job_embedding_and_post_search_scope_errors(monkeypatch, failing_find):
     settings = _matching_settings()
     with application_environment(monkeypatch, settings=settings) as (client, db, _, job_id, _):
         job_oid = ObjectId(job_id)
@@ -1154,13 +1155,14 @@ def test_endpoint_sanitizes_job_embedding_and_post_search_scope_errors(monkeypat
             ],
         )
 
-        # Let prefilter find succeed (call 1), then fail post-search verification find (call 2).
+        # Let the scope find succeed (call 1), then fail the published-pointer find (call 2)
+        # or the post-search verification find (call 3).
         original_find = db.applications.find
         calls = {"n": 0}
 
         def fail_second_find(*args, **kwargs):
             calls["n"] += 1
-            if calls["n"] >= 2:
+            if calls["n"] >= failing_find:
                 raise AutoReconnect("SECRET_POST_SEARCH_HOST")
             return original_find(*args, **kwargs)
 
@@ -1254,3 +1256,38 @@ def test_endpoint_tie_breaks_by_application_id_and_enforces_limit(monkeypatch):
         )
         assert limited.status_code == 200
         assert [m["application_id"] for m in limited.json()["matches"]] == [app_ids_sorted[0]]
+
+
+def test_prefilter_excludes_stale_runs_so_limit_is_filled_with_current_matches(monkeypatch):
+    settings = _matching_settings()
+    with application_environment(monkeypatch, settings=settings) as (client, db, _, job_id, _):
+        job_oid = ObjectId(job_id)
+        seeded = _seed_matching_fixture(db, job_oid)
+        headers, _ = staff_headers(db, "recruiter")
+        current = [
+            (seeded["app_active_id"], "run-active-1", seeded["assessment_active_id"], 0.5),
+            (seeded["app_fallback_id"], "run-prev-1", seeded["assessment_fallback_id"], 0.4),
+        ]
+        # Older reanalysis runs of the same application rank higher than every current run.
+        stale = [(seeded["app_active_id"], f"run-stale-{i}", ObjectId(), 0.9) for i in range(3)]
+        db.ai_embeddings.insert_many(
+            [_make_hit(app, run, assessment, job_oid, score) for app, run, assessment, score in current + stale]
+        )
+        filters = []
+
+        def fake_aggregate(pipeline):
+            search = pipeline[0]["$vectorSearch"]
+            filters.append(search["filter"])
+            hits = db.ai_embeddings.find(search["filter"], {"_id": 0})
+            return sorted(hits, key=lambda hit: -hit["similarity_score"])[: search["limit"]]
+
+        monkeypatch.setattr(db.ai_embeddings, "aggregate", fake_aggregate)
+        resp = client.get(f"/v1/requisitions/{job_id}/semantic-matches?limit=2", headers=headers)
+
+        assert resp.status_code == 200
+        assert [m["run_id"] for m in resp.json()["matches"]] == ["run-active-1", "run-prev-1"]
+        assert set(filters[0]["assessment_id"]["$in"]) == {
+            seeded["assessment_active_id"],
+            seeded["assessment_fallback_id"],
+            seeded["assessment_unassigned_id"],
+        }

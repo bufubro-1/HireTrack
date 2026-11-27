@@ -1,7 +1,7 @@
 """Advisory semantic matching adapter, post-search verification, and staff endpoint."""
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Annotated, ClassVar, Literal
 
@@ -332,6 +332,33 @@ def execute_semantic_matching(
         )
     if isinstance(prepared, MatchingEmpty):
         return _response("empty", metadata=index_metadata)
+
+    # Restrict the search to each application's current published run so older
+    # reanalysis embeddings cannot consume the limit and be dropped afterwards.
+    try:
+        pointer_docs = list(
+            db.applications.find(
+                {"_id": prepared.prefilter["application_id"], "job_id": job_id},
+                {"resume": 1, "ai_last_result": 1},
+            )
+        )
+    except PyMongoError:
+        return _response(
+            "unavailable",
+            unavailable_reason="scope_unavailable",
+            metadata=index_metadata,
+        )
+    published_ids = [
+        pointer[0]
+        for pointer in (_published_pointer(doc) for doc in pointer_docs if isinstance(doc, dict))
+        if pointer is not None
+    ]
+    if not published_ids:
+        return _response("empty", metadata=index_metadata)
+    prepared = replace(
+        prepared,
+        prefilter={**prepared.prefilter, "assessment_id": {"$in": published_ids}},
+    )
 
     pipeline = build_vector_search_pipeline(prepared, index_name=index_name, limit=limit)
     try:
