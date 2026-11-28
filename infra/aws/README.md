@@ -241,6 +241,8 @@ the temporary `https://pending.invalid` CORS origin. The
 keeps application access and QA on hold. Live browser and exact-version
 acceptance remain pending.
 
+**23–27 November 2026 update:** The bucket CORS origin was updated to the staging HTTPS origin (`https://13.51.244.223`), and live synthetic S3 uploads and exact-version verification ran during the Week 8 staging QA windows; see [`docs/reports/emirhan/WEEK_08_REPORT.md`](../../docs/reports/emirhan/WEEK_08_REPORT.md).
+
 [`resume-storage.yml`](resume-storage.yml) implements the
 [PM decision of 15 November](https://github.com/bufubro-1/HireTrack/issues/81#issuecomment-6893314395):
 
@@ -294,6 +296,8 @@ from `4afa1b6`. The [staging record](https://github.com/bufubro-1/HireTrack/pull
 and the [PM retention decision](https://github.com/bufubro-1/HireTrack/issues/144#issuecomment-6979708719)
 record the execution and safeguards. The pre-execution authorization and
 live release, TLS, Atlas and CloudWatch delivery acceptance remain **UNVERIFIED**.
+
+**24–27 November 2026 update:** Subsequent staging releases (`9813023`–`fd83346`), Let's Encrypt TLS, Atlas runtime connectivity, the `#237` boot unit, the `#104` restart/rollback/restore rehearsal, and the `#100` live worker window executed on this host, and `SenderPolicy` (`v2`) was attached via `notification-sender.yml`; see [`docs/reports/emirhan/WEEK_08_REPORT.md`](../../docs/reports/emirhan/WEEK_08_REPORT.md).
 
 [`runtime-host.yml`](runtime-host.yml) creates the same-host runtime for the
 API, web and worker containers in `eu-north-1` only (template rule):
@@ -367,6 +371,8 @@ approval.
 **Status, 18 November 2026:** configuration for review only. Not deployed. Create the stack only
 after this PR is approved and the AWS change is separately authorized by Efe and Emirhan. Live SES
 acceptance is **UNVERIFIED**.
+
+**25 November 2026 update:** `hiretrack-staging-notification-sender` reached `CREATE_COMPLETE` (24 Nov) and `UPDATE_COMPLETE` (`v2`, `#247`, 25 Nov). The PM-led `#127` candidate-code SES send passed; `#90` status-notification dispatch remains blocked on Atlas `notification_events` runtime privileges (see [`docs/reports/emirhan/WEEK_08_REPORT.md`](../../docs/reports/emirhan/WEEK_08_REPORT.md)).
 
 [`notification-sender.yml`](notification-sender.yml) supplies the scoped `ses:SendEmail` item of the
 #90 permissions package (handoff item 3 in
@@ -652,7 +658,7 @@ Known limits and risks:
 replace the Firebase/GCP workflow removed in #175. The PM accepted the gap as
 DEPLOY-GAP-01 ([#175](https://github.com/bufubro-1/HireTrack/pull/175#issuecomment-6977689926)).
 NFR-09 stays open until one dispatched run against the #156 host is verified.
-Nothing here has been deployed.
+Nothing here has been deployed. **Disposition (`#102`):** Because the course AWS Free Plan account blocks IAM OIDC provider creation, staging releases executed via the reviewed manual SSM procedure in [`docs/operations/EC2_RELEASE_RUNBOOK.md`](../../docs/operations/EC2_RELEASE_RUNBOOK.md) using the same pinned source SHAs and `@sha256:` image digests.
 
 The workflow is dispatched manually from `main` in the `staging` environment.
 It checks that CI passed on the SHA, builds both images for `linux/arm64` and

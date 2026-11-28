@@ -2,12 +2,12 @@
 
 Run these commands from `backend` with the existing locked test dependencies.
 
-- `python -m pytest -q` runs the full suite, including pending acceptance tests.
+- `python -m pytest -q` runs the full suite (zero tests currently carry the `pending_endpoint` marker; all eight historical pending cases below are implemented).
 - `python -m pytest -q -m pending_endpoint` isolates acceptance tests for
-  missing routes. These tests still execute their original assertions.
+  missing routes if any are added in the future.
 - `python -m pytest -q -m "not pending_endpoint"` runs the implemented
   regression suite. A passing result here gives no acceptance evidence for
-  the excluded requirements.
+  any excluded requirements.
 
 The eight pending cases reproduced as HTTP 404 at base commit `28fa3d1`.
 The following table is historical; it does not describe current route availability.
@@ -28,7 +28,11 @@ records and real test authentication where needed. Remove the marker from
 those cases once the original contract assertions pass, and add them to the
 CI acceptance selection in the same implementation PR.
 
-## DEL-09-02 current verification
+## Current verification (28 November 2026)
+
+At code freeze on `main`, `backend/tests/requirements` collects **479** requirement-mapped tests with **0** `pending_endpoint` markers, and `backend/tests/bdd/features` contains **10 features / 58 `@automated` scenarios / 216 steps** with **0** undefined steps. Consolidated requirement traceability, coverage, and test execution evidence live in [SOFTWARE_TESTING_REPORT.md](../../../docs/CMPE331/SOFTWARE_TESTING_REPORT.md) and [TRACEABILITY_MATRIX.md](../../../docs/tests/coverage/TRACEABILITY_MATRIX.md).
+
+## DEL-09-02 historical checkpoint (`a6dc0c6` / `#123`)
 
 At baseline `a6dc0c6365a09fb2736b0ecafc69196f4d704331`, the historical cases above
 have executable HTTP tests. The obsolete UC-06 authentication marker was removed

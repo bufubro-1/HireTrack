@@ -1117,7 +1117,7 @@ as fresh results.
 
 ### Phase 0 working agreement proposals — 28 October 2026
 
-These items are proposals; existing contribution and weekly branch rules remain in effect. Evidence and branch table: [Phase 0 inventory](reports/efe/PHASE_0_BASELINE_2026-10-28.md).
+These items are proposals; existing contribution and weekly branch rules remain in effect. Evidence and branch table: `docs/reports/efe/PHASE_0_BASELINE_2026-10-28.md` (preserved on branch `efe_feat` @ `9842cce`; not merged to `main`).
 
 | ID / impact | Question and proposal | Owner / required approval | Target | Status |
 |---|---|---|---|---|

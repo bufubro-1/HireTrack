@@ -11,6 +11,8 @@ origins will be verified against the same source commit. The selected API addres
 into the `VITE_API_BASE_URL` build setting; AWS keys or server secrets are never placed in
 `VITE_*` fields. Local development steps remain unchanged; there is no live AWS acceptance yet.
 
+**28 November 2026 — Current staging & merge update:** The 6 November and 8 November notices in this guide are preserved as historical snapshots. Staging runs on EC2 + Caddy in `eu-north-1` with same-origin `/v1` routing (see [`STAGING_DEPLOYMENT_RECORD.md`](../operations/STAGING_DEPLOYMENT_RECORD.md) and [`WEEK_08_REPORT.md`](../reports/emirhan/WEEK_08_REPORT.md)), and all live frontend routes are merged on `main` (see [`frontend/README.md`](../../frontend/README.md)).
+
 ```text
 React / Vite → Axios → FastAPI (http://localhost:8000/v1) → MongoDB Atlas
 ```
@@ -177,8 +179,7 @@ lost and a retry returns `412`, the client proceeds to completion; the existing
 object is accepted only if the backend's version and byte verification succeeds.
 
 `frontend/src/applications.ts` was adapted to this contract based on Barkın's previously
-merged `d238d28` client. The candidate form on this branch still uses the demo flow;
-merging with Barkın's separate W5 UI branch and real browser acceptance remain open.
+merged `d238d28` client. *(Historical 8 November W5 snapshot: at the time this note was written, the candidate form on that branch still used the demo flow pending merge with Barkın's W5 UI branch; live candidate intake and browser tests are now merged on `main`.)*
 Staff application reads return a safe `processing_status` and, if present,
 `processing_anomaly_code`; they never return tokens or object keys.
 
