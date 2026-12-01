@@ -1,6 +1,6 @@
 
 fastapi>=0.115,<1.0
-pydantic-settings>=2.6,<3.0
+pydantic-settings>=2.16.3,<3.0
 pymongo>=4.10,<5.0
 pymupdf>=2.0,<3.0
 PyJWT>=2.10,<3.0
